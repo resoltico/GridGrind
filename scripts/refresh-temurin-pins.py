@@ -110,6 +110,39 @@ def candidate(version, tag):
                 and pins["TEMURIN_SOURCE_COMMIT"].startswith(source)
                 and identity.get("BUILD_SOURCE") == "git:" + pins["TEMURIN_BUILD_COMMIT"],
                 f"The {arch} image does not match the binary's source and build commits")
+    mac_key = "TEMURIN_MAC_ARM64"
+    mac_name = f"OpenJDK27U-jre_aarch64_mac_hotspot_{suffix}.tar.gz"
+    pins.update(asset(mac_key, mac_name))
+    pins.update(asset(mac_key + "_METADATA", mac_name + ".json"))
+    pins.update(asset(mac_key + "_CHECKSUM", mac_name + ".sha256.txt"))
+    mac_size = assets[mac_name]["size"]
+    require(isinstance(mac_size, int) and 0 < mac_size <= 1024**3, "Invalid macOS archive size")
+    pins[mac_key + "_BYTES"] = str(mac_size)
+    with urlopen(pins[mac_key + "_METADATA_URL"], timeout=30) as response:
+        data = response.read(1024 * 1024)
+    require(hashlib.sha256(data).hexdigest() == pins[mac_key + "_METADATA_SHA256"],
+            "Publisher metadata checksum mismatch for macOS ARM64")
+    mac_metadata = json.loads(data)
+    require(mac_metadata.get("os") == "mac" and mac_metadata.get("arch") == "aarch64"
+            and mac_metadata.get("binary_type") == "jre", "Unexpected macOS runtime platform")
+    VENDOR["verify_vendor_build_metadata"](mac_metadata, pins, pins[mac_key + "_SHA256"])
+    with urlopen(pins[mac_key + "_CHECKSUM_URL"], timeout=30) as response:
+        checksum_bytes = response.read(1024)
+    require(hashlib.sha256(checksum_bytes).hexdigest() == pins[mac_key + "_CHECKSUM_SHA256"]
+            and checksum_bytes.split() == [pins[mac_key + "_SHA256"].encode(), mac_name.encode()],
+            "macOS archive checksum asset differs from the release digest")
+    mac_jdk_key = mac_key + "_JDK"
+    mac_jdk_name = f"OpenJDK27U-jdk_aarch64_mac_hotspot_{suffix}.tar.gz"
+    pins.update(asset(mac_jdk_key, mac_jdk_name))
+    pins.update(asset(mac_jdk_key + "_METADATA", mac_jdk_name + ".json"))
+    with urlopen(pins[mac_jdk_key + "_METADATA_URL"], timeout=30) as response:
+        data = response.read(1024 * 1024)
+    require(hashlib.sha256(data).hexdigest() == pins[mac_jdk_key + "_METADATA_SHA256"],
+            "Publisher metadata checksum mismatch for the macOS qualification JDK")
+    mac_jdk_metadata = json.loads(data)
+    require(mac_jdk_metadata.get("os") == "mac" and mac_jdk_metadata.get("arch") == "aarch64"
+            and mac_jdk_metadata.get("binary_type") == "jdk", "Unexpected macOS qualification JDK platform")
+    VENDOR["verify_vendor_build_metadata"](mac_jdk_metadata, pins, pins[mac_jdk_key + "_SHA256"])
     pins["TEMURIN_BUILD_URL"] = ("https://codeload.github.com/adoptium/temurin-build/tar.gz/"
                                + pins["TEMURIN_BUILD_COMMIT"])
     pins["TEMURIN_BUILD_SHA256"] = checksum(pins["TEMURIN_BUILD_URL"])

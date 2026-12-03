@@ -13,7 +13,7 @@ import tempfile
 import traceback
 import xml.etree.ElementTree as ET
 import zipfile
-from release_candidate import (CandidateError, Github, canonical, candidate, identity, inventory, read_json,
+from release_candidate import (CandidateError, Github, LINUX_STAGE, canonical, identity, inventory, load_delivery, read_json,
                                require, relative, sha_bytes, sha_file, validate_checks, write_json)
 from release_oci import (command, inspect, load_for_testing, properties, source_payload, unpack, check_sbom)
 from release_sources import create_archive, git, tracked, source_projection, working_input_hashes, exported_source_rows
@@ -439,7 +439,7 @@ def seal():
     for file in sorted(WORK.glob('*.log')): copy_file(file,evidence/file.name)
     for name in ('delivery-content.json','oci-source-sbom.json','oci-negative-controls.json','runtime-inspection.json','source-inspection.json','runtime-test-bindings.json'):
         copy_file(WORK/name,evidence/name)
-    checks = validate_checks({'formatVersion':1,'status':'PASS','suites':suites,'negativeControls':['evidence/control-tests.log','evidence/oci-negative-controls.json']})
+    checks = validate_checks({'formatVersion':1,'status':'PASS','suites':suites,'negativeControls':['evidence/control-tests.log','evidence/oci-negative-controls.json']}, role=LINUX_STAGE)
     control = (WORK/'control-tests.log').read_text()
     require(re.search(r'Ran [1-9][0-9]* tests',control) and re.search(r'\nOK\s*\Z',control), 'Release-control negative tests did not execute successfully')
     require(not git('status', '--porcelain', '--untracked-files=all').strip(), 'Release checks changed committed source inputs')
@@ -452,9 +452,9 @@ def seal():
     for role in ('runtime','source'):
         result = read_json(WORK/(role+'-inspection.json'))
         oci[role] = {'path':'oci/'+role+'.oci.tar','root':result['graph']['root']['digest'],'graphSha256':result['graphSha256']}
-    write_json(DELIVERY/'candidate.json',{'formatVersion':1,'role':'delivery','identity':value,'inventory':rows,
+    write_json(DELIVERY/(LINUX_STAGE+'.json'),{'formatVersion':1,'role':LINUX_STAGE,'identity':value,'inventory':rows,
                'inventorySha256':sha_bytes(canonical(rows)),'inputHashes':inputs,'oci':oci,'checks':checks})
-    candidate(DELIVERY)
+    load_delivery(DELIVERY, LINUX_STAGE)
 
 
 ACTIVE_PHASE = None

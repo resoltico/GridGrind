@@ -50,12 +50,58 @@ image uses its source-context target independently. The explicit borrowed-image 
 `containerPlatform` also accepts `linux/amd64` and requires a supplied image. This form verifies
 the selected JVM architecture using the borrowed image without invoking the application JAR producer.
 
+The Linux stage retains its verified application and OCI artifacts under a separate Actions role.
+The Apple Silicon macOS 15 job authenticates that stage by exact artifact ID, digest and attempt,
+then builds with its retained JAR, compares the transported CLI with the pinned full JDK and
+executes native installer controls. The final seal requires both stages and binds the portable
+archive, installer, vendor receipt and native evidence to that same JAR.
+
 Only completed checks permit sealing and uploading `delivery-X.Y.Z-RUN-ATTEMPT`. The separate
-`Bind candidate QA receipt` job downloads that exact service artifact ID, checks the actual ZIP
-and payload, then uploads `artifact-qa-X.Y.Z-RUN-ATTEMPT`. Both use immutable service artifacts
+`Bind candidate QA receipt` job on a fresh macOS 15 ARM64 runner downloads that exact service
+artifact ID, verifies the ZIP and payload, qualifies the downloaded installer, then uploads `artifact-qa-X.Y.Z-RUN-ATTEMPT`. Both use immutable service artifacts
 with seven-day retention. They are CI candidates visible to authenticated artifact readers;
 preparation creates no public tag, release or registry image. Failure diagnostics are separate
 from the two publication roles.
+
+## Qualify a local Apple Silicon portable candidate
+
+Use a native Apple Silicon Mac with Python 3.11 or newer. Use the retained executable JAR and
+its trusted SHA-256 from the owning release evidence. Supply the original vendor JRE archive,
+`.json` and `.sha256.txt` assets named in [the coordinated runtime pins](../release/container-runtime.properties).
+The directory given to `build` must be new. Use a separate candidate directory even when the
+retained JAR identifies an existing release or sealed candidate.
+
+```sh
+python3 -B scripts/portable_macos.py build --version "$version" \
+  --jar "$retained_jar" --jar-sha256 "$retained_sha256" \
+  --vendor-dir "$vendor_assets" --output "$local_candidate"
+shasum -a 256 "$local_candidate/portable-candidate.json"
+python3 -B scripts/portable_macos.py verify --version "$version" \
+  --jar "$retained_jar" --jar-sha256 "$retained_sha256" \
+  --vendor-dir "$vendor_assets" --output "$local_candidate" \
+  --receipt-sha256 "$trusted_receipt_sha256"
+python3 -B -m unittest discover -s scripts/tests -p test_portable_macos.py -v
+python3 -B scripts/qualify_portable_macos.py --candidate "$local_candidate" \
+  --receipt-sha256 "$trusted_receipt_sha256" --jdk-home "$approved_full_jdk_home" --evidence "$new_evidence_dir"
+```
+
+Keep the receipt hash independently of the files being transported. Verification checks the
+matching installer, exact archive and inner JAR, reconstructed inventory and vendor signature.
+Runtime qualification compares the installed launcher with the full approved JDK using the same
+JAR and synthetic workbooks, and retains JVM argument traces for both denial settings. Record the
+source tree, macOS build, filesystem and download path with the check results.
+
+Hosted preparation qualifies the macOS 15 ARM64 baseline and tests a matching saved mode-0644
+installer after command-line transfer on a fresh runner. Independent acceptance uses the exact
+downloaded delivery to check the archive, installer and retained JAR again. Browser quarantine
+and enterprise policy behavior are separate from the documented command-line route. Publication
+verifies the anonymously fetched installer and archive before stable exposure.
+
+The release maintainer reviews the pinned runtime and its security updates. Updating the bundled
+JRE requires a new candidate even when the application JAR is identical. The existing Temurin
+source and build archives correspond to the same pinned upstream source and build commits as
+the macOS JRE. The macOS vendor metadata and qualification receipt identify those commits, and
+the runtime bundle retains its legal files and vendor signatures.
 
 ## Download and independently accept the pair
 

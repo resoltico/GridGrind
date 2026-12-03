@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from release_candidate import (CandidateError, Github, canonical, candidate, digest, independent_acceptance,
-                               read_json, require, sha_bytes, sha_file, write_json)
+                               portable_asset_names, read_json, require, sha_bytes, sha_file, write_json)
 from release_pair import expected_identity, download_pair
 from release_oci import (command, inspect, unpack, promote, check_sbom, source_payload, Ghcr)
 from release_confirmation import confirm, diagnostic, redact, tool_write
@@ -63,7 +63,7 @@ def source_files(delivery,version):
 
 def assets_for(delivery,version):
     assets=delivery/'assets'
-    names={'gridgrind.jar','gridgrind-'+version+'.zip','gridgrind-'+version+'.tar','SHA256SUMS'}|{p.name for p in source_files(delivery,version)}
+    names={'gridgrind.jar','gridgrind-'+version+'.zip','gridgrind-'+version+'.tar','SHA256SUMS'}|{p.name for p in source_files(delivery,version)}|set(portable_asset_names(version))
     require({p.name for p in assets.iterdir()}==names, 'Release asset set differs from declared delivery contract')
     paths=sorted(assets.iterdir())
     expected=''.join(sha_file(p)[7:]+'  '+p.name+'\n' for p in paths if p.name!='SHA256SUMS')
@@ -71,12 +71,12 @@ def assets_for(delivery,version):
     return paths
 
 
-def public_source_assets(repository,version,paths):
+def public_assets(repository,version,paths):
     # These anonymous GETs hash full response bytes; a HEAD or future tag archive is insufficient.
     from release_candidate import MAX_ARCHIVE
     class HttpsOnly(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,request,fp,code,message,headers,url):
-            require(urllib.parse.urlsplit(url).scheme=='https','Public source redirect must remain HTTPS')
+            require(urllib.parse.urlsplit(url).scheme=='https','Public asset redirect must remain HTTPS')
             return super().redirect_request(request,fp,code,message,headers,url)
     opener=urllib.request.build_opener(HttpsOnly())
     import hashlib
@@ -85,8 +85,8 @@ def public_source_assets(repository,version,paths):
         size=0;h=hashlib.sha256()
         with opener.open(url,timeout=60)as response:
             for block in iter(lambda:response.read(1024*1024),b''):
-                size+=len(block);require(size<=MAX_ARCHIVE and size<=path.stat().st_size,'Oversized anonymous source asset');h.update(block)
-        require(size==path.stat().st_size and 'sha256:'+h.hexdigest()==sha_file(path),'Anonymous source asset differs from reviewed bytes')
+                size+=len(block);require(size<=MAX_ARCHIVE and size<=path.stat().st_size,'Oversized anonymous release asset');h.update(block)
+        require(size==path.stat().st_size and 'sha256:'+h.hexdigest()==sha_file(path),'Anonymous release asset differs from reviewed bytes')
 
 
 def verify_module():
@@ -193,7 +193,8 @@ def publish(args):
         require(remote.tag(args.version)==inspections['runtime']['graph']['root']['digest'],'Stable runtime index differs')
         require(remote.tag(args.version+'-sources')==inspections['source']['graph']['root']['digest'],'Stable source index differs')
         require(remote.tag('latest')==inspections['runtime']['graph']['root']['digest'],'Stable latest index differs')
-        public_source_assets(repo,args.version,source_files(delivery,args.version))
+        public_assets(repo,args.version,[*source_files(delivery,args.version),
+                      *(delivery/'assets'/name for name in portable_asset_names(args.version))])
         anonymous_source_image(repository,inspections['source'],args.download/'stable-source-anonymous',source_files(delivery,args.version))
         anonymous_graph(repository,inspections['runtime'],args.download/'stable-runtime-anonymous')
         require(api.get('/releases/latest').get('id')==existing['id'],'Stable GitHub latest differs')
@@ -209,8 +210,9 @@ def publish(args):
     guard_main(api,ident);progress.start('version-tag');ensure_tag(api,publication,ident,progress.observation);progress.complete()
     progress.start('release-draft');publication.run('prepare');progress.complete()
     guard_main(api,ident);progress.start('release-expose');publication.run('expose');progress.complete()
-    progress.start('anonymous-source-assets')
-    public_source_assets(repo,args.version,source_files(delivery,args.version))
+    progress.start('anonymous-release-assets')
+    public_assets(repo,args.version,[*source_files(delivery,args.version),
+                      *(delivery/'assets'/name for name in portable_asset_names(args.version))])
     progress.complete()
     guard_main(api,ident)
     progress.start('source-index-copy')
