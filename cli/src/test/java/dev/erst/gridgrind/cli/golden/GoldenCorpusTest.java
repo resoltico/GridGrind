@@ -160,12 +160,16 @@ class GoldenCorpusTest {
           Files.readString(
               GoldenLauncher.REPOSITORY.resolve("cli/src/test/resources/golden/control.json"));
       Files.writeString(request, original);
-      ObjectNode baseline = GoldenWorkbook.execute(launcher, workspace, request);
+      ObjectNode baseline =
+          GoldenWorkbook.execute(
+              launcher, workspace, request, GoldenSnapshots.expectedSheets("control"));
       GoldenSnapshots.verify("control", launcher, workspace, baseline);
       String changed = original.replace("alpha", "alphb");
       assertNotEquals(original, changed, "Negative control must change its SET_CELL operand");
       Files.writeString(request, changed);
-      ObjectNode observation = GoldenWorkbook.execute(launcher, workspace, request);
+      ObjectNode observation =
+          GoldenWorkbook.execute(
+              launcher, workspace, request, GoldenSnapshots.expectedSheets("control"));
       String actual = GoldenSnapshots.canonical(observation, workspace);
       assertTrue(actual.contains("alphb"), "The changed cell must be observed after reopening");
       assertThrows(
@@ -237,7 +241,8 @@ class GoldenCorpusTest {
             Files.readAllBytes(materialized.resolve(recipe.requestFileName()))));
     Path request = materialized.resolve(recipe.requestFileName());
     var signatureIdentities = GoldenSignatureIdentities.capture(request, materialized);
-    ObjectNode execution = GoldenWorkbook.execute(launcher, materialized, request);
+    ObjectNode execution =
+        GoldenWorkbook.execute(launcher, materialized, request, GoldenSnapshots.expectedSheets(id));
     observation.set("execution", execution);
     GoldenSnapshots.verify(
         id,
@@ -256,7 +261,8 @@ class GoldenCorpusTest {
     Path request = materialized.resolve(recipe.requestFileName());
     Files.write(request, Files.readAllBytes(file));
     var signatureIdentities = GoldenSignatureIdentities.capture(request, materialized);
-    ObjectNode execution = GoldenWorkbook.execute(launcher, materialized, request);
+    ObjectNode execution =
+        GoldenWorkbook.execute(launcher, materialized, request, GoldenSnapshots.expectedSheets(id));
     GoldenSnapshots.verify(
         id,
         launcher,

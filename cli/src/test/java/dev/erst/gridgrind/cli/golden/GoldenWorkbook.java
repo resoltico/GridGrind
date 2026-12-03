@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import tools.jackson.databind.JsonNode;
@@ -19,6 +20,15 @@ final class GoldenWorkbook {
   private GoldenWorkbook() {}
 
   static ObjectNode execute(WorkbookLauncher launcher, Path workspace, Path request)
+      throws IOException, InterruptedException {
+    return execute(launcher, workspace, request, Optional.empty());
+  }
+
+  static ObjectNode execute(
+      WorkbookLauncher launcher,
+      Path workspace,
+      Path request,
+      Optional<List<String>> expectedSheets)
       throws IOException, InterruptedException {
     JsonNode plan = GoldenSnapshots.JSON.readTree(Files.readAllBytes(request));
     Path grant = grant(plan, workspace, request.getFileName() + "-grant.json");
@@ -49,7 +59,7 @@ final class GoldenWorkbook {
               : plan.path("source").path("path").asString();
       Path output = workspace.resolve(path).normalize();
       assertTrue(Files.isRegularFile(output), () -> "Missing output workbook: " + output);
-      observation.set("readback", readback(launcher, workspace, output));
+      observation.set("readback", readback(launcher, workspace, output, expectedSheets));
     }
     return observation;
   }
@@ -117,35 +127,56 @@ final class GoldenWorkbook {
     }
   }
 
-  private static ObjectNode readback(WorkbookLauncher launcher, Path workspace, Path output)
+  private static ObjectNode readback(
+      WorkbookLauncher launcher, Path workspace, Path output, Optional<List<String>> expectedSheets)
       throws IOException, InterruptedException {
     ObjectNode plan = readPlan(output);
     ArrayNode steps = (ArrayNode) plan.path("steps");
     inspect(steps, "summary", object("type", "WORKBOOK_CURRENT"), "GET_WORKBOOK_SUMMARY");
-    JsonNode summary = runRead(launcher, workspace, plan, "summary");
-    JsonNode workbook = summary.path("inspections").path(0).path("workbook");
-    steps.removeAll();
-    int sheetIndex = 0;
-    for (JsonNode sheet : workbook.path("sheetNames")) {
-      String id = "sheet-" + sheetIndex;
-      sheetIndex++;
-      String name = sheet.asString();
-      ObjectNode target = object("type", "SHEET_BY_NAME").put("name", name);
-      inspect(steps, id, target, "GET_SHEET_SUMMARY");
+    ArrayNode summary = GoldenSnapshots.JSON.createArrayNode();
+    ArrayNode bounds = GoldenSnapshots.JSON.createArrayNode();
+    if (expectedSheets.isPresent()) {
+      List<String> names = expectedSheets.orElseThrow();
+      inspectSheetBounds(steps, names);
+      JsonNode inspections =
+          runRead(launcher, workspace, plan, "summary-bounds").path("inspections");
+      summary.add(inspections.path(0));
+      assertEquals(names, sheetNames(inspections.path(0)), "Persisted sheet names changed");
+      assertEquals(names.size() + 1, inspections.size(), "Missing workbook or sheet summary");
+      for (int index = 1; index < inspections.size(); index++) bounds.add(inspections.path(index));
+    } else {
+      JsonNode inspection =
+          runRead(launcher, workspace, plan, "summary").path("inspections").path(0);
+      summary.add(inspection);
+      steps.removeAll();
+      inspectSheetBounds(steps, sheetNames(inspection));
+      runRead(launcher, workspace, plan, "bounds").path("inspections").forEach(bounds::add);
     }
-    JsonNode bounds = runRead(launcher, workspace, plan, "bounds");
     steps.removeAll();
-    for (JsonNode inspection : bounds.path("inspections")) {
+    for (JsonNode inspection : bounds) {
       addSheetFacts(steps, inspection.path("sheet"));
     }
     inspect(steps, "tables", object("type", "TABLE_ALL"), "GET_TABLES");
     inspect(steps, "pivots", object("type", "PIVOT_TABLE_ALL"), "GET_PIVOT_TABLES");
     inspect(steps, "findings", object("type", "WORKBOOK_CURRENT"), "ANALYZE_WORKBOOK_FINDINGS");
     ObjectNode facts = GoldenSnapshots.JSON.createObjectNode();
-    facts.set("summary", summary.path("inspections"));
-    facts.set("bounds", bounds.path("inspections"));
+    facts.set("summary", summary);
+    facts.set("bounds", bounds);
     facts.set("facts", runRead(launcher, workspace, plan, "facts").path("inspections"));
     return facts;
+  }
+
+  private static List<String> sheetNames(JsonNode summary) {
+    List<String> names = new ArrayList<>();
+    summary.path("workbook").path("sheetNames").forEach(name -> names.add(name.asString()));
+    return names;
+  }
+
+  private static void inspectSheetBounds(ArrayNode steps, List<String> names) {
+    for (int index = 0; index < names.size(); index++) {
+      ObjectNode target = object("type", "SHEET_BY_NAME").put("name", names.get(index));
+      inspect(steps, "sheet-" + index, target, "GET_SHEET_SUMMARY");
+    }
   }
 
   private static void addSheetFacts(ArrayNode steps, JsonNode sheet) {
