@@ -202,6 +202,10 @@ identity, matching patched/helper sources and mixed-license attribution. Parent-
 classes retain their publisher bytes. Runtime SBOM checks include the capsule and the actual
 resolved components; source/legal content is inspected separately from component identification.
 
+For byte comparisons, use the same source commit, version, and pinned JDK identity. The release
+workflow prepares the authoritative JAR on Linux and compares those bytes with the JAR in each
+application image.
+
 The GitHub release offers the JAR, ZIP/TAR launchers, owned source archive, container source archive,
 source manifest/checksums and `SHA256SUMS`. The data-only source image at
 `ghcr.io/resoltico/gridgrind:X.Y.Z-sources` contains both source deliveries:

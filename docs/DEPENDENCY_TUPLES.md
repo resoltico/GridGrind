@@ -30,6 +30,17 @@ graph. It leaves Error Prone's compiler-private formatter API unchanged. The
 [included build](../gradle/build-logic/build.gradle.kts) declares build-plugin dependencies
 and their scoped constraints.
 
+Gradle's bundled Kotlin compiles the build scripts. The included build uses the explicitly pinned
+Kotlin JVM plugin to emit Java 27 bytecode, while its language and library API levels track
+Gradle's bundled Kotlin. JetBrains permits newer Gradle versions outside Kotlin's fully compatible
+range. Use the wrapper and exercise the included-build tests when either tool changes.
+See the [Kotlin compatibility guidance](https://kotlinlang.org/docs/whatsnew25.html#gradle).
+
+The PIT engine and Gradle adapter have separate release schedules. On Gradle 9.9.3 the adapter's
+configuration calls the deprecated `Configuration.setVisible`. Gradle schedules removal for
+Gradle 11. The [adapter upgrade issue](https://github.com/resoltico/GridGrind/issues/234) tracks
+the upstream release and the checks required to adopt it.
+
 The normal gate exercises Error Prone/NullAway, PMD, formatter provisioning, configuration-cache
 reuse, schema validation and deterministic fuzz replay. The build-logic mutation fixture runs a
 bounded real PIT campaign and checks report generation. Full mutation and active fuzz campaigns
