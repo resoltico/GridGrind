@@ -185,7 +185,10 @@ class ContainerTest {
               root, "recipe", "materialize", recipe.id(), "--workspace", materialized.toString()));
       prepareRecipeSecrets(recipe.id(), materialized);
       GoldenWorkbook.execute(
-          docker::runWorkbook, materialized, materialized.resolve(recipe.requestFileName()));
+          docker::runWorkbook,
+          materialized,
+          materialized.resolve(recipe.requestFileName()),
+          GoldenSnapshots.expectedSheets("recipes/" + recipe.id()));
     }
   }
 

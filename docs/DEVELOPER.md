@@ -68,6 +68,10 @@ branch; other refs restore read-only. Setup-gradle removes unused user-home cach
 before a permitted cache save, including after a failed build. Failed deterministic, Docker
 and contributor-container checks retain their own diagnostic reports for seven days.
 
+For optional workflow linting, actionlint 1.7.12 reports the GitHub-hosted `ubuntu-26.04` label
+as unknown. Follow [upstream runner-label support](https://github.com/rhysd/actionlint/issues/682).
+The hosted jobs exercise that label directly.
+
 Compiler outputs use Gradle's normal up-to-date tracking and stale-class cleanup. The bundled
 JAR also stays up to date locally, but is not stored in the build cache: each cached bundle
 duplicates its dependencies. Clean or changed bundles are assembled again; compile and test

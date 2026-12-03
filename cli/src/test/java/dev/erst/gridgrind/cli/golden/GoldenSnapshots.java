@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,6 +27,18 @@ final class GoldenSnapshots {
       Set.of("timestamp", "startedAt", "finishedAt", "durationMillis", "version");
 
   private GoldenSnapshots() {}
+
+  static Optional<List<String>> expectedSheets(String id) throws IOException {
+    if (Boolean.getBoolean("gridgrind.golden.update")) return Optional.empty();
+    JsonNode snapshot = JSON.readTree(Files.readString(DIRECTORY.resolve(id + ".json")));
+    JsonNode execution = snapshot.has("execution") ? snapshot.path("execution") : snapshot;
+    JsonNode names =
+        execution.path("readback").path("summary").path(0).path("workbook").path("sheetNames");
+    if (!names.isArray()) return Optional.empty();
+    List<String> sheets = new ArrayList<>();
+    names.forEach(name -> sheets.add(name.asString()));
+    return Optional.of(sheets);
+  }
 
   static void verify(String id, GoldenLauncher launcher, Path workspace, ObjectNode observation)
       throws IOException {

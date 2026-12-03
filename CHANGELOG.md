@@ -5,6 +5,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+- Maintainers can generate a verified patch for the matching Temurin image, CI binaries and release source pins.
+- Golden and container recipe checks batch workbook and sheet summaries in one persisted readback.
 - Product and build-logic bytecode now targets Java 27, matching the existing Java 27 runtime requirement.
 - Publication confirms remote state without repeating ambiguous writes, refreshes expired registry read credentials and retains redacted API and command diagnostics.
 - Engine mutation reports use the repaired native classes required by the engine tests.

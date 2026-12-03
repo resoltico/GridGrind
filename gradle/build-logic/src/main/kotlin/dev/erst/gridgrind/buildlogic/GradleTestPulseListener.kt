@@ -84,7 +84,7 @@ internal class GradleTestPulseListener(
     override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {
         synchronized(lock) {
             completedTests += 1
-            when (result.resultType) {
+            when (requireNotNull(result.resultType)) {
                 TestResult.ResultType.FAILURE -> failedTests += 1
                 TestResult.ResultType.SKIPPED -> skippedTests += 1
                 TestResult.ResultType.SUCCESS -> Unit

@@ -37,7 +37,7 @@ abstract class FuzzTask : JavaExec() {
             systemProperty("janala.includes", "dev.erst.gridgrind.core.,dev.erst.gridgrind.json.,dev.erst.gridgrind.engine.")
             systemProperty("janala.excludes", "")
             systemProperty("janala.verbose", "true")
-            val instrumentationOutput = InstrumentationOutput(standardOutput ?: System.out)
+            val instrumentationOutput = InstrumentationOutput(standardOutput)
             standardOutput = instrumentationOutput
             workingDir(files.temporary.toFile())
             jvmArgs("-javaagent:" + instrumentationAgent.singleFile.absolutePath)
