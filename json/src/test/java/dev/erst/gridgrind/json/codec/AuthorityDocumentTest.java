@@ -24,6 +24,73 @@ class AuthorityDocumentTest {
       """;
 
   @Test
+  void authorityDocumentLimitUsesActualBytesAndLeavesBorrowedStreamOpen() throws Exception {
+    int limit = GridGrindJson.MAX_AUTHORITY_DOCUMENT_BYTES;
+    byte[] document = new byte[limit + 2];
+    java.util.Arrays.fill(document, (byte) ' ');
+    byte[] valid = VALID.getBytes(StandardCharsets.UTF_8);
+    System.arraycopy(valid, 0, document, 0, valid.length);
+    Path root = Path.of(".");
+    assertEquals(
+        0,
+        GridGrindJson.readGrant(new java.io.ByteArrayInputStream(document, 0, limit), root)
+            .maxInputSnapshotBytes());
+    assertEquals(
+        0,
+        GridGrindJson.readGrant(java.util.Arrays.copyOf(document, limit), root)
+            .maxInputSnapshotBytes());
+
+    try (var bytes = new java.io.ByteArrayInputStream(document)) {
+      var closed = new java.util.concurrent.atomic.AtomicBoolean();
+      try (var stream =
+          new java.io.FilterInputStream(bytes) {
+            @Override
+            public int available() {
+              return 0;
+            }
+
+            @Override
+            public void close() {
+              closed.set(true);
+            }
+          }) {
+        var overflow =
+            assertThrows(
+                InvalidAuthorityException.class, () -> GridGrindJson.readGrant(stream, root));
+        assertEquals(AuthorityDocumentIssue.DOCUMENT_TOO_LARGE, overflow.issue());
+        assertEquals(limit, overflow.documentLocation().byteOffsetValue().orElseThrow());
+        assertEquals(1, bytes.available());
+        assertFalse(closed.get());
+      }
+      assertTrue(closed.get());
+    }
+
+    var overflow =
+        assertThrows(
+            InvalidAuthorityException.class,
+            () -> GridGrindJson.readGrant(java.util.Arrays.copyOf(document, limit + 1), root));
+    assertEquals(AuthorityDocumentIssue.DOCUMENT_TOO_LARGE, overflow.issue());
+    assertEquals(limit, overflow.documentLocation().byteOffsetValue().orElseThrow());
+    assertThrows(
+        java.io.IOException.class,
+        () ->
+            GridGrindJson.readGrant(
+                new java.io.InputStream() {
+                  @Override
+                  public int read() throws java.io.IOException {
+                    throw new java.io.IOException("synthetic read failure");
+                  }
+
+                  @Override
+                  public int read(byte[] buffer, int offset, int length)
+                      throws java.io.IOException {
+                    throw new java.io.IOException("synthetic read failure");
+                  }
+                },
+                root));
+  }
+
+  @Test
   void validExplicitAuthorityBindsWithoutFilesystemAccess() throws java.io.IOException {
     var grant =
         read(

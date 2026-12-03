@@ -1,44 +1,4 @@
-# Exclude everything by default. The Docker build assembles GridGrind from source in a multi-stage
-# build, so only the Gradle entrypoint, production modules, and legal files belong in context.
+# A source context supports the contributor target. The application uses a staged context.
 **
-
-# Root Gradle entrypoint and shared build logic.
-!build.gradle.kts
-!gradle.properties
-!gradlew
-!settings.gradle.kts
-!gradle.lockfile
-!settings-gradle.lockfile
-!gradle/
-
-# Production modules needed for :cli:shadowJar.
-!cli/
-!core/
-!json/
-!engine/
-!native-provider/
-!architecture-tests/
-
-# Asset-backed built-in recipes are copied into the CLI JAR during processResources.
-!examples/
-
-# Legal files published into the runtime image.
-!LICENSE
-!PROJECT-NOTICE.md
-!LICENSE-COMMERCIAL.md
-!NOTICE
-!PATENTS.md
-!LICENSE-APACHE-2.0
-!LICENSE-BSD-2-CLAUSE
-!LICENSE-BSD-3-CLAUSE
-
-# Drop generated and local-only state from otherwise included trees.
-.gradle/
-tmp/
-**/.local/
-**/build/
-
-# Hash-pinned container runtime/source inputs; no release payloads in build context.
 !release/
-release/*
 !release/container-runtime.properties

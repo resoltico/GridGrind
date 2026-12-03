@@ -105,18 +105,13 @@ final class ExecutionRequestPaths {
   }
 
   static String reqSourceType(WorkbookPlan request) {
-    if (request.source() instanceof WorkbookPlan.WorkbookSource.New) {
-      return "NEW";
-    }
-    return "EXISTING";
+    return dev.erst.gridgrind.core.catalog.GridGrindProtocolTypeNames.workbookSourceTypeName(
+        request.source().getClass());
   }
 
   static String reqPersistenceType(WorkbookPlan request) {
-    return switch (request.persistence()) {
-      case WorkbookPlan.WorkbookPersistence.None _ -> "NONE";
-      case WorkbookPlan.WorkbookPersistence.Overwrite _ -> "OVERWRITE";
-      case WorkbookPlan.WorkbookPersistence.SaveAs _ -> "SAVE_AS";
-    };
+    return dev.erst.gridgrind.core.catalog.GridGrindProtocolTypeNames.workbookPersistenceTypeName(
+        request.persistence().getClass());
   }
 
   static @Nullable String reqSourcePath(WorkbookPlan request, Path workingDirectory) {

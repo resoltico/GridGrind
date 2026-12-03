@@ -45,7 +45,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertTrue(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals(0, doctor.boundCalls());
     assertEquals("NEW", report.summary().orElseThrow().sourceType());
   }
@@ -64,7 +63,8 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
     byte[] requestBytes =
         requestJson(
                 "{ \"type\": \"EXISTING\", \"path\": \"input.xlsx\" }",
-                "{ \"type\": \"SAVE_AS\", \"path\": \"output.xlsx\", \"ifExists\": \"REJECT\" }",
+                "{ \"type\": \"SAVE_AS\", \"path\": \"output.xlsx\", \"ifExists\": \"REJECT\", "
+                    + "\"security\":{\"encryption\":{\"type\":\"NONE\"},\"signature\":{\"type\":\"NONE\"}}}",
                 "[]")
             .getBytes(StandardCharsets.UTF_8);
 
@@ -80,7 +80,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertTrue(report.valid());
-    assertEquals(0, doctor.directCalls());
     assertEquals(1, doctor.boundCalls());
     assertEquals(
         requestPath.getParent().toAbsolutePath().normalize(),
@@ -108,7 +107,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                   InputStream.nullInputStream());
 
       assertTrue(report.valid());
-      assertEquals(1, doctor.directCalls());
       assertEquals(0, doctor.boundCalls());
     }
   }
@@ -144,7 +142,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals(0, doctor.boundCalls());
     List<String> messages =
         report.problems().stream().map(GridGrindProblemDetail.Problem::message).toList();
@@ -174,7 +171,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertTrue(
         report.problems().stream()
             .map(GridGrindProblemDetail.Problem::message)
@@ -197,7 +193,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals(
         GridGrindProblemCode.INVALID_ENCODING, report.primaryProblem().orElseThrow().code());
   }
@@ -217,7 +212,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals(0, doctor.boundCalls());
     assertEquals(
         "Field 'request' must be a JSON object at the root",
@@ -257,7 +251,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals(0, doctor.boundCalls());
     assertEquals(
         "steps must not contain duplicate stepId values: duplicate",
@@ -285,7 +278,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals(0, doctor.boundCalls());
     assertEquals(
         List.of("source.path", "persistence.path"),
@@ -299,7 +291,7 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void diagnoseRetainsDoctorProblemsWithTheStandardInputBindingProblem() throws IOException {
+  void diagnoseStopsBeforeBoundDoctorWhenStdinIsAlreadyAssigned() throws IOException {
     RecordingDoctor doctor = new RecordingDoctor((request, inputs) -> invalidReportFor(request));
 
     RequestDoctorReport report =
@@ -318,10 +310,9 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
-    assertEquals(2, report.problems().size());
+    assertEquals(1, report.problems().size());
     assertTrue(report.problems().getFirst().message().contains("STANDARD_INPUT"));
-    assertEquals("Doctor preflight failed", report.problems().get(1).message());
+    assertEquals(0, doctor.boundCalls());
   }
 
   @Test
@@ -345,7 +336,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                 InputStream.nullInputStream());
 
     assertFalse(report.valid());
-    assertEquals(1, doctor.directCalls());
     assertEquals("EXISTING", report.summary().orElseThrow().sourceType());
     assertEquals("OVERWRITE", report.summary().orElseThrow().persistenceType());
   }
@@ -407,7 +397,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
   private static final class RecordingDoctor implements GridGrindRequestDoctor {
     private final BiFunction<WorkbookPlan, Optional<GridGrindRequestInputs>, RequestDoctorReport>
         responder;
-    private int directCalls;
     private int boundCalls;
     private Optional<GridGrindRequestInputs> lastInputs = Optional.empty();
 
@@ -418,44 +407,11 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
 
     @Override
     public RequestDoctorReport diagnose(
-        dev.erst.gridgrind.core.problem.RequestIntake analysis,
-        dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput requestInput) {
-      directCalls++;
-      if (!analysis.isBindable()) {
-        return RequestDoctorReport.invalid(
-            Optional.empty(),
-            List.of(),
-            dev.erst.gridgrind.engine.api.GridGrindRequestAnalysisProblems.project(
-                analysis, requestInput));
-      }
-      return responder.apply(analysis.requireCompletePlan(), Optional.empty());
-    }
-
-    @Override
-    public RequestDoctorReport diagnose(
-        dev.erst.gridgrind.core.problem.RequestIntake analysis,
-        dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput requestInput,
+        dev.erst.gridgrind.engine.api.GridGrindAdmission.Admitted admitted,
         GridGrindRequestInputs inputs) {
       boundCalls++;
       lastInputs = Optional.of(inputs);
-      return responder.apply(analysis.requireCompletePlan(), lastInputs);
-    }
-
-    @Override
-    public RequestDoctorReport diagnose(WorkbookPlan request) {
-      directCalls++;
-      return responder.apply(request, Optional.empty());
-    }
-
-    @Override
-    public RequestDoctorReport diagnose(WorkbookPlan request, GridGrindRequestInputs inputs) {
-      boundCalls++;
-      lastInputs = Optional.of(inputs);
-      return responder.apply(request, lastInputs);
-    }
-
-    private int directCalls() {
-      return directCalls;
+      return responder.apply(admitted.plan(), lastInputs);
     }
 
     private int boundCalls() {

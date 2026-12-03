@@ -21,6 +21,22 @@ public interface ProblemContextRequestSurfaces {
       return new Known(sourceType, persistenceType);
     }
 
+    /** Returns the core-declared source and persistence names for a complete plan. */
+    static Known forPlan(dev.erst.gridgrind.core.plan.WorkbookPlan plan) {
+      return forSourceAndPersistence(plan.source(), plan.persistence());
+    }
+
+    /** Returns the source and persistence names for already bound fragments. */
+    static Known forSourceAndPersistence(
+        dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookSource source,
+        dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence persistence) {
+      return new Known(
+          dev.erst.gridgrind.core.catalog.GridGrindProtocolTypeNames.workbookSourceTypeName(
+              source.getClass()),
+          dev.erst.gridgrind.core.catalog.GridGrindProtocolTypeNames.workbookPersistenceTypeName(
+              persistence.getClass()));
+    }
+
     /** Returns the known request-shape facts when decoding reached that point. */
     default Optional<Known> known() {
       return switch (this) {

@@ -37,7 +37,8 @@ abstract class FuzzTask : JavaExec() {
             systemProperty("janala.includes", "dev.erst.gridgrind.core.,dev.erst.gridgrind.json.,dev.erst.gridgrind.engine.")
             systemProperty("janala.excludes", "")
             systemProperty("janala.verbose", "true")
-            val instrumentationOutput = InstrumentationOutput(standardOutput)
+            // JavaExec can leave its stdout unset when the process uses Gradle's console.
+            val instrumentationOutput = InstrumentationOutput(standardOutput ?: System.out)
             standardOutput = instrumentationOutput
             workingDir(files.temporary.toFile())
             jvmArgs("-javaagent:" + instrumentationAgent.singleFile.absolutePath)

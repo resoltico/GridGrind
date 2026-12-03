@@ -110,24 +110,25 @@ and TestKit for actual Gradle executions.
 
 Regenerate JSON examples from the pure recipe registry with:
 
-    ./gradlew :cli:writeRepositoryExamples
+    ./gradlew writeRepositoryExamples
 
 The committed binary recipe assets are fixed test inputs, including the separately audited
 Apache POI Custom XML fixture. Changes to those assets require reviewing their provenance,
 NOTICE and packaging checks.
 
-Regenerate exchanged-document schemas with:
-
-    ./gradlew :json:generateSchemas
-
 Reference verification checks committed output without rewriting it. Tests verify examples,
 schemas, documentation links and transport behavior. Generate reference pages, limits and
-problem descriptions from metadata with:
+problem descriptions and the exchanged-document schemas from metadata with:
 
-    ./gradlew :cli:generateReferenceDocs
+    ./gradlew generateReferenceDocs
 
 Use `./gradlew verifyGeneratedDocs` to check committed references and schemas without rewriting
-them. Generated workbooks belong in build or test-owned temporary directories.
+them, and to check the registry-owned example requests. The tooling runs with core and JSON
+only. A Markdown page in the reference directory can be retired automatically when it starts
+with the generated marker. Example files outside the registry are left alone.
+Generated workbooks belong in build or test-owned temporary directories.
+
+See [Java 27 qualification](JAVA_27_QUALIFICATION.md) for strict launch and performance checks.
 
 ## Toolchain and dependencies
 

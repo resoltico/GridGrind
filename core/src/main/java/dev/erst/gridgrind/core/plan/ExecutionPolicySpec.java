@@ -14,7 +14,7 @@ import java.util.Objects;
 @CatalogType(
     id = "ExecutionPolicySpec",
     summary =
-        "Optional request execution policy covering execution.mode, execution.journal, execution.calculation, and execution.assertionMode. Omit execution when the standard FULL_XSSF / SUMMARY / DO_NOT_CALCULATE / FAIL_FAST policy is intended, and omit any nested execution field that should keep its own default.",
+        "Optional request execution policy covering execution.mode, execution.journal, execution.calculation, and execution.assertionMode. Omit execution to use the declared defaults for all four fields. Omit a nested field to keep its declared default.",
     displayOrder = 9)
 public record ExecutionPolicySpec(
     @ProtocolField(optional = true)

@@ -11,8 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.erst.gridgrind.cli.command.GridGrindCliTestSupport;
 import dev.erst.gridgrind.core.grant.AcceptancePolicy;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
-import dev.erst.gridgrind.core.plan.WorkbookPlan;
-import dev.erst.gridgrind.json.codec.GridGrindJson;
 import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -92,7 +90,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
             Optional.empty(),
             Optional.of(grantPath),
             Optional.empty(),
-            dev.erst.gridgrind.core.catalog.GridGrindProtocolCatalog.requestTemplate(),
+            false,
             java.io.InputStream.nullInputStream())) {
       tempRoot = bindings.inputs().tempRoot();
 
@@ -115,7 +113,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
             Optional.of(explicitParent),
             Optional.of(grantPath),
             Optional.empty(),
-            dev.erst.gridgrind.core.catalog.GridGrindProtocolCatalog.requestTemplate(),
+            false,
             java.io.InputStream.nullInputStream())) {
       assertTrue(Files.isDirectory(bindings.inputs().tempRoot()));
     }
@@ -184,7 +182,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
             Optional.empty(),
             Optional.empty(),
             Optional.empty(),
-            standardInputRequest(),
+            true,
             new ByteArrayInputStream(standardInput))) {
       assertArrayEquals(
           standardInput,
@@ -211,7 +209,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
             Optional.empty(),
             Optional.empty(),
             Optional.of(provider),
-            standardInputRequest(),
+            true,
             new ByteArrayInputStream(standardInput))) {
       assertArrayEquals(
           standardInput,
@@ -245,7 +243,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
                       Optional.of(scratchParent),
                       Optional.of(missingGrant),
                       Optional.empty(),
-                      standardInputRequest(),
+                      true,
                       InputStream.nullInputStream()));
 
       assertEquals(missingGrant, exception.authorityPath());
@@ -275,7 +273,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
                       Optional.of(scratchParent),
                       Optional.empty(),
                       Optional.of(missingProvider),
-                      standardInputRequest(),
+                      true,
                       InputStream.nullInputStream()));
 
       assertEquals(missingProvider.toString(), exception.referenceId());
@@ -296,27 +294,6 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
             new AcceptancePolicy.MinimumOnly());
     Files.write(grantPath, dev.erst.gridgrind.cli.render.GridGrindCliJson.writeBytes(grant));
     return grantPath;
-  }
-
-  private static WorkbookPlan standardInputRequest() {
-    return GridGrindJson.analyzeRequest(
-            minimalRequestJson(
-                    "{ \"type\": \"NEW\" }",
-                    "{ \"type\": \"NONE\" }",
-                    """
-                    [
-                      {
-                        "stepId": "set-title",
-                        "target": { "type": "CELL_BY_ADDRESS", "sheetName": "Budget", "address": "A1" },
-                        "action": {
-                          "type": "SET_CELL",
-                          "value": { "type": "TEXT", "value": { "type": "STANDARD_INPUT" } }
-                        }
-                      }
-                    ]
-                    """)
-                .getBytes(StandardCharsets.UTF_8))
-        .requireCompletePlan();
   }
 
   private static void restoreSystemTempProperty(String previous) {

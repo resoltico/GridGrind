@@ -22,6 +22,49 @@ import org.junit.jupiter.api.Test;
 /** Help, version, and documentation integration tests for GridGrindCli. */
 class GridGrindCliHelpTextTest extends GridGrindCliTestSupport {
   @Test
+  void helpCatalogAndSchemaProjectTheCanonicalWorkbookAndHyperlinkDescriptions()
+      throws IOException {
+    var catalog = dev.erst.gridgrind.core.catalog.GridGrindProtocolCatalog.catalog();
+    var help = HelpProtocol.request().lines();
+    var schema =
+        dev.erst.gridgrind.json.codec.GridGrindJsonMapperSupport.JSON_MAPPER.readTree(
+            dev.erst.gridgrind.json.schema.JsonSchemas.document(
+                dev.erst.gridgrind.json.schema.JsonSchemas.Document.REQUEST));
+    for (Class<?> type :
+        java.util.List.of(
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookSource.New.class,
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookSource.ExistingFile.class,
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.None.class,
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.SaveAs.class,
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.Overwrite.class)) {
+      var owner = type.getAnnotation(dev.erst.gridgrind.core.metadata.Variant.class);
+      assertTrue(help.stream().anyMatch(line -> line.endsWith(owner.summary())), owner.id());
+      assertEquals(
+          owner.summary(),
+          java.util.stream.Stream.concat(
+                  catalog.sourceTypes().stream(), catalog.persistenceTypes().stream())
+              .filter(entry -> entry.id().equals(owner.id()))
+              .findFirst()
+              .orElseThrow()
+              .summary());
+      assertEquals(
+          owner.summary(),
+          schema.path("$defs").path(type.getName()).path("description").asString());
+    }
+    String relativePath =
+        dev.erst.gridgrind.core.model.value.HyperlinkTarget.File.RELATIVE_PATH_SUMMARY;
+    assertTrue(help.contains(relativePath));
+    assertEquals(relativePath, catalog.note("fileHyperlinkRelativePathRule").orElseThrow().text());
+    assertTrue(
+        schema
+            .path("$defs")
+            .path(dev.erst.gridgrind.core.model.value.HyperlinkTarget.File.class.getName())
+            .path("description")
+            .asString()
+            .contains(relativePath));
+  }
+
+  @Test
   void bundledProductPropertiesMatchBuildInputs() throws IOException {
     Properties properties = new Properties();
     try (InputStream inputStream =

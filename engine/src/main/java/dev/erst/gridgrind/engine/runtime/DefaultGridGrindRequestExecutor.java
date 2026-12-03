@@ -6,16 +6,18 @@ import dev.erst.gridgrind.core.problem.GridGrindProblemDetail;
 import dev.erst.gridgrind.core.problem.RequestWarning;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.core.vocabulary.ProtocolVersion;
+import dev.erst.gridgrind.engine.api.GridGrindAdmission.Admitted;
+import dev.erst.gridgrind.engine.api.GridGrindEngine;
+import dev.erst.gridgrind.engine.api.GridGrindProgressSink;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import dev.erst.gridgrind.engine.poi.NativeInvocationContext;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /** Default request executor that applies one GridGrind workflow against the workbook core. */
 public final class DefaultGridGrindRequestExecutor implements GridGrindRequestExecutor {
   private final DefaultGridGrindRequestExecutorDependencies dependencies;
-  private final StaticRequestValidator staticValidator;
   private final NativeInvocationContext nativeContext;
   private final ExecutionResults responseSupport;
 
@@ -30,7 +32,6 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
       NativeInvocationContext nativeContext) {
     this.nativeContext = Objects.requireNonNull(nativeContext);
     this.dependencies = Objects.requireNonNull(dependencies, "dependencies must not be null");
-    this.staticValidator = new StaticRequestValidator();
     this.responseSupport =
         new ExecutionResults(
             this.dependencies.workbookCloser(), this.dependencies.readableWorkbookCloser());
@@ -40,15 +41,43 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
   @Override
   public WorkbookResult execute(
       WorkbookPlan request, ExecutionInputBindings bindings, ExecutionProgressSink sink) {
-    return execute(request, bindings, sink, Optional.empty());
+    var decision = GridGrindEngine.admit(request);
+    if (decision instanceof Admitted admitted) return execute(admitted, bindings, sink);
+    try (nativeContext) {
+      return refuse(
+          request,
+          decision.report().problems().getFirst(),
+          bindings.workingDirectory(),
+          sink::emit);
+    }
   }
 
-  /** Executes one request while retaining raw-request locations for preflight diagnostics. */
-  public WorkbookResult execute(
+  /** Preserves the validation phase and final result for a statically refused complete plan. */
+  public static WorkbookResult refuse(
       WorkbookPlan request,
-      ExecutionInputBindings bindings,
-      ExecutionProgressSink sink,
-      Optional<dev.erst.gridgrind.core.problem.RequestIntake> analysis) {
+      GridGrindProblemDetail.Problem problem,
+      Path directory,
+      GridGrindProgressSink sink) {
+    var journal = ExecutionJournalRecorder.start(request, sink::emit, directory);
+    journal.beginValidation().fail(problem.code());
+    var result =
+        ExecutionResults.failureResponse(
+            request.protocolVersion(),
+            journal,
+            request,
+            CalculationPolicyExecutor.notRequestedReport(request.calculationPolicy()),
+            problem,
+            null,
+            null);
+    return withRunDiagnostics(
+        withJournal(result, journal.completePlan(result, request.steps().size())),
+        journal.diagnostics());
+  }
+
+  /** Executes a statically admitted request with its original input locations. */
+  public WorkbookResult execute(
+      Admitted admitted, ExecutionInputBindings bindings, ExecutionProgressSink sink) {
+    WorkbookPlan request = admitted.plan();
     nativeContext.requireOpen();
     ExecutionInputBindings runBindings = Objects.requireNonNull(bindings).forRun();
     ExecutionJournalRecorder journal =
@@ -58,7 +87,7 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
         () -> {
           WorkbookResult result;
           try {
-            result = executeRun(request, runBindings, analysis, journal);
+            result = executeRun(admitted, runBindings, journal);
             result = withEstablishedFacts(result, request, runBindings.session());
           } catch (RuntimeException | Error failure) {
             try {
@@ -102,14 +131,10 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
   }
 
   private WorkbookResult executeRun(
-      WorkbookPlan request,
-      ExecutionInputBindings bindings,
-      Optional<dev.erst.gridgrind.core.problem.RequestIntake> analysis,
-      ExecutionJournalRecorder journal) {
-    WorkbookPlan authoredRequest = Objects.requireNonNull(request, "request must not be null");
+      Admitted admitted, ExecutionInputBindings bindings, ExecutionJournalRecorder journal) {
+    WorkbookPlan authoredRequest = admitted.plan();
     ExecutionInputBindings executionBindings =
         Objects.requireNonNull(bindings, "bindings must not be null");
-    Objects.requireNonNull(analysis, "analysis must not be null");
     TempFileFactory tempFileFactory = executionBindings.tempFileFactory();
     WorkbookLifecycle workbookSupport = new WorkbookLifecycle(tempFileFactory);
     StepExecution stepSupport = stepSupport(this.dependencies, tempFileFactory, executionBindings);
@@ -130,27 +155,9 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
             workbookSupport, calculationSupport, stepSupport, tempFileFactory);
     ProtocolVersion protocolVersion = authoredRequest.protocolVersion();
 
-    ExecutionJournalRecorder.PhaseHandle validationPhase = journal.beginValidation();
-    Optional<GridGrindProblemDetail.Problem> validationError =
-        staticValidator.validate(authoredRequest).stream().findFirst();
-    if (validationError.isPresent()) {
-      validationPhase.fail(validationError.get().code());
-      return ExecutionResults.failureResponse(
-          protocolVersion,
-          journal,
-          authoredRequest,
-          CalculationPolicyExecutor.notRequestedReport(authoredRequest.calculationPolicy()),
-          validationError.get(),
-          null,
-          null);
-    }
-    validationPhase.succeed();
-
+    journal.beginValidation().succeed();
     ExecutionJournalRecorder.PhaseHandle inputResolutionPhase = journal.beginInputResolution();
-    RequestPreflight.Result preflight =
-        analysis
-            .map(value -> RequestPreflight.verify(authoredRequest, executionBindings, value))
-            .orElseGet(() -> RequestPreflight.verify(authoredRequest, executionBindings));
+    RequestPreflight.Result preflight = RequestPreflight.verify(admitted, executionBindings);
     if (!preflight.problems().isEmpty()) {
       GridGrindProblemDetail.Problem problem = preflight.problems().getFirst();
       inputResolutionPhase.fail(problem.code());

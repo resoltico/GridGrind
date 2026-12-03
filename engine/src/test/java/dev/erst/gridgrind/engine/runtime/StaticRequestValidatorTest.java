@@ -30,7 +30,6 @@ import org.junit.jupiter.api.Test;
 
 /** Verifies static request validation retains every independently provable authored violation. */
 class StaticRequestValidatorTest {
-  private final StaticRequestValidator validator = new StaticRequestValidator();
 
   @Test
   void retainsEquivalentStreamingWriteFailuresInAuthoredStepOrder() {
@@ -49,7 +48,9 @@ class StaticRequestValidatorTest {
                 setCell("set-second", "A2")));
 
     List<String> messages =
-        validator.validate(request).stream().map(GridGrindProblemDetail.Problem::message).toList();
+        StaticRequestValidator.validate(request).stream()
+            .map(GridGrindProblemDetail.Problem::message)
+            .toList();
     String unsupportedSetCell =
         BackendCapabilities.streamingWrite().unsupportedActionMessage("SET_CELL");
 
@@ -74,7 +75,7 @@ class StaticRequestValidatorTest {
                     new WorkbookSelector.Current(),
                     new WorkbookMutationAction.EnsureSheet())));
 
-    List<GridGrindProblemDetail.Problem> problems = validator.validate(request);
+    List<GridGrindProblemDetail.Problem> problems = StaticRequestValidator.validate(request);
 
     assertEquals(2, problems.size());
     assertEquals(
@@ -116,7 +117,8 @@ class StaticRequestValidatorTest {
                 .getBytes(StandardCharsets.UTF_8));
 
     List<GridGrindProblemDetail.Problem> problems =
-        validator.validate(analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
+        StaticRequestValidator.validate(
+            analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
 
     assertEquals(2, problems.size());
     assertEquals(
@@ -160,7 +162,8 @@ class StaticRequestValidatorTest {
                 .getBytes(StandardCharsets.UTF_8));
 
     List<GridGrindProblemDetail.Problem> problems =
-        validator.validate(analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
+        StaticRequestValidator.validate(
+            analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
 
     assertEquals(2, problems.size());
     assertEquals("Missing required field 'steps[0].target'", problems.getFirst().message());
@@ -191,7 +194,8 @@ class StaticRequestValidatorTest {
                 .getBytes(StandardCharsets.UTF_8));
 
     List<GridGrindProblemDetail.Problem> problems =
-        validator.validate(analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
+        StaticRequestValidator.validate(
+            analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
 
     assertEquals(
         List.of(
@@ -234,7 +238,8 @@ class StaticRequestValidatorTest {
                 .getBytes(StandardCharsets.UTF_8));
 
     List<GridGrindProblemDetail.Problem> problems =
-        validator.validate(analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
+        StaticRequestValidator.validate(
+            analysis, ProblemContextRequestSurfaces.RequestInput.standardInput());
 
     assertEquals(2, problems.size());
     assertEquals(
@@ -320,7 +325,7 @@ class StaticRequestValidatorTest {
                     new CellMutationAction.SetCell(new CellValueSpec.NumberValue(1.0)))));
 
     List<GridGrindProblemDetail.Problem> rootProblems =
-        validator.validate(
+        StaticRequestValidator.validate(
             missingRootFragments, ProblemContextRequestSurfaces.RequestInput.standardInput());
 
     assertEquals(3, rootProblems.size());
@@ -330,23 +335,23 @@ class StaticRequestValidatorTest {
         ProblemContextRequestSurfaces.RequestShape.Unknown.class, targetViolation.request());
     assertEquals(
         1,
-        validator
-            .validate(missingExecution, ProblemContextRequestSurfaces.RequestInput.standardInput())
+        StaticRequestValidator.validate(
+                missingExecution, ProblemContextRequestSurfaces.RequestInput.standardInput())
             .size());
     assertEquals(
         1,
-        validator
-            .validate(missingSteps, ProblemContextRequestSurfaces.RequestInput.standardInput())
+        StaticRequestValidator.validate(
+                missingSteps, ProblemContextRequestSurfaces.RequestInput.standardInput())
             .size());
     assertEquals(
         2,
-        validator
-            .validate(
+        StaticRequestValidator.validate(
                 missingPersistence, ProblemContextRequestSurfaces.RequestInput.standardInput())
             .size());
     ProblemContext.ValidateRequest saveAsViolation =
         assertInstanceOf(
-            ProblemContext.ValidateRequest.class, validator.validate(saveAs).getFirst().context());
+            ProblemContext.ValidateRequest.class,
+            StaticRequestValidator.validate(saveAs).getFirst().context());
     assertEquals("SAVE_AS", saveAsViolation.request().persistenceTypeValue().orElseThrow());
     assertTrue(saveAsViolation.json().isEmpty());
   }

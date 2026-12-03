@@ -4,9 +4,9 @@ import dev.erst.gridgrind.cli.io.CliExecutionBindingsFactory;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestShape;
-import dev.erst.gridgrind.core.problem.RequestIntake;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.core.result.WorkbookResults;
+import dev.erst.gridgrind.engine.api.GridGrindAdmission.Admitted;
 import dev.erst.gridgrind.engine.api.GridGrindProblems;
 import dev.erst.gridgrind.engine.api.GridGrindProgressSink;
 import dev.erst.gridgrind.engine.api.GridGrindRequestExecutor;
@@ -29,14 +29,10 @@ final class CliExecutionFailureSupport {
    * establish that publication was unattempted.
    */
   static WorkbookResult executeStarted(
-      GridGrindRequestExecutor requestExecutor,
-      WorkbookPlan request,
-      RequestIntake analysis,
-      ExecutionInputs executionInputs)
+      GridGrindRequestExecutor requestExecutor, Admitted admitted, ExecutionInputs executionInputs)
       throws IOException {
     Objects.requireNonNull(requestExecutor, "requestExecutor must not be null");
-    Objects.requireNonNull(request, "request must not be null");
-    Objects.requireNonNull(analysis, "analysis must not be null");
+    WorkbookPlan request = admitted.plan();
     ExecutionInputs inputs =
         Objects.requireNonNull(executionInputs, "executionInputs must not be null");
     CliExecutionBindingsFactory.ManagedRequestInputs bindings =
@@ -46,7 +42,7 @@ final class CliExecutionFailureSupport {
             inputs.tempRootPath(),
             inputs.grantPath(),
             inputs.secretsProviderPath(),
-            request,
+            admitted.requiresStandardInput(),
             inputs.stdin());
     return executeBound(
         request,
@@ -54,7 +50,7 @@ final class CliExecutionFailureSupport {
         bindings,
         () ->
             Objects.requireNonNull(
-                requestExecutor.execute(analysis, bindings.inputs(), inputs.progressSink()),
+                requestExecutor.execute(admitted, bindings.inputs(), inputs.progressSink()),
                 "requestExecutor must not return null"));
   }
 
@@ -134,16 +130,7 @@ final class CliExecutionFailureSupport {
   }
 
   private static RequestShape requestShape(WorkbookPlan request) {
-    return RequestShape.known(
-        switch (request.source()) {
-          case WorkbookPlan.WorkbookSource.New _ -> "NEW";
-          case WorkbookPlan.WorkbookSource.ExistingFile _ -> "EXISTING";
-        },
-        switch (request.persistence()) {
-          case WorkbookPlan.WorkbookPersistence.None _ -> "NONE";
-          case WorkbookPlan.WorkbookPersistence.Overwrite _ -> "OVERWRITE";
-          case WorkbookPlan.WorkbookPersistence.SaveAs _ -> "SAVE_AS";
-        });
+    return RequestShape.forPlan(request);
   }
 
   record ExecutionInputs(

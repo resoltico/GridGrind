@@ -2,7 +2,8 @@
 
 The public product modules are core, json, engine and cli. The resource-only native-provider
 project supplies the private runtime capsule and explicit compiler views. Architecture-tests
-verifies compiled boundaries; fuzz is a root test source set.
+verifies compiled boundaries. The root reference tooling runs in a named module that reads
+core and JSON. Fuzz is a separate root test source set.
 
     core <- json <- cli
       ^---- engine <- cli
@@ -18,8 +19,8 @@ Engine admits a plan, binds only authorized inputs, resolves semantic selectors 
 targets and executes core operations. Native POI/OOXML mechanics stay in unexported engine
 integration packages. Only engine.api is exported. Execution backends consume the canonical plan and
 publish capabilities from one pure declaration; routing, validation and help use that declaration.
-Each invocation owns an isolated native provider realm, fixed formatting context and admitted
-scratch resources. Parent-classpath POI classes and embedding-host defaults remain unchanged.
+Static admission runs outside the provider realm. Each bound invocation owns an isolated
+native provider realm, fixed formatting context and admitted scratch resources. Parent-classpath POI classes and embedding-host defaults remain unchanged.
 The [capsule producer](../native-provider/README.md) owns source-pinned repairs, provenance and
 matching source/legal resources; the engine owns loading and lifetime.
 

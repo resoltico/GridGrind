@@ -2,7 +2,6 @@ package dev.erst.gridgrind.cli.io;
 
 import dev.erst.gridgrind.cli.command.CliPathArguments;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
-import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.engine.api.GridGrindRequestInputs;
 import dev.erst.gridgrind.engine.api.GridGrindRequestRequirements;
 import java.io.IOException;
@@ -26,7 +25,7 @@ public final class CliExecutionBindingsFactory {
       Optional<Path> tempRootPath,
       Optional<Path> grantPath,
       Optional<Path> secretsProviderPath,
-      WorkbookPlan request,
+      boolean requestPayloadRequired,
       InputStream stdin)
       throws IOException {
     Objects.requireNonNull(requestPath, "requestPath must not be null");
@@ -34,11 +33,19 @@ public final class CliExecutionBindingsFactory {
     Objects.requireNonNull(tempRootPath, "tempRootPath must not be null");
     Objects.requireNonNull(grantPath, "grantPath must not be null");
     Objects.requireNonNull(secretsProviderPath, "secretsProviderPath must not be null");
-    Objects.requireNonNull(request, "request must not be null");
     Objects.requireNonNull(stdin, "stdin must not be null");
+    boolean stdinAssignedToRequest = CliPathArguments.isStandardInputPath(requestPath);
+    if (stdinAssignedToRequest && requestPayloadRequired) throw new StandardInputAlreadyAssigned();
+
     Path workingDirectory = executionWorkingDirectory(requestPath, executionRootPath);
     ExecutionGrant executionGrant =
         grantPath.isPresent() ? readAuthority(grantPath.orElseThrow()) : ExecutionGrant.denied();
+    boolean payloadRequired =
+        requestPayloadRequired
+            || GridGrindRequestRequirements.requiresStandardInput(executionGrant);
+    if (stdinAssignedToRequest && payloadRequired) {
+      throw new StandardInputAlreadyAssigned();
+    }
     Optional<CliFileSecretResolver> secretResolver =
         secretsProviderPath.map(path -> {
           try {
@@ -60,8 +67,7 @@ public final class CliExecutionBindingsFactory {
     }
     try {
       GridGrindRequestInputs inputs;
-      if (GridGrindRequestRequirements.requiresStandardInput(request)
-          || GridGrindRequestRequirements.requiresStandardInput(executionGrant)) {
+      if (payloadRequired) {
         dev.erst.gridgrind.engine.api.GridGrindPayloadOpener payload =
             () ->
                 new java.io.FilterInputStream(stdin) {
@@ -99,11 +105,17 @@ public final class CliExecutionBindingsFactory {
     }
   }
 
+  /** The request document has already used the stream required by an authored payload. */
+  public static final class StandardInputAlreadyAssigned extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    private StandardInputAlreadyAssigned() {}
+  }
+
   private static ExecutionGrant readAuthority(Path supplied) throws IOException {
     Path path = supplied.toAbsolutePath().normalize();
-    try {
-      return dev.erst.gridgrind.json.codec.GridGrindJson.readGrant(
-          Files.readAllBytes(path), Path.of(""));
+    try (InputStream authority = openAuthorityFile(path)) {
+      return dev.erst.gridgrind.json.codec.GridGrindJson.readGrant(authority, Path.of(""));
     } catch (dev.erst.gridgrind.core.problem.InvalidAuthorityException refusal) {
       throw new CliAuthorityDocumentException(path, refusal);
     } catch (IOException io) {
@@ -111,6 +123,15 @@ public final class CliExecutionBindingsFactory {
     } catch (RuntimeException unexpected) {
       throw new CliAuthorityUnexpectedException(path, unexpected);
     }
+  }
+
+  private static InputStream openAuthorityFile(Path path) throws IOException {
+    // Authority is a host-selected path. Follow symlinks as before and qualify their target.
+    if (!Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class)
+        .isRegularFile()) {
+      throw new IOException("Authority path is not a regular file.");
+    }
+    return Files.newInputStream(path);
   }
 
   static Path executionWorkingDirectory(

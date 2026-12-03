@@ -53,7 +53,7 @@ Attach an email target without the mailto: prefix.
 
 ## FILE
 
-Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string.
+Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string. Relative FILE hyperlink paths resolve against the saved workbook's directory when it is available.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Attach a local or shared file path. Accepts plain paths or file: URIs and normal
 ```json
 {
   "id" : "FILE",
-  "summary" : "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string.",
+  "summary" : "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string. Relative FILE hyperlink paths resolve against the saved workbook's directory when it is available.",
   "fields" : [ {
     "name" : "path",
     "requirement" : "REQUIRED",

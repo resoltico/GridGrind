@@ -9,10 +9,13 @@ Admission validates structure and defaults before binding request-owned paths. T
 pipeline decodes UTF-8, recovers syntax and independent structural findings, and constructs each
 valid canonical fragment once. Omission defaults apply to legitimately absent fields; malformed,
 duplicate-owned and explicit-null fields cannot acquire executable values through recovery.
-Doctor retains safe independent fragments without applying workbook mutations. Static plan refusals
-stop acquisition; after static admission, authorized input and source checks retain independent
-findings. The sole preparation factory enforces static rules before opening inputs, independently
-of the caller's validation-phase telemetry.
+Doctor retains independently valid fragments for diagnosis. A static refusal stops before
+host input qualification or native provider initialization. Java callers can use
+`GridGrindEngine.admit` with a canonical plan or tolerant intake to obtain a partial
+diagnosis, a refusal for a complete plan, or a statically admitted request with its
+authored locations. Each admission can enter bound diagnosis or execution once. Host
+inputs and authorization are checked during that invocation. Static doctor needs no
+native capsule. Bound preflight retains independent input and source findings.
 
 ## Paths and secrets
 
@@ -40,7 +43,15 @@ unknown, malformed and explicit-null fields and trailing roots as a whole. Inval
 `INVALID_AUTHORITY` with `READ_AUTHORITY` context, the selected grant file and reliable JSON
 coordinates. CLI run and doctor reject it before workbook execution with exit 2; they accept no
 partial or default authority. A valid insufficient grant instead yields `AUTHORITY_DENIED`.
-Authority file access failures remain I/O failures; unknown reader/provider defects remain internal.
+The JSON authority boundary limits each document to 16 MiB (16,777,216 bytes). For
+a stream it reads no more than one byte past the limit and reports the offset of that
+first excess byte. The caller retains ownership of borrowed streams. The CLI qualifies the
+regular-file target of the host-selected authority path before opening it. The host owns the
+path and must keep it stable during the read. An unavailable or nonregular authority path
+is an I/O failure in `READ_AUTHORITY` context. Unknown reader and provider defects remain internal.
+When the request uses stdin, a plan payload conflict is refused before authority intake.
+A grant-only payload conflict is refused after authority parsing and before secret, scratch
+or workbook acquisition.
 
 Secret references are resolved by the trusted host and separately allowed by the grant.
 The CLI file provider reads each no-follow leaf through EOF, rejecting more than 65,536 bytes

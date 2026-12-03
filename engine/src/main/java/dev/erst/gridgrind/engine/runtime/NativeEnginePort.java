@@ -1,16 +1,13 @@
 package dev.erst.gridgrind.engine.runtime;
 
-import dev.erst.gridgrind.core.plan.WorkbookPlan;
-import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput;
 import dev.erst.gridgrind.core.problem.RequestDoctorReport;
-import dev.erst.gridgrind.core.problem.RequestIntake;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.core.semantics.ExecutionConventions;
+import dev.erst.gridgrind.engine.api.GridGrindAdmission.Admitted;
 import dev.erst.gridgrind.engine.api.GridGrindProgressSink;
 import dev.erst.gridgrind.engine.api.GridGrindRequestInputs;
 import dev.erst.gridgrind.engine.poi.NativeInvocationContext;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 /** One owned native invocation, reached exclusively through the shared published ports. */
@@ -45,21 +42,8 @@ public final class NativeEnginePort
 
   @Override
   public WorkbookResult execute(
-      WorkbookPlan request, GridGrindRequestInputs inputs, GridGrindProgressSink sink) {
-    return executeOwned(() ->
-        executor.execute(
-            Objects.requireNonNull(request), inputs(inputs), Objects.requireNonNull(sink)::emit));
-  }
-
-  @Override
-  public WorkbookResult execute(
-      RequestIntake analysis, GridGrindRequestInputs inputs, GridGrindProgressSink sink) {
-    return executeOwned(() ->
-        executor.execute(
-            Objects.requireNonNull(analysis).requireCompletePlan(),
-            inputs(inputs),
-            Objects.requireNonNull(sink)::emit,
-            Optional.of(analysis)));
+      Admitted admitted, GridGrindRequestInputs inputs, GridGrindProgressSink sink) {
+    return executeOwned(() -> executor.execute(admitted, inputs(inputs), sink::emit));
   }
 
   private WorkbookResult executeOwned(Supplier<WorkbookResult> work) {
@@ -73,24 +57,8 @@ public final class NativeEnginePort
   }
 
   @Override
-  public RequestDoctorReport diagnose(RequestIntake analysis, RequestInput input) {
-    return diagnoseOwned(() -> doctor.diagnose(analysis, input));
-  }
-
-  @Override
-  public RequestDoctorReport diagnose(
-      RequestIntake analysis, RequestInput input, GridGrindRequestInputs inputs) {
-    return diagnoseOwned(() -> doctor.diagnose(analysis, input, inputs(inputs)));
-  }
-
-  @Override
-  public RequestDoctorReport diagnose(WorkbookPlan request) {
-    return diagnoseOwned(() -> doctor.diagnose(request));
-  }
-
-  @Override
-  public RequestDoctorReport diagnose(WorkbookPlan request, GridGrindRequestInputs inputs) {
-    return diagnoseOwned(() -> doctor.diagnose(request, inputs(inputs)));
+  public RequestDoctorReport diagnose(Admitted admitted, GridGrindRequestInputs inputs) {
+    return diagnoseOwned(() -> doctor.diagnose(admitted, inputs(inputs)));
   }
 
   private RequestDoctorReport diagnoseOwned(Supplier<RequestDoctorReport> work) {

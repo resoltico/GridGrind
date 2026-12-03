@@ -237,7 +237,7 @@ class GridGrindCliResponseReservationTest {
     GridGrindCli failingCli =
         GridGrindCli.forTesting((request, bindings, progress) ->
             CliExecutionFailureSupport.failureBeforeExecution(
-                request, new IllegalStateException("failed")));
+                request.plan(), new IllegalStateException("failed")));
     ByteArrayOutputStream executionStdout = new ByteArrayOutputStream();
     int executionExitCode =
         failingCli.run(

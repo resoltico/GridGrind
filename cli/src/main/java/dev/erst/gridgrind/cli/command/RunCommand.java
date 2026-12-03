@@ -1,21 +1,25 @@
 package dev.erst.gridgrind.cli.command;
 
+import dev.erst.gridgrind.cli.io.CliAuthorityDocumentException;
+import dev.erst.gridgrind.cli.io.CliAuthorityIOException;
+import dev.erst.gridgrind.cli.io.CliAuthorityUnexpectedException;
+import dev.erst.gridgrind.cli.io.CliExecutionBindingsFactory.StandardInputAlreadyAssigned;
 import dev.erst.gridgrind.cli.io.CliProgressJsonlSink;
 import dev.erst.gridgrind.cli.io.CliRequestReader;
 import dev.erst.gridgrind.cli.io.CliResponseReservation;
 import dev.erst.gridgrind.cli.io.CliResponseWriter;
 import dev.erst.gridgrind.cli.render.PathGuidance;
-import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.problem.InvalidEncodingException;
 import dev.erst.gridgrind.core.problem.InvalidJsonException;
 import dev.erst.gridgrind.core.problem.InvalidRequestException;
 import dev.erst.gridgrind.core.problem.InvalidRequestShapeException;
 import dev.erst.gridgrind.core.problem.RequestDoctorReport;
 import dev.erst.gridgrind.core.problem.RequestIntake;
+import dev.erst.gridgrind.core.result.CommandError;
 import dev.erst.gridgrind.core.result.WorkbookResult;
-import dev.erst.gridgrind.engine.api.GridGrindRequestDoctor;
+import dev.erst.gridgrind.engine.api.GridGrindAdmission;
+import dev.erst.gridgrind.engine.api.GridGrindEngine;
 import dev.erst.gridgrind.engine.api.GridGrindRequestExecutor;
-import dev.erst.gridgrind.engine.api.GridGrindRequestRequirements;
 import dev.erst.gridgrind.json.codec.GridGrindJson;
 import dev.erst.gridgrind.json.codec.RequestDiagnosticRedactor;
 import java.io.IOException;
@@ -27,17 +31,14 @@ import java.util.Optional;
 /** Executing and request-doctor CLI flows. */
 final class RunCommand {
   private final GridGrindRequestExecutor requestExecutor;
-  private final GridGrindRequestDoctor requestDoctor;
   private final CliRequestReader requestReader;
   private final CliResponseWriter responseWriter;
 
   RunCommand(
       GridGrindRequestExecutor requestExecutor,
-      GridGrindRequestDoctor requestDoctor,
       CliRequestReader requestReader,
       CliResponseWriter responseWriter) {
     this.requestExecutor = GridGrindRequestExecutor.requireNonNull(requestExecutor);
-    this.requestDoctor = GridGrindRequestDoctor.requireNonNull(requestDoctor);
     this.requestReader = Objects.requireNonNull(requestReader, "requestReader must not be null");
     this.responseWriter = Objects.requireNonNull(responseWriter, "responseWriter must not be null");
   }
@@ -55,7 +56,6 @@ final class RunCommand {
           command.responsePath(), stdout, stderr, stdinExecutionRootFailure("run"), prettyJson);
     }
 
-    WorkbookPlan request;
     RequestIntake analysis;
     Optional<RequestDiagnosticRedactor> requestRedactor = Optional.empty();
     try {
@@ -65,19 +65,6 @@ final class RunCommand {
           Optional.of(
               RequestDiagnosticRedactor.forRequestType(
                   dev.erst.gridgrind.core.plan.WorkbookPlan.class));
-      if (!analysis.isBindable()) {
-        RequestDoctorReport staticValidation =
-            requestDoctor.diagnose(
-                analysis, CliRequestReadFailureSupport.requestInput(command.requestPath()));
-        return responseWriter.writeCommandError(
-            command.responsePath(),
-            stdout,
-            stderr,
-            CommandErrors.readRequestFailures("run", staticValidation.problems()),
-            requestRedactor.orElseThrow(),
-            prettyJson);
-      }
-      request = analysis.requireCompletePlan();
     } catch (InvalidEncodingException
         | InvalidJsonException
         | InvalidRequestShapeException
@@ -105,166 +92,120 @@ final class RunCommand {
           prettyJson);
     }
 
-    if (CliPathArguments.isStandardInputPath(command.requestPath())
-        && GridGrindRequestRequirements.requiresStandardInput(request)) {
-      return responseWriter.writeCommandError(
-          command.responsePath(),
-          stdout,
-          stderr,
-          CommandErrors.invalidArguments(
-              "run", Optional.of("--request"), PathGuidance.standardInputRequiresRequestMessage()),
-          requestRedactor.orElseThrow(),
-          prettyJson);
-    }
-    RequestDoctorReport staticValidation =
-        requestDoctor.diagnose(
+    RequestDiagnosticRedactor redactor = requestRedactor.orElseThrow();
+    var decision =
+        GridGrindEngine.admit(
             analysis, CliRequestReadFailureSupport.requestInput(command.requestPath()));
-    if (!staticValidation.problems().isEmpty()) {
+    if (CliPathArguments.isStandardInputPath(command.requestPath())
+        && decision
+            .report()
+            .summary()
+            .map(RequestDoctorReport.Summary::requiresStandardInputBinding)
+            .orElse(false)) {
+      return responseWriter.writeCommandError(
+          command.responsePath(), stdout, stderr, stdinPayloadConflict(), redactor, prettyJson);
+    }
+    if (!(decision instanceof GridGrindAdmission.Admitted admitted)) {
       return responseWriter.writeCommandError(
           command.responsePath(),
           stdout,
           stderr,
-          CommandErrors.readRequestFailures("run", staticValidation.problems()),
-          requestRedactor.orElseThrow(),
+          CommandErrors.readRequestFailures("run", decision.report().problems()),
+          redactor,
           prettyJson);
     }
 
-    if (command.responsePath().isPresent()) {
-      return executeWithReservedResponse(
-          command,
-          stdin,
-          stdout,
-          stderr,
-          prettyJson,
-          request,
-          analysis,
-          requestRedactor.orElseThrow());
-    }
-
-    WorkbookResult response;
+    Optional<CliResponseReservation> reservation;
     try {
-      response =
-          CliExecutionFailureSupport.executeStarted(
-              requestExecutor,
-              request,
-              analysis,
-              new CliExecutionFailureSupport.ExecutionInputs(
-                  command.requestPath(),
-                  command.executionRootPath(),
-                  command.tempRootPath(),
-                  command.grantPath(),
-                  command.secretsProviderPath(),
-                  stdin,
-                  new CliProgressJsonlSink(stderr)));
-    } catch (dev.erst.gridgrind.cli.io.CliAuthorityIOException authorityIo) {
-      throw authorityIo;
-    } catch (IOException exception) {
-      return CliRequestReadFailureSupport.write(
-          responseWriter,
-          "run",
-          command.requestPath(),
-          command.responsePath(),
-          stdout,
-          stderr,
-          exception,
-          requestRedactor,
-          prettyJson);
-    }
-
-    response = CliResponseWriter.withTransportWarnings(response, analysis);
-
-    return responseWriter.write(
-        command.responsePath(),
-        stdout,
-        stderr,
-        response,
-        CliExitCodes.forWorkbookResult(response),
-        requestRedactor.orElseThrow(),
-        prettyJson);
-  }
-
-  private int executeWithReservedResponse(
-      CliCommand.Run command,
-      InputStream stdin,
-      OutputStream stdout,
-      OutputStream stderr,
-      boolean prettyJson,
-      WorkbookPlan request,
-      RequestIntake analysis,
-      RequestDiagnosticRedactor requestRedactor)
-      throws IOException {
-    CliResponseReservation reservation;
-    try {
-      reservation = CliResponseReservation.reserve(command.responsePath().orElseThrow());
+      reservation =
+          command.responsePath().isPresent()
+              ? Optional.of(CliResponseReservation.reserve(command.responsePath().orElseThrow()))
+              : Optional.empty();
     } catch (CliResponseReservation.ResponseReservationException exception) {
       writeReservationFailureNotice(stderr, exception);
       return 1;
     }
-    try (reservation) {
+
+    try (var reserved = reservation.orElse(null)) {
+      WorkbookResult result;
       try {
-        WorkbookResult response = executeReservedRequest(command, stdin, stderr, request, analysis);
-        return responseWriter.writeReserved(
-            reservation,
-            stdout,
-            stderr,
-            response,
-            CliExitCodes.forWorkbookResult(response),
-            requestRedactor,
-            prettyJson);
-      } catch (dev.erst.gridgrind.cli.io.CliAuthorityDocumentException refusal) {
-        return responseWriter.writeReservedCommandError(
+        result =
+            CliExecutionFailureSupport.executeStarted(
+                requestExecutor,
+                admitted,
+                new CliExecutionFailureSupport.ExecutionInputs(
+                    command.requestPath(),
+                    command.executionRootPath(),
+                    command.tempRootPath(),
+                    command.grantPath(),
+                    command.secretsProviderPath(),
+                    stdin,
+                    new CliProgressJsonlSink(stderr)));
+      } catch (StandardInputAlreadyAssigned conflict) {
+        return writeError(reservation, stdout, stderr, stdinPayloadConflict(), prettyJson);
+      } catch (CliAuthorityDocumentException refusal) {
+        return writeError(
             reservation,
             stdout,
             stderr,
             CliAuthorityFailureSupport.commandError(
                 "run", refusal.authorityPath(), refusal.refusal()),
             prettyJson);
-      } catch (dev.erst.gridgrind.cli.io.CliAuthorityIOException failure) {
-        return responseWriter.writeReservedCommandError(
+      } catch (CliAuthorityIOException failure) {
+        return writeError(
             reservation,
             stdout,
             stderr,
             CliAuthorityFailureSupport.commandError("run", failure.authorityPath(), failure),
             prettyJson);
-      } catch (dev.erst.gridgrind.cli.io.CliAuthorityUnexpectedException failure) {
-        return responseWriter.writeReservedCommandError(
+      } catch (CliAuthorityUnexpectedException failure) {
+        return writeError(
             reservation,
             stdout,
             stderr,
             CliAuthorityFailureSupport.commandError("run", failure.authorityPath(), failure),
             prettyJson);
+      } catch (IOException exception) {
+        if (reserved == null) {
+          return CliRequestReadFailureSupport.write(
+              responseWriter,
+              "run",
+              command.requestPath(),
+              command.responsePath(),
+              stdout,
+              stderr,
+              exception,
+              requestRedactor,
+              prettyJson);
+        }
+        result = CliExecutionFailureSupport.failureBeforeExecution(admitted.plan(), exception);
       }
+      result = CliResponseWriter.withTransportWarnings(result, analysis);
+      int exit = CliExitCodes.forWorkbookResult(result);
+      return reserved == null
+          ? responseWriter.write(
+              Optional.empty(), stdout, stderr, result, exit, redactor, prettyJson)
+          : responseWriter.writeReserved(
+              reserved, stdout, stderr, result, exit, redactor, prettyJson);
     }
   }
 
-  private WorkbookResult executeReservedRequest(
-      CliCommand.Run command,
-      InputStream stdin,
+  private static CommandError stdinPayloadConflict() {
+    return CommandErrors.invalidArguments(
+        "run", Optional.of("--request"), PathGuidance.standardInputRequiresRequestMessage());
+  }
+
+  private int writeError(
+      Optional<CliResponseReservation> reservation,
+      OutputStream stdout,
       OutputStream stderr,
-      WorkbookPlan request,
-      RequestIntake analysis)
+      CommandError error,
+      boolean prettyJson)
       throws IOException {
-    try {
-      return CliResponseWriter.withTransportWarnings(
-          CliExecutionFailureSupport.executeStarted(
-              requestExecutor,
-              request,
-              analysis,
-              new CliExecutionFailureSupport.ExecutionInputs(
-                  command.requestPath(),
-                  command.executionRootPath(),
-                  command.tempRootPath(),
-                  command.grantPath(),
-                  command.secretsProviderPath(),
-                  stdin,
-                  new CliProgressJsonlSink(stderr))),
-          analysis);
-    } catch (dev.erst.gridgrind.cli.io.CliAuthorityIOException authorityIo) {
-      throw authorityIo;
-    } catch (IOException exception) {
-      return CliResponseWriter.withTransportWarnings(
-          CliExecutionFailureSupport.failureBeforeExecution(request, exception), analysis);
-    }
+    return reservation.isPresent()
+        ? responseWriter.writeReservedCommandError(
+            reservation.orElseThrow(), stdout, stderr, error, prettyJson)
+        : responseWriter.writeCommandError(Optional.empty(), stdout, stderr, error, prettyJson);
   }
 
   private static void writeReservationFailureNotice(

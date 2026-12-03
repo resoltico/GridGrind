@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import dev.erst.gridgrind.core.plan.ExecutionModeSpec;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.problem.DiagnosticOrder;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
@@ -7,6 +8,7 @@ import dev.erst.gridgrind.core.problem.GridGrindProblemDetail;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces;
 import dev.erst.gridgrind.core.problem.RequestBoundFragments;
+import dev.erst.gridgrind.core.problem.RequestDoctorReport;
 import dev.erst.gridgrind.core.problem.RequestIntake;
 import dev.erst.gridgrind.core.validation.WorkbookStaticRequest;
 import dev.erst.gridgrind.core.validation.WorkbookStaticRequestContract;
@@ -17,6 +19,7 @@ import dev.erst.gridgrind.engine.api.GridGrindRequestAnalysisProblems;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Single phase-three static validator for complete plans and tolerant partial request analyses.
@@ -25,8 +28,54 @@ import java.util.Objects;
  * valid sibling steps while suppressing speculative secondary diagnostics beneath malformed
  * fragments.
  */
-final class StaticRequestValidator {
-  List<GridGrindProblemDetail.Problem> validate(
+public final class StaticRequestValidator {
+  private StaticRequestValidator() {}
+
+  /** Reports static findings for a canonical plan. */
+  public static RequestDoctorReport inspect(WorkbookPlan plan) {
+    return report(plan, validate(plan));
+  }
+
+  /** Reports independently provable findings and original locations for tolerant intake. */
+  public static RequestDoctorReport inspect(
+      RequestIntake intake, ProblemContextRequestSurfaces.RequestInput input) {
+    var problems = validate(intake, input);
+    return intake
+        .completePlan()
+        .map(plan -> report(plan, problems))
+        .orElseGet(() -> RequestDoctorReport.invalid(Optional.empty(), List.of(), problems));
+  }
+
+  private static RequestDoctorReport report(
+      WorkbookPlan plan, List<GridGrindProblemDetail.Problem> problems) {
+    var summary = summaryFor(plan);
+    var warnings = GridGrindRequestWarnings.collect(plan);
+    if (!problems.isEmpty()) return RequestDoctorReport.invalid(summary, warnings, problems);
+    if (!warnings.isEmpty()) return RequestDoctorReport.warnings(summary, warnings);
+    return RequestDoctorReport.clean(summary);
+  }
+
+  private static RequestDoctorReport.Summary summaryFor(WorkbookPlan request) {
+    Objects.requireNonNull(request, "request must not be null");
+    ExecutionModeSpec executionMode = request.effectiveExecutionMode();
+    WorkbookPlan.StepPartition stepPartition = request.stepPartition();
+    int mutationStepCount = stepPartition.mutations().size();
+    int assertionStepCount = stepPartition.assertions().size();
+    int inspectionStepCount = stepPartition.inspections().size();
+    return new RequestDoctorReport.Summary(
+        ExecutionRequestPaths.reqSourceType(request),
+        ExecutionRequestPaths.reqPersistenceType(request),
+        executionMode.modeType(),
+        request.calculationPolicy().effectiveStrategy().strategyType(),
+        request.calculationPolicy().markRecalculateOnOpen(),
+        SourceBackedPlanResolver.requiresStandardInput(request),
+        request.steps().size(),
+        mutationStepCount,
+        assertionStepCount,
+        inspectionStepCount);
+  }
+
+  static List<GridGrindProblemDetail.Problem> validate(
       RequestIntake analysis, ProblemContextRequestSurfaces.RequestInput requestInput) {
     Objects.requireNonNull(analysis, "analysis must not be null");
     Objects.requireNonNull(requestInput, "requestInput must not be null");
@@ -41,7 +90,7 @@ final class StaticRequestValidator {
     return DiagnosticOrder.problems(problems);
   }
 
-  List<GridGrindProblemDetail.Problem> validate(WorkbookPlan request) {
+  static List<GridGrindProblemDetail.Problem> validate(WorkbookPlan request) {
     Objects.requireNonNull(request, "request must not be null");
     return DiagnosticOrder.problems(validatePlanRules(request, java.util.Optional.empty()));
   }
@@ -102,14 +151,7 @@ final class StaticRequestValidator {
     if (source.isEmpty() || persistence.isEmpty()) {
       return ProblemContextRequestSurfaces.RequestShape.unknown();
     }
-    String sourceType =
-        source.orElseThrow() instanceof WorkbookPlan.WorkbookSource.New ? "NEW" : "EXISTING";
-    String persistenceType =
-        switch (persistence.orElseThrow()) {
-          case WorkbookPlan.WorkbookPersistence.None _ -> "NONE";
-          case WorkbookPlan.WorkbookPersistence.SaveAs _ -> "SAVE_AS";
-          case WorkbookPlan.WorkbookPersistence.Overwrite _ -> "OVERWRITE";
-        };
-    return ProblemContextRequestSurfaces.RequestShape.known(sourceType, persistenceType);
+    return ProblemContextRequestSurfaces.RequestShape.forSourceAndPersistence(
+        source.orElseThrow(), persistence.orElseThrow());
   }
 }

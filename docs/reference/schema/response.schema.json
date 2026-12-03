@@ -5947,7 +5947,7 @@
     },
     "dev.erst.gridgrind.core.model.value.HyperlinkTarget$File" : {
       "additionalProperties" : false,
-      "description" : "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string.",
+      "description" : "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string. Relative FILE hyperlink paths resolve against the saved workbook's directory when it is available.",
       "properties" : {
         "path" : {
           "type" : "string"

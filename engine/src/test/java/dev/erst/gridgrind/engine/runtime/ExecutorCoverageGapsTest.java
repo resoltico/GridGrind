@@ -115,7 +115,6 @@ class ExecutorCoverageGapsTest {
                 dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD));
     GridGrindRequestDoctor validationOnlyDoctor =
         new GridGrindRequestDoctor(
-            new StaticRequestValidator(),
             NativeInvocationContext.enterOwned(
                 dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD));
 

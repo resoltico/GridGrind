@@ -32,6 +32,8 @@ enum GoldenLauncher implements WorkbookLauncher {
     }
     List<String> command = new ArrayList<>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+    command.add("--illegal-native-access=deny");
+    command.add("--illegal-final-field-mutation=deny");
     command.add("-jar");
     command.add(REPOSITORY.resolve("cli/build/libs/gridgrind.jar").toString());
     command.addAll(List.of(arguments));

@@ -7,22 +7,39 @@ import dev.erst.gridgrind.core.problem.RequestIntake;
 import java.util.Objects;
 
 /** Transport-neutral request-doctor surface for one authored workbook plan. */
+@FunctionalInterface
 public interface GridGrindRequestDoctor {
+  /** Performs bound preflight on an admitted request. */
+  RequestDoctorReport diagnose(GridGrindAdmission.Admitted admitted, GridGrindRequestInputs inputs);
+
   /** Returns every static finding available from one tolerant request analysis. */
-  RequestDoctorReport diagnose(RequestIntake analysis, RequestInput requestInput);
+  default RequestDoctorReport diagnose(RequestIntake analysis, RequestInput requestInput) {
+    return GridGrindEngine.admit(analysis, requestInput).report();
+  }
 
   /** Returns static and non-mutating preflight findings for one tolerant request analysis. */
-  RequestDoctorReport diagnose(
-      RequestIntake analysis, RequestInput requestInput, GridGrindRequestInputs inputs);
+  default RequestDoctorReport diagnose(
+      RequestIntake analysis, RequestInput requestInput, GridGrindRequestInputs inputs) {
+    return diagnoseAdmission(GridGrindEngine.admit(analysis, requestInput), inputs);
+  }
 
   /** Returns one machine-readable lint report for the supplied request. */
-  RequestDoctorReport diagnose(WorkbookPlan request);
+  default RequestDoctorReport diagnose(WorkbookPlan request) {
+    return GridGrindEngine.admit(request).report();
+  }
 
-  /**
-   * Returns one machine-readable lint report for the supplied request using explicit authored
-   * inputs when input resolution should be validated as part of linting.
-   */
-  RequestDoctorReport diagnose(WorkbookPlan request, GridGrindRequestInputs inputs);
+  /** Admits the plan and performs non-mutating preflight with the supplied host capabilities. */
+  default RequestDoctorReport diagnose(WorkbookPlan request, GridGrindRequestInputs inputs) {
+    return diagnoseAdmission(GridGrindEngine.admit(request), inputs);
+  }
+
+  private RequestDoctorReport diagnoseAdmission(
+      GridGrindAdmission decision, GridGrindRequestInputs inputs) {
+    Objects.requireNonNull(inputs);
+    return decision instanceof GridGrindAdmission.Admitted admitted
+        ? diagnose(admitted, inputs)
+        : decision.report();
+  }
 
   /** Returns a doctor that rejects null delegates up front. */
   static GridGrindRequestDoctor requireNonNull(GridGrindRequestDoctor doctor) {

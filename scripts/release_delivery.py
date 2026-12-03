@@ -18,6 +18,8 @@ from release_candidate import (CandidateError, Github, canonical, candidate, ide
 from release_oci import (command, inspect, load_for_testing, properties, source_payload, unpack, check_sbom)
 from release_sources import create_archive, git, tracked, source_projection, working_input_hashes, exported_source_rows
 
+from stage_container import CORRESPONDING_INPUTS, input_hashes, stage_context, verify_context
+
 WORK = Path('build/release-work')
 DELIVERY = Path('build/release-candidate')
 PREFIX = 'META-INF/gridgrind/native-provider/'
@@ -118,7 +120,11 @@ def inspect_container_sources(assets, version, manifest):
         for name, facts in row['files'].items():
             path = relative('ubuntu/'+row['package']+'/'+row['version']+'/'+name)
             expected[path] = facts
-    for row in manifest['gridgrindBuildSources']:
+    rows = manifest['gridgrindBuildSources']
+    require(len(rows) == len(CORRESPONDING_INPUTS)
+            and {row['sourcePath'] for row in rows} == set(CORRESPONDING_INPUTS),
+            'Container recipe/legal source set differs')
+    for row in rows:
         relative(row['sourcePath']); relative(row['archivePath'])
         require(sha_file(row['sourcePath']) == 'sha256:'+row['sha256'], 'Container recipe/legal source differs from current commit')
         expected[row['archivePath']] = {'sha256':row['sha256'],'size':row['size']}
@@ -149,8 +155,22 @@ def inspect_container_sources(assets, version, manifest):
     return {'verifiedPayloads':len(seen),'sourceTuples':len(manifest['sources'])}
 
 
+def delivery_class_major(gradle_properties):
+    settings = re.findall(r'^gridgrindJavaTargetVersion=(\d+)$', gradle_properties.read_text(), re.MULTILINE)
+    require(len(settings) == 1, 'Expected one GridGrind Java target in gradle.properties')
+    # JVMS §4.1: Java SE N (N >= 5) uses major version N + 44.
+    return int(settings[0]) + 44
+
+
+def verify_class_header(data, name, expected_major):
+    require(len(data) >= 10 and data[:4] == b'\xca\xfe\xba\xbe', 'Invalid class header: ' + name)
+    require(int.from_bytes(data[6:8], 'big') == expected_major, 'Class bytecode target differs: ' + name)
+    require(data[4:6] == b'\x00\x00', 'Nonzero class-file minor (including preview): ' + name)
+
+
 def inspect_content(jar, components, version, assets, legal_files):
     legal = legal_names(legal_files); stock_count = 0
+    expected_major = delivery_class_major(Path('gradle.properties'))
     with zipfile.ZipFile(jar) as z:
         names = z.namelist(); require(len(names) == len(set(names)), 'Duplicate JAR entries')
         for name in legal: require(z.read('META-INF/' + name) == Path(name).read_bytes(), 'JAR legal bytes differ')
@@ -163,8 +183,11 @@ def inspect_content(jar, components, version, assets, legal_files):
         require(set(required) == {n.removesuffix('.class').replace('/', '.') for n in classes}, 'Required repair list mismatch')
         for name, expected in classes.items():
             require(name.startswith('org/apache/poi/') and '..' not in name.split('/'), 'Invalid repair path')
-            data = z.read(PREFIX + 'classes/' + name)
-            require(hashlib.sha256(data).hexdigest() == expected and int.from_bytes(data[6:8], 'big') == 70, 'Capsule class hash/target mismatch')
+            entry = PREFIX + 'classes/' + name
+            require(entry in names, 'Missing capsule class: ' + name)
+            data = z.read(entry)
+            require(hashlib.sha256(data).hexdigest() == expected, 'Capsule class hash mismatch')
+            verify_class_header(data, entry, expected_major)
         actual_repairs = {n[len(PREFIX+'classes/'):] for n in names if n.startswith(PREFIX+'classes/') and n.endswith('.class')}
         require(actual_repairs == set(classes), 'Extra/missing repair bytes')
         verify_capsule_sources(z, manifest['sources'])
@@ -184,7 +207,9 @@ def inspect_content(jar, components, version, assets, legal_files):
                         require(z.read(name) == upstream.read(name), 'Parent stock provider class was modified'); stock_count += 1
         require(stock_count > 0, 'No original stock provider class comparison executed')
         project = [n for n in names if n.startswith('dev/erst/') and n.endswith('.class')]
-        require(project and all(int.from_bytes(z.read(n)[6:8], 'big') == 70 for n in project), 'Project bytecode target differs')
+        require(project, 'Missing project classes')
+        for name in project:
+            verify_class_header(z.read(name), name, expected_major)
         require(not any(n.startswith(('org/junit/', 'org/pitest/', 'com/tngtech/archunit/')) for n in names), 'Test tools leaked into delivery JAR')
     jar_sha = sha_file(jar)
     for suffix in ('zip', 'tar'):
@@ -203,22 +228,47 @@ def inspect_content(jar, components, version, assets, legal_files):
                 for block in iter(lambda: stream.read(1024 * 1024), b''): h.update(block)
                 require('sha256:' + h.hexdigest() == jar_sha, 'Launcher TAR JAR mismatch')
                 for name in legal: require(archive.extractfile(wanted+name).read() == Path(name).read_bytes(), 'Launcher TAR legal mismatch')
-    return {'stockProviderClassesCompared': stock_count, 'repairClasses': len(classes), 'sourceUnits': len(manifest['sources']), 'jarSha256': jar_sha}
+    return {'stockProviderClassesCompared': stock_count, 'repairClasses': len(classes), 'sourceUnits': len(manifest['sources']),
+            'projectClasses': len(project), 'classFileMajor': expected_major, 'jarSha256': jar_sha}
 
 
-def build_oci(value, source=False):
+def build_parameters(value):
+    return {'GRIDGRIND_VERSION': value['version'], 'GRIDGRIND_REVISION': value['sourceCommit'],
+            'SOURCE_DATE_EPOCH': str(value['epoch'])}
+
+
+def verify_runtime_provenance(runtime, parameters):
+    expected = {'build-arg:' + name: contents for name, contents in parameters.items()}
+    for platform, statements in runtime['statements'].items():
+        provenance = statements['https://slsa.dev/provenance/v1']['predicate']
+        external = provenance['buildDefinition']['externalParameters']
+        request = external['request']
+        require(external['configSource']['path'] == 'Dockerfile'
+                and all(request['args'].get(name) == value for name, value in expected.items()),
+                'Provenance does not identify the staged runtime recipe and parameters: ' + platform)
+
+
+def build_oci(value, source=False, jar_sha=None):
     role = 'source' if source else 'runtime'
     archive = DELIVERY/'oci'/(role+'.oci.tar'); archive.parent.mkdir(parents=True, exist_ok=True)
     tag = 'gridgrind-candidate:%s-%s-%s%s' % (value['version'], value['runId'], value['runAttempt'], '-sources' if source else '')
+    parameters = build_parameters(value)
+    if not source:
+        parameters['GRIDGRIND_JAR_SHA256'] = jar_sha[7:]
     args = ['docker', 'buildx', 'build', '--platform', 'linux/amd64,linux/arm64', '--tag', tag,
-            '--build-arg', 'GRIDGRIND_VERSION='+value['version'], '--build-arg', 'GRIDGRIND_REVISION='+value['sourceCommit'],
-            '--build-arg', 'SOURCE_DATE_EPOCH='+str(value['epoch']), '--output', 'type=oci,dest='+str(archive)]
+            '--output', 'type=oci,dest='+str(archive)]
+    for name, contents in parameters.items():
+        args.extend(('--build-arg', name+'='+contents))
     if source:
         args += ['--file', 'release/Dockerfile.sources', '--provenance=false', '--sbom=false', str(WORK/'source-image-payload')]
     else:
-        args += ['--provenance=mode=max', '--attest', 'type=sbom,generator=docker.io/docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430', '.']
+        context = WORK/'runtime-context'
+        verify_context(context, input_hashes(Path.cwd(), value['sourceCommit']), jar_sha, value['version'])
+        args += ['--provenance=mode=max', '--attest', 'type=sbom,generator=docker.io/docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430', str(context)]
     run_logged(args, role+'-oci-build.log')
     layout = WORK/(role+'-layout'); root = unpack(archive, layout); result = inspect(layout, root, role)
+    if not source:
+        verify_runtime_provenance(result, parameters)
     # Keep full statements for immediate scanner/content checks in memory. Their
     # immutable raw bytes already live in the OCI; do not duplicate multi-MiB
     # predicates into the small graph summary consumed by seal.
@@ -236,6 +286,11 @@ def verify_runtime_images(value, runtime, jar_sha):
         result = command(['docker', 'image', 'inspect', '--platform', platform, retained_root], capture_output=True, text=True)
         selected = json.loads(result.stdout)[0]
         require(selected['Os']+'/'+selected['Architecture'] == platform and selected.get('Descriptor', {}).get('digest') == expected, 'Selected test platform/config does not bind reviewed manifest')
+        labels = selected.get('Config', {}).get('Labels', {})
+        require(labels.get('dev.erst.gridgrind.jar.sha256') == jar_sha[7:]
+                and labels.get('org.opencontainers.image.version') == version
+                and labels.get('org.opencontainers.image.revision') == value['sourceCommit'],
+                'Selected image labels differ from the staged artifact identity')
         output = command(['docker', 'run', '--rm', '--platform', platform, '--entrypoint', 'sha256sum', retained_root, '/app/gridgrind.jar'], capture_output=True, text=True).stdout
         require(output.split()[0] == jar_sha[7:], 'Image JAR differs from retained JAR')
         bindings[platform] = retained_root
@@ -245,7 +300,6 @@ def verify_runtime_images(value, runtime, jar_sha):
         platform_receipts[platform] = {'containerPlatformProperty': platform, 'retainedIndex': runtime['graph']['root']['digest'],
                                       'operationalImageRoot': retained_root, 'selectedInspectionId': selected['Id'], 'platformManifest': expected,
                                       'selectedConfigArchitecture': selected['Architecture'], 'jarSha256': jar_sha}
-        require(sha_file('cli/build/libs/gridgrind.jar') == jar_sha, 'Runtime checks rebuilt or changed delivery JAR')
     return bindings, platform_receipts
 
 
@@ -267,12 +321,16 @@ def assemble(component_file, component_files):
     files = local_files['components']
     require([{k:v for k,v in row.items() if k != 'file'} for row in files] == components, 'Runtime file map differs from public component facts')
     content = inspect_content(assets/'gridgrind.jar', files, version, assets, legal_files)
-    write_json(WORK/'delivery-content.json', {'status': 'PASS', **content, 'ownedSource': owned_proof})
-    runtime_archive, runtime_layout, runtime, tag = build_oci(value)
+    jar_sha = content['jarSha256']
+    stage_context(Path.cwd(), assets/'gridgrind.jar', WORK/'runtime-context',
+                  jar_sha, version, value['sourceCommit'])
+    write_json(WORK/'delivery-content.json', {'status': 'PASS', **content, 'ownedSource': owned_proof,
+                 'runtimeRecipeInputs': input_hashes(Path.cwd(), value['sourceCommit'])})
+    runtime_archive, runtime_layout, runtime, tag = build_oci(value, jar_sha=jar_sha)
     check_sbom(runtime, components)
     store_version = properties('release/transfer-tools.properties')['DOCKER_SERVER_VERSION']
     load_for_testing(runtime_archive, runtime, tag, store_version)
-    jar_sha = sha_file(assets/'gridgrind.jar')
+    require(sha_file(assets/'gridgrind.jar') == jar_sha, 'Retained delivery JAR changed after OCI assembly')
     bindings, platform_receipts = verify_runtime_images(value, runtime, jar_sha)
     run_logged(['./gradlew', ':cli:devcontainerTest', '-Pversion='+version], 'devcontainer.log')
     write_json(WORK/'runtime-test-bindings.json', platform_receipts)

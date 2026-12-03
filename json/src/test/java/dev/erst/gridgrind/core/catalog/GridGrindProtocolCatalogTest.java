@@ -305,8 +305,7 @@ class GridGrindProtocolCatalogTest {
             new CatalogNote(GridGrindProtocolCatalogNotes.REQUEST_OWNED_PATH_RULE_ID, noteText),
             new CatalogNote(
                 GridGrindProtocolCatalogNotes.FILE_HYPERLINK_RELATIVE_PATH_RULE_ID,
-                "Relative FILE hyperlink paths resolve against the saved workbook's directory, not"
-                    + " the request or execution root.")),
+                dev.erst.gridgrind.core.model.value.HyperlinkTarget.File.RELATIVE_PATH_SUMMARY)),
         catalog.notes());
     assertEquals(
         List.of(GridGrindProtocolCatalogNotes.REQUEST_OWNED_PATH_RULE_ID),
@@ -350,8 +349,13 @@ class GridGrindProtocolCatalogTest {
     assertEquals(FieldRequirement.OPTIONAL, entry.field("calculation").orElseThrow().requirement());
     assertEquals(
         FieldRequirement.OPTIONAL, entry.field("assertionMode").orElseThrow().requirement());
-    assertTrue(entry.summary().contains("omit any nested execution field"));
-    assertTrue(entry.summary().contains("FAIL_FAST"));
+    var defaults = dev.erst.gridgrind.core.plan.ExecutionPolicySpec.defaults();
+    var guidance = GridGrindRequestSurfaceContractText.executionDefaultsSummary();
+    assertTrue(guidance.contains(defaults.effectiveMode().modeType()));
+    assertTrue(guidance.contains(defaults.effectiveJournalLevel().name()));
+    assertTrue(
+        guidance.contains(defaults.effectiveCalculation().effectiveStrategy().strategyType()));
+    assertTrue(guidance.contains(defaults.effectiveAssertionMode().name()));
   }
 
   @Test

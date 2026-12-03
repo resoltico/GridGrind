@@ -403,9 +403,11 @@ class InspectionReportTest(unittest.TestCase):
             with self.assertRaisesRegex(c.CandidateError,'oversized'):c.read_json(old)
             value={'version':'0.78.0','sourceCommit':'1'*40,'epoch':1,'runId':3,'runAttempt':4}
             with mock.patch.object(delivery,'WORK',work),mock.patch.object(delivery,'DELIVERY',root/'delivery'),\
+                 mock.patch.object(delivery,'verify_context'),mock.patch.object(delivery,'input_hashes'),\
+                 mock.patch.object(delivery,'verify_runtime_provenance'),\
                  mock.patch.object(delivery,'run_logged'),mock.patch.object(delivery,'unpack',return_value={'digest':D}),\
                  mock.patch.object(delivery,'inspect',return_value=full):
-                _,_,returned,_=delivery.build_oci(value)
+                _,_,returned,_=delivery.build_oci(value, jar_sha=D)
             compact=c.read_json(work/'runtime-inspection.json')
             self.assertEqual({'graph','platforms','graphSha256'},set(compact))
             self.assertIs(full,returned)
@@ -422,12 +424,15 @@ class RuntimeImageReferenceTest(unittest.TestCase):
             if args[:3]==['docker','image','inspect']:
                 self.assertEqual(root,args[-1]);platform=args[args.index('--platform')+1]
                 return SimpleNamespace(stdout=json.dumps([{'Id':leaves[platform],'Os':'linux','Architecture':platform.split('/')[1],
-                                                          'Descriptor':{'digest':leaves[platform]}}]))
+                                                          'Descriptor':{'digest':leaves[platform]}, 'Config':{'Labels':{
+                                                              'dev.erst.gridgrind.jar.sha256':jar[7:],
+                                                              'org.opencontainers.image.version':'0.78.0',
+                                                              'org.opencontainers.image.revision':'1'*40}}}]))
             self.assertEqual(['docker','run'],args[:2]);self.assertEqual(root,args[-2])
             return SimpleNamespace(stdout=jar[7:]+'  /app/gridgrind.jar\n')
         with mock.patch.object(delivery,'command',side_effect=command),mock.patch.object(delivery,'run_logged')as suites,\
              mock.patch.object(delivery,'xml_counts'),mock.patch.object(delivery.shutil,'copytree'),mock.patch.object(delivery,'sha_file',return_value=jar):
-            bindings,receipts=delivery.verify_runtime_images({'version':'0.78.0'},runtime,jar)
+            bindings,receipts=delivery.verify_runtime_images({'version':'0.78.0','sourceCommit':'1'*40},runtime,jar)
         self.assertEqual({p:root for p in leaves},bindings)
         self.assertEqual(2,suites.call_count)
         for invocation,platform in zip(suites.call_args_list,leaves):

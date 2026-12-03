@@ -164,6 +164,26 @@ application {
     applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
+class NamedModulePath(@get:Classpath val modules: FileCollection) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("--module-path", modules.asPath)
+}
+
+// The POI graph needs its automatic commons.math3 module and one schema module.
+val namedCliRuntime = files(tasks.named<Jar>("jar"), configurations.runtimeClasspath).filter {
+    !it.name.startsWith("poi-ooxml-lite-")
+}
+for ((taskName, grantNative) in listOf("qualifyNamedCli" to true, "qualifyNamedCliWithoutNativeAccess" to false)) {
+    tasks.register<JavaExec>(taskName) {
+        group = "verification"
+        description = "Launches the CLI as a named module under Java 27 denial flags."
+        mainModule = "dev.erst.gridgrind.cli"
+        mainClass.set(application.mainClass)
+        jvmArgumentProviders.add(NamedModulePath(namedCliRuntime))
+        jvmArgs("--illegal-native-access=deny", "--illegal-final-field-mutation=deny")
+        if (grantNative) jvmArgs("--enable-native-access=dev.erst.gridgrind.cli")
+    }
+}
+
 distributions.named("shadow") {
     distributionBaseName.set("gridgrind")
     contents {
@@ -277,23 +297,6 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
-pluginManager.withPlugin("java") {
-    tasks.register<JavaExec>("writeRepositoryExamples") {
-        group = "documentation"
-        description =
-            "Regenerates the checkout-rooted examples/*.json fixtures from the core-owned recipe registry."
-        dependsOn(tasks.named("testClasses"))
-        classpath =
-            project.the<org.gradle.api.plugins.JavaPluginExtension>()
-                .sourceSets
-                .named("test")
-                .get()
-                .runtimeClasspath
-        mainClass = "dev.erst.gridgrind.cli.io.ExampleRequestFixturesWriter"
-        workingDir = rootProject.projectDir
-    }
-}
-
 tasks.named("assemble") {
     dependsOn("shadowJar")
 }
@@ -303,29 +306,20 @@ for (suite in listOf("container", "devcontainer")) {
     tasks.register<Test>(suite + "Test") {
         group = "verification"
         description = "Explicit Docker-backed " + suite + " verification."
-        dependsOn("testClasses", "shadowJar")
+        dependsOn("testClasses")
         testClassesDirs = hostTestSources.get().output.classesDirs
         classpath = hostTestSources.get().runtimeClasspath
         useJUnitPlatform { includeTags(suite) }
         if (suite == "container") {
-            systemProperty("gridgrind.container.image", providers.gradleProperty("containerImage").orElse("").get())
+            val borrowedImage = providers.gradleProperty("containerImage").orElse("").get()
+            if (borrowedImage.isBlank()) dependsOn("shadowJar")
+            systemProperty("gridgrind.container.image", borrowedImage)
             systemProperty("gridgrind.container.platform", providers.gradleProperty("containerPlatform").orElse("").get())
         }
         systemProperty("gridgrind.repository", rootProject.projectDir.absolutePath)
         extensions.configure<org.gradle.testing.jacoco.plugins.JacocoTaskExtension> { isEnabled = false }
         outputs.upToDateWhen { false }
         outputs.cacheIf { false }
-    }
-}
-
-for (operation in listOf("generateReferenceDocs", "verifyGeneratedDocs")) {
-    tasks.register<JavaExec>(operation) {
-        group = "documentation"
-        description = if (operation == "verifyGeneratedDocs") "Verifies reference documents and schemas against core metadata." else "Regenerates metadata-owned Markdown references."
-        dependsOn("testClasses")
-        classpath = hostTestSources.get().runtimeClasspath
-        mainClass.set("dev.erst.gridgrind.cli.io.ReferenceDocumentsWriter")
-        args(rootProject.projectDir.absolutePath, if (operation == "verifyGeneratedDocs") "--verify" else "--write")
     }
 }
 
@@ -346,5 +340,5 @@ tasks.named("check") { dependsOn(documentationTest) }
 
 // Atomic workspace publication uses the JDK foreign-function API for OS no-clobber rename.
 tasks.withType<Test>().configureEach {
-    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    jvmArgs("--enable-native-access=ALL-UNNAMED", "--illegal-native-access=deny", "--illegal-final-field-mutation=deny")
 }

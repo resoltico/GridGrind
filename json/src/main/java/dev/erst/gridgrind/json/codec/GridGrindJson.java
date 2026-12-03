@@ -3,11 +3,13 @@ package dev.erst.gridgrind.json.codec;
 import dev.erst.gridgrind.core.catalog.Catalog;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
+import dev.erst.gridgrind.core.problem.AuthorityDocumentIssue;
+import dev.erst.gridgrind.core.problem.InvalidAuthorityException;
+import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.JsonLocation;
 import dev.erst.gridgrind.core.problem.RequestDoctorReport;
 import dev.erst.gridgrind.core.problem.RequestIntake;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.json.intake.GridGrindRequestDecoder;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -15,6 +17,9 @@ import java.util.Objects;
 
 /** Shared JSON codec for the GridGrind protocol. */
 public final class GridGrindJson {
+  /** Whole authority-document limit, independent of request and input snapshot limits. */
+  public static final int MAX_AUTHORITY_DOCUMENT_BYTES = 16 * 1024 * 1024;
+
   private GridGrindJson() {}
 
   /** Reads a request from an input stream without closing the caller-owned stream. */
@@ -45,29 +50,35 @@ public final class GridGrindJson {
   /** Reads at most the request limit plus one overflow byte, borrowing the supplied stream. */
   public static byte[] readRequestBytes(InputStream inputStream) throws IOException {
     Objects.requireNonNull(inputStream, "inputStream must not be null");
-    var bytes = new ByteArrayOutputStream();
+    return readWithLookahead(
+        inputStream,
+        Math.toIntExact(maxRequestDocumentBytes()),
+        () -> GridGrindJsonMapperSupport.requestTooLarge(null));
+  }
+
+  // Some host streams can return zero from a positive bulk read. Ensure forward progress.
+  private static byte[] readWithLookahead(
+      InputStream stream,
+      int limit,
+      java.util.function.Supplier<? extends RuntimeException> overflow)
+      throws IOException {
+    var bytes = new java.io.ByteArrayOutputStream();
     byte[] buffer = new byte[8192];
-    long remaining = maxRequestDocumentBytes();
+    int remaining = limit;
     while (remaining > 0) {
-      int read = inputStream.read(buffer, 0, (int) Math.min(buffer.length, remaining));
-      if (read < 0) {
-        return bytes.toByteArray();
-      }
-      if (read == 0) {
-        int next = inputStream.read();
-        if (next < 0) {
-          return bytes.toByteArray();
-        }
+      int count = stream.read(buffer, 0, Math.min(buffer.length, remaining));
+      if (count < 0) return bytes.toByteArray();
+      if (count == 0) {
+        int next = stream.read();
+        if (next < 0) return bytes.toByteArray();
         bytes.write(next);
         remaining--;
       } else {
-        bytes.write(buffer, 0, read);
-        remaining -= read;
+        bytes.write(buffer, 0, count);
+        remaining -= count;
       }
     }
-    if (inputStream.read() >= 0) {
-      requireSupportedRequestLength(maxRequestDocumentBytes() + 1);
-    }
+    if (stream.read() >= 0) throw overflow.get();
     return bytes.toByteArray();
   }
 
@@ -81,17 +92,35 @@ public final class GridGrindJson {
   public static ExecutionGrant readGrant(byte[] bytes, Path root) throws IOException {
     Objects.requireNonNull(bytes, "bytes must not be null");
     Objects.requireNonNull(root, "root must not be null");
+    if (bytes.length > MAX_AUTHORITY_DOCUMENT_BYTES) throw authorityDocumentTooLarge();
     var mapper = GridGrindJsonMapperSupport.GRANT_JSON_MAPPER;
     try (var parser = mapper.createParser(bytes)) {
       return readAuthorityValue(parser, mapper, root);
 
-    } catch (dev.erst.gridgrind.core.problem.InvalidAuthorityException known) {
+    } catch (InvalidAuthorityException known) {
       throw known;
     } catch (UnexpectedAuthorityReadException unexpected) {
       throw unexpected;
     } catch (RuntimeException unexpected) {
       throw new UnexpectedAuthorityReadException(unexpected);
     }
+  }
+
+  /** Reads bounded authority bytes without closing the caller-owned input. */
+  public static ExecutionGrant readGrant(InputStream stream, Path root) throws IOException {
+    Objects.requireNonNull(stream, "stream must not be null");
+    Objects.requireNonNull(root, "root must not be null");
+    return readGrant(
+        readWithLookahead(
+            stream, MAX_AUTHORITY_DOCUMENT_BYTES, GridGrindJson::authorityDocumentTooLarge),
+        root);
+  }
+
+  private static InvalidAuthorityException authorityDocumentTooLarge() {
+    return new InvalidAuthorityException(
+        AuthorityDocumentIssue.DOCUMENT_TOO_LARGE,
+        JsonLocation.byteOffset(MAX_AUTHORITY_DOCUMENT_BYTES),
+        null);
   }
 
   private static ExecutionGrant readAuthorityValue(

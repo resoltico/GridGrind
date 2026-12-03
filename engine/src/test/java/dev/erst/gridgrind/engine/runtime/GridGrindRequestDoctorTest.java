@@ -167,7 +167,6 @@ class GridGrindRequestDoctorTest {
 
     RequestDoctorReport report =
         new GridGrindRequestDoctor(
-                new StaticRequestValidator(),
                 NativeInvocationContext.enterOwned(
                     dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD))
             .diagnose(request);
@@ -192,7 +191,6 @@ class GridGrindRequestDoctorTest {
         NullPointerException.class,
         () ->
             new GridGrindRequestDoctor(
-                    new StaticRequestValidator(),
                     NativeInvocationContext.enterOwned(
                         dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD))
                 .diagnose(null));

@@ -50,6 +50,7 @@ sourceSets.matching { it.name != "main" }.all {
     }
 }
 tasks.withType<Test>().configureEach {
+    jvmArgs("--illegal-native-access=deny", "--illegal-final-field-mutation=deny")
     if (name != "publicNativeTest" && name != "publicNativeLifetimeTest") {
         classpath = nativeOwnerClasses + classpath
         useJUnitPlatform { excludeTags("native-public", "native-lifetime") }

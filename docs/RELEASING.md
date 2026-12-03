@@ -38,15 +38,17 @@ portable component/legal facts; `cli/build/runtime-component-files.json` maps bu
 and is not a retained public inventory. Exact versions and checksums remain in the
 [authoritative pins](DEVELOPER.md#toolchain-and-dependencies).
 
-Preparation builds retained AMD64 and ARM64 OCI runtime graphs with provenance and SPDX SBOMs,
-loads those same roots, and checks the JAR, launcher archives, capsule, stock provider classes,
-legal bytes and source correspondence. It exercises the runtime container suite for each selected
-platform and the contributor container. The explicit borrowed-image form is:
+Preparation verifies the versioned JAR and both launcher archives produced by the check
+graph. The staged application context contains the exact retained JAR, committed Dockerfile,
+runtime pins and legal files. Its inputs are verified before BuildKit assembles AMD64 and ARM64
+OCI images with provenance and SPDX SBOMs. Tests check the selected platform manifests, extract
+and hash their application JAR, and verify legal bytes and source correspondence. The contributor
+image uses its source-context target independently. The explicit borrowed-image form is:
 
     ./gradlew containerTest -PcontainerImage=<retained-local-image> -PcontainerPlatform=linux/arm64
 
 `containerPlatform` also accepts `linux/amd64` and requires a supplied image. This form verifies
-the selected JVM architecture without rebuilding or deleting the borrowed image.
+the selected JVM architecture using the borrowed image without invoking the application JAR producer.
 
 Only completed checks permit sealing and uploading `delivery-X.Y.Z-RUN-ATTEMPT`. The separate
 `Bind candidate QA receipt` job downloads that exact service artifact ID, checks the actual ZIP

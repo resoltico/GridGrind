@@ -25,9 +25,14 @@ A request path establishes its containing directory as the execution root. A req
 stdin uses --request - and requires an explicit --execution-root; that option cannot accompany
 a file request. Response files cannot overwrite request files. A run requires an explicit grant;
 the grant template is fail-closed and must be edited to authorize the intended paths, targets
-and publication. Doctor can perform static diagnosis without a grant.
+and publication. Doctor can perform static diagnosis without a grant. Supply a request
+file when the plan or grant needs a standard-input payload. A request document read from
+stdin consumes that invocation's only stdin channel. A plan that needs the channel for a
+payload is refused before the CLI reads the grant. Grant-only payload conflicts are checked
+after authority parsing.
 
-The grant filename is a host path. Relative `readableResources` FILE paths and
+The grant filename is a host path to a regular file. Symlinks to regular files are supported.
+Relative `readableResources` FILE paths and
 `publicationAuthority` SAVE_AS paths inside that authority document resolve from the process
 working directory, not from the grant file or request directory. Use absolute authority paths
 or include the workspace prefix. See the [worked path example](QUICK_START.md).
