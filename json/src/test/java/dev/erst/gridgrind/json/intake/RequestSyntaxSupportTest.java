@@ -314,7 +314,7 @@ class RequestSyntaxSupportTest {
     for (String delimiterTerminated : List.of("value ", "value,", "value]", "value}")) {
       RequestSyntaxCursor delimiterCursor = cursorFor(delimiterTerminated);
       delimiterCursor.consumeInvalidValueToken();
-      assertEquals('v' == delimiterCursor.currentOrZero() ? 0 : 5, delimiterCursor.position());
+      assertEquals(5, delimiterCursor.position());
     }
   }
 

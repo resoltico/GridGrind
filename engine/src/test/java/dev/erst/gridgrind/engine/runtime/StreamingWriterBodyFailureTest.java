@@ -77,13 +77,15 @@ class StreamingWriterBodyFailureTest {
     assertEquals(normal.problem().causes().size() + 1, failedClose.problem().causes().size());
     var secondary = failedClose.problem().causes().getLast();
     assertEquals(
-        close == CloseFailure.IO
-            ? GridGrindProblemCode.IO_ERROR
-            : GridGrindProblemCode.INTERNAL_ERROR,
+        java.util.Map.of(
+                CloseFailure.IO,
+                GridGrindProblemCode.IO_ERROR,
+                CloseFailure.UNCHECKED,
+                GridGrindProblemCode.INTERNAL_ERROR)
+            .get(close),
         secondary.code());
     assertEquals("EXECUTE_REQUEST", secondary.stage());
-    if (close == CloseFailure.IO)
-      assertTrue(secondary.message().contains("synthetic native close"));
+    assertTrue(close != CloseFailure.IO || secondary.message().contains("synthetic native close"));
     assertEquals(normal.assertions(), failedClose.assertions());
     assertEquals(normal.inspections(), failedClose.inspections());
     assertEquals(normal.calculation(), failedClose.calculation());
@@ -96,30 +98,44 @@ class StreamingWriterBodyFailureTest {
     assertEquals(1, normalJournal.completedStepCount());
     assertEquals(normalJournal.completedStepCount(), failedCloseJournal.completedStepCount());
     assertEquals(normalJournal.failedStep(), failedCloseJournal.failedStep());
-    if (body == BodyFailure.HOST_ASSERTION) {
-      var evidence =
-          assertInstanceOf(
-              WorkbookExecutionEvidence.TaskSpecific.Failed.class,
-              normal.evidence().taskSpecific());
-      assertEquals(1, evidence.assertions().size());
-      assertEquals(
-          WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED,
-          evidence.assertions().getFirst().origin());
-    } else {
-      assertTrue(normal.problem().message().contains("synthetic serialization unavailable"));
-    }
+  }
+
+  @Test
+  void fatalCloseRemainsSuppressedOnTheFatalBodyByIdentity() {
+    var propagated =
+        assertThrows(AssertionError.class, () -> run(BodyFailure.FATAL, CloseFailure.FATAL));
+    assertSame(bodyError, propagated);
+    assertEquals(1, propagated.getSuppressed().length);
+    assertSame(closeError, propagated.getSuppressed()[0]);
+  }
+
+  @Test
+  void hostAssertionFailureKeepsItsHostEvidence() throws Exception {
+    var failure = run(BodyFailure.HOST_ASSERTION, CloseFailure.NONE);
+    var evidence =
+        assertInstanceOf(
+            WorkbookExecutionEvidence.TaskSpecific.Failed.class, failure.evidence().taskSpecific());
+    assertEquals(1, evidence.assertions().size());
+    assertEquals(
+        WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED,
+        evidence.assertions().getFirst().origin());
+  }
+
+  @Test
+  void serializationFailureKeepsItsBodyMessage() throws Exception {
+    var failure = run(BodyFailure.SERIALIZATION, CloseFailure.NONE);
+    assertTrue(failure.problem().message().contains("synthetic serialization unavailable"));
   }
 
   @ParameterizedTest
   @EnumSource(
       value = CloseFailure.class,
-      names = {"IO", "UNCHECKED", "FATAL"})
+      names = {"IO", "UNCHECKED"})
   void fatalBodyPropagatesWithOneSuppressedNativeCloseFailure(CloseFailure close) {
     var propagated = assertThrows(AssertionError.class, () -> run(BodyFailure.FATAL, close));
     assertSame(bodyError, propagated);
     assertEquals(1, propagated.getSuppressed().length);
-    if (close == CloseFailure.FATAL) assertSame(closeError, propagated.getSuppressed()[0]);
-    else assertTrue(propagated.getSuppressed()[0].getMessage().contains("synthetic native close"));
+    assertTrue(propagated.getSuppressed()[0].getMessage().contains("synthetic native close"));
   }
 
   @Test

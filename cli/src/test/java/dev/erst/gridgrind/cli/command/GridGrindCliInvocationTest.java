@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -246,9 +247,9 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
   @Test
   void executeRejectsStaticSemanticFailuresBeforeExecutionAndMatchesDoctor() throws IOException {
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, inputs, sink) -> {
-          throw new AssertionError("static-invalid request must not reach execution");
-        });
+        GridGrindCli.forTesting((request, inputs, sink) ->
+            raiseInjectedFailure(
+                new AssertionError("static-invalid request must not reach execution")));
     byte[] request =
         requestJson("{ \"type\": \"NEW\" }", "{ \"type\": \"OVERWRITE\" }", "[]")
             .getBytes(StandardCharsets.UTF_8);
@@ -286,9 +287,9 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
   void executeReportsKnownButIncompatibleTargetsAsStaticProblemsInsteadOfInternalErrors()
       throws IOException {
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, inputs, sink) -> {
-          throw new AssertionError("static-invalid request must not reach execution");
-        });
+        GridGrindCli.forTesting((request, inputs, sink) ->
+            raiseInjectedFailure(
+                new AssertionError("static-invalid request must not reach execution")));
     byte[] request =
         requestJson(
                 "{ \"type\": \"NEW\" }",

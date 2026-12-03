@@ -36,7 +36,7 @@ class GridGrindCliRecipeTransportTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     GridGrindCli cli = new GridGrindCli();
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(responsePath)) {
       int exitCode =
           cli.run(
               new String[] {
@@ -54,8 +54,6 @@ class GridGrindCliRecipeTransportTest extends GridGrindCliTestSupport {
           dev.erst.gridgrind.core.problem.GridGrindProblemCode.INVALID_ARGUMENTS,
           commandErrorOnStdout(stdout, stderr).primaryProblem().code());
       assertEquals("sentinel\n", Files.readString(responsePath));
-    } finally {
-      Files.deleteIfExists(responsePath);
     }
   }
 

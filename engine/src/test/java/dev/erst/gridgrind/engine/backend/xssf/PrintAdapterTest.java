@@ -164,10 +164,7 @@ class PrintAdapterTest {
       XSSFSheet rowsOnlySheet = workbook.createSheet("RowsOnly");
       PrintAdapter controller = new PrintAdapter();
 
-      var definedNames =
-          workbook.getCTWorkbook().isSetDefinedNames()
-              ? workbook.getCTWorkbook().getDefinedNames()
-              : workbook.getCTWorkbook().addNewDefinedNames();
+      var definedNames = definedNames(workbook);
       var definedName = definedNames.addNewDefinedName();
       definedName.setName(XSSFName.BUILTIN_PRINT_AREA);
       definedName.setLocalSheetId(workbook.getSheetIndex(sheet));
@@ -538,5 +535,12 @@ class PrintAdapterTest {
             1,
             java.util.List.of(),
             java.util.List.of()));
+  }
+
+  private static org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDefinedNames definedNames(
+      XSSFWorkbook workbook) {
+    return workbook.getCTWorkbook().isSetDefinedNames()
+        ? workbook.getCTWorkbook().getDefinedNames()
+        : workbook.getCTWorkbook().addNewDefinedNames();
   }
 }

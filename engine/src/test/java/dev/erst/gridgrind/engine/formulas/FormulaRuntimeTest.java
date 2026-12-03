@@ -163,14 +163,21 @@ class FormulaRuntimeTest {
         identity.evaluate(new ValueEval[] {new UnsupportedValueEval()}, null));
   }
 
-  @SuppressWarnings({"PMD.CloseResource", "PMD.UseTryWithResources"})
+  @SuppressWarnings("PMD.CloseResource")
   @Test
   void formulaRuntimeAggregatesReferencedWorkbookCloseFailures() throws Exception {
     ThrowingWorkbook firstReferencedWorkbook = new ThrowingWorkbook("first close failure");
     ThrowingWorkbook secondReferencedWorkbook = new ThrowingWorkbook("second close failure");
     XSSFWorkbook ownerWorkbook = new XSSFWorkbook();
 
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          firstReferencedWorkbook.disableCloseFailure();
+          secondReferencedWorkbook.disableCloseFailure();
+          firstReferencedWorkbook.close();
+          secondReferencedWorkbook.close();
+          ownerWorkbook.close();
+        }) {
       IOException referencedIOException =
           assertThrows(
               IOException.class,
@@ -200,12 +207,6 @@ class FormulaRuntimeTest {
       assertEquals("first close failure", runtimeCloseFailure.getMessage());
       assertEquals(1, runtimeCloseFailure.getSuppressed().length);
       assertEquals("second close failure", runtimeCloseFailure.getSuppressed()[0].getMessage());
-    } finally {
-      firstReferencedWorkbook.disableCloseFailure();
-      secondReferencedWorkbook.disableCloseFailure();
-      firstReferencedWorkbook.close();
-      secondReferencedWorkbook.close();
-      ownerWorkbook.close();
     }
   }
 

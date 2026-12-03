@@ -123,25 +123,13 @@ class DistributionTest {
     Path directory = GoldenLauncher.REPOSITORY.resolve("cli/build/distributions");
     Map<String, String> zipContents = new HashMap<>();
     try (ZipFile archive = new ZipFile(singleArchive(directory, ".zip").toFile())) {
-      var entries = archive.entries();
-      while (entries.hasMoreElements()) {
-        var entry = entries.nextElement();
-        if (!entry.isDirectory()) {
-          try (InputStream input = archive.getInputStream(entry)) {
-            assertNull(zipContents.put(entry.getName(), sha256(input)), entry.getName());
-          }
+      for (var entry : archive.stream().filter(entry -> !entry.isDirectory()).toList()) {
+        try (InputStream input = archive.getInputStream(entry)) {
+          assertNull(zipContents.put(entry.getName(), sha256(input)), entry.getName());
         }
       }
     }
-    Map<String, String> tarContents = new HashMap<>();
-    try (TarArchiveInputStream archive =
-        new TarArchiveInputStream(Files.newInputStream(singleArchive(directory, ".tar")))) {
-      for (var entry = archive.getNextEntry(); entry != null; entry = archive.getNextEntry()) {
-        if (!entry.isDirectory()) {
-          assertNull(tarContents.put(entry.getName(), sha256(archive)), entry.getName());
-        }
-      }
-    }
+    Map<String, String> tarContents = tarDigests(singleArchive(directory, ".tar"));
     assertEquals(zipContents, tarContents);
     Set<String> names = zipContents.keySet();
     String prefix =
@@ -172,15 +160,33 @@ class DistributionTest {
   }
 
   @Test
-  @SuppressWarnings(
-      "PMD.AvoidInstantiatingObjectsInLoops") // Each pipe state needs an independent process and
-  // decoded result.
+  void doctorWritesAValidResponseWhenStdoutIsOpen() throws Exception {
+    Process process = startDoctor();
+    try (var _ = (dev.erst.gridgrind.testing.TestCleanup) process::destroyForcibly) {
+      submitDoctorRequest(process);
+      assertEquals(0, process.exitValue());
+      assertEquals("", new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
+      assertTrue(
+          GoldenSnapshots.JSON
+              .readTree(process.getInputStream().readAllBytes())
+              .path("valid")
+              .asBoolean());
+    }
+  }
+
+  @Test
   void closedStdoutReportsFailureForAnOtherwiseValidDoctorRequest() throws Exception {
-    byte[] request =
-        """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
-        """
-            .getBytes(StandardCharsets.UTF_8);
+    Process process = startDoctor();
+    try (var _ = (dev.erst.gridgrind.testing.TestCleanup) process::destroyForcibly) {
+      // The child is waiting on stdin, so it cannot write before stdout closes.
+      process.getInputStream().close();
+      submitDoctorRequest(process);
+      assertEquals(1, process.exitValue());
+      assertEquals("", new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
+    }
+  }
+
+  private Process startDoctor() throws IOException {
     List<String> command =
         List.of(
             Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -191,29 +197,20 @@ class DistributionTest {
             "-",
             "--execution-root",
             temporary.toString());
-    for (boolean closeStdout : List.of(false, true)) {
-      Process process = new ProcessBuilder(command).start();
-      try {
-        // stdin holds the child until the intended output state is established.
-        if (closeStdout) process.getInputStream().close();
-        try (OutputStream stdin = process.getOutputStream()) {
-          stdin.write(request);
-        }
-        assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Doctor must terminate");
-        assertEquals(closeStdout ? 1 : 0, process.exitValue());
-        assertEquals(
-            "", new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
-        if (!closeStdout) {
-          assertTrue(
-              GoldenSnapshots.JSON
-                  .readTree(process.getInputStream().readAllBytes())
-                  .path("valid")
-                  .asBoolean());
-        }
-      } finally {
-        process.destroyForcibly();
-      }
+    return new ProcessBuilder(command).start();
+  }
+
+  private static void submitDoctorRequest(Process process)
+      throws IOException, InterruptedException {
+    byte[] request =
+        """
+        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
+        """
+            .getBytes(StandardCharsets.UTF_8);
+    try (OutputStream stdin = process.getOutputStream()) {
+      stdin.write(request);
     }
+    assertTrue(process.waitFor(30, TimeUnit.SECONDS), "Doctor must terminate");
   }
 
   @Test
@@ -275,5 +272,19 @@ class DistributionTest {
             "gridgrind-" + dev.erst.gridgrind.cli.render.ProductInfo.version() + suffix);
     assertTrue(Files.isRegularFile(archive), () -> "Missing current distribution: " + archive);
     return archive;
+  }
+
+  @SuppressWarnings("PMD.UseConcurrentHashMap") // Each invocation reads one archive sequentially.
+  private static Map<String, String> tarDigests(Path path)
+      throws IOException, NoSuchAlgorithmException {
+    Map<String, String> entries = new HashMap<>();
+    try (TarArchiveInputStream archive = new TarArchiveInputStream(Files.newInputStream(path))) {
+      for (var entry = archive.getNextEntry(); entry != null; entry = archive.getNextEntry()) {
+        if (!entry.isDirectory() && entries.putIfAbsent(entry.getName(), sha256(archive)) != null) {
+          throw new IOException("Duplicate TAR entry: " + entry.getName());
+        }
+      }
+    }
+    return entries;
   }
 }

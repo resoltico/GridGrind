@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -39,11 +40,11 @@ class ExecutionSessionTest {
     session.own(() -> closed.add("first"));
     session.own(() -> {
       closed.add("second");
-      throw io;
+      raiseInjectedFailure(io);
     });
     session.own(() -> {
       closed.add("third");
-      throw runtime;
+      raiseInjectedFailure(runtime);
     });
     session.publication.returnedSuccessfully(hostRoot.resolve("output.xlsx").toString());
     PublicationOutcome before = session.publication.outcome();
@@ -80,14 +81,15 @@ class ExecutionSessionTest {
     var attempts = new AtomicInteger();
     session.own(() -> {
       attempts.incrementAndGet();
-      throw primary;
+      raiseInjectedFailure(primary);
     });
-    for (int index = 0; index < 12; index++) {
-      session.own(() -> {
-        attempts.incrementAndGet();
-        throw new IOException("secondary cleanup failure");
-      });
-    }
+    java.util.stream.IntStream.range(0, 12)
+        .mapToObj(index -> new IOException("secondary cleanup failure"))
+        .forEach(secondary ->
+            session.own(() -> {
+              attempts.incrementAndGet();
+              raiseInjectedFailure(secondary);
+            }));
     IOException failure = assertThrows(IOException.class, session::close);
     assertSame(primary, failure);
     assertEquals(13, attempts.get());

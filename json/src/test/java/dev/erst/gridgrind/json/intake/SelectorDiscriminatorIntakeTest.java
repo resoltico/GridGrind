@@ -34,7 +34,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /** Selector is an unannotated marker; its family declarations own the shared type discriminator. */
 class SelectorDiscriminatorIntakeTest {
@@ -77,10 +76,34 @@ class SelectorDiscriminatorIntakeTest {
         intake.requireCompletePlan().steps().get(1).target().getClass());
   }
 
-  @ParameterizedTest
-  @ValueSource(strings = {"{}", "{\"type\":\"UNKNOWN_SELECTOR\"}"})
-  void missingAndUnknownSelectorTagsRetainTheValidSiblingAndExactUnknownTokenOffset(
-      String selector) {
+  @Test
+  void missingSelectorTypeLeavesPriorStepBound() {
+    var capture = analyzeSecondStepSelector("{}");
+    var intake = capture.intake();
+    assertTrue(
+        intake.structuralProblems().stream()
+            .anyMatch(problem ->
+                problem instanceof RequestMissingTypeDiscriminator
+                    && problem.jsonPath().equals(Optional.of("steps[1].target.type"))));
+  }
+
+  @Test
+  void unknownSelectorTypeLeavesPriorStepBoundAndReportsItsOffset() {
+    var capture = analyzeSecondStepSelector("{\"type\":\"UNKNOWN_SELECTOR\"}");
+    var intake = capture.intake();
+    var unknown =
+        intake.structuralProblems().stream()
+            .filter(RequestUnknownTypeDiscriminator.class::isInstance)
+            .map(RequestUnknownTypeDiscriminator.class::cast)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(Optional.of("steps[1].target.type"), unknown.jsonPath());
+    assertEquals(
+        Optional.of((long) capture.json().indexOf("\"type\":\"UNKNOWN_SELECTOR\"")),
+        unknown.byteOffset());
+  }
+
+  private static SelectorCapture analyzeSecondStepSelector(String selector) {
     byte[] bytes =
         request(
             "{\"stepId\":\"valid\",\"target\":{\"type\":\"WORKBOOK_CURRENT\"},\"query\":{\"type\":\"GET_WORKBOOK_SUMMARY\"}},"
@@ -92,28 +115,11 @@ class SelectorDiscriminatorIntakeTest {
     var steps = intake.boundFragments().steps().orElseThrow();
     assertTrue(steps.get(0).value().isPresent());
     assertTrue(steps.get(1).value().isEmpty());
-    if ("{}".equals(selector)) {
-      assertTrue(
-          intake.structuralProblems().stream()
-              .anyMatch(problem ->
-                  problem instanceof RequestMissingTypeDiscriminator
-                      && problem.jsonPath().equals(Optional.of("steps[1].target.type"))));
-    } else {
-      var unknown =
-          intake.structuralProblems().stream()
-              .filter(RequestUnknownTypeDiscriminator.class::isInstance)
-              .map(RequestUnknownTypeDiscriminator.class::cast)
-              .findFirst()
-              .orElseThrow();
-      assertEquals(Optional.of("steps[1].target.type"), unknown.jsonPath());
-      assertEquals(
-          Optional.of(
-              (long)
-                  new String(bytes, StandardCharsets.UTF_8)
-                      .indexOf("\"type\":\"UNKNOWN_SELECTOR\"")),
-          unknown.byteOffset());
-    }
+    return new SelectorCapture(new String(bytes, StandardCharsets.UTF_8), intake);
   }
+
+  private record SelectorCapture(
+      String json, dev.erst.gridgrind.core.problem.RequestIntake intake) {}
 
   @Test
   void inconsistentFamilyDiscriminatorsFailAsAModelDefect() {

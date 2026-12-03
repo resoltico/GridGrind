@@ -18,8 +18,9 @@ class NativeDiagnosticSinkTest {
     var sink = new NativeDiagnosticSink(new CliDiagnosticChannel(bytes));
     var custom = Level.forName("synthetic-sensitive-custom-level", 100);
     var privateFailure = new IllegalArgumentException("private payload");
+    var categories = java.util.List.of("POI", "LOGGING");
     for (int index = 0; index < 40; index++)
-      sink.emit(index % 2 == 0 ? "POI" : "LOGGING", custom, privateFailure);
+      sink.emit(categories.get(index % categories.size()), custom, privateFailure);
     sink.requireDelivery();
     var lines = bytes.toString(StandardCharsets.UTF_8).lines().toList();
     assertEquals(33, lines.size());

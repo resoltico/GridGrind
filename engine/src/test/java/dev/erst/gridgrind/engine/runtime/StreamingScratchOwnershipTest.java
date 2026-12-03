@@ -32,27 +32,44 @@ import org.apache.poi.poifs.crypt.EncryptionInfo;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /** Encryption copies the serialized package; its plaintext lifetime remains owned by the run. */
 class StreamingScratchOwnershipTest {
   @TempDir Path root;
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void finalizationRemovesEveryOwnedScratchFileAndPreservesHostFiles(boolean encrypted)
-      throws Exception {
+  @org.junit.jupiter.api.Test
+  void encryptedFinalizationOnlyRemovesOwnedScratchFilesAndRetainsWorkbook() throws Exception {
+    var password = new SecretReference("encryption");
+    Path output =
+        executeAndVerifyScratch(
+            new OoxmlPersistenceEncryptionSpec.Encrypt(OoxmlEncryptionSpec.strong(password)),
+            List.of(password));
+    try (var filesystem = new POIFSFileSystem(output.toFile(), true)) {
+      var decryptor = Decryptor.getInstance(new EncryptionInfo(filesystem));
+      assertTrue(decryptor.verifyPassword("synthetic-test-password"));
+      try (var plaintext = decryptor.getDataStream(filesystem);
+          var workbook = new XSSFWorkbook(plaintext)) {
+        assertEquals("Budget", workbook.getSheetName(0));
+      }
+    }
+  }
+
+  @org.junit.jupiter.api.Test
+  void plainFinalizationOnlyRemovesOwnedScratchFilesAndRetainsWorkbook() throws Exception {
+    Path output = executeAndVerifyScratch(new OoxmlPersistenceEncryptionSpec.None(), List.of());
+    try (var workbook = new XSSFWorkbook(output.toFile())) {
+      assertEquals("Budget", workbook.getSheetName(0));
+    }
+  }
+
+  private Path executeAndVerifyScratch(
+      OoxmlPersistenceEncryptionSpec encryption, List<SecretReference> secrets)
+      throws java.io.IOException {
     Path scratch = Files.createDirectory(root.resolve("scratch"));
     Path hostFile = Files.writeString(scratch.resolve("host-owned.txt"), "preserve host material");
-    SecretReference password = new SecretReference("encryption");
     Path output = root.resolve("output.xlsx");
     var security =
-        new OoxmlPersistenceSecuritySpec(
-            encrypted
-                ? new OoxmlPersistenceEncryptionSpec.Encrypt(OoxmlEncryptionSpec.strong(password))
-                : new OoxmlPersistenceEncryptionSpec.None(),
-            new OoxmlPersistenceSignatureSpec.None());
+        new OoxmlPersistenceSecuritySpec(encryption, new OoxmlPersistenceSignatureSpec.None());
     var plan =
         WorkbookPlan.standard(
             new WorkbookPlan.WorkbookSource.New(),
@@ -73,7 +90,7 @@ class StreamingScratchOwnershipTest {
             new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
             new ExecutionGrant.PublicationAuthority.SaveAs(
                 output, WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
-            encrypted ? List.of(password) : List.of(),
+            secrets,
             AcceptancePolicy.minimum());
     var inputs =
         new GridGrindRequestInputs(
@@ -85,19 +102,6 @@ class StreamingScratchOwnershipTest {
       assertEquals(List.of(scratch, hostFile), paths.sorted().toList());
     }
     assertEquals("preserve host material", Files.readString(hostFile));
-    if (encrypted) {
-      try (var filesystem = new POIFSFileSystem(output.toFile(), true)) {
-        var decryptor = Decryptor.getInstance(new EncryptionInfo(filesystem));
-        assertTrue(decryptor.verifyPassword("synthetic-test-password"));
-        try (var plaintext = decryptor.getDataStream(filesystem);
-            var workbook = new XSSFWorkbook(plaintext)) {
-          assertEquals("Budget", workbook.getSheetName(0));
-        }
-      }
-    } else {
-      try (var workbook = new XSSFWorkbook(output.toFile())) {
-        assertEquals("Budget", workbook.getSheetName(0));
-      }
-    }
+    return output;
   }
 }

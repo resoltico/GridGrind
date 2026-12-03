@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.drawing.DrawingAnchorSpec;
@@ -208,9 +209,8 @@ class ExcelWorkbookImageCatalogSupportTest {
         assertThrows(
             IllegalStateException.class,
             () ->
-                ImageCatalog.imageParts(() -> {
-                  throw new InvalidFormatException("broken");
-                }));
+                ImageCatalog.imageParts(
+                    () -> raiseInjectedFailure(new InvalidFormatException("broken"))));
     assertEquals("Failed to inspect workbook package media parts", invalidImageParts.getMessage());
     assertEquals("broken", invalidImageParts.getCause().getMessage());
     assertThrows(

@@ -100,9 +100,12 @@ class StoredChartChoiceTest {
       var title = chart.getCTChart().addNewTitle();
       var text = title.addNewTx();
       text.addNewStrRef().setF("First");
-      if (scenario == 0) chart.getCTChart().addNewTitle();
-      if (scenario == 1) title.addNewTx();
-      if (scenario == 2) text.addNewStrRef().setF("Second");
+      List<org.junit.jupiter.api.function.Executable> duplicateMembers =
+          List.of(
+              chart.getCTChart()::addNewTitle,
+              title::addNewTx,
+              () -> text.addNewStrRef().setF("Second"));
+      assertDoesNotThrow(duplicateMembers.get(scenario));
       String before = chart.getCTChartSpace().xmlText();
       assertInvalid(() -> reader.title(chart));
       assertEquals(before, chart.getCTChartSpace().xmlText());

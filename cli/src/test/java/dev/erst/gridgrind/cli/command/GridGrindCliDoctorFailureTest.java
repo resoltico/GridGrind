@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -28,9 +29,8 @@ class GridGrindCliDoctorFailureTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     GridGrindCli cli =
         new GridGrindCli(
-            (request, inputs, sink) -> {
-              throw new AssertionError("doctor requests must not execute");
-            },
+            (request, inputs, sink) ->
+                raiseInjectedFailure(new AssertionError("doctor requests must not execute")),
             new FailingDoctor(),
             new CliRequestReader(),
             new CliResponseWriter());

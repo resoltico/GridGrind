@@ -84,7 +84,7 @@ class SourceOccurrenceProvenanceTest {
     TextSourceSpec shared = TextSourceSpec.utf8File("key.txt");
     WorkbookPlan request = plan(shared);
     var inputs = bindings(7);
-    try {
+    try (AutoCloseable _ = () -> inputs.closeRunResources()) {
       var result = RequestPreflight.verify(request, inputs);
       assertTrue(result.problems().isEmpty(), result.problems().toString());
       var prepared = result.preparedRequest().orElseThrow().plan();
@@ -92,14 +92,7 @@ class SourceOccurrenceProvenanceTest {
       for (int index = 0; index < 3; index++) {
         assertSame(shared, authoredKey(request, index));
         assertSame(request.steps().get(index), prepared.steps().get(index).authoredStep());
-        var boundTarget =
-            switch (prepared.steps().get(index)) {
-              case PreparedMutationStep mutation -> mutation.target();
-              case dev.erst.gridgrind.core.plan.PreparedAssertionStep assertion ->
-                  assertion.target();
-              case dev.erst.gridgrind.core.plan.PreparedInspectionStep inspection ->
-                  inspection.target();
-            };
+        var boundTarget = boundTarget(prepared.steps().get(index));
         var boundRow =
             assertInstanceOf(
                 TableRowSelector.ByKeyCell.class,
@@ -111,15 +104,33 @@ class SourceOccurrenceProvenanceTest {
                     assertInstanceOf(CellValueSpec.Text.class, boundRow.expectedValue()).value())
                 .text());
       }
-    } finally {
-      inputs.closeRunResources();
     }
   }
 
   @ParameterizedTest
-  @CsvSource({"FILE,false", "STDIN,false", "FILE,true", "STDIN,true"})
-  void failedTableKeyAssertionKeepsItsAuthoredSourceAndResolvedObservation(
-      String kind, boolean hostRequired) throws Exception {
+  @ValueSource(strings = {"FILE", "STDIN"})
+  void authoredTableKeyFailureKeepsItsStepContext(String kind) throws Exception {
+    var failure = failTableKeyAssertion(kind, false);
+    assertFailedTableKey(
+        failure,
+        dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED);
+    var context =
+        assertInstanceOf(ProblemContext.ExecuteStep.class, failure.result().problem().context());
+    assertEquals(3, context.stepIndex());
+    assertEquals(failure.assertion().stepId(), context.stepId());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"FILE", "STDIN"})
+  void hostTableKeyFailureKeepsItsAuthoredSourceAndResolvedObservation(String kind)
+      throws Exception {
+    assertFailedTableKey(
+        failTableKeyAssertion(kind, true),
+        dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED);
+  }
+
+  private KeyAssertionFailure failTableKeyAssertion(String kind, boolean hostRequired)
+      throws java.io.IOException {
     Files.writeString(root.resolve("key.txt"), "Hosting");
     TextSourceSpec source =
         "FILE".equals(kind) ? TextSourceSpec.utf8File("key.txt") : new TextSourceSpec.Stdin();
@@ -208,6 +219,16 @@ class SourceOccurrenceProvenanceTest {
                     NativeInvocationContext.enterOwned(
                         dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD))
                 .execute(request, inputs, ExecutionProgressSink.NOOP));
+    return new KeyAssertionFailure(result, assertion, target, source);
+  }
+
+  private static void assertFailedTableKey(
+      KeyAssertionFailure scenario,
+      dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.TaskSpecific.Origin expectedOrigin) {
+    var result = scenario.result();
+    var assertion = scenario.assertion();
+    var target = scenario.target();
+    var source = scenario.source();
     assertEquals(
         dev.erst.gridgrind.core.problem.GridGrindProblemCode.ASSERTION_FAILED,
         result.problem().code(),
@@ -218,13 +239,7 @@ class SourceOccurrenceProvenanceTest {
                 result.evidence().taskSpecific())
             .assertions()
             .getFirst();
-    assertEquals(
-        hostRequired
-            ? dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.TaskSpecific.Origin
-                .HOST_REQUIRED
-            : dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.TaskSpecific.Origin
-                .PLAN_AUTHORED,
-        taskEvidence.origin());
+    assertEquals(expectedOrigin, taskEvidence.origin());
     var failure =
         assertInstanceOf(
                 dev.erst.gridgrind.core.plan.AssertionResult.Failed.class, taskEvidence.result())
@@ -237,11 +252,6 @@ class SourceOccurrenceProvenanceTest {
     assertSame(
         source, assertInstanceOf(CellValueSpec.Text.class, failedRow.expectedValue()).value());
     assertEquals(assertion.stepId(), failure.stepId());
-    if (!hostRequired) {
-      var context = assertInstanceOf(ProblemContext.ExecuteStep.class, result.problem().context());
-      assertEquals(3, context.stepIndex());
-      assertEquals(assertion.stepId(), context.stepId());
-    }
     var observed =
         assertInstanceOf(
                 dev.erst.gridgrind.core.plan.SheetInspectionResult.CellsResult.class,
@@ -252,34 +262,28 @@ class SourceOccurrenceProvenanceTest {
     assertEquals(new CellValue.NumberValue(100), observed.value().orElseThrow());
   }
 
+  private record KeyAssertionFailure(
+      dev.erst.gridgrind.core.result.WorkbookResult.Failure result,
+      AssertionStep assertion,
+      TableCellSelector.ByColumnName target,
+      TextSourceSpec source) {}
+
   @ParameterizedTest
-  @CsvSource({"FILE,STDIN,false", "STDIN,FILE,false", "FILE,FILE,true", "STDIN,STDIN,true"})
+  @CsvSource({
+    "FILE,STDIN,false,2,path",
+    "STDIN,FILE,false,2,type",
+    "FILE,FILE,true,1,path",
+    "STDIN,STDIN,true,1,type"
+  })
   void commentCrossFieldMismatchRetainsThePlainTextOriginAndContinuesIndependentSteps(
-      String plainKind, String runKind, boolean shared) throws Exception {
+      String plainKind, String runKind, boolean shared, long budget, String sourceProperty)
+      throws Exception {
     Files.writeString(root.resolve("plain.txt"), "A");
     Files.writeString(root.resolve("runs.txt"), "B");
-    TextSourceSpec plain =
-        "STDIN".equals(plainKind)
-            ? new TextSourceSpec.Stdin()
-            : TextSourceSpec.utf8File("plain.txt");
-    TextSourceSpec run =
-        shared
-            ? plain
-            : "STDIN".equals(runKind)
-                ? new TextSourceSpec.Stdin()
-                : TextSourceSpec.utf8File("runs.txt");
-    var runs =
-        shared
-            ? List.of(
-                new RichTextRunSpec(run, Optional.empty()),
-                new RichTextRunSpec(run, Optional.empty()))
-            : List.of(new RichTextRunSpec(run, Optional.empty()));
-    var comment =
-        new CommentSpec(plain, "Synthetic Author", false, Optional.of(runs), Optional.empty());
-    var request = commentPlan(comment);
-    var inputs = commentBindings(plainKind, runKind, shared ? 1 : 2, shared);
+    var request = commentPlan(mismatchedComment(plainKind, runKind, shared));
+    var inputs = commentBindings(plainKind, runKind, budget, shared);
     var visited = new ArrayList<StepId>();
-    try {
+    try (AutoCloseable _ = () -> inputs.closeRunResources()) {
       var result =
           RequestPreflight.verify(
               request,
@@ -296,10 +300,8 @@ class SourceOccurrenceProvenanceTest {
           failure::message);
       var context = assertInstanceOf(ProblemContext.ResolveInputs.class, failure.context());
       assertEquals(
-          "steps[0].action.comment.text." + ("STDIN".equals(plainKind) ? "type" : "path"),
+          "steps[0].action.comment.text." + sourceProperty,
           context.json().orElseThrow().jsonPathValue().orElseThrow());
-    } finally {
-      inputs.closeRunResources();
     }
   }
 
@@ -308,8 +310,7 @@ class SourceOccurrenceProvenanceTest {
   void aSharedCommentSourceResolvesBothPlainAndRichTextWithoutDoubleCharging(String kind)
       throws Exception {
     Files.writeString(root.resolve("plain.txt"), "A");
-    TextSourceSpec shared =
-        "STDIN".equals(kind) ? new TextSourceSpec.Stdin() : TextSourceSpec.utf8File("plain.txt");
+    TextSourceSpec shared = textSource(kind, "plain.txt");
     var comment =
         new CommentSpec(
             shared,
@@ -319,7 +320,7 @@ class SourceOccurrenceProvenanceTest {
             Optional.empty());
     var request = commentPlan(comment);
     var inputs = commentBindings(kind, kind, 1, true);
-    try {
+    try (AutoCloseable _ = () -> inputs.closeRunResources()) {
       var result = RequestPreflight.verify(request, inputs);
       assertTrue(result.problems().isEmpty(), result.problems().toString());
       var prepared =
@@ -331,8 +332,6 @@ class SourceOccurrenceProvenanceTest {
       assertEquals("A", resolved.text());
       assertEquals("A", resolved.runs().orElseThrow().plainText());
       assertSame(shared, comment.text());
-    } finally {
-      inputs.closeRunResources();
     }
   }
 
@@ -425,5 +424,26 @@ class SourceOccurrenceProvenanceTest {
     var target = (TableCellSelector.ByColumnName) request.steps().get(index).target();
     var row = (TableRowSelector.ByKeyCell) target.row();
     return ((CellValueSpec.Text) row.expectedValue()).value();
+  }
+
+  private static dev.erst.gridgrind.core.plan.Selector boundTarget(
+      dev.erst.gridgrind.core.plan.PreparedStep step) {
+    return switch (step) {
+      case PreparedMutationStep mutation -> mutation.target();
+      case dev.erst.gridgrind.core.plan.PreparedAssertionStep assertion -> assertion.target();
+      case dev.erst.gridgrind.core.plan.PreparedInspectionStep inspection -> inspection.target();
+    };
+  }
+
+  private static CommentSpec mismatchedComment(String plainKind, String runKind, boolean shared) {
+    TextSourceSpec plain = textSource(plainKind, "plain.txt");
+    TextSourceSpec run = shared ? plain : textSource(runKind, "runs.txt");
+    var runSpec = new RichTextRunSpec(run, Optional.empty());
+    var runs = shared ? List.of(runSpec, runSpec) : List.of(runSpec);
+    return new CommentSpec(plain, "Synthetic Author", false, Optional.of(runs), Optional.empty());
+  }
+
+  private static TextSourceSpec textSource(String kind, String path) {
+    return "STDIN".equals(kind) ? new TextSourceSpec.Stdin() : TextSourceSpec.utf8File(path);
   }
 }

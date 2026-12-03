@@ -183,10 +183,7 @@ class ContainerTest {
       DockerFixture.assertSuccess(
           docker.runWorkbook(
               root, "recipe", "materialize", recipe.id(), "--workspace", materialized.toString()));
-      if ("PACKAGE_SECURITY_INSPECTION".equals(recipe.id())) {
-        Path secrets = Files.createDirectories(materialized.resolve("fixture-secrets"));
-        Files.writeString(secrets.resolve("source-open-password"), "GridGrind-2026");
-      }
+      prepareRecipeSecrets(recipe.id(), materialized);
       GoldenWorkbook.execute(
           docker::runWorkbook, materialized, materialized.resolve(recipe.requestFileName()));
     }
@@ -303,5 +300,13 @@ class ContainerTest {
     assertEquals("ENCRYPTED", security.path("encryption").path("type").asString());
     assertEquals(1, security.path("signatures").size());
     assertEquals("VALID", security.path("signatures").get(0).path("state").asString());
+  }
+
+  private static void prepareRecipeSecrets(String recipeId, Path workspace)
+      throws java.io.IOException {
+    if ("PACKAGE_SECURITY_INSPECTION".equals(recipeId)) {
+      Path secrets = Files.createDirectories(workspace.resolve("fixture-secrets"));
+      Files.writeString(secrets.resolve("source-open-password"), "GridGrind-2026");
+    }
   }
 }

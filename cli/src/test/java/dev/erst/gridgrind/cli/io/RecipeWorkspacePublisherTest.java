@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.io;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -35,12 +36,12 @@ class RecipeWorkspacePublisherTest {
         new RecipeWorkspacePublisher(
             (source, target) -> {
               Files.createDirectory(target);
-              throw collision;
+              raiseInjectedFailure(collision);
             },
             stage -> {
               cleaned.incrementAndGet();
               assertTrue(Files.isRegularFile(stage.resolve(recipe.requestFileName())));
-              throw cleanup;
+              raiseInjectedFailure(cleanup);
             });
     var failure =
         assertThrows(
@@ -61,12 +62,9 @@ class RecipeWorkspacePublisherTest {
     var cleanup = new IOException("synthetic private-stage cleanup failure");
     var publisher =
         new RecipeWorkspacePublisher(
-            (source, target) -> {
-              throw new AssertionError("Invalid assets must prevent publication");
-            },
-            stage -> {
-              throw cleanup;
-            });
+            (source, target) ->
+                raiseInjectedFailure(new AssertionError("Invalid assets must prevent publication")),
+            stage -> raiseInjectedFailure(cleanup));
     IOException failure =
         assertThrows(
             IOException.class,
@@ -174,18 +172,17 @@ class RecipeWorkspacePublisherTest {
                         (source, target) -> {
                           Files.delete(source.resolve(recipe.requestFileName()));
                           Files.delete(source);
-                          throw new FileAlreadyExistsException(target.toString());
+                          raiseInjectedFailure(new FileAlreadyExistsException(target.toString()));
                         })
                     .publishWorkspace(recipe, parent.resolve("collision"), new byte[] {1}));
     RecipeWorkspacePublicationException atomicMove =
         assertThrows(
             RecipeWorkspacePublicationException.class,
             () ->
-                new RecipeWorkspacePublisher(
-                        (source, target) -> {
-                          throw new AtomicMoveNotSupportedException(
-                              source.toString(), target.toString(), "test");
-                        })
+                new RecipeWorkspacePublisher((source, target) ->
+                    raiseInjectedFailure(
+                        new AtomicMoveNotSupportedException(
+                            source.toString(), target.toString(), "test")))
                     .publishWorkspace(recipe, parent.resolve("atomic"), new byte[] {1}));
 
     assertTrue(collision.getMessage().contains("Workspace already exists"));

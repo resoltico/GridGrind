@@ -563,8 +563,6 @@ class WorkbookAnalyzerTest {
       try (var outputStream = Files.newOutputStream(workbookPath)) {
         workbook.write(outputStream);
       }
-    } catch (IOException exception) {
-      fail(exception);
     }
 
     try (XssfWorkbook workbook =

@@ -16,8 +16,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Every mapped temporal row is admitted before any ordinary field or table size mutates. */
 class MappedDateAdmissionTest {
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void lateInvalidTableDateRefusesBeforeAnyCellOrTableMutation(boolean mac) throws Exception {
+  @org.junit.jupiter.params.provider.CsvSource({"false,46089,46090", "true,44627,44628"})
+  void lateInvalidTableDateRefusesBeforeAnyCellOrTableMutation(
+      boolean mac, double first, double second) throws Exception {
     try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         var workbook = CustomXmlWorkbookSamples.openSimpleCustomXmlWorkbook()) {
       workbook.xssfWorkbook().getCTWorkbook().getWorkbookPr().setDate1904(mac);
@@ -45,10 +46,8 @@ class MappedDateAdmissionTest {
           .importMapping(
               input(
                   "<CORSO><ROW><NAME>first</NAME><DATE>2026-03-08</DATE></ROW><ROW><NAME>second</NAME><DATE>2026-03-09</DATE></ROW></CORSO>"));
-      assertEquals(
-          mac ? 44627 : 46089, table.getXSSFSheet().getRow(1).getCell(1).getNumericCellValue());
-      assertEquals(
-          mac ? 44628 : 46090, table.getXSSFSheet().getRow(2).getCell(1).getNumericCellValue());
+      assertEquals(first, table.getXSSFSheet().getRow(1).getCell(1).getNumericCellValue());
+      assertEquals(second, table.getXSSFSheet().getRow(2).getCell(1).getNumericCellValue());
     }
   }
 

@@ -353,16 +353,7 @@ class ExcelPivotTableReflectionCoverageTest extends ExcelPivotTableCoverageTestS
               "snapshotDataFields",
               List.class,
               workbook.xssfWorkbook(),
-              (CTPivotTableDefinition)
-                  java.lang.reflect.Proxy.newProxyInstance(
-                      Thread.currentThread().getContextClassLoader(),
-                      new Class<?>[] {CTPivotTableDefinition.class},
-                      (proxy, method, args) -> {
-                        if ("getDataFields".equals(method.getName())) {
-                          return null;
-                        }
-                        throw new UnsupportedOperationException(method.getName());
-                      }),
+              pivotWithDataFields(null),
               List.of("Region", "Amount")));
       CTPivotTableDefinition emptyDataFieldsDefinition =
           CTPivotTableDefinition.Factory.newInstance();
@@ -376,48 +367,8 @@ class ExcelPivotTableReflectionCoverageTest extends ExcelPivotTableCoverageTestS
               workbook.xssfWorkbook(),
               emptyDataFieldsDefinition,
               List.of("Region", "Amount")));
-      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField nullSubtotalField =
-          (org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField)
-              java.lang.reflect.Proxy.newProxyInstance(
-                  Thread.currentThread().getContextClassLoader(),
-                  new Class<?>[] {
-                    org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField.class
-                  },
-                  (proxy, method, args) ->
-                      switch (method.getName()) {
-                        case "getFld" -> 1L;
-                        case "getSubtotal" -> null;
-                        case "getName" -> null;
-                        case "isSetNumFmtId" -> false;
-                        default -> throw new UnsupportedOperationException(method.getName());
-                      });
-      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields nullSubtotalFields =
-          (org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields)
-              java.lang.reflect.Proxy.newProxyInstance(
-                  Thread.currentThread().getContextClassLoader(),
-                  new Class<?>[] {
-                    org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields.class
-                  },
-                  (proxy, method, args) ->
-                      switch (method.getName()) {
-                        case "sizeOfDataFieldArray" -> 1;
-                        case "getDataFieldArray" ->
-                            new org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField[] {
-                              nullSubtotalField
-                            };
-                        default -> throw new UnsupportedOperationException(method.getName());
-                      });
       CTPivotTableDefinition defaultSubtotalDefinition =
-          (CTPivotTableDefinition)
-              java.lang.reflect.Proxy.newProxyInstance(
-                  Thread.currentThread().getContextClassLoader(),
-                  new Class<?>[] {CTPivotTableDefinition.class},
-                  (proxy, method, args) -> {
-                    if ("getDataFields".equals(method.getName())) {
-                      return nullSubtotalFields;
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                  });
+          pivotWithDataFields(dataFieldsWithNullSubtotal());
       @SuppressWarnings("unchecked")
       List<PivotTableReport.DataField> defaultSubtotalSnapshots =
           (List<PivotTableReport.DataField>)
@@ -745,5 +696,53 @@ class ExcelPivotTableReflectionCoverageTest extends ExcelPivotTableCoverageTestS
               () -> invokeVoid(controller, "primePivotTableAllocator", orphanedWorkbook, null));
       assertTrue(failure.getMessage().contains("without any live pivot relations"));
     }
+  }
+
+  private static CTPivotTableDefinition pivotWithDataFields(
+      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields fields) {
+    return (CTPivotTableDefinition)
+        java.lang.reflect.Proxy.newProxyInstance(
+            Thread.currentThread().getContextClassLoader(),
+            new Class<?>[] {CTPivotTableDefinition.class},
+            (proxy, method, args) -> {
+              if ("getDataFields".equals(method.getName())) return fields;
+              throw new UnsupportedOperationException(method.getName());
+            });
+  }
+
+  private static org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields
+      dataFieldsWithNullSubtotal() {
+    org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField nullSubtotalField =
+        (org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField)
+            java.lang.reflect.Proxy.newProxyInstance(
+                Thread.currentThread().getContextClassLoader(),
+                new Class<?>[] {
+                  org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField.class
+                },
+                (proxy, method, args) ->
+                    switch (method.getName()) {
+                      case "getFld" -> 1L;
+                      case "getSubtotal" -> null;
+                      case "getName" -> null;
+                      case "isSetNumFmtId" -> false;
+                      default -> throw new UnsupportedOperationException(method.getName());
+                    });
+    org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields nullSubtotalFields =
+        (org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields)
+            java.lang.reflect.Proxy.newProxyInstance(
+                Thread.currentThread().getContextClassLoader(),
+                new Class<?>[] {
+                  org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataFields.class
+                },
+                (proxy, method, args) ->
+                    switch (method.getName()) {
+                      case "sizeOfDataFieldArray" -> 1;
+                      case "getDataFieldArray" ->
+                          new org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataField[] {
+                            nullSubtotalField
+                          };
+                      default -> throw new UnsupportedOperationException(method.getName());
+                    });
+    return nullSubtotalFields;
   }
 }

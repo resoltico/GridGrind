@@ -11,15 +11,15 @@ import org.junit.jupiter.api.Test;
 class LimitTest {
   @Test
   void everyDocumentedIdentityHasOneCompleteEntry() throws IllegalAccessException {
-    int declared = 0;
-    for (var field : Limit.class.getFields()) {
-      if (field.getType() == Limit.class
-          && java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-        assertTrue(Limit.all().contains((Limit) field.get(null)), field.getName());
-        declared++;
-      }
+    var declared =
+        java.util.Arrays.stream(Limit.class.getFields())
+            .filter(field -> field.getType() == Limit.class)
+            .filter(field -> java.lang.reflect.Modifier.isStatic(field.getModifiers()))
+            .toList();
+    for (var field : declared) {
+      assertTrue(Limit.all().contains((Limit) field.get(null)), field.getName());
     }
-    assertEquals(declared, Limit.all().size());
+    assertEquals(declared.size(), Limit.all().size());
     var ids = new HashSet<String>();
     for (Limit limit : Limit.all()) {
       assertTrue(ids.add(limit.id()), limit.id());

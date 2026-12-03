@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.formula.*;
@@ -11,6 +12,7 @@ import dev.erst.gridgrind.core.semantics.ExecutionConventions;
 import dev.erst.gridgrind.core.vocabulary.*;
 import dev.erst.gridgrind.engine.poi.NativeInvocationContext;
 import dev.erst.gridgrind.engine.poi.NativeInvocationContextFixtureSupport;
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +37,7 @@ class NativeInvocationFinalizationTest {
                 real::close,
                 () -> {
                   order.add("teardown");
-                  throw new IllegalStateException("owned cleanup failure");
+                  raiseInjectedFailure(new IllegalStateException("owned cleanup failure"));
                 }));
     var plan = plan(false);
     var events = new ArrayList<ExecutionProgressEvent>();
@@ -48,9 +50,7 @@ class NativeInvocationFinalizationTest {
                     ExecutionInputBindingsFixtureSupport.bindings(root, plan),
                     event -> {
                       events.add(event);
-                      if (event.category() == ExecutionProgressEvent.Category.PLAN
-                          && event.status() != ExecutionProgressEvent.Status.STARTED)
-                        order.add("terminal");
+                      recordTerminalPlanEvent(event, order);
                     }));
     assertEquals(GridGrindProblemCode.INTERNAL_ERROR, result.problem().code());
     assertEquals(List.of("teardown", "terminal"), order);
@@ -75,9 +75,7 @@ class NativeInvocationFinalizationTest {
         NativeInvocationContextFixtureSupport.withTeardown(
             List.of(
                 real::close,
-                () -> {
-                  throw new IllegalStateException("owned cleanup failure");
-                }));
+                () -> raiseInjectedFailure(new IllegalStateException("owned cleanup failure"))));
     var plan = plan(true);
     var result =
         assertInstanceOf(
@@ -103,11 +101,7 @@ class NativeInvocationFinalizationTest {
     var secondary = new IllegalStateException("owned cleanup failure");
     var context =
         NativeInvocationContextFixtureSupport.withTeardown(
-            List.of(
-                real::close,
-                () -> {
-                  throw secondary;
-                }));
+            List.of(real::close, () -> raiseInjectedFailure(secondary)));
     var primary = new AssertionError("owned primary failure");
     var plan = plan(false);
     var error =
@@ -118,20 +112,12 @@ class NativeInvocationFinalizationTest {
                     .execute(
                         plan,
                         ExecutionInputBindingsFixtureSupport.bindings(root, plan),
-                        event -> {
-                          if (event.stepId().map(id -> "write".equals(id.value())).orElse(false)
-                              && event.status() == ExecutionProgressEvent.Status.SUCCEEDED) {
-                            Thread.currentThread().interrupt();
-                            throw primary;
-                          }
-                        }));
-    try {
+                        event -> interruptAtWriteCompletion(event, primary)));
+    try (TestCleanup _ = () -> Thread.interrupted()) {
       assertSame(primary, error);
       assertEquals(1, error.getSuppressed().length);
       assertSame(secondary, error.getSuppressed()[0]);
       assertTrue(Thread.currentThread().isInterrupted());
-    } finally {
-      Thread.interrupted();
     }
   }
 
@@ -143,15 +129,9 @@ class NativeInvocationFinalizationTest {
     var context =
         NativeInvocationContextFixtureSupport.withTeardown(
             List.of(
-                () -> {
-                  throw first;
-                },
-                () -> {
-                  throw fatal;
-                },
-                () -> {
-                  throw last;
-                }));
+                () -> raiseInjectedFailure(first),
+                () -> raiseInjectedFailure(fatal),
+                () -> raiseInjectedFailure(last)));
     var observed = assertThrows(AssertionError.class, context::close);
     assertSame(fatal, observed);
     assertEquals(2, observed.getSuppressed().length);
@@ -188,5 +168,19 @@ class NativeInvocationFinalizationTest {
             AssertionModeSpec.FAIL_FAST),
         FormulaEnvironmentSpec.empty(),
         steps);
+  }
+
+  private static void recordTerminalPlanEvent(ExecutionProgressEvent event, List<String> order) {
+    if (event.category() == ExecutionProgressEvent.Category.PLAN
+        && event.status() != ExecutionProgressEvent.Status.STARTED) order.add("terminal");
+  }
+
+  private static void interruptAtWriteCompletion(
+      ExecutionProgressEvent event, AssertionError primary) {
+    if (event.stepId().map(id -> "write".equals(id.value())).orElse(false)
+        && event.status() == ExecutionProgressEvent.Status.SUCCEEDED) {
+      Thread.currentThread().interrupt();
+      throw primary;
+    }
   }
 }

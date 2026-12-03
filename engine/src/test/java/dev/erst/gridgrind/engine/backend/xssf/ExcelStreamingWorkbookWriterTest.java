@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.formula.ResolvedFormula;
@@ -101,7 +102,7 @@ class ExcelStreamingWorkbookWriterTest {
   }
 
   @Test
-  void rejectsMissingSheetAndEveryUnsupportedCommandVariant() {
+  void rejectsMissingSheetAndEveryUnsupportedCommandVariant() throws IOException {
     try (StreamingWorkbookWriter writer = new StreamingWorkbookWriter()) {
       SheetNotFoundException missingSheet =
           assertThrows(
@@ -116,11 +117,11 @@ class ExcelStreamingWorkbookWriterTest {
                                       "missing"))))));
       assertEquals("Sheet does not exist: Ops", missingSheet.getMessage());
 
-      for (ResolvedStep command : WorkbookSampleFixtures.workbookCommands()) {
-        if (command.action() instanceof WorkbookMutationAction.EnsureSheet
-            || command.action() instanceof ResolvedMutationAction.AppendRow) {
-          continue;
-        }
+      for (ResolvedStep command :
+          WorkbookSampleFixtures.workbookCommands().stream()
+              .filter(command -> !(command.action() instanceof WorkbookMutationAction.EnsureSheet))
+              .filter(command -> !(command.action() instanceof ResolvedMutationAction.AppendRow))
+              .toList()) {
 
         IllegalArgumentException unsupported =
             assertThrows(
@@ -137,8 +138,6 @@ class ExcelStreamingWorkbookWriterTest {
                     dev.erst.gridgrind.core.catalog.GridGrindProtocolTypeNames
                         .mutationActionTypeName(command.action().authoredType())));
       }
-    } catch (IOException exception) {
-      fail(exception);
     }
   }
 
@@ -147,44 +146,38 @@ class ExcelStreamingWorkbookWriterTest {
     IOException expected = new IOException("controlled scratch failure");
     var observed =
         WorkbookTempScope.call(
-            (prefix, suffix) -> {
-              throw expected;
-            },
-            () -> {
-              try (var writer = new StreamingWorkbookWriter()) {
-                return assertThrows(
-                    IOException.class,
-                    () ->
-                        writer.apply(
-                            new ResolvedStep(
-                                new SheetSelector.ByName(new SheetName("Data")),
-                                new WorkbookMutationAction.EnsureSheet())));
-              } catch (IOException cleanup) {
-                throw new java.io.UncheckedIOException(cleanup);
-              }
-            });
+            (prefix, suffix) -> raiseInjectedFailure(expected),
+            () ->
+                org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> {
+                  try (var writer = new StreamingWorkbookWriter()) {
+                    return assertThrows(
+                        IOException.class,
+                        () ->
+                            writer.apply(
+                                new ResolvedStep(
+                                    new SheetSelector.ByName(new SheetName("Data")),
+                                    new WorkbookMutationAction.EnsureSheet())));
+                  }
+                }));
     assertEquals(expected.getMessage(), observed.getMessage());
     assertInstanceOf(IllegalStateException.class, observed.getCause());
     assertSame(expected, observed.getCause().getCause());
     IllegalStateException unexpected = new IllegalStateException("unexpected native failure");
     var propagated =
         WorkbookTempScope.call(
-            (prefix, suffix) -> {
-              throw unexpected;
-            },
-            () -> {
-              try (var writer = new StreamingWorkbookWriter()) {
-                return assertThrows(
-                    IllegalStateException.class,
-                    () ->
-                        writer.apply(
-                            new ResolvedStep(
-                                new SheetSelector.ByName(new SheetName("Data")),
-                                new WorkbookMutationAction.EnsureSheet())));
-              } catch (IOException cleanup) {
-                throw new java.io.UncheckedIOException(cleanup);
-              }
-            });
+            (prefix, suffix) -> raiseInjectedFailure(unexpected),
+            () ->
+                org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> {
+                  try (var writer = new StreamingWorkbookWriter()) {
+                    return assertThrows(
+                        IllegalStateException.class,
+                        () ->
+                            writer.apply(
+                                new ResolvedStep(
+                                    new SheetSelector.ByName(new SheetName("Data")),
+                                    new WorkbookMutationAction.EnsureSheet())));
+                  }
+                }));
     assertSame(unexpected, propagated);
   }
 
@@ -257,7 +250,7 @@ class ExcelStreamingWorkbookWriterTest {
       throws IOException {
     Path workbookPath =
         ManagedTempFiles.createManagedTempFile("gridgrind-streaming-deterministic-", ".xlsx");
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(workbookPath)) {
       byte[] firstSaveBytes = saveStreamingBudgetWorkbook(workbookPath);
       byte[] secondSaveBytes = saveStreamingBudgetWorkbook(workbookPath);
 
@@ -282,8 +275,6 @@ class ExcelStreamingWorkbookWriterTest {
                     dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactWriteDisposition
                         .CREATE_NEW));
       }
-    } finally {
-      Files.deleteIfExists(workbookPath);
     }
   }
 

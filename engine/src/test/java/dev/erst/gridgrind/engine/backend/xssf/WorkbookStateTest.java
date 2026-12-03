@@ -109,10 +109,7 @@ class WorkbookStateTest {
       workbook.xssfWorkbook().lockRevision();
       workbook.xssfWorkbook().setWorkbookPassword("secret", HashAlgorithm.sha512);
       workbook.xssfWorkbook().setRevisionsPassword("review", HashAlgorithm.sha512);
-      var protection =
-          workbook.xssfWorkbook().getCTWorkbook().isSetWorkbookProtection()
-              ? workbook.xssfWorkbook().getCTWorkbook().getWorkbookProtection()
-              : workbook.xssfWorkbook().getCTWorkbook().addNewWorkbookProtection();
+      var protection = workbook.xssfWorkbook().getCTWorkbook().getWorkbookProtection();
       protection.setWorkbookPassword(new byte[] {0x01, 0x02});
       protection.setRevisionsPassword(new byte[] {0x03, 0x04});
 

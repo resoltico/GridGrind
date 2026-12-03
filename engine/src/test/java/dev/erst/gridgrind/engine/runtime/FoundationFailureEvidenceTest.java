@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -87,16 +88,7 @@ class FoundationFailureEvidenceTest {
                     bindings,
                     event -> {
                       events.add(event);
-                      if (event.category() == ExecutionProgressEvent.Category.PERSIST
-                          && event.status() == ExecutionProgressEvent.Status.STARTED
-                          && !raced.getAndSet(true)) {
-                        try {
-                          Files.writeString(
-                              output, "competing output", StandardOpenOption.CREATE_NEW);
-                        } catch (IOException exception) {
-                          throw new UncheckedIOException(exception);
-                        }
-                      }
+                      createCompetingOutputAtPublication(event, raced, output);
                     }));
     assertTrue(
         raced.get(),
@@ -157,7 +149,7 @@ class FoundationFailureEvidenceTest {
                     "A prior authorized input snapshot must exist before the injected Error");
               }
               snapshotObserved.set(true);
-              throw marker;
+              return raiseInjectedFailure(marker);
             }),
             Optional.empty());
     assertSame(
@@ -290,6 +282,19 @@ class FoundationFailureEvidenceTest {
       try (var children = Files.list(scratch)) {
         assertFalse(
             children.findAny().isPresent(), "Invocation-owned scratch survived finalization");
+      }
+    }
+  }
+
+  private static void createCompetingOutputAtPublication(
+      ExecutionProgressEvent event, AtomicBoolean raced, Path output) {
+    if (event.category() == ExecutionProgressEvent.Category.PERSIST
+        && event.status() == ExecutionProgressEvent.Status.STARTED
+        && !raced.getAndSet(true)) {
+      try {
+        Files.writeString(output, "competing output", StandardOpenOption.CREATE_NEW);
+      } catch (IOException exception) {
+        throw new UncheckedIOException(exception);
       }
     }
   }

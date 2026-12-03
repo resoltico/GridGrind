@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -43,9 +44,9 @@ class ExecutionDirectEventReadWorkflowTest {
     ExecutionDirectEventReadWorkflow workflow =
         new ExecutionDirectEventReadWorkflow(
             stepSupport(rawBindings),
-            (authoredPolicy, policy, workbookPath, workbookLocation, assertions) -> {
-              throw new IOException("terminal host acceptance storage unavailable");
-            },
+            (authoredPolicy, policy, workbookPath, workbookLocation, assertions) ->
+                raiseInjectedFailure(
+                    new IOException("terminal host acceptance storage unavailable")),
             responseSupport());
 
     try (var prepared = RequestPreflight.verify(request, rawBindings).requirePreparedRequest()) {

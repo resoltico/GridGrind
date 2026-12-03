@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -29,10 +30,7 @@ class PoiPackageInspectionTest {
             IllegalStateException.class,
             () ->
                 PoiPackageInspection.packageParts(
-                    () -> {
-                      throw new InvalidFormatException("boom");
-                    },
-                    "parts"));
+                    () -> raiseInjectedFailure(new InvalidFormatException("boom")), "parts"));
     assertEquals("parts", partFailure.getMessage());
     assertInstanceOf(InvalidFormatException.class, partFailure.getCause());
 
@@ -41,9 +39,7 @@ class PoiPackageInspectionTest {
             IllegalStateException.class,
             () ->
                 PoiPackageInspection.relationships(
-                    () -> {
-                      throw new InvalidFormatException("boom");
-                    },
+                    () -> raiseInjectedFailure(new InvalidFormatException("boom")),
                     "relationships"));
     assertEquals("relationships", relationshipFailure.getMessage());
     assertInstanceOf(InvalidFormatException.class, relationshipFailure.getCause());

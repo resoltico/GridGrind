@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -30,10 +31,7 @@ class CliUnexpectedFailureSupportTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     App app =
         new App(
-            () ->
-                (args, stdin, out, err) -> {
-                  throw new IOException("source-secret");
-                },
+            () -> (args, stdin, out, err) -> raiseInjectedFailure(new IOException("source-secret")),
             observedExitCode::set);
 
     app.run(new String[] {"help"}, new ByteArrayInputStream(new byte[0]), stdout, stderr);
@@ -94,9 +92,9 @@ class CliUnexpectedFailureSupportTest extends GridGrindCliTestSupport {
     App app =
         new App(
             () ->
-                (args, stdin, out, err) -> {
-                  throw new CliPrimaryOutputException(new IOException("output unavailable"));
-                },
+                (args, stdin, out, err) ->
+                    raiseInjectedFailure(
+                        new CliPrimaryOutputException(new IOException("output unavailable"))),
             observedExitCode::set);
 
     app.run(new String[] {"help"}, new ByteArrayInputStream(new byte[0]), stdout, stderr);

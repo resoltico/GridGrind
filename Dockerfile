@@ -2,7 +2,7 @@
 
 # All Java roles share this immutable JDK/Ubuntu base. The pin is checked against
 # release/container-runtime.properties by the image/source contract tests.
-FROM eclipse-temurin:27.0.1.0-jdk-resolute@sha256:653c788ead947fce2b3452b434f25f69adf9b60c9f41e4639b3592caa719f683 AS java-base
+FROM eclipse-temurin:27.0.1.1_4-jdk-resolute@sha256:3240edc68020ae7017f807988f1cae752b5d083879a351c1f28dc6b270a084a2 AS java-base
 
 COPY release/container-runtime.properties /usr/share/gridgrind/container-runtime.properties
 
@@ -94,7 +94,7 @@ LABEL org.opencontainers.image.revision="${GRIDGRIND_REVISION}"
 LABEL org.opencontainers.image.vendor="Ervins Strauhmanis"
 LABEL org.opencontainers.image.source="https://github.com/resoltico/GridGrind"
 LABEL org.opencontainers.image.documentation="https://github.com/resoltico/GridGrind/blob/main/README.md"
-LABEL org.opencontainers.image.base.name="docker.io/library/eclipse-temurin:27.0.1.0-jdk-resolute"
+LABEL org.opencontainers.image.base.name="docker.io/library/eclipse-temurin:27.0.1.1_4-jdk-resolute"
 LABEL org.opencontainers.image.source-info="https://github.com/resoltico/GridGrind/releases/tag/v${GRIDGRIND_VERSION}"
 LABEL org.opencontainers.image.corresponding-source="ghcr.io/resoltico/gridgrind:${GRIDGRIND_VERSION}-sources"
 

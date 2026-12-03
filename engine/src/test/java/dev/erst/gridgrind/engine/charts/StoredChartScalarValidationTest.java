@@ -60,6 +60,16 @@ class StoredChartScalarValidationTest {
   @ParameterizedTest
   @ValueSource(strings = {"gapDepth", "overlap", "firstSliceAng", "explosion", "size"})
   void actualNativeNumericLeafTypesAreValidated(String field) {
+    XmlObject source = invalidScalar(field);
+    var reader = new StoredChartReader(Optional.empty());
+    assertEquals(
+        WorkbookContentIssue.INVALID_NATIVE_VALUE,
+        assertThrows(
+                WorkbookContentRefusalException.class, () -> reader.requireFields(source, field))
+            .issue());
+  }
+
+  private static XmlObject invalidScalar(String field) {
     XmlObject source;
     if ("size".equals(field)) {
       var series = CTLineSer.Factory.newInstance();
@@ -85,11 +95,6 @@ class StoredChartScalarValidationTest {
         source = bar;
       }
     }
-    var reader = new StoredChartReader(Optional.empty());
-    assertEquals(
-        WorkbookContentIssue.INVALID_NATIVE_VALUE,
-        assertThrows(
-                WorkbookContentRefusalException.class, () -> reader.requireFields(source, field))
-            .issue());
+    return source;
   }
 }

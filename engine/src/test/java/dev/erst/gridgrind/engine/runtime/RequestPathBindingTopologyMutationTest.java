@@ -68,11 +68,9 @@ class RequestPathBindingTopologyMutationTest {
                 directory ->
                     new TopologyMutatingSecureDirectoryStream(
                         (SecureDirectoryStream<Path>) Files.newDirectoryStream(directory),
-                        (ignored, afterChildOpen) -> {
-                          if (!afterChildOpen) {
-                            Files.delete(vanishedBeforeOpen);
-                          }
-                        }),
+                        (ignored, afterChildOpen) ->
+                            atChildOpen(
+                                false, afterChildOpen, () -> Files.delete(vanishedBeforeOpen))),
                 SecureDirectoryStream::newByteChannel));
 
     Path vanishedAfterOpen = Files.createDirectory(root.resolve("vanished-after-open"));
@@ -85,11 +83,9 @@ class RequestPathBindingTopologyMutationTest {
                 directory ->
                     new TopologyMutatingSecureDirectoryStream(
                         (SecureDirectoryStream<Path>) Files.newDirectoryStream(directory),
-                        (ignored, afterChildOpen) -> {
-                          if (afterChildOpen) {
-                            Files.delete(vanishedAfterOpen);
-                          }
-                        }),
+                        (ignored, afterChildOpen) ->
+                            atChildOpen(
+                                true, afterChildOpen, () -> Files.delete(vanishedAfterOpen))),
                 SecureDirectoryStream::newByteChannel));
 
     Path replacedAncestor = Files.createDirectory(root.resolve("replaced-ancestor"));
@@ -103,12 +99,19 @@ class RequestPathBindingTopologyMutationTest {
                 directory ->
                     new TopologyMutatingSecureDirectoryStream(
                         (SecureDirectoryStream<Path>) Files.newDirectoryStream(directory),
-                        (ignored, afterChildOpen) -> {
-                          if (afterChildOpen) {
-                            Files.move(replacedAncestor, displacedAncestor);
-                            Files.createDirectory(replacedAncestor);
-                          }
-                        }),
+                        (ignored, afterChildOpen) ->
+                            atChildOpen(
+                                true,
+                                afterChildOpen,
+                                () -> {
+                                  Files.move(replacedAncestor, displacedAncestor);
+                                  Files.createDirectory(replacedAncestor);
+                                })),
                 SecureDirectoryStream::newByteChannel));
+  }
+
+  private static void atChildOpen(boolean expected, boolean observed, java.io.Closeable mutation)
+      throws java.io.IOException {
+    if (expected == observed) mutation.close();
   }
 }

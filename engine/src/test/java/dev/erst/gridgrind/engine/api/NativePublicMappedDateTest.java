@@ -28,16 +28,36 @@ class NativePublicMappedDateTest {
   @TempDir Path root;
 
   @ParameterizedTest
-  @CsvSource({
-    "false,1903-12-31,true,1461",
-    "true,1903-12-31,false,0",
-    "false,2026-03-08Z,false,0",
-    "true,2026-02-30,false,0",
-    "false,2026-03-08,true,46089",
-    "true,2026-03-08,true,44627"
-  })
-  void mappedDateUsesActualCalendarOrRefusesWithKnownXPath(
-      boolean mac, String date, boolean valid, double expected) throws Exception {
+  @CsvSource({"false,1903-12-31,1461", "false,2026-03-08,46089", "true,2026-03-08,44627"})
+  void validMappedDateUsesActualWorkbookCalendar(boolean mac, String date, double expected)
+      throws Exception {
+    var result = importDate(mac, date);
+    var success = assertInstanceOf(WorkbookResult.Success.class, result, result.toString());
+    var cells =
+        assertInstanceOf(SheetInspectionResult.CellsResult.class, success.inspections().getFirst());
+    assertEquals(
+        new CellValue.NumberValue(expected), cells.cells().getFirst().value().orElseThrow());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"true,1903-12-31", "false,2026-03-08Z", "true,2026-02-30"})
+  void invalidMappedDateReportsItsOriginalXmlLocation(boolean mac, String date) throws Exception {
+    var result = importDate(mac, date);
+    var failure = assertInstanceOf(WorkbookResult.Failure.class, result, result.toString());
+    assertEquals(
+        GridGrindProblemCode.INVALID_REQUEST,
+        failure.problem().code(),
+        failure.problem().toString());
+    var context = assertInstanceOf(ProblemContext.ExecuteStep.class, failure.problem().context());
+    var location =
+        assertInstanceOf(
+            ProblemContextWorkbookSurfaces.ProblemLocation.MappedXmlField.class,
+            context.location());
+    assertEquals("/CORSO/DOCENTE", location.xpath());
+    assertEquals(0, location.mappingRowIndex());
+  }
+
+  private WorkbookResult importDate(boolean mac, String date) throws java.io.IOException {
     Path source = fixture(mac);
     String sheetName;
     try (var workbook = new XSSFWorkbook(Files.newInputStream(source))) {
@@ -78,27 +98,11 @@ class NativePublicMappedDateTest {
     var result =
         GridGrindEngine.requestExecutor()
             .execute(request, new GridGrindRequestInputs(root, root.resolve("scratch"), grant));
-    if (valid) {
-      var success = assertInstanceOf(WorkbookResult.Success.class, result, result.toString());
-      var cells =
-          assertInstanceOf(
-              SheetInspectionResult.CellsResult.class, success.inspections().getFirst());
-      assertEquals(
-          new CellValue.NumberValue(expected), cells.cells().getFirst().value().orElseThrow());
-    } else {
-      var failure = assertInstanceOf(WorkbookResult.Failure.class, result, result.toString());
-      assertEquals(
-          GridGrindProblemCode.INVALID_REQUEST,
-          failure.problem().code(),
-          failure.problem().toString());
-      var context = assertInstanceOf(ProblemContext.ExecuteStep.class, failure.problem().context());
-      var location =
-          assertInstanceOf(
-              ProblemContextWorkbookSurfaces.ProblemLocation.MappedXmlField.class,
-              context.location());
-      assertEquals("/CORSO/DOCENTE", location.xpath());
-      assertEquals(0, location.mappingRowIndex());
-    }
+    assertNoScratchFiles();
+    return result;
+  }
+
+  private void assertNoScratchFiles() throws java.io.IOException {
     Path scratch = root.resolve("scratch");
     if (Files.exists(scratch))
       try (var files = Files.walk(scratch)) {

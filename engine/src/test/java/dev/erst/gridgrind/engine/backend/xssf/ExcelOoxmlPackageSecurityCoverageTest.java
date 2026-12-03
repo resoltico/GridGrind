@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.formula.ResolvedFormulaEnvironment;
@@ -24,6 +25,7 @@ import dev.erst.gridgrind.core.vocabulary.ExcelOoxmlWriteCipher;
 import dev.erst.gridgrind.core.vocabulary.ExcelOoxmlWriteHash;
 import dev.erst.gridgrind.engine.packaging.WorkbookFiles;
 import dev.erst.gridgrind.engine.security.SecurityAdapter;
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -470,7 +472,7 @@ class ExcelOoxmlPackageSecurityCoverageTest {
 
     try (ThrowingOpenCloseWorkbook throwingNoFormulaWorkbook =
         new ThrowingOpenCloseWorkbook("no-formula close failure")) {
-      try {
+      try (TestCleanup _ = () -> throwingNoFormulaWorkbook.disableCloseFailure()) {
         NullPointerException throwingNoFormulaFailure =
             assertThrows(
                 NullPointerException.class,
@@ -480,14 +482,12 @@ class ExcelOoxmlPackageSecurityCoverageTest {
         assertEquals(1, throwingNoFormulaFailure.getSuppressed().length);
         assertEquals(
             "no-formula close failure", throwingNoFormulaFailure.getSuppressed()[0].getMessage());
-      } finally {
-        throwingNoFormulaWorkbook.disableCloseFailure();
       }
     }
 
     try (ThrowingOpenCloseWorkbook throwingFormulaWorkbook =
         new ThrowingOpenCloseWorkbook("formula close failure")) {
-      try {
+      try (TestCleanup _ = () -> throwingFormulaWorkbook.disableCloseFailure()) {
         NullPointerException formulaFailure =
             assertThrows(
                 NullPointerException.class,
@@ -501,8 +501,6 @@ class ExcelOoxmlPackageSecurityCoverageTest {
         assertEquals("loadedPackageSecurity must not be null", formulaFailure.getMessage());
         assertEquals(1, formulaFailure.getSuppressed().length);
         assertEquals("formula close failure", formulaFailure.getSuppressed()[0].getMessage());
-      } finally {
-        throwingFormulaWorkbook.disableCloseFailure();
       }
     }
 
@@ -565,9 +563,8 @@ class ExcelOoxmlPackageSecurityCoverageTest {
             WorkbookSecurityException.class,
             () ->
                 SecurityAdapter.verifyPassword(
-                    password -> {
-                      throw new GeneralSecurityException("password failure");
-                    },
+                    password ->
+                        raiseInjectedFailure(new GeneralSecurityException("password failure")),
                     "secret",
                     invalidEncryptedWorkbookPath));
     assertTrue(passwordFailure.getMessage().contains("verify the encrypted workbook password"));
@@ -577,9 +574,7 @@ class ExcelOoxmlPackageSecurityCoverageTest {
             WorkbookSecurityException.class,
             () ->
                 SecurityAdapter.materializeDecryptedWorkbook(
-                    () -> {
-                      throw new GeneralSecurityException("decrypt failure");
-                    },
+                    () -> raiseInjectedFailure(new GeneralSecurityException("decrypt failure")),
                     ManagedTempFiles.createManagedTempFile("gridgrind-decrypt-failure-", ".xlsx"),
                     invalidEncryptedWorkbookPath));
     assertTrue(
@@ -634,9 +629,9 @@ class ExcelOoxmlPackageSecurityCoverageTest {
             WorkbookSecurityException.class,
             () ->
                 SecurityAdapter.confirmAndVerifySignature(
-                    () -> {
-                      throw new javax.xml.crypto.dsig.XMLSignatureException("sign failure");
-                    },
+                    () ->
+                        raiseInjectedFailure(
+                            new javax.xml.crypto.dsig.XMLSignatureException("sign failure")),
                     invalidEncryptedWorkbookPath));
     assertTrue(signingFailure.getMessage().contains("Failed to sign the OOXML workbook package"));
 
@@ -645,9 +640,7 @@ class ExcelOoxmlPackageSecurityCoverageTest {
             WorkbookSecurityException.class,
             () ->
                 SecurityAdapter.confirmAndVerifySignature(
-                    () -> {
-                      throw new IllegalStateException("runtime sign failure");
-                    },
+                    () -> raiseInjectedFailure(new IllegalStateException("runtime sign failure")),
                     invalidEncryptedWorkbookPath));
     assertTrue(runtimeSigningFailure.getMessage().contains("Unexpected OOXML signing failure"));
 
@@ -664,9 +657,8 @@ class ExcelOoxmlPackageSecurityCoverageTest {
             WorkbookSecurityException.class,
             () ->
                 SecurityAdapter.writeEncryptedWorkbook(
-                    fileSystem -> {
-                      throw new GeneralSecurityException("encrypt failure");
-                    },
+                    fileSystem ->
+                        raiseInjectedFailure(new GeneralSecurityException("encrypt failure")),
                     ManagedTempFiles.createManagedTempFile("gridgrind-encrypt-source-", ".xlsx"),
                     ManagedTempFiles.createManagedTempFile("gridgrind-encrypt-target-", ".xlsx"),
                     WorkbookArtifactWriteDisposition.CREATE_NEW));

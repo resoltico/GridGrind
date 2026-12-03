@@ -3,6 +3,7 @@ package dev.erst.gridgrind.cli.io;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.source.SecretReference;
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -81,10 +82,8 @@ class CliSecretBoundedReadTest {
                     channel -> new ObservedChannel(channel, closed, count),
                     false))) {
       char[] secret = resolver.resolve(new SecretReference("synthetic-password"));
-      try {
+      try (TestCleanup _ = () -> java.util.Arrays.fill(secret, '\0')) {
         assertEquals(65_536, secret.length);
-      } finally {
-        java.util.Arrays.fill(secret, '\0');
       }
       assertEquals(65_536, count.get());
       assertTrue(closed.get());

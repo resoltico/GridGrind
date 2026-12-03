@@ -52,12 +52,14 @@ class GridGrindJsonStreamOwnershipTest {
             throw new AssertionError("Borrowed stream was closed");
           }
         };
+    var operations =
+        java.util.Map.<Boolean, org.junit.jupiter.api.function.Executable>of(
+            true,
+            () -> GridGrindJson.analyzeRequest(stream),
+            false,
+            () -> GridGrindJson.readRequest(stream));
     assertThrows(
-        dev.erst.gridgrind.core.problem.InvalidRequestException.class,
-        () -> {
-          if (analyze) GridGrindJson.analyzeRequest(stream);
-          else GridGrindJson.readRequest(stream);
-        });
+        dev.erst.gridgrind.core.problem.InvalidRequestException.class, operations.get(analyze));
   }
 
   @Test

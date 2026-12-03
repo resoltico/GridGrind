@@ -76,18 +76,7 @@ class DefaultGridGrindRequestExecutorPrivateSourceRaceTest {
                         List.of("GET_WORKBOOK_SUMMARY"), List.of(root.resolve("source.xlsx")))),
                 event -> {
                   removeMaterializedSourceAfterPreflight(event, tempRoot, removedPrivateSource);
-                  if (event.category()
-                          == dev.erst.gridgrind.core.result.ExecutionProgressEvent.Category
-                              .RESOLVE_INPUTS
-                      && event.status()
-                          == dev.erst.gridgrind.core.result.ExecutionProgressEvent.Status
-                              .SUCCEEDED) {
-                    try {
-                      createWorkbook(source, "Changed");
-                    } catch (java.io.IOException failure) {
-                      throw new AssertionError(failure);
-                    }
-                  }
+                  replaceHostSourceAfterPreflight(event, source);
                 });
 
     WorkbookResult.Success success = assertInstanceOf(WorkbookResult.Success.class, response);
@@ -305,6 +294,20 @@ class DefaultGridGrindRequestExecutorPrivateSourceRaceTest {
       replacedOutputDirectory.set(true);
     } catch (java.io.IOException exception) {
       throw new IllegalStateException("test could not replace bound output directory", exception);
+    }
+  }
+
+  private void replaceHostSourceAfterPreflight(
+      dev.erst.gridgrind.core.result.ExecutionProgressEvent event, Path source) {
+    if (event.category()
+            == dev.erst.gridgrind.core.result.ExecutionProgressEvent.Category.RESOLVE_INPUTS
+        && event.status()
+            == dev.erst.gridgrind.core.result.ExecutionProgressEvent.Status.SUCCEEDED) {
+      try {
+        createWorkbook(source, "Changed");
+      } catch (java.io.IOException failure) {
+        throw new AssertionError(failure);
+      }
     }
   }
 }

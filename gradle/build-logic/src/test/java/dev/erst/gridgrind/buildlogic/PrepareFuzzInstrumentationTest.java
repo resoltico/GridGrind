@@ -128,8 +128,7 @@ class PrepareFuzzInstrumentationTest {
       for (var entry : upstream.stream().toList()) {
         byte[] old = upstream.getInputStream(entry).readAllBytes();
         byte[] actual = prepared.getInputStream(prepared.getEntry(entry.getName())).readAllBytes();
-        if (!changed.contains(entry.getName())) assertArrayEquals(old, actual, entry.getName());
-        else assertFalse(java.util.Arrays.equals(old, actual), entry.getName());
+        assertEquals(!changed.contains(entry.getName()), java.util.Arrays.equals(old, actual), entry.getName());
       }
       String notices =
           new String(
@@ -174,7 +173,7 @@ class PrepareFuzzInstrumentationTest {
   private static byte[] sealedFixture() {
     var writer = new ClassWriter(0);
     writer.visit(
-        Opcodes.V26,
+        Opcodes.V27,
         Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT,
         "fixture/Shape",
         null,
@@ -191,7 +190,7 @@ class PrepareFuzzInstrumentationTest {
   private static byte[] recordFixture() {
     var writer = new ClassWriter(0);
     writer.visit(
-        Opcodes.V26,
+        Opcodes.V27,
         Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_RECORD,
         "fixture/Box",
         null,

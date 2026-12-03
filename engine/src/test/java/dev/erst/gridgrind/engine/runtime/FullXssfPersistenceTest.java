@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -32,10 +33,10 @@ class FullXssfPersistenceTest {
             WorkbookResultPersistence.PublicationOutcome.DestinationState.ABSENT);
     FullXssfPersistence persistence =
         new FullXssfPersistence(
-            (workbook, source, requestedPersistence, bindings, acceptance) -> {
-              throw new WorkbookPublicationException(
-                  publication, new IOException("publication failed"));
-            },
+            (workbook, source, requestedPersistence, bindings, acceptance) ->
+                raiseInjectedFailure(
+                    new WorkbookPublicationException(
+                        publication, new IOException("publication failed"))),
             responseSupport());
 
     try (var workbook = XssfWorkbooks.create()) {
@@ -58,9 +59,8 @@ class FullXssfPersistenceTest {
   void omitsPublicationFactForAnUnexpectedFullXssfPersistenceFailure() throws Exception {
     FullXssfPersistence persistence =
         new FullXssfPersistence(
-            (workbook, source, requestedPersistence, bindings, acceptance) -> {
-              throw new IOException("storage unavailable");
-            },
+            (workbook, source, requestedPersistence, bindings, acceptance) ->
+                raiseInjectedFailure(new IOException("storage unavailable")),
             responseSupport());
 
     try (var workbook = XssfWorkbooks.create()) {

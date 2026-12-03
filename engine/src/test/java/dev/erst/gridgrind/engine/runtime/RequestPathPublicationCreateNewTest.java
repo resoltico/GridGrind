@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.assertNoPrivatePublicationSibling;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.copySiblingExactly;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.verifiedStage;
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -53,10 +54,8 @@ class RequestPathPublicationCreateNewTest {
       FailedPublicationAttempt attempt =
           assertInstanceOf(
               FailedPublicationAttempt.class,
-              new RequestPathPublication(
-                      (source, target, disposition) -> {
-                        throw new IOException("synthetic atomic move failure");
-                      })
+              new RequestPathPublication((source, target, disposition) ->
+                  raiseInjectedFailure(new IOException("synthetic atomic move failure")))
                   .publish(
                       binding,
                       staged,

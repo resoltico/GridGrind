@@ -30,7 +30,7 @@ class NativeProviderProducerTest {
         val repository = Path.of(System.getProperty("gridgrind.repository.root"))
         Files.copy(repository.resolve("gradle/libs.versions.toml"), directory.resolve("gradle/libs.versions.toml"))
         Files.writeString(directory.resolve("settings.gradle"), "rootProject.name = 'capsule-fixture'\ninclude 'native-provider'\n")
-        Files.writeString(directory.resolve("gradle.properties"), "gridgrindJavaVersion=27\ngridgrindJavaTargetVersion=26\n")
+        Files.writeString(directory.resolve("gradle.properties"), "gridgrindJavaVersion=27\ngridgrindJavaTargetVersion=27\n")
         Files.createDirectories(directory.resolve("native-provider"))
         Files.writeString(directory.resolve("native-provider/build.gradle"), """
             plugins { id 'gridgrind.native-provider' }

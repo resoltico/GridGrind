@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -148,9 +149,8 @@ class CustomXmlAdapterTest {
       CustomXmlAdapter transformerFailingController =
           new CustomXmlAdapter(
               workbook.xssfWorkbook(),
-              (mapping, output, encoding, validateSchema) -> {
-                throw new TransformerException("boom");
-              },
+              (mapping, output, encoding, validateSchema) ->
+                  raiseInjectedFailure(new TransformerException("boom")),
               (mapping, xml) -> {});
       IllegalStateException transformerFailure =
           assertThrows(
@@ -166,9 +166,8 @@ class CustomXmlAdapterTest {
       CustomXmlAdapter validatingController =
           new CustomXmlAdapter(
               workbook.xssfWorkbook(),
-              (mapping, output, encoding, validateSchema) -> {
-                throw new SAXException("invalid");
-              },
+              (mapping, output, encoding, validateSchema) ->
+                  raiseInjectedFailure(new SAXException("invalid")),
               (mapping, xml) -> {});
       IllegalArgumentException validationFailure =
           assertThrows(
@@ -185,9 +184,7 @@ class CustomXmlAdapterTest {
           new CustomXmlAdapter(
               workbook.xssfWorkbook(),
               (mapping, output, encoding, validateSchema) -> {},
-              (mapping, xml) -> {
-                throw new IOException("disk");
-              });
+              (mapping, xml) -> raiseInjectedFailure(new IOException("disk")));
       IllegalStateException importIoFailure =
           assertThrows(
               IllegalStateException.class,
@@ -203,9 +200,8 @@ class CustomXmlAdapterTest {
           new CustomXmlAdapter(
               workbook.xssfWorkbook(),
               (mapping, output, encoding, validateSchema) -> {},
-              (mapping, xml) -> {
-                throw new javax.xml.xpath.XPathExpressionException("xpath");
-              });
+              (mapping, xml) ->
+                  raiseInjectedFailure(new javax.xml.xpath.XPathExpressionException("xpath")));
       IllegalArgumentException invalidXmlFailure =
           assertThrows(
               IllegalArgumentException.class,

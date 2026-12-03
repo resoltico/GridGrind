@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -118,9 +119,8 @@ class RequestPathBindingTest {
             "input.txt",
             root,
             Files::newDirectoryStream,
-            (parent, leafName, options) -> {
-              throw new java.nio.file.NoSuchFileException(leafName.toString());
-            })) {
+            (parent, leafName, options) ->
+                raiseInjectedFailure(new java.nio.file.NoSuchFileException(leafName.toString())))) {
       assertThrows(UnsafePathAccessException.class, binding::openInputStream);
     }
   }
@@ -134,9 +134,8 @@ class RequestPathBindingTest {
             "published.xlsx",
             root,
             Files::newDirectoryStream,
-            (parent, leafName, options) -> {
-              throw new java.nio.file.NoSuchFileException(leafName.toString());
-            })) {
+            (parent, leafName, options) ->
+                raiseInjectedFailure(new java.nio.file.NoSuchFileException(leafName.toString())))) {
       assertThrows(UnsafePathAccessException.class, binding::openPublishedReadChannel);
     }
   }
@@ -149,9 +148,9 @@ class RequestPathBindingTest {
             "input.txt",
             root,
             Files::newDirectoryStream,
-            (parent, leafName, options) -> {
-              throw new java.nio.file.FileSystemLoopException(leafName.toString());
-            })) {
+            (parent, leafName, options) ->
+                raiseInjectedFailure(
+                    new java.nio.file.FileSystemLoopException(leafName.toString())))) {
       assertThrows(UnsafePathAccessException.class, binding::openInputStream);
     }
 
@@ -160,9 +159,9 @@ class RequestPathBindingTest {
             "input.txt",
             root,
             Files::newDirectoryStream,
-            (parent, leafName, options) -> {
-              throw new java.nio.file.AccessDeniedException(leafName.toString());
-            })) {
+            (parent, leafName, options) ->
+                raiseInjectedFailure(
+                    new java.nio.file.AccessDeniedException(leafName.toString())))) {
       assertThrows(java.nio.file.AccessDeniedException.class, binding::openInputStream);
     }
 
@@ -176,7 +175,8 @@ class RequestPathBindingTest {
               Path input = root.resolve(leafName);
               Files.delete(input);
               Files.createSymbolicLink(input, target.getFileName());
-              throw new java.nio.file.FileSystemLoopException(leafName.toString());
+              return raiseInjectedFailure(
+                  new java.nio.file.FileSystemLoopException(leafName.toString()));
             })) {
       assertThrows(UnsafePathAccessException.class, binding::openInputStream);
     }

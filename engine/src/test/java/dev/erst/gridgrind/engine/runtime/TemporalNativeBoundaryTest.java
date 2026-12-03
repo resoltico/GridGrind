@@ -69,6 +69,11 @@ class TemporalNativeBoundaryTest {
       var interpreted = new CellTemporalReport.Interpreted(CellTemporalKind.DATE, "1900-03-01");
       var projection =
           CellReadProjection.of(CellReadFacet.VALUE, CellReadFacet.FORMAT, CellReadFacet.TEMPORAL);
+      var expectedTemporalTypes =
+          List.of(
+              CellTemporalReport.Unrepresentable.class,
+              CellTemporalReport.Unrepresentable.class,
+              CellTemporalReport.Interpreted.class);
       for (int column = 0; column < 3; column++) {
         var report =
             assertInstanceOf(
@@ -76,11 +81,13 @@ class TemporalNativeBoundaryTest {
                 sheet.cells().snapshotCell(addresses.get(column), projection));
         assertEquals(expectedNumbers.get(column), report.value().orElseThrow());
         assertTrue(report.displayValue().isPresent());
-        if (column < 2)
-          assertInstanceOf(
-              CellTemporalReport.Unrepresentable.class, report.temporal().orElseThrow());
-        else assertEquals(interpreted, report.temporal().orElseThrow());
+        assertInstanceOf(expectedTemporalTypes.get(column), report.temporal().orElseThrow());
       }
+      var calendarDate =
+          assertInstanceOf(
+              CellReport.NumberReport.class,
+              sheet.cells().snapshotCell(addresses.get(2), projection));
+      assertEquals(interpreted, calendarDate.temporal().orElseThrow());
       var formula = row.createCell(3);
       formula.setCellFormula("C1");
       formula.setCellStyle(style);

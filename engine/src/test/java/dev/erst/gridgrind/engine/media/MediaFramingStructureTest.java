@@ -9,7 +9,6 @@ import dev.erst.gridgrind.core.source.BinaryContent;
 import dev.erst.gridgrind.core.vocabulary.ExcelPictureFormat;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,20 +20,10 @@ class MediaFramingStructureTest {
   // Each bounded case requires independent immutable input/ownership or budget state.
   void everyFormatRequiresItsOwnNecessaryStructureBeyondAMagicPrefix() throws Exception {
     for (var format : ExcelPictureFormat.values()) {
-      String suffix =
-          switch (format) {
-            case JPEG -> "jpeg";
-            case TIFF -> "tiff";
-            default -> format.name().toLowerCase(java.util.Locale.ROOT);
-          };
+      String suffix = format.name().toLowerCase(java.util.Locale.ROOT);
       byte[] valid = AuthoredImageAdmissionTest.fixture("valid." + suffix);
-      byte[] incomplete;
-      if (format == ExcelPictureFormat.EPS) {
-        String source = new String(valid, StandardCharsets.US_ASCII);
-        incomplete =
-            source.replace("%%BoundingBox: 0 0 3 2\n", "").getBytes(StandardCharsets.US_ASCII);
-        assertFalse(Arrays.equals(valid, incomplete));
-      } else incomplete = Arrays.copyOf(valid, valid.length / 2);
+      byte[] incomplete = incompleteFixture(format, valid);
+      assertFalse(Arrays.equals(valid, incomplete));
       var failure =
           assertThrows(
               InvalidRequestException.class,
@@ -51,16 +40,26 @@ class MediaFramingStructureTest {
   // Each bounded case requires independent immutable input/ownership or budget state.
   void standardBlankAndControlOnlyVariantsDoNotNeedRasterDecodingOrAnInventedEof()
       throws Exception {
-    for (String file :
-        List.of("blank.eps", "control-only.gif", "blank.wmf", "blank-v1.pict", "blank-v2.pict")) {
-      ExcelPictureFormat format =
-          file.endsWith("eps")
-              ? ExcelPictureFormat.EPS
-              : file.endsWith("gif")
-                  ? ExcelPictureFormat.GIF
-                  : file.endsWith("wmf") ? ExcelPictureFormat.WMF : ExcelPictureFormat.PICT;
+    var fixtures =
+        java.util.Map.of(
+            "blank.eps", ExcelPictureFormat.EPS,
+            "control-only.gif", ExcelPictureFormat.GIF,
+            "blank.wmf", ExcelPictureFormat.WMF,
+            "blank-v1.pict", ExcelPictureFormat.PICT,
+            "blank-v2.pict", ExcelPictureFormat.PICT);
+    for (var fixture : fixtures.entrySet()) {
+      String file = fixture.getKey();
+      ExcelPictureFormat format = fixture.getValue();
       var source = new BinaryContent(AuthoredImageAdmissionTest.fixture(file));
       assertDoesNotThrow(() -> AuthoredImageAdmission.admitNative(format, source), file);
     }
+  }
+
+  private static byte[] incompleteFixture(ExcelPictureFormat format, byte[] valid) {
+    if (format == ExcelPictureFormat.EPS) {
+      String source = new String(valid, StandardCharsets.US_ASCII);
+      return source.replace("%%BoundingBox: 0 0 3 2\n", "").getBytes(StandardCharsets.US_ASCII);
+    }
+    return Arrays.copyOf(valid, valid.length / 2);
   }
 }

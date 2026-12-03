@@ -349,10 +349,7 @@ class ExcelWorkbookIntrospectorTest {
       workbook.xssfWorkbook().lockStructure();
       workbook.xssfWorkbook().lockRevision();
       workbook.xssfWorkbook().setWorkbookPassword("secret", HashAlgorithm.sha512);
-      var protection =
-          workbook.xssfWorkbook().getCTWorkbook().isSetWorkbookProtection()
-              ? workbook.xssfWorkbook().getCTWorkbook().getWorkbookProtection()
-              : workbook.xssfWorkbook().getCTWorkbook().addNewWorkbookProtection();
+      var protection = workbook.xssfWorkbook().getCTWorkbook().getWorkbookProtection();
       protection.setWorkbookPassword(new byte[] {0x01, 0x02});
 
       dev.erst.gridgrind.core.plan.WorkbookInspectionResult.WorkbookProtectionResult result =

@@ -18,7 +18,6 @@ public final class DeterministicColumnSizer {
   private DeterministicColumnSizer() {}
 
   /** Applies deterministic widths to every column that currently contains visible cell content. */
-  @SuppressWarnings("PMD.UseConcurrentHashMap")
   public static void autoSize(Sheet sheet, DataFormatter dataFormatter) {
     Objects.requireNonNull(sheet, "sheet must not be null");
     Objects.requireNonNull(dataFormatter, "dataFormatter must not be null");

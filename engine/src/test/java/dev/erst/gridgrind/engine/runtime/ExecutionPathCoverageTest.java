@@ -131,14 +131,15 @@ class ExecutionPathCoverageTest {
     Path outside = Files.createTempDirectory("gridgrind-symlink-outside");
     Path symlink = workDir.resolve("escape");
     Files.createSymbolicLink(symlink, outside);
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          Files.delete(symlink);
+          Files.delete(outside);
+          Files.delete(workDir);
+        }) {
       org.junit.jupiter.api.Assertions.assertThrows(
           UnsafePathAccessException.class,
           () -> RequestPathBinding.bindExistingRead("escape/secret.xlsx", workDir));
-    } finally {
-      Files.delete(symlink);
-      Files.delete(outside);
-      Files.delete(workDir);
     }
   }
 
@@ -148,14 +149,15 @@ class ExecutionPathCoverageTest {
     Path subDir = Files.createTempDirectory(workDir, "subdir");
     Path symlink = workDir.resolve("internal-link");
     Files.createSymbolicLink(symlink, subDir);
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          Files.delete(symlink);
+          Files.delete(subDir);
+          Files.delete(workDir);
+        }) {
       org.junit.jupiter.api.Assertions.assertThrows(
           UnsafePathAccessException.class,
           () -> RequestPathBinding.bindWriteTarget("internal-link/file.xlsx", workDir));
-    } finally {
-      Files.delete(symlink);
-      Files.delete(subDir);
-      Files.delete(workDir);
     }
   }
 
@@ -165,13 +167,14 @@ class ExecutionPathCoverageTest {
     Path nonExistent = workDir.resolve("gone");
     Path symlink = workDir.resolve("dangler");
     Files.createSymbolicLink(symlink, nonExistent);
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          Files.delete(symlink);
+          Files.delete(workDir);
+        }) {
       org.junit.jupiter.api.Assertions.assertThrows(
           UnsafePathAccessException.class,
           () -> RequestPathBinding.bindWriteTarget("dangler/file.xlsx", workDir));
-    } finally {
-      Files.delete(symlink);
-      Files.delete(workDir);
     }
   }
 

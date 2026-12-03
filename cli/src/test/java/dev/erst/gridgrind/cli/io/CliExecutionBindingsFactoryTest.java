@@ -13,6 +13,7 @@ import dev.erst.gridgrind.core.grant.AcceptancePolicy;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.json.codec.GridGrindJson;
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -70,13 +71,12 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
     CliExecutionBindingsFactory.ManagedTempRoot managedTempRoot =
         CliExecutionBindingsFactory.createManagedTempRoot(Optional.of(scratch));
 
-    try {
+    try (java.io.Closeable _ =
+        () -> CliExecutionBindingsFactory.deleteTreeIfExists(managedTempRoot.root())) {
       assertEquals(
           scratch.toAbsolutePath().normalize(),
           managedTempRoot.root().getParent().toAbsolutePath().normalize());
       assertTrue(Files.isDirectory(managedTempRoot.root()));
-    } finally {
-      CliExecutionBindingsFactory.deleteTreeIfExists(managedTempRoot.root());
     }
   }
 
@@ -147,7 +147,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
   @Test
   void tempRootParentRejectsMissingSystemTempProperty() {
     String previous = System.getProperty("java.io.tmpdir");
-    try {
+    try (TestCleanup _ = () -> restoreSystemTempProperty(previous)) {
       System.clearProperty("java.io.tmpdir");
       IOException exception =
           assertThrows(
@@ -155,15 +155,13 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
               () -> CliExecutionBindingsFactory.tempRootParent(Optional.empty()));
 
       assertEquals("System temporary-file root is unavailable", exception.getMessage());
-    } finally {
-      restoreSystemTempProperty(previous);
     }
   }
 
   @Test
   void tempRootParentRejectsBlankSystemTempProperty() {
     String previous = System.getProperty("java.io.tmpdir");
-    try {
+    try (TestCleanup _ = () -> restoreSystemTempProperty(previous)) {
       System.setProperty("java.io.tmpdir", "   ");
       IOException exception =
           assertThrows(
@@ -171,8 +169,6 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
               () -> CliExecutionBindingsFactory.tempRootParent(Optional.empty()));
 
       assertEquals("System temporary-file root is unavailable", exception.getMessage());
-    } finally {
-      restoreSystemTempProperty(previous);
     }
   }
 
@@ -238,7 +234,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
     Path missingGrant = workspace.resolve("missing-grant.json");
     Path scratchParent = workspace.resolve("scratch");
 
-    try {
+    try (java.io.Closeable _ = () -> CliExecutionBindingsFactory.deleteTreeIfExists(workspace)) {
       CliAuthorityIOException exception =
           assertThrows(
               CliAuthorityIOException.class,
@@ -259,8 +255,6 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
                   java.nio.file.NoSuchFileException.class, exception.getCause())
               .getFile());
       assertTrue(Files.notExists(scratchParent));
-    } finally {
-      CliExecutionBindingsFactory.deleteTreeIfExists(workspace);
     }
   }
 
@@ -270,7 +264,7 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
     Path missingProvider = workspace.resolve("missing-provider");
     Path scratchParent = workspace.resolve("scratch");
 
-    try {
+    try (java.io.Closeable _ = () -> CliExecutionBindingsFactory.deleteTreeIfExists(workspace)) {
       CliSecretReadException exception =
           assertThrows(
               CliSecretReadException.class,
@@ -286,8 +280,6 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
 
       assertEquals(missingProvider.toString(), exception.referenceId());
       assertTrue(Files.notExists(scratchParent));
-    } finally {
-      CliExecutionBindingsFactory.deleteTreeIfExists(workspace);
     }
   }
 

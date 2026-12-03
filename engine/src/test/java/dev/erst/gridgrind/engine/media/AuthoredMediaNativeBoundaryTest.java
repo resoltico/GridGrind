@@ -105,12 +105,7 @@ class AuthoredMediaNativeBoundaryTest {
       var sheet = workbook.createSheet("Sheet1");
       var drawings = new DrawingAdapter();
       for (var format : ExcelPictureFormat.values()) {
-        String suffix =
-            switch (format) {
-              case JPEG -> "jpeg";
-              case TIFF -> "tiff";
-              default -> format.name().toLowerCase(java.util.Locale.ROOT);
-            };
+        String suffix = format.name().toLowerCase(java.util.Locale.ROOT);
         byte[] bytes = AuthoredImageAdmissionTest.fixture("valid." + suffix);
         drawings.setPicture(
             sheet,

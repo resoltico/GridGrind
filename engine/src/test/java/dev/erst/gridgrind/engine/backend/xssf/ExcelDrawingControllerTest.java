@@ -566,15 +566,7 @@ class ExcelDrawingControllerTest {
       assertEquals("ComboChart", comboChart.name());
       assertEquals(
           List.of("BAR", "LINE"),
-          comboChart.plots().stream()
-              .map(plot ->
-                  switch (plot) {
-                    case ChartReport.Bar _ -> "BAR";
-                    case ChartReport.Line _ -> "LINE";
-                    case ChartReport.Unsupported unsupported -> unsupported.plotTypeToken();
-                    default -> throw new AssertionError("Unexpected plot type: " + plot);
-                  })
-              .toList());
+          comboChart.plots().stream().map(ExcelDrawingControllerTest::plotToken).toList());
       ChartReport.Bar barPlot =
           assertInstanceOf(ChartReport.Bar.class, comboChart.plots().getFirst());
       ChartReport.Line linePlot =
@@ -1078,15 +1070,7 @@ class ExcelDrawingControllerTest {
       assertEquals("ComboChart", comboChart.name());
       assertEquals(
           List.of("BAR", "LINE"),
-          comboChart.plots().stream()
-              .map(plot ->
-                  switch (plot) {
-                    case ChartReport.Bar _ -> "BAR";
-                    case ChartReport.Line _ -> "LINE";
-                    case ChartReport.Unsupported unsupported -> unsupported.plotTypeToken();
-                    default -> throw new AssertionError("Unexpected plot type: " + plot);
-                  })
-              .toList());
+          comboChart.plots().stream().map(ExcelDrawingControllerTest::plotToken).toList());
 
       DrawingObjectReport.Chart drawingChart =
           assertInstanceOf(
@@ -1497,5 +1481,14 @@ class ExcelDrawingControllerTest {
                 new ResolvedChartTitle.Text("Broken"),
                 ExcelChartTestSupport.ref("A2:A4"),
                 ExcelChartTestSupport.ref("A2:A4"))));
+  }
+
+  private static String plotToken(ChartReport.Plot plot) {
+    return switch (plot) {
+      case ChartReport.Bar _ -> "BAR";
+      case ChartReport.Line _ -> "LINE";
+      case ChartReport.Unsupported unsupported -> unsupported.plotTypeToken();
+      default -> throw new AssertionError("Unexpected plot type: " + plot);
+    };
   }
 }

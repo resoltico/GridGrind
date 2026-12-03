@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -23,9 +24,8 @@ class GridGrindCliExecutionOutputTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, bindings, sink) -> {
-          throw new UnsupportedOperationException("boom");
-        });
+        GridGrindCli.forTesting((request, bindings, sink) ->
+            raiseInjectedFailure(new UnsupportedOperationException("boom")));
     Path grantPath = CliGrantFixtureSupport.noPublication(List.of());
 
     int exitCode =

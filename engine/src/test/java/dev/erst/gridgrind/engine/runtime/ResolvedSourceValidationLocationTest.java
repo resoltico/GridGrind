@@ -50,7 +50,7 @@ class ResolvedSourceValidationLocationTest {
             AcceptancePolicy.minimum());
     var bindings = new ExecutionInputBindings(root, root.resolve("scratch"), bytes, grant);
     var original = new CellValueSpec.Text(new TextSourceSpec.Stdin());
-    try {
+    try (AutoCloseable _ = () -> bindings.closeRunResources()) {
       var comparison =
           assertInstanceOf(
               CellValueSpec.Text.class,
@@ -60,8 +60,6 @@ class ResolvedSourceValidationLocationTest {
       assertThrows(
           IllegalArgumentException.class,
           () -> SourceBackedPlanResolver.resolveCellWriteInput(original, bindings));
-    } finally {
-      bindings.closeRunResources();
     }
   }
 
@@ -84,13 +82,11 @@ class ResolvedSourceValidationLocationTest {
       throws Exception {
     byte[] bytes = invalidContent(kind).getBytes(StandardCharsets.UTF_8);
     boolean stdin = "STDIN".equals(transport);
-    TextSourceSpec source =
-        stdin ? new TextSourceSpec.Stdin() : TextSourceSpec.utf8File("input.txt");
-    if (!stdin) Files.write(root.resolve("input.txt"), bytes);
+    TextSourceSpec source = prepareSource(stdin, bytes);
     var request = requestWithRepeatedValue(inputValue(kind, source));
     var report = GridGrindEngine.requestDoctor().diagnose(request, inputsFor(bytes, stdin));
     assertFalse(report.valid());
-    String field = stdin ? "type" : "path";
+    String field = java.util.Map.of(true, "type", false, "path").get(stdin);
     String operand = expectedOperand(kind);
     assertEquals(
         List.of("steps[0]." + operand + field, "steps[1]." + operand + field),
@@ -166,5 +162,11 @@ class ResolvedSourceValidationLocationTest {
       case "LONG_RICH" -> "action.value.runs[1].text.";
       default -> "action.value.value.";
     };
+  }
+
+  private TextSourceSpec prepareSource(boolean stdin, byte[] bytes) throws java.io.IOException {
+    if (stdin) return new TextSourceSpec.Stdin();
+    Files.write(root.resolve("input.txt"), bytes);
+    return TextSourceSpec.utf8File("input.txt");
   }
 }

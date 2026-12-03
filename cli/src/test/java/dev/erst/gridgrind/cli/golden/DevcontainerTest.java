@@ -40,7 +40,7 @@ class DevcontainerTest {
         config
             .path("features")
             .has(
-                "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.2@sha256:661b0fd4c57a7e0bd14d99701ab9bc824719678a9319118728f8d9c59441b7e4"));
+                "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.3@sha256:b499ed838d362615b0681c2eca96525b009ecdbc1f2679351930b10fd3894bcd"));
     var feature = config.path("features").properties().iterator().next().getValue();
     assertEquals("none", feature.path("dockerDashComposeVersion").asString());
     assertFalse(feature.path("installDockerBuildx").asBoolean());

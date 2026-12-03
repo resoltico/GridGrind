@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.*;
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.formula.FormulaEnvironmentSpec;
@@ -1277,9 +1278,7 @@ class DefaultGridGrindRequestExecutorFailureAndPersistenceTest
         new DefaultGridGrindRequestExecutor(
             new DefaultGridGrindRequestExecutorDependencies(
                 new WorkbookExecutionEngine(),
-                workbook -> {
-                  throw new IOException("close failed");
-                },
+                workbook -> raiseInjectedFailure(new IOException("close failed")),
                 dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactIo.MaterializedWorkbook
                     ::close,
                 dev.erst.gridgrind.engine.backend.streaming.StreamingWorkbookWriter
@@ -1311,9 +1310,7 @@ class DefaultGridGrindRequestExecutorFailureAndPersistenceTest
         new DefaultGridGrindRequestExecutor(
             new DefaultGridGrindRequestExecutorDependencies(
                 new WorkbookExecutionEngine(),
-                workbook -> {
-                  throw new IOException("close failed");
-                },
+                workbook -> raiseInjectedFailure(new IOException("close failed")),
                 dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactIo.MaterializedWorkbook
                     ::close,
                 dev.erst.gridgrind.engine.backend.streaming.StreamingWorkbookWriter

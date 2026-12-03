@@ -9,6 +9,7 @@ import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.markReca
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.mutate;
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.request;
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.requireEvaluation;
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -224,9 +225,9 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
                 new WorkbookExecutionEngine(),
                 XssfWorkbook::close,
                 ignored -> {},
-                writer -> {
-                  throw new IllegalStateException("streaming calculation failed");
-                }),
+                writer ->
+                    raiseInjectedFailure(
+                        new IllegalStateException("streaming calculation failed"))),
             NativeInvocationContext.enterOwned(
                 dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD));
 

@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,14 +36,14 @@ class ExecutionStreamingWorkflowTest {
     ExecutionInputBindings bindings = ExecutionInputBindingsFixtureSupport.bindings(root, request);
     ExecutionStreamingWorkflow workflow =
         new ExecutionStreamingWorkflow(
-            (staged, persistence, source, preparedInputs, acceptance) -> {
-              throw new WorkbookPublicationException(
-                  publication, new IOException("publication failed"));
-            },
+            (staged, persistence, source, preparedInputs, acceptance) ->
+                raiseInjectedFailure(
+                    new WorkbookPublicationException(
+                        publication, new IOException("publication failed"))),
             new CalculationWorkflow(writer -> {}),
             stepSupport(bindings),
             WorkbookTempFileFactory.rooted(root.resolve("scratch"))::createTempFile);
-    try {
+    try (AutoCloseable _ = () -> bindings.closeRunResources()) {
       WorkbookResult.Failure failure =
           assertInstanceOf(
               WorkbookResult.Failure.class,
@@ -61,8 +62,6 @@ class ExecutionStreamingWorkflowTest {
                   WorkbookResultPersistence.PersistenceOutcome.SavedAs.class, failure.persistence())
               .publication());
       assertTrue(Files.notExists(output));
-    } finally {
-      bindings.closeRunResources();
     }
   }
 
@@ -74,14 +73,13 @@ class ExecutionStreamingWorkflowTest {
     ExecutionInputBindings bindings = ExecutionInputBindingsFixtureSupport.bindings(root, request);
     ExecutionStreamingWorkflow workflow =
         new ExecutionStreamingWorkflow(
-            (staged, persistence, source, preparedInputs, acceptance) -> {
-              throw new IOException("storage unavailable");
-            },
+            (staged, persistence, source, preparedInputs, acceptance) ->
+                raiseInjectedFailure(new IOException("storage unavailable")),
             new CalculationWorkflow(writer -> {}),
             stepSupport(bindings),
             WorkbookTempFileFactory.rooted(root.resolve("scratch"))::createTempFile);
 
-    try {
+    try (AutoCloseable _ = () -> bindings.closeRunResources()) {
       WorkbookResult.Failure failure =
           assertInstanceOf(
               WorkbookResult.Failure.class,
@@ -95,8 +93,6 @@ class ExecutionStreamingWorkflowTest {
 
       assertEquals(GridGrindProblemCode.IO_ERROR, failure.problem().code());
       assertTrue(Files.notExists(output));
-    } finally {
-      bindings.closeRunResources();
     }
   }
 

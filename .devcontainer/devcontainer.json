@@ -6,8 +6,8 @@
     "target": "contributor"
   },
   "features": {
-    "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.2@sha256:661b0fd4c57a7e0bd14d99701ab9bc824719678a9319118728f8d9c59441b7e4": {
-      "version": "29.9.3",
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.3@sha256:b499ed838d362615b0681c2eca96525b009ecdbc1f2679351930b10fd3894bcd": {
+      "version": "29.10.1",
       "dockerDashComposeVersion": "none",
       "installDockerBuildx": false,
       "moby": false,

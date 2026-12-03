@@ -49,7 +49,13 @@ class NativePublicExecutionTest {
             org.apache.poi.ss.usermodel.DateUtil.class.getDeclaredMethod(
                 "parseDateTime", String.class, boolean.class),
         "Parent classpath must use the original vendor provider, not compiler patch directories");
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          Locale.setDefault(beforeLocale);
+          TimeZone.setDefault(beforeZone);
+          LocaleUtil.resetUserLocale();
+          LocaleUtil.resetUserTimeZone();
+        }) {
       Locale.setDefault(Locale.forLanguageTag(tag));
       TimeZone.setDefault(TimeZone.getTimeZone(zone));
       List<WorkbookStep> steps =
@@ -113,11 +119,6 @@ class NativePublicExecutionTest {
           LocaleUtil.getUserLocale(),
           "An absent host policy must not become a sticky explicit value");
       assertEquals("Pacific/Auckland", LocaleUtil.getUserTimeZone().getID());
-    } finally {
-      Locale.setDefault(beforeLocale);
-      TimeZone.setDefault(beforeZone);
-      LocaleUtil.resetUserLocale();
-      LocaleUtil.resetUserTimeZone();
     }
   }
 
@@ -262,7 +263,7 @@ class NativePublicExecutionTest {
       }
     }
     Locale before = Locale.getDefault();
-    try {
+    try (AutoCloseable _ = () -> Locale.setDefault(before)) {
       Locale.setDefault(Locale.GERMANY);
       var steps =
           List.<WorkbookStep>of(
@@ -283,8 +284,6 @@ class NativePublicExecutionTest {
               .execute(
                   request, inputs(List.of(new ExecutionGrant.ReadAuthority.File(source)), target));
       assertInstanceOf(WorkbookResult.Success.class, result, result.toString());
-    } finally {
-      Locale.setDefault(before);
     }
     try (var zip = new ZipFile(target.toFile());
         var input =
@@ -301,14 +300,13 @@ class NativePublicExecutionTest {
         var column = (org.w3c.dom.Element) widths.item(index);
         int first = Integer.parseInt(column.getAttribute("min")),
             last = Integer.parseInt(column.getAttribute("max"));
-        for (int value = first; value <= last; value++)
-          if (value <= 2) {
-            assertEquals(
-                7d,
-                Double.parseDouble(column.getAttribute("width")),
-                "March has five codepoints plus the declared two-character padding");
-            covered.add(value);
-          }
+        for (int value = first; value <= Math.min(last, 2); value++) {
+          assertEquals(
+              7d,
+              Double.parseDouble(column.getAttribute("width")),
+              "March has five codepoints plus the declared two-character padding");
+          covered.add(value);
+        }
       }
       assertEquals(
           java.util.Set.of(1, 2),
@@ -317,28 +315,25 @@ class NativePublicExecutionTest {
       var cells =
           document.getElementsByTagNameNS(
               "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "c");
-      boolean cached = false;
-      for (int index = 0; index < cells.getLength(); index++) {
-        var cell = (org.w3c.dom.Element) cells.item(index);
-        if ("B1".equals(cell.getAttribute("r"))) {
-          assertEquals(
-              "A1",
+      var cell =
+          java.util.stream.IntStream.range(0, cells.getLength())
+              .mapToObj(index -> (org.w3c.dom.Element) cells.item(index))
+              .filter(candidate -> "B1".equals(candidate.getAttribute("r")))
+              .findFirst()
+              .orElseThrow(() -> new AssertionError("B1 must retain its stored formula cache"));
+      assertEquals(
+          "A1",
+          cell.getElementsByTagNameNS(
+                  "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "f")
+              .item(0)
+              .getTextContent());
+      assertEquals(
+          46089d,
+          Double.parseDouble(
               cell.getElementsByTagNameNS(
-                      "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "f")
+                      "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "v")
                   .item(0)
-                  .getTextContent());
-          assertEquals(
-              46089d,
-              Double.parseDouble(
-                  cell.getElementsByTagNameNS(
-                          "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "v")
-                      .item(0)
-                      .getTextContent()));
-          cached = true;
-        }
-      }
-      assertTrue(
-          cached, "The stored formula cache remains available to the declared width operation");
+                  .getTextContent()));
     }
   }
 
@@ -368,7 +363,12 @@ class NativePublicExecutionTest {
           assertEquals(Locale.FRANCE, LocaleUtil.getUserLocale());
           assertEquals("Asia/Tokyo", LocaleUtil.getUserTimeZone().getID());
         };
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          Thread.interrupted();
+          LocaleUtil.resetUserLocale();
+          LocaleUtil.resetUserTimeZone();
+        }) {
       var grant = grant(List.of(new ExecutionGrant.ReadAuthority.Stdin()), null, List.of());
       var in =
           new GridGrindRequestInputs(
@@ -396,18 +396,7 @@ class NativePublicExecutionTest {
                   event -> {
                     host.run();
                     events.incrementAndGet();
-                    if (nested.compareAndSet(false, true)) {
-                      var nestedSteps = List.<WorkbookStep>of(sheet());
-                      assertInstanceOf(
-                          WorkbookResult.Success.class,
-                          GridGrindEngine.requestExecutor()
-                              .execute(
-                                  plan(
-                                      nestedSteps,
-                                      new WorkbookPlan.WorkbookSource.New(),
-                                      new WorkbookPlan.WorkbookPersistence.None()),
-                                  inputs(List.of(), null)));
-                    }
+                    verifyNestedExecutionOnce(nested);
                   });
       assertInstanceOf(WorkbookResult.Success.class, result, result.toString());
       assertEquals(1, opens.get());
@@ -428,22 +417,12 @@ class NativePublicExecutionTest {
                               new WorkbookPlan.WorkbookSource.New(),
                               new WorkbookPlan.WorkbookPersistence.None()),
                           inputs(List.of(), null),
-                          event -> {
-                            if (event.stepId().map(id -> "write".equals(id.value())).orElse(false)
-                                && event.status() == ExecutionProgressEvent.Status.SUCCEEDED) {
-                              Thread.currentThread().interrupt();
-                              throw primary;
-                            }
-                          }));
+                          event -> interruptAtWriteCompletion(event, primary)));
       assertSame(primary, error);
       assertTrue(Thread.currentThread().isInterrupted());
       Thread.interrupted();
       host.run();
       assertNoScratchFiles();
-    } finally {
-      Thread.interrupted();
-      LocaleUtil.resetUserLocale();
-      LocaleUtil.resetUserTimeZone();
     }
   }
 
@@ -480,16 +459,21 @@ class NativePublicExecutionTest {
                 target.toString(), IfExists.REJECT, security));
     var caller = Thread.currentThread();
     AtomicInteger callbacks = new AtomicInteger();
+    var passwords =
+        java.util.Map.of(
+            "store",
+            material.keystorePassword(),
+            "key",
+            material.keyPassword(),
+            "password",
+            OoxmlSecurityTestSupport.ENCRYPTION_PASSWORD);
     GridGrindSecretResolver resolver =
         ref -> {
           assertSame(caller, Thread.currentThread());
           callbacks.incrementAndGet();
-          return switch (ref.id()) {
-            case "store" -> material.keystorePassword().toCharArray();
-            case "key" -> material.keyPassword().toCharArray();
-            case "password" -> OoxmlSecurityTestSupport.ENCRYPTION_PASSWORD.toCharArray();
-            default -> throw new AssertionError("unknown synthetic reference");
-          };
+          return java.util.Objects.requireNonNull(
+                  passwords.get(ref.id()), "unknown synthetic reference")
+              .toCharArray();
         };
     var input =
         new GridGrindRequestInputs(
@@ -677,5 +661,29 @@ class NativePublicExecutionTest {
       try (var files = Files.walk(scratch)) {
         assertTrue(files.noneMatch(Files::isRegularFile));
       }
+  }
+
+  private void verifyNestedExecutionOnce(java.util.concurrent.atomic.AtomicBoolean nested) {
+    if (nested.compareAndSet(false, true)) {
+      var nestedSteps = List.<WorkbookStep>of(sheet());
+      assertInstanceOf(
+          WorkbookResult.Success.class,
+          GridGrindEngine.requestExecutor()
+              .execute(
+                  plan(
+                      nestedSteps,
+                      new WorkbookPlan.WorkbookSource.New(),
+                      new WorkbookPlan.WorkbookPersistence.None()),
+                  inputs(List.of(), null)));
+    }
+  }
+
+  private static void interruptAtWriteCompletion(
+      ExecutionProgressEvent event, AssertionError primary) {
+    if (event.stepId().map(id -> "write".equals(id.value())).orElse(false)
+        && event.status() == ExecutionProgressEvent.Status.SUCCEEDED) {
+      Thread.currentThread().interrupt();
+      throw primary;
+    }
   }
 }

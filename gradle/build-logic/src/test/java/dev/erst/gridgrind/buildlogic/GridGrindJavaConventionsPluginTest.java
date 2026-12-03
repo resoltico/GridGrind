@@ -146,7 +146,7 @@ class GridGrindJavaConventionsPluginTest {
         projectDirectory.resolve("settings.gradle.kts"), "rootProject.name = \"fixture\"\n");
     Files.writeString(
         projectDirectory.resolve("gradle.properties"),
-        "gridgrindJavaVersion=27\ngridgrindJavaTargetVersion=26\n");
+        "gridgrindJavaVersion=27\ngridgrindJavaTargetVersion=27\n");
     Files.writeString(projectDirectory.resolve("gradle/pmd/ruleset.xml"), minimalRuleset());
     Files.writeString(projectDirectory.resolve("gradle/pmd/test-ruleset.xml"), minimalRuleset());
     Files.writeString(projectDirectory.resolve("gradle/libs.versions.toml"), versionCatalog());

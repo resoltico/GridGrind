@@ -74,10 +74,7 @@ class OperationSequenceValueFactoryTest {
     int successfulWorkflows = 0;
     int successfulCommandSequences = 0;
     for (int selector = 0; selector < SELECTOR_VARIANTS; selector++) {
-      try {
-        GeneratedProtocolWorkflow workflow =
-            OperationSequenceModel.nextProtocolWorkflow(
-                GridGrindFuzzData.replay(selectorBytes(selector)));
+      for (var workflow : validWorkflow(selector).stream().toList()) {
         successfulWorkflows++;
         assertNotNull(workflow.request());
         assertFalse(workflow.cleanupRoots().isEmpty());
@@ -88,18 +85,11 @@ class OperationSequenceValueFactoryTest {
         for (Path cleanupRoot : workflow.cleanupRoots()) {
           assertFalse(Files.exists(cleanupRoot));
         }
-      } catch (IllegalArgumentException expected) {
-        // The protocol-workflow harness treats generated invalid requests as an expected outcome.
       }
 
-      try {
-        List<ResolvedStep> commands =
-            OperationSequenceModel.nextWorkbookCommands(
-                GridGrindFuzzData.replay(selectorBytes(selector)));
+      for (var commands : validCommands(selector).stream().toList()) {
         successfulCommandSequences++;
         assertFalse(commands.isEmpty());
-      } catch (IllegalArgumentException expected) {
-        // The workbook-command harness also treats generated invalid commands as expected.
       }
     }
     assertTrue(successfulWorkflows > 0);
@@ -650,6 +640,29 @@ class OperationSequenceValueFactoryTest {
       for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
         Files.deleteIfExists(path);
       }
+    }
+  }
+
+  private static java.util.Optional<GeneratedProtocolWorkflow> validWorkflow(int selector)
+      throws IOException {
+    try {
+      return java.util.Optional.of(
+          OperationSequenceModel.nextProtocolWorkflow(
+              GridGrindFuzzData.replay(selectorBytes(selector))));
+    } catch (IllegalArgumentException expected) {
+      // The workflow harness accepts rejected generated requests.
+      return java.util.Optional.empty();
+    }
+  }
+
+  private static java.util.Optional<List<ResolvedStep>> validCommands(int selector) {
+    try {
+      return java.util.Optional.of(
+          OperationSequenceModel.nextWorkbookCommands(
+              GridGrindFuzzData.replay(selectorBytes(selector))));
+    } catch (IllegalArgumentException expected) {
+      // The command harness accepts rejected generated commands.
+      return java.util.Optional.empty();
     }
   }
 }

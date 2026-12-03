@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.render;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,9 +28,8 @@ class GridGrindCliHelpUnitTest {
         assertThrows(
             IllegalStateException.class,
             () ->
-                ProductInfo.requestTemplateText(() -> {
-                  throw new IOException("synthetic failure");
-                }));
+                ProductInfo.requestTemplateText(
+                    () -> raiseInjectedFailure(new IOException("synthetic failure"))));
 
     assertEquals("Failed to render the built-in request template", failure.getMessage());
     assertEquals("synthetic failure", failure.getCause().getMessage());
