@@ -267,4 +267,14 @@ public abstract class GridGrindCliTestSupport {
       return closed;
     }
   }
+
+  static dev.erst.gridgrind.core.result.ExecutionProgressEvent readProgressEvent(String line) {
+    try {
+      return dev.erst.gridgrind.cli.render.GridGrindCliJson.readBytes(
+          line.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+          dev.erst.gridgrind.core.result.ExecutionProgressEvent.class);
+    } catch (java.io.IOException exception) {
+      throw new java.io.UncheckedIOException(exception);
+    }
+  }
 }

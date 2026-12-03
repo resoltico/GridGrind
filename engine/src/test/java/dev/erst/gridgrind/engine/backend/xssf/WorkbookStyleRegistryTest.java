@@ -936,9 +936,7 @@ class WorkbookStyleRegistryTest {
       XSSFCellStyle style = workbook.createCellStyle();
       XSSFCellFill styleFill =
           workbook.getStylesSource().getFillAt((int) style.getCoreXf().getFillId());
-      if (styleFill.getCTFill().isSetPatternFill()) {
-        styleFill.getCTFill().unsetPatternFill();
-      }
+      removePatternFill(styleFill.getCTFill());
       var gradientFill = styleFill.getCTFill().addNewGradientFill();
       gradientFill.setDegree(45.0d);
       var firstStop = gradientFill.addNewStop();
@@ -1434,5 +1432,10 @@ class WorkbookStyleRegistryTest {
     font.setStrikeout(true);
     style.setFont(font);
     return style;
+  }
+
+  private static void removePatternFill(
+      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTFill fill) {
+    if (fill.isSetPatternFill()) fill.unsetPatternFill();
   }
 }

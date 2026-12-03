@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -37,7 +38,8 @@ class GridGrindCliResponseReservationTest {
     GridGrindCli cli =
         GridGrindCli.forTesting((request, bindings, progress) -> {
           executorCalls.incrementAndGet();
-          throw new AssertionError("response reservation must prevent execution");
+          return raiseInjectedFailure(
+              new AssertionError("response reservation must prevent execution"));
         });
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
@@ -190,19 +192,20 @@ class GridGrindCliResponseReservationTest {
             PosixFilePermission.GROUP_EXECUTE,
             PosixFilePermission.OTHERS_READ,
             PosixFilePermission.OTHERS_EXECUTE));
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          Files.setPosixFilePermissions(
+              readOnlyDirectory,
+              Set.of(
+                  PosixFilePermission.OWNER_READ,
+                  PosixFilePermission.OWNER_WRITE,
+                  PosixFilePermission.OWNER_EXECUTE));
+        }) {
       CliResponseReservation.ResponseReservationException denied =
           assertThrows(
               CliResponseReservation.ResponseReservationException.class,
               () -> CliResponseReservation.reserve(readOnlyDirectory.resolve("response.json")));
       assertEquals(CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE, denied.reason());
-    } finally {
-      Files.setPosixFilePermissions(
-          readOnlyDirectory,
-          Set.of(
-              PosixFilePermission.OWNER_READ,
-              PosixFilePermission.OWNER_WRITE,
-              PosixFilePermission.OWNER_EXECUTE));
     }
 
     Path responsePath = temporaryDirectory.resolve("existing-response.json");

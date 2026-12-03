@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.*;
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -93,9 +94,7 @@ class EventReadExecutorCoverageTest {
                     new DefaultGridGrindRequestExecutorDependencies(
                         new WorkbookExecutionEngine(),
                         XssfWorkbook::close,
-                        ignored -> {
-                          throw new IOException("close failed");
-                        },
+                        ignored -> raiseInjectedFailure(new IOException("close failed")),
                         dev.erst.gridgrind.engine.backend.streaming.StreamingWorkbookWriter
                             ::markRecalculateOnOpen),
                     NativeInvocationContext.enterOwned(
@@ -128,9 +127,7 @@ class EventReadExecutorCoverageTest {
                     new DefaultGridGrindRequestExecutorDependencies(
                         new WorkbookExecutionEngine(),
                         XssfWorkbook::close,
-                        ignored -> {
-                          throw new IOException("close failed");
-                        },
+                        ignored -> raiseInjectedFailure(new IOException("close failed")),
                         dev.erst.gridgrind.engine.backend.streaming.StreamingWorkbookWriter
                             ::markRecalculateOnOpen),
                     NativeInvocationContext.enterOwned(

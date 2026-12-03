@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.engine.drawing.DrawingAdapter;
@@ -126,9 +127,8 @@ class ExcelDrawingRefactorCoverageTest {
         assertThrows(
             IllegalStateException.class,
             () ->
-                PackageRelations.requireParts(() -> {
-                  throw new InvalidFormatException("broken package");
-                }));
+                PackageRelations.requireParts(
+                    () -> raiseInjectedFailure(new InvalidFormatException("broken package"))));
     assertTrue(
         invalidPackageFailure.getMessage().contains("Failed to inspect package relationships"));
   }

@@ -26,6 +26,7 @@ import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbooks;
 import dev.erst.gridgrind.engine.poi.NativeInvocationContext;
 import dev.erst.gridgrind.engine.runtime.DefaultGridGrindRequestExecutor;
 import dev.erst.gridgrind.engine.runtime.ExecutionProgressSink;
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,7 +84,7 @@ final class XlsxParityTest {
         XlsxParitySupport.call(
             "create parity temporary directory",
             () -> Files.createTempDirectory("gridgrind-parity-"));
-    try {
+    try (TestCleanup _ = () -> deleteRecursively(temporaryRoot)) {
       XlsxParityProbeRegistry.ProbeContext context =
           new XlsxParityProbeRegistry.ProbeContext(temporaryRoot);
       List<ProbeOutcomeEntry> outcomes = new java.util.ArrayList<>();
@@ -96,8 +97,6 @@ final class XlsxParityTest {
             "%s expected %s but observed %s via %s"
                 .formatted(row.id(), row.expectedOutcome(), outcome.outcome(), outcome.detail()));
       }
-    } finally {
-      deleteRecursively(temporaryRoot);
     }
   }
 
@@ -109,7 +108,7 @@ final class XlsxParityTest {
         XlsxParitySupport.call(
             "create parity corpus temporary directory",
             () -> Files.createTempDirectory("gridgrind-parity-corpus-"));
-    try {
+    try (TestCleanup _ = () -> deleteRecursively(temporaryRoot)) {
       for (XlsxParityLedger.Scenario scenario : corpus.scenarios()) {
         XlsxParityScenarios.MaterializedScenario materialized =
             XlsxParityScenarios.materialize(scenario.id(), temporaryRoot);
@@ -117,8 +116,6 @@ final class XlsxParityTest {
         assertTrue(
             materialized.workbookPath().getFileName().toString().endsWith(".xlsx"), scenario.id());
       }
-    } finally {
-      deleteRecursively(temporaryRoot);
     }
   }
 
@@ -128,7 +125,7 @@ final class XlsxParityTest {
         XlsxParitySupport.call(
             "create workbook-protection oracle temporary directory",
             () -> Files.createTempDirectory("gridgrind-parity-protection-"));
-    try {
+    try (TestCleanup _ = () -> deleteRecursively(temporaryRoot)) {
       Path workbookPath = temporaryRoot.resolve("workbook-protection.xlsx");
       XlsxParitySupport.call(
           "write workbook-protection parity workbook",
@@ -164,8 +161,6 @@ final class XlsxParityTest {
                   return workbook.validateWorkbookPassword("not-the-phase-password");
                 }
               }));
-    } finally {
-      deleteRecursively(temporaryRoot);
     }
   }
 
@@ -175,7 +170,7 @@ final class XlsxParityTest {
         XlsxParitySupport.call(
             "create external-formula corpus temporary directory",
             () -> Files.createTempDirectory("gridgrind-parity-external-open-"));
-    try {
+    try (TestCleanup _ = () -> deleteRecursively(temporaryRoot)) {
       XlsxParityScenarios.MaterializedScenario scenario =
           XlsxParityScenarios.materialize(XlsxParityScenarios.EXTERNAL_FORMULA, temporaryRoot);
       assertDoesNotThrow(() -> {
@@ -192,8 +187,6 @@ final class XlsxParityTest {
           workbook.formulas().evaluateAll();
         }
       });
-    } finally {
-      deleteRecursively(temporaryRoot);
     }
   }
 
@@ -203,7 +196,7 @@ final class XlsxParityTest {
         XlsxParitySupport.call(
             "create external-formula protocol temporary directory",
             () -> Files.createTempDirectory("gridgrind-parity-external-protocol-"));
-    try {
+    try (TestCleanup _ = () -> deleteRecursively(temporaryRoot)) {
       XlsxParityScenarios.MaterializedScenario scenario =
           XlsxParityScenarios.materialize(XlsxParityScenarios.EXTERNAL_FORMULA, temporaryRoot);
       Path outputPath = temporaryRoot.resolve("output.xlsx");
@@ -237,8 +230,6 @@ final class XlsxParityTest {
                   XlsxParitySupport.bindings(temporaryRoot, request),
                   ExecutionProgressSink.NOOP);
       assertInstanceOf(WorkbookResult.Success.class, response);
-    } finally {
-      deleteRecursively(temporaryRoot);
     }
   }
 

@@ -24,12 +24,13 @@ jspecify = "1.0.1"
 nullaway = "0.14.4"
 google-java-format = "2.0.0"
 jacoco = "0.8.16"
-pmd = "7.29.0"
+pmd = "7.30.0"
 pitest = "1.30.2"
 pitest-gradle-plugin = "1.19.0"
 pitest-junit5-plugin = "1.2.3"
 shadow = "9.6.1"
 spotless = "8.12.0"
+kotlin = "2.5.0"
 
 commons-lang3 = "3.22.0"
 woodstox-core = "7.3.0"
@@ -90,6 +91,8 @@ xmlsec = { module = "org.apache.santuario:xmlsec", version.ref = "xmlsec" }
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 
 [plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-sam-with-receiver = { id = "org.jetbrains.kotlin.plugin.sam.with.receiver", version.ref = "kotlin" }
 errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

@@ -121,17 +121,33 @@ class GridGrindRecipeDefinitionsTest {
       Recipe definitionRecipe = publishedRecipe(definition);
       Recipe publishedRecipe = RecipeRegistry.recipeFor(definitionRecipe.id()).orElseThrow();
       assertEquals(definitionRecipe, publishedRecipe);
+    }
+  }
 
-      if (definition instanceof ExampleRecipeTemplate example) {
-        assertEquals(
-            example.repositoryPlan(), RecipeRegistry.repositoryExamplePlanFor(example.id()));
-      } else if (definition instanceof TaskRecipeTemplate task) {
-        TaskEntry taskEntry = RecipeRegistry.taskEntryFor(task.task().id()).orElseThrow();
-        assertEquals(task.task(), taskEntry);
-        assertEquals(task.starterPlan(), publishedRecipe.plan());
-      } else {
-        throw new AssertionError("Unknown recipe definition type " + definition.getClass());
-      }
+  @Test
+  void exampleDefinitionsPublishTheirRepositoryPlans() {
+    var examples =
+        RecipeTemplates.definitions().stream()
+            .filter(ExampleRecipeTemplate.class::isInstance)
+            .map(ExampleRecipeTemplate.class::cast)
+            .toList();
+    for (var example : examples) {
+      assertEquals(example.repositoryPlan(), RecipeRegistry.repositoryExamplePlanFor(example.id()));
+    }
+  }
+
+  @Test
+  void taskDefinitionsPublishTheirStarterPlans() {
+    var tasks =
+        RecipeTemplates.definitions().stream()
+            .filter(TaskRecipeTemplate.class::isInstance)
+            .map(TaskRecipeTemplate.class::cast)
+            .toList();
+    for (var task : tasks) {
+      TaskEntry entry = RecipeRegistry.taskEntryFor(task.task().id()).orElseThrow();
+      assertEquals(task.task(), entry);
+      assertEquals(
+          task.starterPlan(), RecipeRegistry.recipeFor(task.recipe().id()).orElseThrow().plan());
     }
   }
 

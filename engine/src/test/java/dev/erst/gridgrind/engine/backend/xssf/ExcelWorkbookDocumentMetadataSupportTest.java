@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.erst.gridgrind.engine.packaging.WorkbookNormalization;
 import java.time.Instant;
+import java.util.Optional;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 
@@ -28,20 +29,17 @@ class ExcelWorkbookDocumentMetadataSupportTest {
       assertEquals("GridGrind", extended.getApplication());
       assertNull(core.getLastPrinted());
 
-      String sourceDateEpoch = System.getenv("SOURCE_DATE_EPOCH");
-      if (sourceDateEpoch == null || sourceDateEpoch.isBlank()) {
-        Instant expected = Instant.parse("2000-01-01T00:00:00Z");
-        assertNotNull(core.getCreated());
-        assertNotNull(core.getModified());
-        assertEquals(expected, core.getCreated().toInstant());
-        assertEquals(expected, core.getModified().toInstant());
-      } else {
-        Instant expected = Instant.ofEpochSecond(Long.parseLong(sourceDateEpoch.trim()));
-        assertNotNull(core.getCreated());
-        assertNotNull(core.getModified());
-        assertEquals(expected, core.getCreated().toInstant());
-        assertEquals(expected, core.getModified().toInstant());
-      }
+      Instant expected =
+          Optional.ofNullable(System.getenv("SOURCE_DATE_EPOCH"))
+              .filter(value -> !value.isBlank())
+              .map(String::trim)
+              .map(Long::parseLong)
+              .map(Instant::ofEpochSecond)
+              .orElseGet(() -> Instant.parse("2000-01-01T00:00:00Z"));
+      assertNotNull(core.getCreated());
+      assertNotNull(core.getModified());
+      assertEquals(expected, core.getCreated().toInstant());
+      assertEquals(expected, core.getModified().toInstant());
       assertNotNull(workbook.getSheet("Budget"));
     }
   }

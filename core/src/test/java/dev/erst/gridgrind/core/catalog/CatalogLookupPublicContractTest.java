@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /** Checks closed lookup results reuse published catalog records and semantic metadata. */
 class CatalogLookupPublicContractTest {
   @Test
-  void lookupReturnsThePublishedRecordsThroughAnExhaustivePublicFamily() {
+  void lookupReturnsThePublishedRecordsInTheirExhaustivePublicVariants() {
     var catalog = GridGrindProtocolCatalog.catalog();
     List<CatalogLookupValue> values =
         List.of(
@@ -25,20 +25,21 @@ class CatalogLookupPublicContractTest {
             GridGrindProtocolCatalog.lookupValueFor("mutationActionTypes").orElseThrow());
     assertEquals(
         List.of("ENTRY", "NESTED", "PLAIN", "TOP_LEVEL"),
-        values.stream()
-            .map(value ->
-                switch (value) {
-                  case TypeEntry ignored -> "ENTRY";
-                  case NestedTypeGroup ignored -> "NESTED";
-                  case PlainTypeGroup ignored -> "PLAIN";
-                  case TopLevelTypeGroup ignored -> "TOP_LEVEL";
-                })
-            .toList());
+        values.stream().map(CatalogLookupPublicContractTest::lookupVariant).toList());
     assertSame(catalog.requestType(), values.get(0));
     assertSame(catalog.nestedTypes().getFirst(), values.get(1));
     assertSame(catalog.plainTypes().getFirst(), values.get(2));
     assertEquals(
         WorkbookPlan.class.getAnnotation(CatalogType.class).summary(),
         catalog.requestType().summary());
+  }
+
+  private static String lookupVariant(CatalogLookupValue value) {
+    return switch (value) {
+      case TypeEntry ignored -> "ENTRY";
+      case NestedTypeGroup ignored -> "NESTED";
+      case PlainTypeGroup ignored -> "PLAIN";
+      case TopLevelTypeGroup ignored -> "TOP_LEVEL";
+    };
   }
 }

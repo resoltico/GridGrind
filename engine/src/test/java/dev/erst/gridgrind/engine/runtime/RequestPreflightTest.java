@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -76,13 +77,11 @@ class RequestPreflightTest {
                 temporaryDirectory,
                 temporaryDirectory.resolve("missing-signing-material.p12")));
     RequestPreflight.Result result = RequestPreflight.verify(request, ownedBindings);
-    try {
+    try (AutoCloseable _ = () -> ownedBindings.closeRunResources()) {
       assertEquals(
           List.of(GridGrindProblemCode.INVALID_SIGNING_CONFIGURATION),
           result.problems().stream().map(GridGrindProblemDetail.Problem::code).toList());
       assertTrue(result.preparedRequest().isEmpty());
-    } finally {
-      ownedBindings.closeRunResources();
     }
 
     assertThrows(
@@ -437,9 +436,9 @@ class RequestPreflightTest {
         RequestPreflight.verify(
             request,
             bindings,
-            (step, ignoredBindings) -> {
-              throw new IllegalStateException("resolution infrastructure unavailable");
-            });
+            (step, ignoredBindings) ->
+                raiseInjectedFailure(
+                    new IllegalStateException("resolution infrastructure unavailable")));
 
     assertFalse(failed.preparedRequest().isPresent());
     assertInstanceOf(ProblemContext.ResolveInputs.class, failed.problems().getFirst().context());
@@ -519,13 +518,11 @@ class RequestPreflightTest {
             temporaryDirectory.resolve("scratch"),
             ExecutionGrantTestSupport.forPlan(saveAs, temporaryDirectory));
     RequestPreflight.Result saveAsResult = RequestPreflight.verify(saveAs, saveAsBindings);
-    try {
+    try (AutoCloseable _ = () -> saveAsBindings.closeRunResources()) {
       assertTrue(saveAsResult.problems().isEmpty());
       assertEquals(
           dev.erst.gridgrind.core.problem.GridGrindWarningCode.NON_PORTABLE_ABSOLUTE_PATH,
           saveAsResult.warnings().getFirst().code());
-    } finally {
-      saveAsBindings.closeRunResources();
     }
 
     WorkbookPlan invalidOverwrite =
@@ -543,7 +540,7 @@ class RequestPreflightTest {
             ExecutionGrantTestSupport.forPlan(invalidOverwrite, temporaryDirectory));
     RequestPreflight.Result invalidOverwriteResult =
         RequestPreflight.verify(invalidOverwrite, overwriteBindings);
-    try {
+    try (AutoCloseable _ = () -> overwriteBindings.closeRunResources()) {
       assertEquals(
           List.of(GridGrindProblemCode.INVALID_REQUEST),
           invalidOverwriteResult.problems().stream()
@@ -551,8 +548,6 @@ class RequestPreflightTest {
               .toList());
       assertTrue(invalidOverwriteResult.preparedRequest().isEmpty());
       assertThrows(IllegalStateException.class, invalidOverwriteResult::requirePreparedRequest);
-    } finally {
-      overwriteBindings.closeRunResources();
     }
 
     assertInstanceOf(RequestPreflightPaths.class, RequestPreflightPaths.newForVerification());

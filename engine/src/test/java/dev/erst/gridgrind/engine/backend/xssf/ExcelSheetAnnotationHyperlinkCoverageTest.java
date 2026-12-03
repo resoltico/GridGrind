@@ -238,10 +238,8 @@ class ExcelSheetAnnotationHyperlinkCoverageTest extends ExcelSheetTestSupport {
           hyperlink(poiWorkbook, HyperlinkType.DOCUMENT, "'Quarter 1'!A1"));
 
       List<AnalysisFindingReport> findings;
-      try {
+      try (AutoCloseable _ = () -> Files.deleteIfExists(reachableFile)) {
         findings = sheet.diagnostics().hyperlinkHealthFindings();
-      } finally {
-        Files.deleteIfExists(reachableFile);
       }
 
       assertEquals(5, sheet.diagnostics().hyperlinkCount());

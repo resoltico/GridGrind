@@ -1,10 +1,12 @@
+import org.gradle.api.HasImplicitReceiver
 import org.gradle.api.tasks.compile.JavaCompile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import java.util.Properties
 
 plugins {
-    `kotlin-dsl`
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.sam.with.receiver)
     `java-gradle-plugin`
 }
 
@@ -83,14 +85,16 @@ val javaTargetVersion = javaPins.getProperty("gridgrindJavaTargetVersion")?.toIn
 // The included build derives its compiler target from the same pin as the product modules.
 kotlin {
     jvmToolchain(javaVersion)
+    compilerOptions {
+        jvmTarget.set(JvmTarget.fromTarget(javaTargetVersion.toString()))
+        // Gradle loads the convention plugins with its bundled Kotlin 2.4 libraries.
+        languageVersion.set(KotlinVersion.KOTLIN_2_4)
+        apiVersion.set(KotlinVersion.KOTLIN_2_4)
+    }
 }
 
-tasks.named<KotlinCompile>("compileKotlin") {
-    compilerOptions.jvmTarget.set(JvmTarget.fromTarget(javaTargetVersion.toString()))
-}
-
-tasks.named<KotlinCompile>("compileTestKotlin") {
-    compilerOptions.jvmTarget.set(JvmTarget.fromTarget(javaTargetVersion.toString()))
+samWithReceiver {
+    annotation(HasImplicitReceiver::class.qualifiedName!!)
 }
 
 tasks.withType<JavaCompile>().configureEach {

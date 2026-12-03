@@ -93,7 +93,7 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
         new RecordingDoctor((request, inputs) -> RequestDoctorReport.clean(summaryFor(request)));
     Path grantPath = CliGrantFixtureSupport.noPublication(List.of());
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(grantPath)) {
       RequestDoctorReport report =
           new CliDoctorRequestAnalyzer(doctor)
               .diagnose(
@@ -110,8 +110,6 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
       assertTrue(report.valid());
       assertEquals(1, doctor.directCalls());
       assertEquals(0, doctor.boundCalls());
-    } finally {
-      Files.deleteIfExists(grantPath);
     }
   }
 

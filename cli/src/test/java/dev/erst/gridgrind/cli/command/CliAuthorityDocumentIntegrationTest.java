@@ -14,15 +14,31 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Authority refusals retain their input role across both commands and primary transports. */
 class CliAuthorityDocumentIntegrationTest {
   @TempDir Path root;
 
   @ParameterizedTest
-  @CsvSource({"run,false", "run,true", "doctor,false", "doctor,true"})
-  void invalidAuthorityIsARejectedCommandWithOriginalFileAndCursor(String command, boolean file)
+  @ValueSource(strings = {"run", "doctor"})
+  void invalidAuthorityRejectsWithOriginalFileAndCursorOnStdout(String command)
+      throws java.io.IOException {
+    var capture = runInvalidAuthority(command, List.of());
+    assertInvalidAuthority(capture.stdout().toByteArray(), capture.grant());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"run", "doctor"})
+  void invalidAuthorityRejectsWithOriginalFileAndCursorInResponseFile(String command)
+      throws java.io.IOException {
+    Path response = root.resolve(command + "-response.json");
+    var capture = runInvalidAuthority(command, List.of("--response", response.toString()));
+    assertEquals(0, capture.stdout().size());
+    assertInvalidAuthority(Files.readAllBytes(response), capture.grant());
+  }
+
+  private AuthorityCapture runInvalidAuthority(String command, List<String> responseArguments)
       throws java.io.IOException {
     Path request =
         Files.writeString(
@@ -33,11 +49,10 @@ class CliAuthorityDocumentIntegrationTest {
              "action":{"type":"ENSURE_SHEET"}}]}
             """);
     Path grant = Files.writeString(root.resolve("authority.json"), "{\"maxInputSnapshotBytes\":}");
-    Path response = root.resolve(command + "-response.json");
     var args =
         new ArrayList<>(
             List.of(command, "--request", request.toString(), "--grant", grant.toString()));
-    if (file) args.addAll(List.of("--response", response.toString()));
+    args.addAll(responseArguments);
     var stdout = new ByteArrayOutputStream();
     var stderr = new ByteArrayOutputStream();
     int exit =
@@ -45,14 +60,18 @@ class CliAuthorityDocumentIntegrationTest {
             .run(args.toArray(String[]::new), InputStream.nullInputStream(), stdout, stderr);
     assertEquals(2, exit);
     assertEquals(0, stderr.size());
-    if (file) assertEquals(0, stdout.size());
-    var error =
-        GridGrindCliJson.readBytes(
-            file ? Files.readAllBytes(response) : stdout.toByteArray(), CommandError.class);
+    return new AuthorityCapture(stdout, grant);
+  }
+
+  private static void assertInvalidAuthority(byte[] response, Path grant)
+      throws java.io.IOException {
+    var error = GridGrindCliJson.readBytes(response, CommandError.class);
     assertEquals(GridGrindProblemCode.INVALID_AUTHORITY, error.problems().getFirst().code());
     var context =
         assertInstanceOf(ProblemContext.ReadAuthority.class, error.problems().getFirst().context());
     assertEquals(grant.toString(), context.authorityPath());
     assertTrue(context.json().byteOffsetValue().isPresent());
   }
+
+  private record AuthorityCapture(ByteArrayOutputStream stdout, Path grant) {}
 }

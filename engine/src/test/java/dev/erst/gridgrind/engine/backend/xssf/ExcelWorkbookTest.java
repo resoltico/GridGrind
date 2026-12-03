@@ -1048,7 +1048,7 @@ class ExcelWorkbookTest {
     assertTrue(exception.getMessage().contains("not openable"));
   }
 
-  @SuppressWarnings({"PMD.CloseResource", "PMD.UseTryWithResources"})
+  @SuppressWarnings("PMD.CloseResource")
   @Test
   void validatesFormulaEnvironmentOverloadsAndCloseFailureAggregation() throws Exception {
     ResolvedFormulaEnvironment defaults = ResolvedFormulaEnvironment.defaults();
@@ -1110,27 +1110,29 @@ class ExcelWorkbookTest {
     XssfWorkbook workbook =
         new XssfWorkbook(
             workbookDelegate, new ThrowingCloseFormulaRuntime("runtime close failure"));
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          workbookDelegate.disableCloseFailure();
+          workbookDelegate.close();
+        }) {
       IOException failure = assertThrows(IOException.class, workbook::close);
       assertEquals("runtime close failure", failure.getMessage());
       assertEquals(1, failure.getSuppressed().length);
       assertEquals("workbook close failure", failure.getSuppressed()[0].getMessage());
-    } finally {
-      workbookDelegate.disableCloseFailure();
-      workbookDelegate.close();
     }
 
     ThrowingCloseWorkbook workbookOnlyFailure = new ThrowingCloseWorkbook("workbook only failure");
     XssfWorkbook workbookWithHealthyRuntime =
         new XssfWorkbook(
             workbookOnlyFailure, workbookOnlyFailure.getCreationHelper().createFormulaEvaluator());
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          workbookOnlyFailure.disableCloseFailure();
+          workbookOnlyFailure.close();
+        }) {
       IOException failure = assertThrows(IOException.class, workbookWithHealthyRuntime::close);
       assertEquals("workbook only failure", failure.getMessage());
       assertEquals(0, failure.getSuppressed().length);
-    } finally {
-      workbookOnlyFailure.disableCloseFailure();
-      workbookOnlyFailure.close();
     }
   }
 
@@ -1148,9 +1150,7 @@ class ExcelWorkbookTest {
       org.apache.poi.xssf.usermodel.XSSFCell cell =
           workbook.xssfWorkbook().getSheet("Budget").getRow(0).getCell(0);
       var ctCell = cell.getCTCell();
-      if (ctCell.isSetV()) {
-        ctCell.unsetV();
-      }
+      removeCellValue(ctCell);
       ctCell.addNewIs().setT("hello");
       ctCell.setT(org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType.INLINE_STR);
       assertTrue(ctCell.isSetIs());
@@ -1177,9 +1177,7 @@ class ExcelWorkbookTest {
       org.apache.poi.xssf.usermodel.XSSFCell cell =
           workbook.xssfWorkbook().getSheet("Budget").getRow(0).getCell(0);
       var ctCell = cell.getCTCell();
-      if (ctCell.isSetT()) {
-        ctCell.unsetT();
-      }
+      removeCellType(ctCell);
       assertFalse(ctCell.isSetT());
 
       workbook.formulas().clearCaches();
@@ -1191,7 +1189,7 @@ class ExcelWorkbookTest {
   @Test
   void saveWithEmptyPersistenceOptionsActsLikePlainSave() throws IOException {
     Path workbookPath = ManagedTempFiles.createManagedTempFile("gridgrind-empty-persist-", ".xlsx");
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(workbookPath)) {
       try (XssfWorkbook workbook = XssfWorkbooks.create()) {
         workbook
             .getOrCreateSheet("Alpha")
@@ -1217,8 +1215,6 @@ class ExcelWorkbookTest {
                 .cells()
                 .text(new dev.erst.gridgrind.core.vocabulary.CellAddress("A1")));
       }
-    } finally {
-      Files.deleteIfExists(workbookPath);
     }
   }
 
@@ -1226,20 +1222,18 @@ class ExcelWorkbookTest {
   void repeatedEquivalentWorkbookSavesProduceIdenticalBytes() throws IOException {
     Path workbookPath =
         ManagedTempFiles.createManagedTempFile("gridgrind-deterministic-save-", ".xlsx");
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(workbookPath)) {
       byte[] firstSaveBytes = saveBudgetWorkbook(workbookPath);
       byte[] secondSaveBytes = saveBudgetWorkbook(workbookPath);
 
       assertArrayEquals(firstSaveBytes, secondSaveBytes);
-    } finally {
-      Files.deleteIfExists(workbookPath);
     }
   }
 
   @Test
   void createNewSaveRejectsExistingWorkbookTarget() throws IOException {
     Path workbookPath = ManagedTempFiles.createManagedTempFile("gridgrind-create-new-", ".xlsx");
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(workbookPath)) {
       saveBudgetWorkbook(workbookPath);
       try (XssfWorkbook workbook = XssfWorkbooks.create()) {
         workbook
@@ -1259,8 +1253,6 @@ class ExcelWorkbookTest {
                             .CREATE_NEW,
                         ExcelTempFileFactoryTestSupport.tempFileFactory()));
       }
-    } finally {
-      Files.deleteIfExists(workbookPath);
     }
   }
 
@@ -1766,7 +1758,7 @@ class ExcelWorkbookTest {
   void saveCanonicalizesAmbiguousPoiColumnOutlineDefinitions() throws IOException {
     Path workbookPath = ManagedTempFiles.createManagedTempFile("gridgrind-column-save-", ".xlsx");
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(workbookPath)) {
       try (XssfWorkbook workbook = XssfWorkbooks.create()) {
         XSSFSheet sheet = workbook.xssfWorkbook().createSheet("Budget");
 
@@ -1797,8 +1789,6 @@ class ExcelWorkbookTest {
         assertEquals(7, reopenedSheet.getColumnOutlineLevel(2));
         assertEquals(2, reopenedSheet.getColumnOutlineLevel(3));
       }
-    } finally {
-      Files.deleteIfExists(workbookPath);
     }
   }
 
@@ -1887,5 +1877,15 @@ class ExcelWorkbookTest {
     public void close() throws IOException {
       throw new IOException(message);
     }
+  }
+
+  private static void removeCellValue(
+      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCell cell) {
+    if (cell.isSetV()) cell.unsetV();
+  }
+
+  private static void removeCellType(
+      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCell cell) {
+    if (cell.isSetT()) cell.unsetT();
   }
 }

@@ -53,7 +53,7 @@ class PreparedRequestAdmissionTest {
     var closes = new AtomicInteger();
     var resolutions = new AtomicInteger();
     var inputs = inputs(opens, closes);
-    try {
+    try (AutoCloseable _ = () -> inputs.closeRunResources()) {
       var result =
           RequestPreflight.verify(
               plan,
@@ -79,8 +79,6 @@ class PreparedRequestAdmissionTest {
       assertEquals(
           result.problems(), report.problems(), "Doctor must not duplicate static findings");
       assertEquals(0, opens.get(), "Doctor must not acquire inputs for a statically invalid plan");
-    } finally {
-      inputs.closeRunResources();
     }
   }
 
@@ -102,7 +100,7 @@ class PreparedRequestAdmissionTest {
     var closes = new AtomicInteger();
     var resolutions = new AtomicInteger();
     var inputs = inputs(opens, closes);
-    try {
+    try (AutoCloseable _ = () -> inputs.closeRunResources()) {
       var result =
           RequestPreflight.verify(
               plan,
@@ -116,8 +114,6 @@ class PreparedRequestAdmissionTest {
       assertEquals(2, resolutions.get());
       assertEquals(1, opens.get());
       assertEquals(1, closes.get());
-    } finally {
-      inputs.closeRunResources();
     }
   }
 

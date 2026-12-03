@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -50,14 +51,12 @@ class FullXssfWorkflowTest {
                         new AcceptancePolicy.Requirement.PreserveOpaqueOoxmlParts(
                             List.of("/customXml/item1.xml"))))));
 
-    try {
+    try (AutoCloseable _ = () -> bindings.closeRunResources()) {
       var admission = RequestPreflight.verify(request, bindings);
       org.junit.jupiter.api.Assertions.assertTrue(admission.preparedRequest().isEmpty());
       org.junit.jupiter.api.Assertions.assertTrue(
           admission.problems().stream()
               .anyMatch(problem -> problem.message().contains("opaque-part preservation")));
-    } finally {
-      bindings.closeRunResources();
     }
   }
 
@@ -80,10 +79,10 @@ class FullXssfWorkflowTest {
             calculationSupport,
             new FullXssfStepLoop(null, null),
             new FullXssfPersistence(
-                (workbook, source, persistence, bindings, acceptance) -> {
-                  throw new AssertionError(
-                      "mandatory calculation failure must prevent persistence");
-                },
+                (workbook, source, persistence, bindings, acceptance) ->
+                    raiseInjectedFailure(
+                        new AssertionError(
+                            "mandatory calculation failure must prevent persistence")),
                 responseSupport),
             new FullXssfHostAcceptance(
                 new HostAcceptanceExecutor(stepSupport()), calculationSupport),

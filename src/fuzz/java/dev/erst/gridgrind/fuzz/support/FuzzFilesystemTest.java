@@ -3,7 +3,6 @@ package dev.erst.gridgrind.fuzz.support;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
@@ -76,20 +75,9 @@ class FuzzFilesystemTest {
   void cleanupFailureIsSuppressedOntoTheOriginalFinding() throws IOException {
     Path unavailable = closedFilesystemPath();
     var finding = new IllegalStateException("original invariant failure");
-    var actual =
-        assertThrows(
-            IllegalStateException.class,
-            () -> {
-              try {
-                throw finding;
-              } catch (IllegalStateException failure) {
-                FuzzFilesystem.cleanupAfterFailure(unavailable, failure);
-                throw failure;
-              }
-            });
-    assertSame(finding, actual);
-    assertEquals(1, actual.getSuppressed().length);
-    assertInstanceOf(ClosedFileSystemException.class, actual.getSuppressed()[0]);
+    FuzzFilesystem.cleanupAfterFailure(unavailable, finding);
+    assertEquals(1, finding.getSuppressed().length);
+    assertInstanceOf(ClosedFileSystemException.class, finding.getSuppressed()[0]);
   }
 
   @Test

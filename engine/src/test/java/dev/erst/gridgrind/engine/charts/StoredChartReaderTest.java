@@ -34,13 +34,10 @@ import org.openxmlformats.schemas.drawingml.x2006.chart.CTAxDataSource;
 /** Independent stored native fixtures challenge live resolution and lossy XDDF point access. */
 class StoredChartReaderTest {
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "chart-stored-sparse.xlsx",
-        "chart-stored-missing-cache.xlsx",
-        "chart-stored-missing-declarations.xlsx"
-      })
-  void realChartAndDrawingReadsPreserveStoredFactsAndDoNotMutateXml(String fixture)
+  @MethodSource("storedChartFixtures")
+  void realChartAndDrawingReadsPreserveStoredFactsAndDoNotMutateXml(
+      String fixture,
+      java.util.function.Consumer<ChartReport.DataSource.NumericReference> verifyValues)
       throws IOException {
     try (var input =
             Objects.requireNonNull(getClass().getResourceAsStream("/workbooks/" + fixture));
@@ -54,28 +51,7 @@ class StoredChartReaderTest {
       var source =
           assertInstanceOf(
               ChartReport.DataSource.NumericReference.class, plot.series().getFirst().values());
-      if ("chart-stored-missing-cache.xlsx".equals(fixture)) {
-        assertEquals(Optional.of("'Missing source'!$B$2:$B$5"), source.formula());
-        assertInstanceOf(ChartReport.NumericCache.Missing.class, source.cache());
-      } else {
-        var cache = assertInstanceOf(ChartReport.NumericCache.Stored.class, source.cache());
-        boolean absentDeclarations = "chart-stored-missing-declarations.xlsx".equals(fixture);
-        assertEquals(
-            absentDeclarations ? Optional.empty() : Optional.of(9L), cache.declaredCount());
-        assertEquals(Optional.of(""), cache.formatCode());
-        assertEquals(
-            List.of(
-                new ChartReport.NumericPoint(
-                    absentDeclarations ? Optional.empty() : Optional.of(4L),
-                    Optional.of("#N/A"),
-                    Optional.empty()),
-                new ChartReport.NumericPoint(
-                    Optional.of(0L), Optional.of("12.75"), Optional.empty()),
-                new ChartReport.NumericPoint(Optional.of(2L), Optional.of(""), Optional.empty()),
-                new ChartReport.NumericPoint(Optional.of(2L), Optional.of("NaN"), Optional.empty()),
-                new ChartReport.NumericPoint(Optional.of(7L), Optional.empty(), Optional.empty())),
-            cache.points());
-      }
+      verifyValues.accept(source);
       var title = assertInstanceOf(ChartReport.Title.Formula.class, report.title());
       assertEquals(
           new ChartReport.StringCache.Stored(
@@ -297,5 +273,40 @@ class StoredChartReaderTest {
             (proxy, method, arguments) -> {
               throw failure;
             });
+  }
+
+  static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments>
+      storedChartFixtures() {
+    java.util.function.Consumer<ChartReport.DataSource.NumericReference> sparse =
+        source -> assertStoredCache(source, Optional.of(9L), Optional.of(4L));
+    java.util.function.Consumer<ChartReport.DataSource.NumericReference> missing =
+        source -> {
+          assertEquals(Optional.of("'Missing source'!$B$2:$B$5"), source.formula());
+          assertInstanceOf(ChartReport.NumericCache.Missing.class, source.cache());
+        };
+    java.util.function.Consumer<ChartReport.DataSource.NumericReference> undeclared =
+        source -> assertStoredCache(source, Optional.empty(), Optional.empty());
+    return java.util.stream.Stream.of(
+        org.junit.jupiter.params.provider.Arguments.of("chart-stored-sparse.xlsx", sparse),
+        org.junit.jupiter.params.provider.Arguments.of("chart-stored-missing-cache.xlsx", missing),
+        org.junit.jupiter.params.provider.Arguments.of(
+            "chart-stored-missing-declarations.xlsx", undeclared));
+  }
+
+  private static void assertStoredCache(
+      ChartReport.DataSource.NumericReference source,
+      Optional<Long> count,
+      Optional<Long> firstIndex) {
+    var cache = assertInstanceOf(ChartReport.NumericCache.Stored.class, source.cache());
+    assertEquals(count, cache.declaredCount());
+    assertEquals(Optional.of(""), cache.formatCode());
+    assertEquals(
+        List.of(
+            new ChartReport.NumericPoint(firstIndex, Optional.of("#N/A"), Optional.empty()),
+            new ChartReport.NumericPoint(Optional.of(0L), Optional.of("12.75"), Optional.empty()),
+            new ChartReport.NumericPoint(Optional.of(2L), Optional.of(""), Optional.empty()),
+            new ChartReport.NumericPoint(Optional.of(2L), Optional.of("NaN"), Optional.empty()),
+            new ChartReport.NumericPoint(Optional.of(7L), Optional.empty(), Optional.empty())),
+        cache.points());
   }
 }

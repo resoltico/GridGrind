@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -128,9 +129,7 @@ class RequestPathPublicationFileSupportTest {
           PublicationOutcome.DurabilityEvidence.FileSyncedDirectoryUnestablished.class,
           PublicationFileOperations.forcePublishedArtifact(
               binding,
-              ignored -> {
-                throw new IOException("directory fsync unavailable");
-              }));
+              ignored -> raiseInjectedFailure(new IOException("directory fsync unavailable"))));
     }
 
     assertTrue(Files.isRegularFile(destination));
@@ -166,9 +165,9 @@ class RequestPathPublicationFileSupportTest {
             () ->
                 PublicationFileOperations.digest(
                     new ByteArrayInputStream(new byte[0]),
-                    algorithm -> {
-                      throw new java.security.NoSuchAlgorithmException(algorithm);
-                    }));
+                    algorithm ->
+                        raiseInjectedFailure(
+                            new java.security.NoSuchAlgorithmException(algorithm))));
 
     assertEquals("SHA-256 must be available in the Java runtime", failure.getMessage());
   }

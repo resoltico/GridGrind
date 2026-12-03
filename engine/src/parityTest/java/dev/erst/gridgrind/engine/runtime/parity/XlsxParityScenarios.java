@@ -1079,38 +1079,18 @@ public final class XlsxParityScenarios {
   }
 
   private static void createAdvancedTable(XSSFSheet sheet) {
-    for (int rowIndex = 0; rowIndex <= 4; rowIndex++) {
-      Row row = sheet.getRow(rowIndex);
-      row.getCell(7)
-          .setCellValue(
-              switch (rowIndex) {
-                case 0 -> "Region";
-                case 1, 3 -> "North";
-                case 2, 4 -> "South";
-                default -> "Region";
-              });
-      if (rowIndex == 0) {
-        row.getCell(8).setCellValue("Sales");
-      } else {
-        row.getCell(8)
-            .setCellValue(
-                switch (rowIndex) {
-                  case 1 -> 10d;
-                  case 2 -> 18d;
-                  case 3 -> 12d;
-                  case 4 -> 16d;
-                  default -> 0d;
-                });
-      }
-      row.getCell(9)
-          .setCellValue(
-              switch (rowIndex) {
-                case 0 -> "Owner";
-                case 1, 4 -> "Ada";
-                case 2 -> "Grace";
-                case 3 -> "Linus";
-                default -> "Owner";
-              });
+    Row header = sheet.getRow(0);
+    header.getCell(7).setCellValue("Region");
+    header.getCell(8).setCellValue("Sales");
+    header.getCell(9).setCellValue("Owner");
+    List<String> regions = List.of("North", "South", "North", "South");
+    List<Double> sales = List.of(10d, 18d, 12d, 16d);
+    List<String> owners = List.of("Ada", "Grace", "Linus", "Ada");
+    for (int index = 0; index < regions.size(); index++) {
+      Row row = sheet.getRow(index + 1);
+      row.getCell(7).setCellValue(regions.get(index));
+      row.getCell(8).setCellValue(sales.get(index));
+      row.getCell(9).setCellValue(owners.get(index));
     }
 
     XSSFTable table = sheet.createTable(new AreaReference("H1:J5", SpreadsheetVersion.EXCEL2007));

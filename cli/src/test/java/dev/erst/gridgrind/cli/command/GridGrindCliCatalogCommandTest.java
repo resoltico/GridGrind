@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.cli.render.GridGrindCliJson;
@@ -486,10 +487,8 @@ class GridGrindCliCatalogCommandTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
 
     int exitCode =
-        GridGrindCli.forTesting(
-                (ignoredRequest, ignoredBindings, ignoredSink) -> {
-                  throw new AssertionError("doctoring a request must not execute it");
-                })
+        GridGrindCli.forTesting((ignoredRequest, ignoredBindings, ignoredSink) ->
+                raiseInjectedFailure(new AssertionError("doctoring a request must not execute it")))
             .run(
                 new String[] {"doctor", "--request", "-", "--execution-root", workspace.toString()},
                 new ByteArrayInputStream(

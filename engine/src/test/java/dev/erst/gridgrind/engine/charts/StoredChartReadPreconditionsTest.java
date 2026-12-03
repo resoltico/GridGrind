@@ -66,7 +66,7 @@ class StoredChartReadPreconditionsTest {
               type,
               chart.createCategoryAxis(AxisPosition.BOTTOM),
               chart.createValueAxis(AxisPosition.LEFT));
-      remove(plot(chart, type), type == ChartTypes.SCATTER ? "scatterStyle" : "barDir");
+      remove(plot(chart, type), requiredAttribute(type));
       assertAllReadEntriesRefuseUnchanged(chart, data);
     }
   }
@@ -177,5 +177,9 @@ class StoredChartReadPreconditionsTest {
         cursor.removeXml();
       }
     }
+  }
+
+  private static String requiredAttribute(ChartTypes type) {
+    return type == ChartTypes.SCATTER ? "scatterStyle" : "barDir";
   }
 }

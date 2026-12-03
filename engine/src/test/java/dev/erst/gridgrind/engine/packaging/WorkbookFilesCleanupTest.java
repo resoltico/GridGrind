@@ -23,6 +23,7 @@ class WorkbookFilesCleanupTest {
       Files.writeString(root.resolve("file-" + index), "owned");
     var attempted = new HashSet<Path>();
     var first = new IOException("synthetic deletion failure");
+    var firstAttemptFailure = new java.util.concurrent.atomic.AtomicReference<>(first);
     IOException failure =
         assertThrows(
             IOException.class,
@@ -31,8 +32,9 @@ class WorkbookFilesCleanupTest {
                     root,
                     path -> {
                       attempted.add(path);
-                      if (attempted.size() == 1) throw first;
-                      throw new IOException("another deletion failure");
+                      dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure(
+                          java.util.Optional.ofNullable(firstAttemptFailure.getAndSet(null))
+                              .orElseGet(() -> new IOException("another deletion failure")));
                     }));
     assertSame(first, failure);
     assertEquals(13, attempted.size());

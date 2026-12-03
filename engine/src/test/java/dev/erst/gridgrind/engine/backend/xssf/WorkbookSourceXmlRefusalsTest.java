@@ -9,6 +9,7 @@ import dev.erst.gridgrind.core.plan.WorkbookSelector;
 import dev.erst.gridgrind.core.problem.WorkbookContentIssue;
 import dev.erst.gridgrind.core.vocabulary.StepId;
 import dev.erst.gridgrind.engine.backend.eventread.EventWorkbookReader;
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -101,7 +102,7 @@ class WorkbookSourceXmlRefusalsTest {
           }
         });
     server.start();
-    try {
+    try (TestCleanup _ = () -> server.stop(0)) {
       var canary =
           assertDoesNotThrow(() ->
               new java.net.URI(
@@ -143,8 +144,6 @@ class WorkbookSourceXmlRefusalsTest {
           WorkbookContentRefusalException.class,
           () -> new EventWorkbookReader().apply(source, List.of(command)));
       assertEquals(0, accesses.get(), "No resolver access, not merely absent text in a response");
-    } finally {
-      server.stop(0);
     }
   }
 

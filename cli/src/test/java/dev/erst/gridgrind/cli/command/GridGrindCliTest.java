@@ -9,7 +9,6 @@ import dev.erst.gridgrind.core.plan.WorkbookInspectionResult;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.result.CommandError;
-import dev.erst.gridgrind.core.result.ExecutionProgressEvent;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.core.result.WorkbookResults;
 import dev.erst.gridgrind.core.result.WorkbookSummary;
@@ -346,14 +345,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
         stderr
             .toString(StandardCharsets.UTF_8)
             .lines()
-            .map(line -> {
-              try {
-                return dev.erst.gridgrind.cli.render.GridGrindCliJson.readBytes(
-                    line.getBytes(StandardCharsets.UTF_8), ExecutionProgressEvent.class);
-              } catch (IOException exception) {
-                throw new java.io.UncheckedIOException(exception);
-              }
-            })
+            .map(GridGrindCliTestSupport::readProgressEvent)
             .anyMatch(event ->
                 event
                     .stepId()

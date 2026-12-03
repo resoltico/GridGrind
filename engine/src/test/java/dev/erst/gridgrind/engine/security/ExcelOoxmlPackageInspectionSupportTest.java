@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.security;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,9 +34,9 @@ class ExcelOoxmlPackageInspectionSupportTest {
                       pkg,
                       workbookPath,
                       new OoxmlEncryptionReport.None(),
-                      () -> {
-                        throw new IllegalStateException("signature runtime failure");
-                      }));
+                      () ->
+                          raiseInjectedFailure(
+                              new IllegalStateException("signature runtime failure"))));
       assertTrue(failure.getMessage().contains("inspect OOXML package signatures"));
     }
   }

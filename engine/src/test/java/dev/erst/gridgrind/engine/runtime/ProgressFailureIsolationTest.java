@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -62,13 +63,7 @@ class ProgressFailureIsolationTest {
             .execute(
                 plan(),
                 inputs(),
-                event -> {
-                  if (failures.get() > 0) callbacksAfterFailure.incrementAndGet();
-                  if (event.category() == category && event.status() == status) {
-                    failures.incrementAndGet();
-                    throw new IllegalStateException("synthetic observer failure");
-                  }
-                });
+                event -> failAt(event, category, status, failures, callbacksAfterFailure));
     WorkbookResult.Success success = assertInstanceOf(WorkbookResult.Success.class, result);
     assertEquals(1, failures.get());
     assertEquals(0, callbacksAfterFailure.get());
@@ -96,12 +91,7 @@ class ProgressFailureIsolationTest {
             AssertionError.class,
             () ->
                 GridGrindEngine.requestExecutor()
-                    .execute(
-                        plan(),
-                        inputs(),
-                        event -> {
-                          throw sentinel;
-                        })));
+                    .execute(plan(), inputs(), event -> raiseInjectedFailure(sentinel))));
   }
 
   private WorkbookPlan plan() {
@@ -139,5 +129,18 @@ class ProgressFailureIsolationTest {
                 root.resolve("output.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
             List.of(),
             AcceptancePolicy.minimum()));
+  }
+
+  private static void failAt(
+      ExecutionProgressEvent event,
+      ExecutionProgressEvent.Category category,
+      ExecutionProgressEvent.Status status,
+      AtomicInteger failures,
+      AtomicInteger callbacksAfterFailure) {
+    if (failures.get() > 0) callbacksAfterFailure.incrementAndGet();
+    if (event.category() == category && event.status() == status) {
+      failures.incrementAndGet();
+      throw new IllegalStateException("synthetic observer failure");
+    }
   }
 }

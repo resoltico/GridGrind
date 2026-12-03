@@ -203,66 +203,6 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                         workingDirectory, binaryLoopPlan)));
     assertTrue(binaryLoopFailure.getMessage().contains("symbolic links are not accepted"));
 
-    // Exercise the IOException (not NoSuchFileException) path in the text and binary read helpers.
-    // On POSIX systems a mode-000 file passes path-security validation but fails at the actual
-    // read. These blocks are skipped when setReadable returns false (e.g. running as root).
-    Path unreadableTextFile = workingDirectory.resolve("unreadable-text.txt");
-    Files.writeString(unreadableTextFile, "some text content", StandardCharsets.UTF_8);
-    boolean textReadableRevoked = unreadableTextFile.toFile().setReadable(false, false);
-    if (textReadableRevoked) {
-      WorkbookPlan ioTextFailurePlan =
-          request(
-              new WorkbookPlan.WorkbookSource.New(),
-              new WorkbookPlan.WorkbookPersistence.None(),
-              mutations(
-                  mutate(
-                      new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
-                      new CellMutationAction.SetCell(
-                          new CellValueSpec.Text(
-                              TextSourceSpec.utf8File("unreadable-text.txt"))))));
-      InputSourceReadException ioTextFailure =
-          assertThrows(
-              InputSourceReadException.class,
-              () ->
-                  SourceBackedPlanResolver.resolve(
-                      ioTextFailurePlan,
-                      ExecutionInputBindingsFixtureSupport.bindings(
-                          workingDirectory, ioTextFailurePlan)));
-      assertTrue(ioTextFailure.getMessage().contains("Failed to read cell text file"));
-      unreadableTextFile.toFile().setReadable(true, false);
-    }
-
-    Path unreadableBinaryFile = workingDirectory.resolve("unreadable-binary.bin");
-    Files.write(unreadableBinaryFile, new byte[] {1, 2, 3});
-    boolean binaryReadableRevoked = unreadableBinaryFile.toFile().setReadable(false, false);
-    if (binaryReadableRevoked) {
-      WorkbookPlan ioBinaryFailurePlan =
-          request(
-              new WorkbookPlan.WorkbookSource.New(),
-              new WorkbookPlan.WorkbookPersistence.None(),
-              mutations(
-                  mutate(
-                      new SheetSelector.ByName(new SheetName("Budget")),
-                      new DrawingMutationAction.SetPicture(
-                          picture(
-                              "Logo",
-                              new PictureDataSpec(
-                                  ExcelPictureFormat.PNG,
-                                  BinarySourceSpec.file("unreadable-binary.bin")),
-                              twoCellAnchor(),
-                              null)))));
-      InputSourceReadException ioBinaryFailure =
-          assertThrows(
-              InputSourceReadException.class,
-              () ->
-                  SourceBackedPlanResolver.resolve(
-                      ioBinaryFailurePlan,
-                      ExecutionInputBindingsFixtureSupport.bindings(
-                          workingDirectory, ioBinaryFailurePlan)));
-      assertTrue(ioBinaryFailure.getMessage().contains("Failed to read picture payload file"));
-      unreadableBinaryFile.toFile().setReadable(true, false);
-    }
-
     WorkbookPlan emptyBinaryPlan =
         request(
             new WorkbookPlan.WorkbookSource.New(),
@@ -545,6 +485,77 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
           inline,
           SourceBackedPlanResolver.resolveBinarySource(
               inline, bindings.withRequestPathAccess(access), "picture payload"));
+    }
+  }
+
+  @Test
+  void rejectsUnreadableTextSource(@org.junit.jupiter.api.io.TempDir Path workingDirectory)
+      throws Exception {
+    Path unreadableTextFile = workingDirectory.resolve("unreadable-text.txt");
+    Files.writeString(unreadableTextFile, "some text content", StandardCharsets.UTF_8);
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        unreadableTextFile.toFile().setReadable(false, false));
+    try (var _ =
+        (dev.erst.gridgrind.testing.TestCleanup)
+            () -> unreadableTextFile.toFile().setReadable(true, false)) {
+      org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(unreadableTextFile));
+      WorkbookPlan ioTextFailurePlan =
+          request(
+              new WorkbookPlan.WorkbookSource.New(),
+              new WorkbookPlan.WorkbookPersistence.None(),
+              mutations(
+                  mutate(
+                      new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
+                      new CellMutationAction.SetCell(
+                          new CellValueSpec.Text(
+                              TextSourceSpec.utf8File("unreadable-text.txt"))))));
+      InputSourceReadException ioTextFailure =
+          assertThrows(
+              InputSourceReadException.class,
+              () ->
+                  SourceBackedPlanResolver.resolve(
+                      ioTextFailurePlan,
+                      ExecutionInputBindingsFixtureSupport.bindings(
+                          workingDirectory, ioTextFailurePlan)));
+      assertTrue(ioTextFailure.getMessage().contains("Failed to read cell text file"));
+    }
+  }
+
+  @Test
+  void rejectsUnreadablePicturePayload(@org.junit.jupiter.api.io.TempDir Path workingDirectory)
+      throws Exception {
+    Path unreadableBinaryFile = workingDirectory.resolve("unreadable-binary.bin");
+    Files.write(unreadableBinaryFile, new byte[] {1, 2, 3});
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        unreadableBinaryFile.toFile().setReadable(false, false));
+    try (var _ =
+        (dev.erst.gridgrind.testing.TestCleanup)
+            () -> unreadableBinaryFile.toFile().setReadable(true, false)) {
+      org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(unreadableBinaryFile));
+      WorkbookPlan ioBinaryFailurePlan =
+          request(
+              new WorkbookPlan.WorkbookSource.New(),
+              new WorkbookPlan.WorkbookPersistence.None(),
+              mutations(
+                  mutate(
+                      new SheetSelector.ByName(new SheetName("Budget")),
+                      new DrawingMutationAction.SetPicture(
+                          picture(
+                              "Logo",
+                              new PictureDataSpec(
+                                  ExcelPictureFormat.PNG,
+                                  BinarySourceSpec.file("unreadable-binary.bin")),
+                              twoCellAnchor(),
+                              null)))));
+      InputSourceReadException ioBinaryFailure =
+          assertThrows(
+              InputSourceReadException.class,
+              () ->
+                  SourceBackedPlanResolver.resolve(
+                      ioBinaryFailurePlan,
+                      ExecutionInputBindingsFixtureSupport.bindings(
+                          workingDirectory, ioBinaryFailurePlan)));
+      assertTrue(ioBinaryFailure.getMessage().contains("Failed to read picture payload file"));
     }
   }
 }

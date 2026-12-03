@@ -54,13 +54,7 @@ class WireStringPropertyTest {
                             value,
                             GridGrindJsonMapperSupport.JSON_MAPPER.readValue(bytes, domain.type()),
                             text);
-                        String expected =
-                            domain.type() == RgbHex.class
-                                ? text.toUpperCase(java.util.Locale.ROOT)
-                                : domain.type() == CellAddress.class
-                                        || domain.type() == RangeRef.class
-                                    ? canonicalCoordinates(text)
-                                    : text;
+                        String expected = canonicalWireText(domain.type(), text);
                         assertEquals(expected, value.value());
                         assertArrayEquals(
                             GridGrindJsonMapperSupport.JSON_MAPPER.writeValueAsBytes(expected),
@@ -309,4 +303,10 @@ class WireStringPropertyTest {
       List<String> invalid) {}
 
   private record Envelope(Optional<SheetName> sheet, List<CellAddress> cells) {}
+
+  private static String canonicalWireText(Class<?> type, String text) {
+    if (type == RgbHex.class) return text.toUpperCase(java.util.Locale.ROOT);
+    if (type == CellAddress.class || type == RangeRef.class) return canonicalCoordinates(text);
+    return text;
+  }
 }

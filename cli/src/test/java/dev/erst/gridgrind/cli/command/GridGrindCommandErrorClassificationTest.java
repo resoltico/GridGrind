@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.cli.render.CliTransportNotice;
@@ -368,7 +369,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(requestDirectory)) {
       int exitCode =
           new GridGrindCli()
               .run(
@@ -391,8 +392,6 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
       assertEquals(
           "Request path is not a regular file: " + requestDirectory.toAbsolutePath().normalize(),
           failure.primaryProblem().message());
-    } finally {
-      Files.deleteIfExists(requestDirectory);
     }
   }
 
@@ -411,7 +410,11 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
 
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          Files.setPosixFilePermissions(unreadableFile, originalPermissions);
+          Files.deleteIfExists(unreadableFile);
+        }) {
       Files.setPosixFilePermissions(unreadableFile, Set.of());
       assertFalse(Files.isReadable(unreadableFile), "test setup must make the file unreadable");
 
@@ -437,9 +440,6 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
       assertEquals(
           "Request file is not readable: " + unreadableFile.toAbsolutePath().normalize(),
           failure.primaryProblem().message());
-    } finally {
-      Files.setPosixFilePermissions(unreadableFile, originalPermissions);
-      Files.deleteIfExists(unreadableFile);
     }
   }
 
@@ -450,9 +450,8 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
             .resolve("nested")
             .resolve("response.json");
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, bindings, sink) -> {
-          throw new UnsupportedOperationException("boom");
-        });
+        GridGrindCli.forTesting((request, bindings, sink) ->
+            raiseInjectedFailure(new UnsupportedOperationException("boom")));
 
     int exitCode =
         cli.run(
@@ -480,9 +479,8 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, bindings, sink) -> {
-          throw new UnsupportedOperationException("boom");
-        });
+        GridGrindCli.forTesting((request, bindings, sink) ->
+            raiseInjectedFailure(new UnsupportedOperationException("boom")));
 
     int exitCode =
         cli.run(
@@ -521,9 +519,8 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, bindings, sink) -> {
-          throw new UnsupportedOperationException("boom");
-        });
+        GridGrindCli.forTesting((request, bindings, sink) ->
+            raiseInjectedFailure(new UnsupportedOperationException("boom")));
 
     int exitCode =
         cli.run(
@@ -563,11 +560,10 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
   void redactsInternalExecutionErrorsWithoutMessages() throws IOException {
     Path responsePath = Path.of("gridgrind-cli-response-" + UUID.randomUUID() + ".json");
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, bindings, sink) -> {
-          throw new UnsupportedOperationException();
-        });
+        GridGrindCli.forTesting(
+            (request, bindings, sink) -> raiseInjectedFailure(new UnsupportedOperationException()));
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(responsePath)) {
       int exitCode =
           cli.run(
               stdinExecutionArguments("--response", responsePath.toString()),
@@ -584,8 +580,6 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
       assertEquals(GridGrindProblemCode.INTERNAL_ERROR, failure.problem().code());
       assertEquals("EXECUTE_REQUEST", failure.problem().context().type());
       assertEquals(GridGrindProblemCode.INTERNAL_ERROR.title(), failure.problem().message());
-    } finally {
-      Files.deleteIfExists(responsePath);
     }
   }
 
@@ -778,7 +772,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     Path responsePath = Path.of("gridgrind-cli-" + UUID.randomUUID() + ".json");
     Path grantPath = CliGrantFixtureSupport.noPublication(List.of());
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(responsePath)) {
       int exitCode =
           new GridGrindCli()
               .run(
@@ -793,8 +787,6 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
 
       assertEquals(0, exitCode);
       assertInstanceOf(WorkbookResult.Success.class, response);
-    } finally {
-      Files.deleteIfExists(responsePath);
     }
   }
 
@@ -831,9 +823,8 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     GridGrindCli cli =
-        GridGrindCli.forTesting((request, bindings, sink) -> {
-          throw new UnsupportedOperationException("boom");
-        });
+        GridGrindCli.forTesting((request, bindings, sink) ->
+            raiseInjectedFailure(new UnsupportedOperationException("boom")));
 
     int exitCode =
         cli.run(
@@ -876,7 +867,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
   void rejectsSamePathForRequestAndResponse() throws IOException {
     Path path = Files.createTempFile("gridgrind-same-path-", ".json");
 
-    try {
+    try (java.io.Closeable _ = () -> Files.deleteIfExists(path)) {
       ByteArrayOutputStream stdout = new ByteArrayOutputStream();
       ByteArrayOutputStream stderr = new ByteArrayOutputStream();
 
@@ -904,8 +895,6 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
       assertEquals(
           "--request and --response must not point to the same path",
           failure.primaryProblem().message());
-    } finally {
-      Files.deleteIfExists(path);
     }
   }
 

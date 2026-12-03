@@ -5,9 +5,12 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+- Product and build-logic bytecode now targets Java 27, matching the existing Java 27 runtime requirement.
 - Publication confirms remote state without repeating ambiguous writes, refreshes expired registry read credentials and retains redacted API and command diagnostics.
 - Engine mutation reports use the repaired native classes required by the engine tests.
-- Builds use Gradle 9.9.2, Error Prone 2.53.0 and Spotless 8.12.0. The contributor image uses Docker CLI 29.10.0 and Buildx 0.39.1, and release builds use BuildKit 0.35.1.
+- Builds use Gradle 9.9.3, Kotlin 2.5.0, Error Prone 2.53.0, PMD 7.30.0 and Spotless 8.12.0.
+- Managed images and CI use Temurin 27.0.1.1+4 and images use the authenticated 3 December Ubuntu snapshot.
+- Contributor and release tooling uses Docker 29.10.1, Buildx 0.39.1, BuildKit 0.35.1 and the updated SBOM scanner.
 - Build checks declare directory-stream ownership and use the configured JDK for PMD type resolution. Tests use current Gradle and Jackson APIs.
 
 ## [0.78.0] - 2026-11-17

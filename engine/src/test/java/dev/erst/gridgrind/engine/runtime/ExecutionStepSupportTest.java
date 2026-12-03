@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -28,9 +29,9 @@ class ExecutionStepSupportTest {
             workbookEngine,
             selectorResolver,
             new AssertionExecutor(workbookEngine, selectorResolver),
-            (prefix, suffix) -> {
-              throw new AssertionError("temp file creation should not happen for this branch");
-            },
+            (prefix, suffix) ->
+                raiseInjectedFailure(
+                    new AssertionError("temp file creation should not happen for this branch")),
             new ExecutionInputBindings(
                 Path.of("."),
                 Path.of("tmp", "step-support"),

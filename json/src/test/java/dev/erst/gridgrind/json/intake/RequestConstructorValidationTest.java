@@ -63,23 +63,20 @@ class RequestConstructorValidationTest {
         assertEquals(
             mapper.treeToValue(tree.path("persistence"), WorkbookPlan.WorkbookPersistence.class),
             plan.persistence());
-        if (tree.has("execution")) {
-          assertEquals(
-              mapper.treeToValue(
-                  tree.path("execution"), dev.erst.gridgrind.core.plan.ExecutionPolicySpec.class),
-              plan.execution());
-        } else {
-          assertTrue(plan.execution().isDefault());
-        }
-        if (tree.has("formulaEnvironment")) {
-          assertEquals(
-              mapper.treeToValue(
-                  tree.path("formulaEnvironment"),
-                  dev.erst.gridgrind.core.model.formula.FormulaEnvironmentSpec.class),
-              plan.formulaEnvironment());
-        } else {
-          assertTrue(plan.formulaEnvironment().isEmpty());
-        }
+        var expectedExecution =
+            java.util.Optional.ofNullable(tree.get("execution"))
+                .map(node ->
+                    mapper.treeToValue(
+                        node, dev.erst.gridgrind.core.plan.ExecutionPolicySpec.class))
+                .orElseGet(dev.erst.gridgrind.core.plan.ExecutionPolicySpec::defaults);
+        var expectedEnvironment =
+            java.util.Optional.ofNullable(tree.get("formulaEnvironment"))
+                .map(node ->
+                    mapper.treeToValue(
+                        node, dev.erst.gridgrind.core.model.formula.FormulaEnvironmentSpec.class))
+                .orElseGet(dev.erst.gridgrind.core.model.formula.FormulaEnvironmentSpec::empty);
+        assertEquals(expectedExecution, plan.execution());
+        assertEquals(expectedEnvironment, plan.formulaEnvironment());
         assertEquals(
             mapper.readValue(mapper.writeValueAsBytes(tree.path("steps")), stepListType),
             plan.steps());

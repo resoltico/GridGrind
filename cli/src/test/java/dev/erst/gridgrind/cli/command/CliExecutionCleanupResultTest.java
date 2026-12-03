@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -16,6 +17,7 @@ import dev.erst.gridgrind.core.result.WorkbookResults;
 import dev.erst.gridgrind.core.vocabulary.ProtocolVersion;
 import dev.erst.gridgrind.core.vocabulary.StepId;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -42,13 +44,10 @@ class CliExecutionCleanupResultTest {
                 root,
                 () -> {},
                 () -> {
-                  try {
-                    java.nio.file.Files.writeString(output, "custom executor side effect");
-                  } catch (IOException exception) {
-                    throw new java.io.UncheckedIOException(exception);
-                  }
-                  throw new IllegalStateException(
-                      "custom executor failed without returning its facts");
+                  writeExecutorSideEffect(output);
+                  return raiseInjectedFailure(
+                      new IllegalStateException(
+                          "custom executor failed without returning its facts"));
                 }));
     var saved =
         assertInstanceOf(
@@ -93,9 +92,7 @@ class CliExecutionCleanupResultTest {
               CliExecutionFailureSupport.executeBound(
                   request,
                   java.nio.file.Path.of("/synthetic"),
-                  () -> {
-                    throw cleanup;
-                  },
+                  () -> raiseInjectedFailure(cleanup),
                   () -> prior));
       assertEquals(prior.persistence(), result.persistence());
       assertEquals(prior.evidence(), result.evidence());
@@ -122,13 +119,19 @@ class CliExecutionCleanupResultTest {
                     java.nio.file.Path.of("/synthetic"),
                     () -> {
                       closed.set(true);
-                      throw cleanup;
+                      raiseInjectedFailure(cleanup);
                     },
-                    () -> {
-                      throw marker;
-                    })));
+                    () -> raiseInjectedFailure(marker))));
     assertTrue(closed.get());
     assertEquals(1, marker.getSuppressed().length);
     assertSame(cleanup, marker.getSuppressed()[0]);
+  }
+
+  private static void writeExecutorSideEffect(Path output) {
+    try {
+      java.nio.file.Files.writeString(output, "custom executor side effect");
+    } catch (IOException exception) {
+      throw new java.io.UncheckedIOException(exception);
+    }
   }
 }

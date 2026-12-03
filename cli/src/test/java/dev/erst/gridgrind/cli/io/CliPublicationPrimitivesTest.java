@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -25,16 +26,13 @@ class CliPublicationPrimitivesTest {
     Path stage = Files.createDirectory(parent.resolve("stage"));
     Path target = parent.resolve("target");
     String previous = System.getProperty("sun.jnu.encoding");
-    try {
+    try (TestCleanup _ = () -> restoreEncoding(previous)) {
       System.setProperty("sun.jnu.encoding", "ISO-8859-1");
       assertThrows(
           AtomicMoveNotSupportedException.class,
           () -> CliPublicationPrimitives.createDirectory(stage, target));
       assertTrue(Files.isDirectory(stage));
       assertFalse(Files.exists(target));
-    } finally {
-      if (previous == null) System.clearProperty("sun.jnu.encoding");
-      else System.setProperty("sun.jnu.encoding", previous);
     }
   }
 
@@ -140,14 +138,7 @@ class CliPublicationPrimitivesTest {
       Path source = Files.createDirectory(parent.resolve(kind + "-stage"));
       Files.writeString(source.resolve("request.json"), "own request");
       Path occupied = parent.resolve(kind);
-      switch (kind) {
-        case "empty" -> Files.createDirectory(occupied);
-        case "nonempty" ->
-            Files.writeString(Files.createDirectory(occupied).resolve("competitor"), "kept");
-        case "file" -> Files.writeString(occupied, "kept");
-        case "symlink" -> Files.createSymbolicLink(occupied, target);
-        default -> throw new AssertionError(kind);
-      }
+      createCompetitor(kind, occupied, target);
       Object identity =
           Files.readAttributes(
                   occupied,
@@ -197,5 +188,21 @@ class CliPublicationPrimitivesTest {
       assertFalse(Files.exists(target));
       assertTrue(Files.exists(source));
     }
+  }
+
+  private static void createCompetitor(String kind, Path occupied, Path target) throws IOException {
+    switch (kind) {
+      case "empty" -> Files.createDirectory(occupied);
+      case "nonempty" ->
+          Files.writeString(Files.createDirectory(occupied).resolve("competitor"), "kept");
+      case "file" -> Files.writeString(occupied, "kept");
+      case "symlink" -> Files.createSymbolicLink(occupied, target);
+      default -> throw new AssertionError(kind);
+    }
+  }
+
+  private static void restoreEncoding(String previous) {
+    if (previous == null) System.clearProperty("sun.jnu.encoding");
+    else System.setProperty("sun.jnu.encoding", previous);
   }
 }

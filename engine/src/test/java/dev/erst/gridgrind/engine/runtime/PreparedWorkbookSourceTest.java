@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -44,9 +45,8 @@ class PreparedWorkbookSourceTest {
               request,
               preparedBindings,
               problems,
-              (plan, inputs) -> {
-                throw new AssertionError("Event-only source opened full XSSF");
-              });
+              (plan, inputs) ->
+                  raiseInjectedFailure(new AssertionError("Event-only source opened full XSSF")));
       assertEquals(List.of(), problems);
       assertEquals(WorkbookExecutionEvidence.Backend.EVENT_READ, source.strategy().backend());
       assertFalse(source.strategy().fullWorkbookMaterializationRequired());

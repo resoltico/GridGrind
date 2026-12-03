@@ -31,10 +31,13 @@ class ExcelConditionalFormattingOperatorPersistenceTest {
                   new ConditionalFormattingRuleSpec.CellValueRule(
                       operator,
                       "10",
-                      switch (operator) {
-                        case BETWEEN, NOT_BETWEEN -> Optional.of("20");
-                        default -> Optional.empty();
-                      },
+                      Optional.of(operator)
+                          .filter(
+                              java.util.EnumSet.of(
+                                      ExcelComparisonOperator.BETWEEN,
+                                      ExcelComparisonOperator.NOT_BETWEEN)
+                                  ::contains)
+                          .map(ignored -> "20"),
                       true,
                       Optional.empty()))
               .toList();

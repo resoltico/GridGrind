@@ -55,11 +55,11 @@ class SourceBackedMediaAdmissionTest {
     Path file = root.resolve("preview.bin");
     Files.write(file, malformed);
     BinarySourceSpec source =
-        switch (kind) {
-          case "INLINE" -> new BinarySourceSpec.InlineBase64("AQID");
-          case "FILE" -> new BinarySourceSpec.File("preview.bin");
-          default -> new BinarySourceSpec.Stdin();
-        };
+        java.util.Map.<String, BinarySourceSpec>of(
+                "INLINE", new BinarySourceSpec.InlineBase64("AQID"),
+                "FILE", new BinarySourceSpec.File("preview.bin"),
+                "STDIN", new BinarySourceSpec.Stdin())
+            .get(kind);
     var step =
         new MutationStep(
             new StepId("image"),
@@ -82,7 +82,9 @@ class SourceBackedMediaAdmissionTest {
       assertEquals(GridGrindProblemCode.INVALID_REQUEST, problem.code());
       var location = assertInstanceOf(ProblemContext.ResolveInputs.class, problem.context());
       assertEquals(expectedPath, location.json().orElseThrow().jsonPathValue().orElseThrow());
-      if ("FILE".equals(kind)) assertEquals(Optional.of("preview.bin"), location.inputPath());
+      assertEquals(
+          Optional.ofNullable(java.util.Map.of("FILE", "preview.bin").get(kind)),
+          location.inputPath());
       assertSame(step, request.steps().getFirst());
     } finally {
       inputs.closeRunResources();

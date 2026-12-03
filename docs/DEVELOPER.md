@@ -140,9 +140,9 @@ Docker suites require a working Docker engine and `docker buildx` on PATH. They 
 client configuration while retaining access to the active engine; Docker Desktop is one supported
 way to provide that engine locally. Linux CI uses the hosted runner's Docker engine.
 
-Product modules, ordinary tests and deterministic replay use Java 27. The source/bytecode
-target is Java 26, matching the supported Kotlin JVM target. PMD supports Java 27. Active JQF fuzzing also runs
-on Java 27. Kotlin implements build tasks and convention plugins; their regression tests use Java.
+Product modules and convention plugins target Java 27. The included build uses Kotlin 2.5.0
+for convention plugins. Gradle uses its bundled Kotlin for build scripts. Ordinary tests,
+deterministic replay and active JQF fuzzing run on Java 27.
 
 Java formatting uses Spotless's built-in google-java-format integration. Formatting settings
 and versions belong to the Java convention plugin and version catalog.

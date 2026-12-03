@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.assertNoPrivatePublicationSibling;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.commitAtomically;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.verifiedStage;
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -77,10 +78,8 @@ class RequestPathPublicationTest {
       FailedPublicationAttempt attempt =
           assertInstanceOf(
               FailedPublicationAttempt.class,
-              new RequestPathPublication(
-                      (source, target, disposition) -> {
-                        throw new IOException("synthetic atomic move failure");
-                      })
+              new RequestPathPublication((source, target, disposition) ->
+                  raiseInjectedFailure(new IOException("synthetic atomic move failure")))
                   .publish(
                       binding,
                       staged,
@@ -136,7 +135,8 @@ class RequestPathPublicationTest {
                       RequestPathPublicationTestSupport::commitAtomically,
                       (stagedArtifact, targetBinding, siblingName) -> {
                         Files.delete(targetBinding.resolvedPath());
-                        throw new IOException("synthetic external destination removal");
+                        raiseInjectedFailure(
+                            new IOException("synthetic external destination removal"));
                       })
                   .publish(
                       binding,
@@ -163,7 +163,7 @@ class RequestPathPublicationTest {
               new RequestPathPublication(
                       (source, target, disposition) -> {
                         Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-                        throw new IOException("synthetic post-move failure");
+                        raiseInjectedFailure(new IOException("synthetic post-move failure"));
                       })
                   .publish(
                       binding,
@@ -197,7 +197,8 @@ class RequestPathPublicationTest {
               new RequestPathPublication(
                       (source, target, disposition) -> {
                         Files.copy(source, target);
-                        throw new IOException("mover failed after destination copy");
+                        raiseInjectedFailure(
+                            new IOException("mover failed after destination copy"));
                       })
                   .publish(
                       binding,

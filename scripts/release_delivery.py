@@ -216,7 +216,7 @@ def build_oci(value, source=False):
     if source:
         args += ['--file', 'release/Dockerfile.sources', '--provenance=false', '--sbom=false', str(WORK/'source-image-payload')]
     else:
-        args += ['--provenance=mode=max', '--attest', 'type=sbom,generator=docker.io/docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315', '.']
+        args += ['--provenance=mode=max', '--attest', 'type=sbom,generator=docker.io/docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430', '.']
     run_logged(args, role+'-oci-build.log')
     layout = WORK/(role+'-layout'); root = unpack(archive, layout); result = inspect(layout, root, role)
     # Keep full statements for immediate scanner/content checks in memory. Their

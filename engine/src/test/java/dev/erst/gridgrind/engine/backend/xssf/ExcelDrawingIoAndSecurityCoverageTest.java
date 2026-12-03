@@ -34,7 +34,12 @@ class ExcelDrawingIoAndSecurityCoverageTest extends ExcelDrawingCoverageTestSupp
   void sha256FailureIsReportedWhenSecurityProvidersCannotSupplyTheDigest() throws Exception {
     DrawingAdapter controller = new DrawingAdapter();
     Provider[] providers = Security.getProviders();
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          for (int index = 0; index < providers.length; index++) {
+            Security.insertProviderAt(providers[index], index + 1);
+          }
+        }) {
       for (Provider provider : providers) {
         Security.removeProvider(provider.getName());
       }
@@ -43,10 +48,6 @@ class ExcelDrawingIoAndSecurityCoverageTest extends ExcelDrawingCoverageTestSupp
               IllegalStateException.class,
               () -> invoke(controller, "sha256", String.class, PNG_PIXEL_BYTES));
       assertTrue(failure.getMessage().contains("SHA-256 digest is unavailable"));
-    } finally {
-      for (int index = 0; index < providers.length; index++) {
-        Security.insertProviderAt(providers[index], index + 1);
-      }
     }
   }
 

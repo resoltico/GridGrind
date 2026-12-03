@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.media;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.problem.FieldValidationMediaRule;
@@ -36,12 +37,7 @@ class AuthoredImageAdmissionTest {
   // Each bounded case requires independent immutable input/ownership or budget state.
   void elevenFormatsPreserveExactPrivatelyAdmittedBytes() throws Exception {
     for (var format : ExcelPictureFormat.values()) {
-      String extension =
-          switch (format) {
-            case JPEG -> "jpeg";
-            case TIFF -> "tiff";
-            default -> format.name().toLowerCase(java.util.Locale.ROOT);
-          };
+      String extension = format.name().toLowerCase(java.util.Locale.ROOT);
       byte[] original = fixture("valid." + extension);
       var source = new BinaryContent(original);
       var admitted = AuthoredImageAdmission.admitNative(format, source);
@@ -82,16 +78,7 @@ class AuthoredImageAdmissionTest {
             "g3-2d-fill-msb2lsb-31-13.tif",
             "g4-lsb2msb-31-13.tif",
             "old-jpeg-interchange.tif")) {
-      ExcelPictureFormat format =
-          switch (name.substring(name.lastIndexOf('.') + 1)) {
-            case "png" -> ExcelPictureFormat.PNG;
-            case "gif" -> ExcelPictureFormat.GIF;
-            case "jpeg" -> ExcelPictureFormat.JPEG;
-            case "wmf" -> ExcelPictureFormat.WMF;
-            case "pict" -> ExcelPictureFormat.PICT;
-            case "wpg" -> ExcelPictureFormat.WPG;
-            default -> ExcelPictureFormat.TIFF;
-          };
+      ExcelPictureFormat format = formatForFixture(name);
       var source = new BinaryContent(fixture(name));
       assertDoesNotThrow(() -> AuthoredImageAdmission.admitNative(format, source), name);
     }
@@ -126,10 +113,7 @@ class AuthoredImageAdmissionTest {
     var wrapped =
         assertThrows(
             UnexpectedNativeContentException.class,
-            () ->
-                AuthoredImageAdmission.mutate(() -> {
-                  throw original;
-                }));
+            () -> AuthoredImageAdmission.mutate(() -> raiseInjectedFailure(original)));
     assertSame(original, wrapped.getCause());
     var context =
         new dev.erst.gridgrind.core.problem.ProblemContext.ExecuteRequest(
@@ -142,10 +126,7 @@ class AuthoredImageAdmissionTest {
         fatal,
         assertThrows(
             AssertionError.class,
-            () ->
-                AuthoredImageAdmission.mutate(() -> {
-                  throw fatal;
-                })));
+            () -> AuthoredImageAdmission.mutate(() -> raiseInjectedFailure(fatal))));
   }
 
   static byte[] fixture(String name) throws IOException {
@@ -154,5 +135,17 @@ class AuthoredImageAdmissionTest {
             AuthoredImageAdmissionTest.class.getResourceAsStream("/media/" + name))) {
       return input.readAllBytes();
     }
+  }
+
+  private static ExcelPictureFormat formatForFixture(String name) {
+    return switch (name.substring(name.lastIndexOf('.') + 1)) {
+      case "png" -> ExcelPictureFormat.PNG;
+      case "gif" -> ExcelPictureFormat.GIF;
+      case "jpeg" -> ExcelPictureFormat.JPEG;
+      case "wmf" -> ExcelPictureFormat.WMF;
+      case "pict" -> ExcelPictureFormat.PICT;
+      case "wpg" -> ExcelPictureFormat.WPG;
+      default -> ExcelPictureFormat.TIFF;
+    };
   }
 }

@@ -20,7 +20,7 @@ class BuiltInGoogleJavaFormatTest {
     // A fresh daemon without inherited javac exports exercises Spotless's own integration.
     Files.writeString(
         root.resolve("gradle.properties"),
-        "org.gradle.jvmargs=-Xmx256m\ngridgrindJavaVersion=27\ngridgrindJavaTargetVersion=26\n");
+        "org.gradle.jvmargs=-Xmx256m\ngridgrindJavaVersion=27\ngridgrindJavaTargetVersion=27\n");
     Path repository = Path.of(System.getProperty("gridgrind.repository.root"));
     Files.createDirectories(root.resolve("gradle/pmd"));
     Files.copy(

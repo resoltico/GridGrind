@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.io;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,7 +44,7 @@ class CliResponseFilePublicationTest {
                     "complete payload".getBytes(java.nio.charset.StandardCharsets.UTF_8),
                     (temporaryPath, payload) -> {
                       Files.write(temporaryPath, new byte[] {1, 2, 3});
-                      throw new IOException("simulated staging failure");
+                      raiseInjectedFailure(new IOException("simulated staging failure"));
                     }));
 
     assertEquals("simulated staging failure", failure.getMessage());
@@ -57,7 +58,7 @@ class CliResponseFilePublicationTest {
     Path target = directory.resolve("response.json");
     AtomicReference<Path> stagingPath = new AtomicReference<>();
 
-    try {
+    try (java.io.Closeable _ = () -> removeStagingDirectory(stagingPath.get())) {
       IOException failure =
           assertThrows(
               IOException.class,
@@ -70,7 +71,7 @@ class CliResponseFilePublicationTest {
                         Files.delete(temporaryPath);
                         Files.createDirectory(temporaryPath);
                         Files.writeString(temporaryPath.resolve("retained"), "test artifact");
-                        throw new IOException("simulated staging failure");
+                        raiseInjectedFailure(new IOException("simulated staging failure"));
                       }));
 
       assertEquals("simulated staging failure", failure.getMessage());
@@ -79,12 +80,6 @@ class CliResponseFilePublicationTest {
           java.nio.file.DirectoryNotEmptyException.class, failure.getSuppressed()[0].getClass());
       assertFalse(Files.exists(target));
       assertEquals(List.of(stagingPath.get().getFileName().toString()), childNames(directory));
-    } finally {
-      Path temporaryPath = stagingPath.get();
-      if (temporaryPath != null) {
-        Files.deleteIfExists(temporaryPath.resolve("retained"));
-        Files.deleteIfExists(temporaryPath);
-      }
     }
   }
 
@@ -108,6 +103,13 @@ class CliResponseFilePublicationTest {
   private static List<String> childNames(Path directory) throws IOException {
     try (var children = Files.list(directory)) {
       return children.map(path -> path.getFileName().toString()).sorted().toList();
+    }
+  }
+
+  private static void removeStagingDirectory(Path directory) throws IOException {
+    if (directory != null) {
+      Files.deleteIfExists(directory.resolve("retained"));
+      Files.deleteIfExists(directory);
     }
   }
 }

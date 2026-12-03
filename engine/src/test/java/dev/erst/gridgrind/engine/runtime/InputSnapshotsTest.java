@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.grant.AcceptancePolicy;
@@ -56,7 +57,7 @@ class InputSnapshotsTest {
             ExecutionGrant.denied(),
             Optional.of(() -> {
               opens.incrementAndGet();
-              throw new AssertionError("Denied payload was opened");
+              return raiseInjectedFailure(new AssertionError("Denied payload was opened"));
             }),
             Optional.empty());
     assertThrows(ExecutionAuthorityDeniedException.class, inputs::standardInputSnapshot);
@@ -226,9 +227,8 @@ class InputSnapshotsTest {
     assertEquals(
         1,
         snapshots
-            .standardInput(() -> {
-              throw new AssertionError("Cached snapshot reopened");
-            })
+            .standardInput(
+                () -> raiseInjectedFailure(new AssertionError("Cached snapshot reopened")))
             .remaining());
   }
 
@@ -274,7 +274,7 @@ class InputSnapshotsTest {
             ExecutionPolicySpec.defaults(),
             FormulaEnvironmentSpec.empty(),
             steps);
-    try {
+    try (AutoCloseable _ = () -> inputs.closeRunResources()) {
       var result = RequestPreflight.verify(plan, inputs);
       assertTrue(result.preparedRequest().isEmpty());
       assertEquals(0, opens.get());
@@ -289,8 +289,6 @@ class InputSnapshotsTest {
               .map(context -> context.json().orElseThrow().jsonPathValue().orElseThrow())
               .sorted()
               .toList());
-    } finally {
-      inputs.closeRunResources();
     }
   }
 

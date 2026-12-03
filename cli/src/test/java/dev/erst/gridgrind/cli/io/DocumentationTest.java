@@ -33,10 +33,7 @@ class DocumentationTest {
   void everyHandwrittenJsonExamplePassesIntakeAndStaticDoctor() throws Exception {
     int examples = 0;
     for (Path file : markdown()) {
-      String text = Files.readString(file);
-      if (text.startsWith("<!-- Generated")
-          || "CHANGELOG_ARCHIVE.md".equals(file.getFileName().toString())) continue;
-      var matcher = JSON.matcher(text);
+      var matcher = JSON.matcher(handwrittenExamples(file));
       while (matcher.find()) {
         byte[] input = matcher.group(1).getBytes(StandardCharsets.UTF_8);
         var intake = GridGrindJson.analyzeRequest(input);
@@ -68,21 +65,7 @@ class DocumentationTest {
       text = text.replaceAll("(?ms)^" + FENCE + ".*?^" + FENCE + "\\s*$", "");
       var matcher = LINK.matcher(text);
       while (matcher.find()) {
-        String link = matcher.group(1);
-        if (link.startsWith("https://") || link.startsWith("http://") || link.startsWith("mailto:"))
-          continue;
-        String[] parts = link.split("#", 2);
-        String target = java.net.URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
-        Path destination = target.isEmpty() ? file : file.getParent().resolve(target).normalize();
-        if (!Files.exists(destination)) {
-          failures.add(file + " -> " + link);
-          continue;
-        }
-        if (parts.length == 2
-            && destination.toString().endsWith(".md")
-            && !anchors(Files.readString(destination)).contains(parts[1])) {
-          failures.add(file + " -> " + link + " (missing heading)");
-        }
+        checkLocalLink(file, matcher.group(1), failures);
       }
     }
     assertEquals(List.of(), failures);
@@ -120,5 +103,31 @@ class DocumentationTest {
       paths.filter(path -> path.toString().endsWith(".md")).sorted().forEach(files::add);
     }
     return files;
+  }
+
+  private static String handwrittenExamples(Path file) throws java.io.IOException {
+    String text = Files.readString(file);
+    return text.startsWith("<!-- Generated")
+            || "CHANGELOG_ARCHIVE.md".equals(file.getFileName().toString())
+        ? ""
+        : text;
+  }
+
+  private static void checkLocalLink(Path file, String link, List<String> failures)
+      throws java.io.IOException {
+    if (link.startsWith("https://") || link.startsWith("http://") || link.startsWith("mailto:"))
+      return;
+    String[] parts = link.split("#", 2);
+    String target = java.net.URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
+    Path destination = target.isEmpty() ? file : file.getParent().resolve(target).normalize();
+    if (!Files.exists(destination)) {
+      failures.add(file + " -> " + link);
+      return;
+    }
+    if (parts.length == 2
+        && destination.toString().endsWith(".md")
+        && !anchors(Files.readString(destination)).contains(parts[1])) {
+      failures.add(file + " -> " + link + " (missing heading)");
+    }
   }
 }

@@ -615,17 +615,13 @@ class DefaultGridGrindRequestExecutorStyleAndFormulaTest
 
   @Test
   void guardsCatastrophicRuntimeExceptionsAndProducesExecuteRequestFailure() {
-    int[] callCount = {0};
+    var closing = new java.util.concurrent.atomic.AtomicBoolean();
     DefaultGridGrindRequestExecutor executor =
         new DefaultGridGrindRequestExecutor(
             new DefaultGridGrindRequestExecutorDependencies(
                 new WorkbookExecutionEngine(),
                 workbook -> {
-                  int count = callCount[0];
-                  callCount[0] = count + 1;
-                  if (count == 0) {
-                    throw new IllegalStateException("catastrophic close failure");
-                  }
+                  failOnFirstClose(closing);
                 },
                 dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactIo.MaterializedWorkbook
                     ::close,
@@ -836,5 +832,9 @@ class DefaultGridGrindRequestExecutorStyleAndFormulaTest
                 new CellMutationAction.SetCell(
                     new CellValueSpec.DateTime(LocalDateTime.of(2024, 1, 1, 0, 0)))),
             exception));
+  }
+
+  private static void failOnFirstClose(java.util.concurrent.atomic.AtomicBoolean closing) {
+    if (!closing.getAndSet(true)) throw new IllegalStateException("catastrophic close failure");
   }
 }

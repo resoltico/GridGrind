@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.erst.gridgrind.testing.TestCleanup;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,36 +16,29 @@ class ExcelTempFilesTest {
   void managedTempFilesUseDedicatedGridGrindRoots() throws IOException {
     Path tempFile = ManagedTempFiles.createManagedTempFile("gridgrind-managed-", ".xlsx");
     Path tempDirectory = ManagedTempFiles.createManagedTempDirectory("gridgrind-managed-dir-");
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          Files.deleteIfExists(tempFile);
+          Files.deleteIfExists(tempDirectory);
+        }) {
       assertTrue(Files.exists(tempFile));
       assertTrue(tempFile.getFileName().toString().startsWith("gridgrind-managed-"));
       assertTrue(tempFile.getFileName().toString().endsWith(".xlsx"));
       assertEquals("gridgrind", tempFile.getParent().getFileName().toString());
       assertTrue(Files.isDirectory(tempDirectory));
       assertEquals("gridgrind", tempDirectory.getParent().getFileName().toString());
-    } finally {
-      Files.deleteIfExists(tempFile);
-      Files.deleteIfExists(tempDirectory);
     }
   }
 
   @Test
-  void managedTempFilesUseExplicitRootsWhenSupplied() throws IOException {
-    Path explicitRoot = Files.createTempDirectory("gridgrind-explicit-root-");
-    Path tempFile = null;
-    Path tempDirectory = null;
-    try {
-      tempFile =
-          ManagedTempFiles.createManagedTempFile(explicitRoot, "gridgrind-explicit-", ".xlsx");
-      tempDirectory =
-          ManagedTempFiles.createManagedTempDirectory(explicitRoot, "gridgrind-explicit-dir-");
-      assertTrue(tempFile.startsWith(explicitRoot.toAbsolutePath().normalize()));
-      assertTrue(tempDirectory.startsWith(explicitRoot.toAbsolutePath().normalize()));
-    } finally {
-      Files.deleteIfExists(tempFile);
-      Files.deleteIfExists(tempDirectory);
-      Files.deleteIfExists(explicitRoot);
-    }
+  void managedTempFilesUseExplicitRootsWhenSupplied(
+      @org.junit.jupiter.api.io.TempDir Path explicitRoot) throws IOException {
+    Path tempFile =
+        ManagedTempFiles.createManagedTempFile(explicitRoot, "gridgrind-explicit-", ".xlsx");
+    Path tempDirectory =
+        ManagedTempFiles.createManagedTempDirectory(explicitRoot, "gridgrind-explicit-dir-");
+    assertTrue(tempFile.startsWith(explicitRoot.toAbsolutePath().normalize()));
+    assertTrue(tempDirectory.startsWith(explicitRoot.toAbsolutePath().normalize()));
   }
 
   @Test
@@ -53,16 +47,17 @@ class ExcelTempFilesTest {
     Path invalidSystemTemp = Files.createTempFile("gridgrind-temp-root-file-", ".tmp");
     String originalSystemTemp = System.getProperty("java.io.tmpdir");
     System.setProperty("java.io.tmpdir", invalidSystemTemp.toString());
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          restoreProperty("java.io.tmpdir", originalSystemTemp);
+          Files.deleteIfExists(invalidSystemTemp);
+        }) {
       assertThrows(
           IOException.class,
           () -> ManagedTempFiles.createManagedTempFile("gridgrind-fallback-", ".xlsx"));
       assertThrows(
           IOException.class,
           () -> ManagedTempFiles.createManagedTempDirectory("gridgrind-fallback-dir-"));
-    } finally {
-      restoreProperty("java.io.tmpdir", originalSystemTemp);
-      Files.deleteIfExists(invalidSystemTemp);
     }
   }
 
@@ -77,15 +72,13 @@ class ExcelTempFilesTest {
 
     String originalSystemTemp = System.getProperty("java.io.tmpdir");
     System.setProperty("java.io.tmpdir", "");
-    try {
+    try (TestCleanup _ = () -> restoreProperty("java.io.tmpdir", originalSystemTemp)) {
       assertThrows(
           IOException.class,
           () -> ManagedTempFiles.createManagedTempFile("gridgrind-none-", ".xlsx"));
       assertThrows(
           IOException.class,
           () -> ManagedTempFiles.createManagedTempDirectory("gridgrind-none-dir-"));
-    } finally {
-      restoreProperty("java.io.tmpdir", originalSystemTemp);
     }
   }
 
@@ -94,7 +87,11 @@ class ExcelTempFilesTest {
     Path invalidSystemTemp = Files.createTempFile("gridgrind-bad-system-root-", ".tmp");
     String originalSystemTemp = System.getProperty("java.io.tmpdir");
     System.setProperty("java.io.tmpdir", invalidSystemTemp.toString());
-    try {
+    try (java.io.Closeable _ =
+        () -> {
+          restoreProperty("java.io.tmpdir", originalSystemTemp);
+          Files.deleteIfExists(invalidSystemTemp);
+        }) {
       IOException fileFailure =
           assertThrows(
               IOException.class,
@@ -106,9 +103,6 @@ class ExcelTempFilesTest {
               IOException.class,
               () -> ManagedTempFiles.createManagedTempDirectory("gridgrind-fail-dir-"));
       assertEquals(0, directoryFailure.getSuppressed().length);
-    } finally {
-      restoreProperty("java.io.tmpdir", originalSystemTemp);
-      Files.deleteIfExists(invalidSystemTemp);
     }
   }
 

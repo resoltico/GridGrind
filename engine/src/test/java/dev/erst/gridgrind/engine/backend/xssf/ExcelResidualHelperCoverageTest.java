@@ -556,23 +556,22 @@ class ExcelResidualHelperCoverageTest {
     String originalSystemTemp = System.getProperty("java.io.tmpdir");
     String originalUserHome = System.getProperty("user.home");
     System.clearProperty("java.io.tmpdir");
-    try {
+    try (AutoCloseable _ =
+        () -> {
+          restoreProperty("java.io.tmpdir", originalSystemTemp);
+          restoreProperty("user.home", originalUserHome);
+        }) {
       assertNull(ManagedTempFiles.systemTempRoot());
       assertThrows(
           java.io.IOException.class,
           () -> ManagedTempFiles.createManagedTempFile("gridgrind-home-only-", ".tmp"));
-    } finally {
-      restoreProperty("java.io.tmpdir", originalSystemTemp);
-      restoreProperty("user.home", originalUserHome);
     }
 
     System.clearProperty("user.home");
-    try {
+    try (AutoCloseable _ = () -> restoreProperty("user.home", originalUserHome)) {
       Path tempFile = ManagedTempFiles.createManagedTempFile("gridgrind-system-only-", ".tmp");
       assertEquals("gridgrind", tempFile.getParent().getFileName().toString());
       java.nio.file.Files.deleteIfExists(tempFile);
-    } finally {
-      restoreProperty("user.home", originalUserHome);
     }
   }
 

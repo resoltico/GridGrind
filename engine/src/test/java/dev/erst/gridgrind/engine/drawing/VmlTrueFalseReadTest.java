@@ -72,6 +72,6 @@ class VmlTrueFalseReadTest {
         Optional.of("signatureLine.allowComments"), refusal.location().orElseThrow().fieldName());
     assertEquals(
         Optional.of("/xl/drawings/fixture.vml"), refusal.location().orElseThrow().partName());
-    if (!token.isEmpty()) assertFalse(refusal.getMessage().contains(token));
+    assertFalse(!token.isEmpty() && refusal.getMessage().contains(token));
   }
 }

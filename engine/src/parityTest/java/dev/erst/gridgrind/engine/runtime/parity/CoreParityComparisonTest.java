@@ -64,18 +64,7 @@ class CoreParityComparisonTest {
                 layout.columns(),
                 layout.rows()),
             direct));
-    var changedColumns =
-        layout.columns().stream()
-            .map(column ->
-                column.columnIndex() != 0
-                    ? column
-                    : new dev.erst.gridgrind.core.model.layout.ColumnLayoutReport(
-                        column.columnIndex(),
-                        column.widthCharacters() + 1,
-                        column.hidden(),
-                        column.outlineLevel(),
-                        column.collapsed()))
-            .toList();
+    var changedColumns = layout.columns().stream().map(column -> widenFirstColumn(column)).toList();
     assertFalse(
         matchesCoreLayout(
             new SheetLayoutReport(
@@ -86,18 +75,7 @@ class CoreParityComparisonTest {
                 changedColumns,
                 layout.rows()),
             direct));
-    var changedRows =
-        layout.rows().stream()
-            .map(row ->
-                row.rowIndex() != 0
-                    ? row
-                    : new dev.erst.gridgrind.core.model.layout.RowLayoutReport(
-                        row.rowIndex(),
-                        row.heightPoints() + 1,
-                        row.hidden(),
-                        row.outlineLevel(),
-                        row.collapsed()))
-            .toList();
+    var changedRows = layout.rows().stream().map(row -> raiseFirstRow(row)).toList();
     assertFalse(
         matchesCoreLayout(
             new SheetLayoutReport(
@@ -179,5 +157,29 @@ class CoreParityComparisonTest {
     assertFalse(matchesColorDescriptor(rgb, "rgb=D9EAF7|unknown"));
     assertFalse(matchesColorDescriptor(rgb, "rgb=D9EAF7|"));
     assertFalse(matchesColorDescriptor(CellColorReport.theme(4), "theme=not-a-number"));
+  }
+
+  private static dev.erst.gridgrind.core.model.layout.ColumnLayoutReport widenFirstColumn(
+      dev.erst.gridgrind.core.model.layout.ColumnLayoutReport column) {
+    return column.columnIndex() != 0
+        ? column
+        : new dev.erst.gridgrind.core.model.layout.ColumnLayoutReport(
+            column.columnIndex(),
+            column.widthCharacters() + 1,
+            column.hidden(),
+            column.outlineLevel(),
+            column.collapsed());
+  }
+
+  private static dev.erst.gridgrind.core.model.layout.RowLayoutReport raiseFirstRow(
+      dev.erst.gridgrind.core.model.layout.RowLayoutReport row) {
+    return row.rowIndex() != 0
+        ? row
+        : new dev.erst.gridgrind.core.model.layout.RowLayoutReport(
+            row.rowIndex(),
+            row.heightPoints() + 1,
+            row.hidden(),
+            row.outlineLevel(),
+            row.collapsed());
   }
 }

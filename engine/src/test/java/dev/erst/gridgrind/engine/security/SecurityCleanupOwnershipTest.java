@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.security;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,9 +30,7 @@ class SecurityCleanupOwnershipTest {
             root.resolve("plain.xlsx"),
             OoxmlPackageSecurityReport.none(),
             Optional.empty(),
-            () -> {
-              throw plaintextFailure;
-            });
+            () -> raiseInjectedFailure(plaintextFailure));
     IOException failure =
         assertThrows(
             IOException.class,
@@ -42,7 +41,7 @@ class SecurityCleanupOwnershipTest {
                         (AutoCloseable)
                             () -> {
                               closes.incrementAndGet();
-                              throw nativeFailure;
+                              raiseInjectedFailure(nativeFailure);
                             }));
     assertSame(plaintextFailure, failure);
     assertEquals(1, closes.get());
@@ -62,18 +61,12 @@ class SecurityCleanupOwnershipTest {
             root.resolve("plain.xlsx"),
             OoxmlPackageSecurityReport.none(),
             Optional.empty(),
-            () -> {
-              throw cleanup;
-            });
+            () -> raiseInjectedFailure(cleanup));
     IOException failure =
         assertThrows(
             IOException.class,
             () ->
-                SecurityAdapter.openAndRelease(
-                    readable,
-                    ignored -> {
-                      throw opening;
-                    }));
+                SecurityAdapter.openAndRelease(readable, ignored -> raiseInjectedFailure(opening)));
     assertSame(opening, failure);
     assertEquals(1, failure.getSuppressed().length);
     assertSame(cleanup, failure.getSuppressed()[0]);

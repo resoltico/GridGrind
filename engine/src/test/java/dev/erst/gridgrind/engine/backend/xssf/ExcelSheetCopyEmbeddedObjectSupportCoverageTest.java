@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.drawing.DrawingAnchorSpec;
@@ -196,9 +197,7 @@ class ExcelSheetCopyEmbeddedObjectSupportCoverageTest {
       XssfSheet replica = workbook.sheet("Replica");
 
       XSSFObjectData copiedObject = requiredEmbeddedObject(replica.xssfSheet(), "OpsEmbed");
-      if (copiedObject.getCTShape().getSpPr().isSetBlipFill()) {
-        copiedObject.getCTShape().getSpPr().unsetBlipFill();
-      }
+      removeBlipFill(copiedObject.getCTShape().getSpPr());
       assertEquals(Optional.empty(), DrawingAdapter.previewDrawingRelationId(copiedObject));
 
       support.repairCopiedEmbeddedObjects(replica, snapshot);
@@ -426,9 +425,9 @@ class ExcelSheetCopyEmbeddedObjectSupportCoverageTest {
               () ->
                   SheetCopyAdapter.nextWorksheetRelationId(
                       sheet.xssfSheet(),
-                      () -> {
-                        throw new InvalidFormatException("broken relationships");
-                      }));
+                      () ->
+                          raiseInjectedFailure(
+                              new InvalidFormatException("broken relationships"))));
       assertTrue(failure.getMessage().contains("Failed to inspect worksheet relationships"));
     }
   }
@@ -875,5 +874,10 @@ class ExcelSheetCopyEmbeddedObjectSupportCoverageTest {
       String relationId) {
     return SheetCopyAdapter.worksheetRelationIdReferencedElsewhere(
         sheet, objectData, relationRole, relationId);
+  }
+
+  private static void removeBlipFill(
+      org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties shape) {
+    if (shape.isSetBlipFill()) shape.unsetBlipFill();
   }
 }

@@ -78,10 +78,11 @@ class AuthoringPublicSurfaceTest {
   @Test
   void exportedPublicTypesDoNotExposeExecutorOrRawComplexContractTypes() {
     for (Class<?> type : exportedPublicTypes()) {
-      for (Method method : type.getMethods()) {
-        if (method.getDeclaringClass().equals(Object.class)) {
-          continue;
-        }
+      var methods =
+          java.util.Arrays.stream(type.getMethods())
+              .filter(method -> !method.getDeclaringClass().equals(Object.class))
+              .toList();
+      for (Method method : methods) {
         assertAllowedType(
             method.getReturnType(), type.getName() + "#" + method.getName() + " return");
         for (Class<?> parameterType : method.getParameterTypes()) {

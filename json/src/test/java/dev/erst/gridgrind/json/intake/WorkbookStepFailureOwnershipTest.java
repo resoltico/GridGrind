@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.erst.gridgrind.core.problem.RequestProblemSource;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
 import dev.erst.gridgrind.json.codec.GridGrindJsonMapperSupport;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.exc.ValueInstantiationException;
 
@@ -16,8 +15,13 @@ class WorkbookStepFailureOwnershipTest {
   @Test
   void unknownRecordConstructorsRemainUnclassifiedWithTheirActualFieldPath() {
     var mapper = GridGrindJsonMapperSupport.JSON_MAPPER;
-    for (String kind : List.of("argument", "null", "state")) {
-      var node = mapper.createObjectNode().put("kind", kind);
+    var expectedTypes =
+        java.util.Map.of(
+            "argument", IllegalArgumentException.class,
+            "null", NullPointerException.class,
+            "state", IllegalStateException.class);
+    for (var entry : expectedTypes.entrySet()) {
+      var node = mapper.createObjectNode().put("kind", entry.getKey());
       try (var parser = mapper.createParser("{}")) {
         var failure =
             assertThrows(
@@ -27,14 +31,7 @@ class WorkbookStepFailureOwnershipTest {
                         node, parser, ThrowingRecord.class, "action"));
         assertEquals("action", failure.getPath().getFirst().getPropertyName());
         assertFalse(failure.getCause() instanceof RequestProblemSource);
-        assertEquals(
-            switch (kind) {
-              case "argument" -> IllegalArgumentException.class;
-              case "null" -> NullPointerException.class;
-              case "state" -> IllegalStateException.class;
-              default -> throw new AssertionError("Unexpected fixture");
-            },
-            failure.getCause().getClass());
+        assertEquals(entry.getValue(), failure.getCause().getClass());
       }
     }
   }

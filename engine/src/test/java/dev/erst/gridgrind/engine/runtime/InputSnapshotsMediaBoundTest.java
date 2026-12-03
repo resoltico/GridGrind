@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -58,9 +59,8 @@ class InputSnapshotsMediaBoundTest {
         assertThrows(
             RuntimeException.class,
             () ->
-                snapshots.standardInput(() -> {
-                  throw new AssertionError("Poisoned snapshot was reopened");
-                })));
+                snapshots.standardInput(() ->
+                    raiseInjectedFailure(new AssertionError("Poisoned snapshot was reopened")))));
   }
 
   @Test

@@ -25,32 +25,54 @@ class RequestPathIdentityTest {
   }
 
   @Test
-  void nativeCaseAndUnicodeAliasesUseStoredEntryNamesOnlyWhenTheHostResolvesThem()
-      throws Exception {
+  void nativeCaseAndUnicodeAliasesUseStoredEntryNamesWhenTheHostResolvesThem() throws Exception {
     Path file = Files.writeString(root.resolve("Caf\u00e9.txt"), "one");
     RequestPathIdentity identity = new RequestPathIdentity(root);
     Path alias = root.resolve("CAFE\u0301.TXT");
-    if (Files.exists(alias)) {
-      assertEquals(file, identity.resolve(alias.toString()));
-      assertTrue(identity.matchesGrant(alias, file));
-      Files.createLink(root.resolve("Other.txt"), file);
-      RequestPathIdentity fresh = new RequestPathIdentity(root);
-      assertThrows(UnsafePathAccessException.class, () -> fresh.resolve(alias.toString()));
-      assertEquals(file, fresh.resolve(file.toString()));
-    } else {
-      assertNotEquals(file, identity.resolve(alias.toString()));
-      assertFalse(identity.matchesGrant(alias, file));
-    }
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(alias));
+    assertEquals(file, identity.resolve(alias.toString()));
+    assertTrue(identity.matchesGrant(alias, file));
+    Files.createLink(root.resolve("Other.txt"), file);
+    RequestPathIdentity fresh = new RequestPathIdentity(root);
+    assertThrows(UnsafePathAccessException.class, () -> fresh.resolve(alias.toString()));
+    assertEquals(file, fresh.resolve(file.toString()));
   }
 
   @Test
-  void rootAliasesRequireTheSameOrderedEntryChain() throws Exception {
+  void unresolvedCaseAndUnicodeAliasesKeepTheirRequestedNames() throws Exception {
+    Path file = Files.writeString(root.resolve("Caf\u00e9.txt"), "one");
+    RequestPathIdentity identity = new RequestPathIdentity(root);
+    Path alias = root.resolve("CAFE\u0301.TXT");
+    org.junit.jupiter.api.Assumptions.assumeFalse(Files.exists(alias));
+    assertNotEquals(file, identity.resolve(alias.toString()));
+    assertFalse(identity.matchesGrant(alias, file));
+  }
+
+  @Test
+  void equivalentRootAliasesUseTheAdmittedOrderedEntryChain() throws Exception {
     Path directory = Files.createDirectory(root.resolve("MixedRoot"));
     Path source = Files.writeString(directory.resolve("Input.txt"), "one");
     RequestPathIdentity identity = new RequestPathIdentity(directory);
     Path alias = root.resolve("MIXEDROOT").resolve("INPUT.TXT");
-    if (Files.exists(alias)) assertEquals(source, identity.resolve(alias.toString()));
-    else assertThrows(RequestPathEscapeException.class, () -> identity.resolve(alias.toString()));
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(alias));
+    assertEquals(source, identity.resolve(alias.toString()));
+  }
+
+  @Test
+  void unavailableRootAliasesRefuseOutsideTheAdmittedOrderedEntryChain() throws Exception {
+    Path directory = Files.createDirectory(root.resolve("MixedRoot"));
+    Files.writeString(directory.resolve("Input.txt"), "one");
+    RequestPathIdentity identity = new RequestPathIdentity(directory);
+    Path alias = root.resolve("MIXEDROOT").resolve("INPUT.TXT");
+    org.junit.jupiter.api.Assumptions.assumeFalse(Files.exists(alias));
+    assertThrows(RequestPathEscapeException.class, () -> identity.resolve(alias.toString()));
+  }
+
+  @Test
+  void symbolicRootAliasRefusesEvenWhenItsTargetIsAdmitted() throws Exception {
+    Path directory = Files.createDirectory(root.resolve("MixedRoot"));
+    Files.writeString(directory.resolve("Input.txt"), "one");
+    RequestPathIdentity identity = new RequestPathIdentity(directory);
     Path symbolic = Files.createSymbolicLink(root.resolve("alternate"), directory.getFileName());
     assertThrows(
         UnsafePathAccessException.class,
@@ -75,19 +97,30 @@ class RequestPathIdentityTest {
     Path work = Files.createDirectory(ancestor.resolve("Work"));
     Path source = Files.writeString(work.resolve("input"), "one");
     var permissions = Files.getPosixFilePermissions(ancestor);
-    try {
+    try (AutoCloseable _ = () -> Files.setPosixFilePermissions(ancestor, permissions)) {
       Files.setPosixFilePermissions(
           ancestor, java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE));
       var identity = new RequestPathIdentity(work);
       assertEquals(source, identity.resolve("input"));
       assertEquals(source, identity.resolve(source.toString()));
+    }
+  }
+
+  @Test
+  void unlistedAncestorCannotQualifyANoncanonicalAlias() throws Exception {
+    Path ancestor = Files.createDirectory(root.resolve("traverse-only"));
+    Path work = Files.createDirectory(ancestor.resolve("Work"));
+    Files.writeString(work.resolve("input"), "one");
+    var permissions = Files.getPosixFilePermissions(ancestor);
+    try (AutoCloseable _ = () -> Files.setPosixFilePermissions(ancestor, permissions)) {
+      Files.setPosixFilePermissions(
+          ancestor, java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE));
+      var identity = new RequestPathIdentity(work);
       Path alias = ancestor.resolve("WORK/input");
-      if (!Files.isReadable(ancestor) && Files.exists(alias)) {
-        assertThrows(
-            java.nio.file.AccessDeniedException.class, () -> identity.resolve(alias.toString()));
-      }
-    } finally {
-      Files.setPosixFilePermissions(ancestor, permissions);
+      org.junit.jupiter.api.Assumptions.assumeTrue(
+          !Files.isReadable(ancestor) && Files.exists(alias));
+      assertThrows(
+          java.nio.file.AccessDeniedException.class, () -> identity.resolve(alias.toString()));
     }
   }
 

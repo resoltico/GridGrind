@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -19,12 +20,11 @@ class PublicationOccurrenceRegressionTest {
   @TempDir Path root;
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void competingLeafAfterTheLastCheckCannotBeOverwrittenEvenWhenIdentical(boolean identical)
+  @ValueSource(strings = {"concurrent writer", "intended"})
+  void competingLeafAfterTheLastCheckCannotBeOverwrittenEvenWhenIdentical(String competitor)
       throws Exception {
     Path staged = Files.writeString(root.resolve("staged.xlsx"), "intended");
     Path destination = root.resolve("output.xlsx");
-    String competitor = identical ? "intended" : "concurrent writer";
     try (var binding = RequestPathBinding.bindWriteTarget("output.xlsx", root)) {
       var publisher =
           new RequestPathPublication((source, target, disposition) -> {
@@ -48,10 +48,9 @@ class PublicationOccurrenceRegressionTest {
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void preexistingLeafRejectsRegardlessOfDigestEquality(boolean identical) throws Exception {
+  @ValueSource(strings = {"original writer", "intended"})
+  void preexistingLeafRejectsRegardlessOfDigestEquality(String original) throws Exception {
     Path staged = Files.writeString(root.resolve("staged.xlsx"), "intended");
-    String original = identical ? "intended" : "original writer";
     Path destination = Files.writeString(root.resolve("output.xlsx"), original);
     try (var binding = RequestPathBinding.bindWriteTarget("output.xlsx", root)) {
       var failed =
@@ -79,8 +78,7 @@ class PublicationOccurrenceRegressionTest {
       var publisher =
           new RequestPathPublication((source, target, disposition) -> {
             RequestPathPublication.commitAtomically(source, target, disposition);
-            if (missing) Files.delete(target);
-            else Files.writeString(target, "changed after own commit");
+            disturbCommittedLeaf(target, missing);
           });
       var failed =
           assertInstanceOf(
@@ -107,9 +105,7 @@ class PublicationOccurrenceRegressionTest {
           new RequestPathPublication(
               RequestPathPublication::commitAtomically,
               RequestPathPublicationTestSupport::copySiblingExactly,
-              channel -> {
-                throw new IOException("file force failed");
-              });
+              channel -> raiseInjectedFailure(new IOException("file force failed")));
       var attempt =
           assertInstanceOf(
               FailedPublicationAttempt.class,
@@ -132,7 +128,7 @@ class PublicationOccurrenceRegressionTest {
       var publisher =
           new RequestPathPublication((source, target, disposition) -> {
             Files.writeString(target, "intended", StandardOpenOption.CREATE_NEW);
-            throw new IOException("synthetic ambiguous primitive failure");
+            raiseInjectedFailure(new IOException("synthetic ambiguous primitive failure"));
           });
       var failed =
           assertInstanceOf(
@@ -146,5 +142,10 @@ class PublicationOccurrenceRegressionTest {
       assertEquals(
           PublicationOutcome.CommitObservation.NOT_ESTABLISHED, uncertain.commitObservation());
     }
+  }
+
+  private static void disturbCommittedLeaf(Path target, boolean missing) throws IOException {
+    if (missing) Files.delete(target);
+    else Files.writeString(target, "changed after own commit");
   }
 }

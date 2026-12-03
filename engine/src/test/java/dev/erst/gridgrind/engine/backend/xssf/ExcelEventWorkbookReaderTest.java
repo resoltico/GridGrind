@@ -127,15 +127,18 @@ class ExcelEventWorkbookReaderTest {
     }
 
     List<dev.erst.gridgrind.core.plan.ResolvedInspectionStep> singleCommand = new ArrayList<>(1);
-    for (dev.erst.gridgrind.core.plan.ResolvedInspectionStep command :
-        WorkbookSampleFixtures.introspectionCommands()) {
-      if (command.query()
-              instanceof dev.erst.gridgrind.core.plan.WorkbookIntrospectionQuery.GetWorkbookSummary
-          || command.query()
-              instanceof dev.erst.gridgrind.core.plan.SheetIntrospectionQuery.GetSheetSummary) {
-        continue;
-      }
-
+    var unsupportedCommands =
+        WorkbookSampleFixtures.introspectionCommands().stream()
+            .filter(command ->
+                !(command.query()
+                    instanceof
+                    dev.erst.gridgrind.core.plan.WorkbookIntrospectionQuery.GetWorkbookSummary))
+            .filter(command ->
+                !(command.query()
+                    instanceof
+                    dev.erst.gridgrind.core.plan.SheetIntrospectionQuery.GetSheetSummary))
+            .toList();
+    for (var command : unsupportedCommands) {
       singleCommand.clear();
       singleCommand.add(command);
       IllegalArgumentException failure =
@@ -295,15 +298,7 @@ class ExcelEventWorkbookReaderTest {
         rewriteEntry(
             sourceWorkbook,
             "xl/workbook.xml",
-            xml -> {
-              String withNegativeActiveTab =
-                  xml.contains("activeTab=")
-                      ? xml.replaceAll("activeTab=\"[^\"]*\"", "activeTab=\"-1\"")
-                      : xml.replace("<workbookView ", "<workbookView activeTab=\"-1\" ");
-              return withNegativeActiveTab.contains("<calcPr")
-                  ? withNegativeActiveTab.replaceAll("<calcPr[^>]*/>", "<calcPr/>")
-                  : withNegativeActiveTab.replace("</workbook>", "<calcPr/></workbook>");
-            });
+            ExcelEventWorkbookReaderTest::invalidActiveTabAndDefaultCalc);
 
     WorkbookSummary.WithSheets summary =
         assertInstanceOf(
@@ -644,23 +639,7 @@ class ExcelEventWorkbookReaderTest {
             sourceWorkbook,
             Map.of(
                 "xl/workbook.xml",
-                xml -> {
-                  // state="visible" explicitly set — covers visibility() VISIBLE true branch.
-                  String withExplicitVisible =
-                      xml.replaceFirst("(<sheet[^/]+ name=\"Visible\")", "$1 state=\"visible\"");
-                  // calcPr with fullCalcOnLoad="0" — covers isSetFullCalcOnLoad()=true,
-                  // getFullCalcOnLoad()=false branch.
-                  String withCalcPr =
-                      withExplicitVisible.contains("calcPr")
-                          ? withExplicitVisible.replaceAll(
-                              "<calcPr[^/]*/?>", "<calcPr fullCalcOnLoad=\"0\"/>")
-                          : withExplicitVisible.replace(
-                              "</workbook>", "<calcPr fullCalcOnLoad=\"0\"/></workbook>");
-                  // Named ranges with function="0" and hidden="0" — covers isSetFunction=true,
-                  // getFunction=false and isSetHidden=true, getHidden=false branches.
-                  return withCalcPr.replace(
-                      "name=\"CounterFn\"", "name=\"CounterFn\" function=\"0\" hidden=\"0\"");
-                },
+                ExcelEventWorkbookReaderTest::explicitWorkbookFlags,
                 "xl/worksheets/sheet1.xml",
                 _ ->
                     """
@@ -739,5 +718,32 @@ class ExcelEventWorkbookReaderTest {
     CTWorkbook workbook = CTWorkbook.Factory.newInstance();
     workbook.addNewBookViews().addNewWorkbookView();
     return EventWorkbookMetadata.activeSheetIndex(workbook);
+  }
+
+  private static String invalidActiveTabAndDefaultCalc(String xml) {
+    String withNegativeActiveTab =
+        xml.contains("activeTab=")
+            ? xml.replaceAll("activeTab=\"[^\"]*\"", "activeTab=\"-1\"")
+            : xml.replace("<workbookView ", "<workbookView activeTab=\"-1\" ");
+    return withNegativeActiveTab.contains("<calcPr")
+        ? withNegativeActiveTab.replaceAll("<calcPr[^>]*/>", "<calcPr/>")
+        : withNegativeActiveTab.replace("</workbook>", "<calcPr/></workbook>");
+  }
+
+  private static String explicitWorkbookFlags(String xml) {
+    // state="visible" explicitly set — covers visibility() VISIBLE true branch.
+    String withExplicitVisible =
+        xml.replaceFirst("(<sheet[^/]+ name=\"Visible\")", "$1 state=\"visible\"");
+    // calcPr with fullCalcOnLoad="0" — covers isSetFullCalcOnLoad()=true,
+    // getFullCalcOnLoad()=false branch.
+    String withCalcPr =
+        withExplicitVisible.contains("calcPr")
+            ? withExplicitVisible.replaceAll("<calcPr[^/]*/?>", "<calcPr fullCalcOnLoad=\"0\"/>")
+            : withExplicitVisible.replace(
+                "</workbook>", "<calcPr fullCalcOnLoad=\"0\"/></workbook>");
+    // Named ranges with function="0" and hidden="0" — covers isSetFunction=true,
+    // getFunction=false and isSetHidden=true, getHidden=false branches.
+    return withCalcPr.replace(
+        "name=\"CounterFn\"", "name=\"CounterFn\" function=\"0\" hidden=\"0\"");
   }
 }

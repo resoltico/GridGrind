@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,7 +38,8 @@ class WorkbookTempScopeTest {
     Path local = Files.createDirectory(root.resolve("local"));
     Path run = Files.createDirectory(root.resolve("run"));
     TempFile.setTempFileCreationStrategy(strategy(global));
-    try {
+    try (AutoCloseable _ =
+        () -> TempFile.setTempFileCreationStrategy(new DefaultTempFileCreationStrategy())) {
       Class.forName(WorkbookTempScope.class.getName());
       assertEquals(global, nativeFile().getParent());
       assertEquals(
@@ -60,14 +62,13 @@ class WorkbookTempScopeTest {
                         WorkbookTempFileFactory.rooted(run),
                         () -> {
                           assertEquals(run, nativeFile().getParent());
-                          throw new IllegalStateException("synthetic native failure");
+                          return raiseInjectedFailure(
+                              new IllegalStateException("synthetic native failure"));
                         }));
             assertEquals(local, nativeFile().getParent());
             return true;
           });
       assertEquals(global, nativeFile().getParent());
-    } finally {
-      TempFile.setTempFileCreationStrategy(new DefaultTempFileCreationStrategy());
     }
   }
 
@@ -90,7 +91,8 @@ class WorkbookTempScopeTest {
                             WorkbookTempFileFactory.rooted(inner),
                             () -> {
                               assertEquals(inner, nativeDirectory().getParent());
-                              throw new IllegalArgumentException("inner failure");
+                              return raiseInjectedFailure(
+                                  new IllegalArgumentException("inner failure"));
                             }));
                 assertEquals(outer, nativeFile().getParent());
                 return true;
@@ -144,25 +146,24 @@ class WorkbookTempScopeTest {
         () ->
             WorkbookTempScope.call(
                 WorkbookTempFileFactory.rooted(run),
-                () -> {
-                  try (var writer = new StreamingWorkbookWriter()) {
-                    writer.apply(
-                        new ResolvedStep(
-                            new SheetSelector.ByName(new SheetName("Data")),
-                            new WorkbookMutationAction.EnsureSheet()));
-                    try (var paths = Files.walk(run)) {
-                      assertTrue(
-                          paths.anyMatch(
-                              path -> path.getFileName().toString().startsWith("poi-sxssf-sheet")));
-                    }
-                    try (var paths = Files.list(host)) {
-                      assertEquals(List.of(), paths.toList());
-                    }
-                  } catch (IOException exception) {
-                    throw new UncheckedIOException(exception);
-                  }
-                  return true;
-                }));
+                () ->
+                    org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> {
+                      try (var writer = new StreamingWorkbookWriter()) {
+                        writer.apply(
+                            new ResolvedStep(
+                                new SheetSelector.ByName(new SheetName("Data")),
+                                new WorkbookMutationAction.EnsureSheet()));
+                        try (var paths = Files.walk(run)) {
+                          assertTrue(
+                              paths.anyMatch(path ->
+                                  path.getFileName().toString().startsWith("poi-sxssf-sheet")));
+                        }
+                        try (var paths = Files.list(host)) {
+                          assertEquals(List.of(), paths.toList());
+                        }
+                      }
+                      return true;
+                    })));
     try (var paths = Files.list(run)) {
       assertFalse(
           paths.anyMatch(path -> path.getFileName().toString().startsWith("poi-sxssf-sheet")));

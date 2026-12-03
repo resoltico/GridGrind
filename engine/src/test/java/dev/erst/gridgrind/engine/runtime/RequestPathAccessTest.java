@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -224,12 +225,7 @@ class RequestPathAccessTest {
             () ->
                 RequestPathAccess.closeAll(
                     List.of(
-                        () -> {
-                          throw first;
-                        },
-                        () -> {
-                          throw second;
-                        })));
+                        () -> raiseInjectedFailure(first), () -> raiseInjectedFailure(second))));
 
     assertEquals(first, failure);
     assertEquals(List.of(second), List.of(failure.getSuppressed()));
@@ -266,9 +262,9 @@ class RequestPathAccessTest {
             () ->
                 RequestPathDigest.sha256(
                     source,
-                    algorithm -> {
-                      throw new java.security.NoSuchAlgorithmException(algorithm);
-                    }));
+                    algorithm ->
+                        raiseInjectedFailure(
+                            new java.security.NoSuchAlgorithmException(algorithm))));
 
     assertEquals("SHA-256 must be available in the Java runtime", failure.getMessage());
   }
@@ -347,8 +343,7 @@ class RequestPathAccessTest {
   @Test
   void nativeAliasesReuseOneImmutableSnapshotAndDetectExistingOutputCollisions() throws Exception {
     Path source = Files.write(executionRoot.resolve("source.txt"), new byte[] {1, 2});
-    if (!Files.exists(executionRoot.resolve("SOURCE.TXT")))
-      return; // Actual case-sensitive providers use distinct names.
+    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(executionRoot.resolve("SOURCE.TXT")));
     try (RequestPathAccess access = requestPathAccess()) {
       Path first = access.materializeRead("SOURCE.TXT", "cell text", "gridgrind-test-", ".txt");
       assertEquals(

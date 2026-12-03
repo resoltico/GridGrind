@@ -127,9 +127,7 @@ class SheetPresentationTest {
   void presentationFallsBackToDefaultRowHeightWhenWorksheetStoresZero() throws Exception {
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
       XSSFSheet sheet = workbook.createSheet("Budget");
-      if (!sheet.getCTWorksheet().isSetSheetFormatPr()) {
-        sheet.getCTWorksheet().addNewSheetFormatPr();
-      }
+      ensureSheetFormatPr(sheet);
       sheet.getCTWorksheet().getSheetFormatPr().setDefaultRowHeight(0.0d);
 
       SheetPresentationReport snapshot = LayoutAdapter.presentation(sheet);
@@ -146,9 +144,7 @@ class SheetPresentationTest {
       XSSFSheet sheet = workbook.createSheet("Ops");
       // Add sheetPr element without a tabColor child so isSetSheetPr() is true but
       // isSetTabColor() is false — exercises the no-op path in clearTabColor.
-      if (!sheet.getCTWorksheet().isSetSheetPr()) {
-        sheet.getCTWorksheet().addNewSheetPr();
-      }
+      ensureSheetPr(sheet);
 
       LayoutAdapter.clearPresentation(sheet);
 
@@ -200,5 +196,15 @@ class SheetPresentationTest {
                           Math.nextUp(Limit.MAX_ROW_HEIGHT_POINTS)),
                       List.of())));
     }
+  }
+
+  private static void ensureSheetPr(XSSFSheet sheet) {
+    var worksheet = sheet.getCTWorksheet();
+    if (!worksheet.isSetSheetPr()) worksheet.addNewSheetPr();
+  }
+
+  private static void ensureSheetFormatPr(XSSFSheet sheet) {
+    var worksheet = sheet.getCTWorksheet();
+    if (!worksheet.isSetSheetFormatPr()) worksheet.addNewSheetFormatPr();
   }
 }
