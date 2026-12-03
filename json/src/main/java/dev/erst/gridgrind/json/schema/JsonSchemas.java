@@ -3,10 +3,6 @@ package dev.erst.gridgrind.json.schema;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.result.WorkbookResult;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -60,21 +56,5 @@ public final class JsonSchemas {
           document, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(schema) + "\n");
     }
     return Map.copyOf(documents);
-  }
-
-  /** Writes the generated reference artifacts for the build's generateSchemas task. */
-  @SuppressWarnings(
-      "PMD.SystemPrintln") // The build-tool entrypoint reports the generated reference paths.
-  public static void main(String[] args) throws IOException {
-    if (args.length != 1) {
-      throw new IllegalArgumentException("Usage: JsonSchemas <output-directory>");
-    }
-    Path directory = Path.of(args[0]);
-    Files.createDirectories(directory);
-    for (Document document : Document.values()) {
-      Path output = directory.resolve(document.fileName());
-      Files.writeString(output, document(document), StandardCharsets.UTF_8);
-      System.out.println("Generated " + output);
-    }
   }
 }

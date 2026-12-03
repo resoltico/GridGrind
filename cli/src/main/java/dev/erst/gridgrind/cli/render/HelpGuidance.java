@@ -49,10 +49,8 @@ final class HelpGuidance {
             "  --response response.json"),
         Optional.of(
             ContainerHelp.dockerMountedWorkdirSummary()
-                + " From a repository checkout, build the same runtime surface with"
-                + " 'docker buildx build --load -t"
-                + " gridgrind-local .' and replace {{CONTAINER_TAG}} with"
-                + " 'gridgrind-local'."));
+                + " For a local application image build, follow the Container section of"
+                + " docs/QUICK_START.md."));
   }
 
   static HelpSurfaceReport.CliDiscoverySection discovery() {

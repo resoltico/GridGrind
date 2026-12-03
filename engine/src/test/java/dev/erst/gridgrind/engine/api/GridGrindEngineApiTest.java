@@ -68,7 +68,7 @@ class GridGrindEngineApiTest {
     WorkbookResult success = WorkbookResults.success(List.of(), List.of(), List.of());
     GridGrindRequestExecutor executor =
         (observedRequest, inputs, sink) -> {
-          assertSame(request, observedRequest);
+          assertSame(request, observedRequest.plan());
           observedInputs.set(inputs);
           observedSink.set(sink);
           return success;
@@ -95,35 +95,7 @@ class GridGrindEngineApiTest {
     assertSame(sink, GridGrindProgressSink.requireNonNull(sink));
     assertThrows(NullPointerException.class, () -> GridGrindProgressSink.requireNonNull(null));
 
-    GridGrindRequestDoctor doctor =
-        new GridGrindRequestDoctor() {
-          @Override
-          public RequestDoctorReport diagnose(
-              dev.erst.gridgrind.core.problem.RequestIntake analysis,
-              dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput
-                  requestInput) {
-            return cleanDoctorSummary();
-          }
-
-          @Override
-          public RequestDoctorReport diagnose(
-              dev.erst.gridgrind.core.problem.RequestIntake analysis,
-              dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput
-                  requestInput,
-              GridGrindRequestInputs inputs) {
-            return cleanDoctorSummary();
-          }
-
-          @Override
-          public RequestDoctorReport diagnose(WorkbookPlan request) {
-            return cleanDoctorSummary();
-          }
-
-          @Override
-          public RequestDoctorReport diagnose(WorkbookPlan request, GridGrindRequestInputs inputs) {
-            return cleanDoctorSummary();
-          }
-        };
+    GridGrindRequestDoctor doctor = (admitted, inputs) -> cleanDoctorSummary();
     assertSame(doctor, GridGrindRequestDoctor.requireNonNull(doctor));
     assertThrows(NullPointerException.class, () -> GridGrindRequestDoctor.requireNonNull(null));
   }
@@ -174,8 +146,11 @@ class GridGrindEngineApiTest {
     WorkbookPlan template = GridGrindProtocolCatalog.requestTemplate();
     WorkbookPlan standardInputRequest = standardInputRequest();
 
-    assertFalse(GridGrindRequestRequirements.requiresStandardInput(template));
-    assertTrue(GridGrindRequestRequirements.requiresStandardInput(standardInputRequest));
+    assertFalse(
+        ((GridGrindAdmission.Admitted) GridGrindEngine.admit(template)).requiresStandardInput());
+    assertTrue(
+        ((GridGrindAdmission.Admitted) GridGrindEngine.admit(standardInputRequest))
+            .requiresStandardInput());
 
     GridGrindRequestExecutor executor = GridGrindEngine.requestExecutor();
     GridGrindRequestDoctor doctor = GridGrindEngine.requestDoctor();

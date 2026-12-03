@@ -45,19 +45,3 @@ configurations.create("mutationTests") {
         }
     }
 }
-
-// Generated references are updated explicitly; tests verify the committed artifacts independently.
-tasks.register<JavaExec>("generateSchemas") {
-    group = "documentation"
-    description = "Writes request, grant and response JSON Schemas from the core model."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("dev.erst.gridgrind.json.schema.JsonSchemas")
-    args(rootProject.layout.projectDirectory.dir("docs/reference/schema").asFile.absolutePath)
-    inputs.files(sourceSets.main.get().output)
-    outputs.dir(rootProject.layout.projectDirectory.dir("docs/reference/schema"))
-}
-
-// Explicit regeneration and verification can share one invocation without racing on references.
-tasks.named<Test>("test") {
-    mustRunAfter("generateSchemas")
-}

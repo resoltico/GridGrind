@@ -65,9 +65,13 @@ public final class WorkbookNormalization {
           absolutePath,
           StandardCopyOption.REPLACE_EXISTING,
           StandardCopyOption.ATOMIC_MOVE);
-    } catch (IOException exception) {
-      Files.deleteIfExists(normalizedPath);
-      throw exception;
+    } catch (IOException | RuntimeException | Error primary) {
+      try {
+        Files.deleteIfExists(normalizedPath);
+      } catch (IOException | RuntimeException cleanup) {
+        primary.addSuppressed(cleanup);
+      }
+      throw primary;
     }
   }
 

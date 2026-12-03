@@ -17,8 +17,7 @@ final class GridGrindProtocolCatalogNotes {
               GridGrindRequestSurfaceContractText.requestOwnedPathResolutionSummary()),
           new CatalogNote(
               FILE_HYPERLINK_RELATIVE_PATH_RULE_ID,
-              "Relative FILE hyperlink paths resolve against the saved workbook's directory, not"
-                  + " the request or execution root."));
+              dev.erst.gridgrind.core.model.value.HyperlinkTarget.File.RELATIVE_PATH_SUMMARY));
 
   private GridGrindProtocolCatalogNotes() {}
 

@@ -6175,7 +6175,7 @@
       },
       "dev.erst.gridgrind.core.model.value.HyperlinkTarget$File" : {
         "additionalProperties" : false,
-        "description" : "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string.",
+        "description" : "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string. Relative FILE hyperlink paths resolve against the saved workbook's directory when it is available.",
         "properties" : {
           "path" : {
             "type" : "string"
@@ -6920,7 +6920,7 @@
       },
       "dev.erst.gridgrind.core.plan.ExecutionPolicySpec" : {
         "additionalProperties" : false,
-        "description" : "Optional request execution policy covering execution.mode, execution.journal, execution.calculation, and execution.assertionMode. Omit execution when the standard FULL_XSSF / SUMMARY / DO_NOT_CALCULATE / FAIL_FAST policy is intended, and omit any nested execution field that should keep its own default.",
+        "description" : "Optional request execution policy covering execution.mode, execution.journal, execution.calculation, and execution.assertionMode. Omit execution to use the declared defaults for all four fields. Omit a nested field to keep its declared default.",
         "properties" : {
           "assertionMode" : {
             "default" : "FAIL_FAST",

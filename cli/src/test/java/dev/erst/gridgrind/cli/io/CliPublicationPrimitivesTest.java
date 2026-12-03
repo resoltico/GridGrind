@@ -75,6 +75,8 @@ class CliPublicationPrimitivesTest {
     var builder =
         new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "--illegal-native-access=deny",
+                "--illegal-final-field-mutation=deny",
                 "-cp",
                 System.getProperty("java.class.path"),
                 NativeAccessDisabled.class.getName(),

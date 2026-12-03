@@ -6,8 +6,11 @@ import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.problem.DiagnosticOrder;
 import dev.erst.gridgrind.core.problem.GridGrindProblemDetail;
 import dev.erst.gridgrind.core.problem.ProblemContext;
+import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput;
 import dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.InputReference;
 import dev.erst.gridgrind.core.problem.RequestIntake;
+import dev.erst.gridgrind.engine.api.GridGrindAdmission.Admitted;
+import dev.erst.gridgrind.engine.api.GridGrindEngine;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,39 +28,39 @@ final class RequestPreflight {
   private RequestPreflight() {}
 
   static Result verify(WorkbookPlan request, ExecutionInputBindings bindings) {
-    return verify(request, bindings, Optional.empty(), SourceBackedPlanResolver::resolveStep);
+    return verify(request, bindings, SourceBackedPlanResolver::resolveStep);
   }
 
   static Result verify(
       WorkbookPlan request, ExecutionInputBindings bindings, StepResolver stepResolver) {
-    return verify(request, bindings, Optional.empty(), stepResolver);
+    var decision = GridGrindEngine.admit(request);
+    if (decision instanceof Admitted admitted) return verify(admitted, bindings, stepResolver);
+    return new Result(Optional.empty(), decision.report().problems(), List.of());
   }
 
   static Result verify(
-      WorkbookPlan request, ExecutionInputBindings bindings, RequestIntake analysis) {
-    return verify(
-        request,
-        bindings,
-        Optional.of(Objects.requireNonNull(analysis, "analysis must not be null")),
-        SourceBackedPlanResolver::resolveStep);
+      WorkbookPlan request, ExecutionInputBindings bindings, RequestIntake intake) {
+    var decision = GridGrindEngine.admit(intake, RequestInput.standardInput());
+    if (decision instanceof Admitted admitted) {
+      if (!admitted.plan().equals(request))
+        throw new IllegalArgumentException("Intake plan differs");
+      return verify(admitted, bindings);
+    }
+    return new Result(Optional.empty(), decision.report().problems(), List.of());
+  }
+
+  static Result verify(Admitted admitted, ExecutionInputBindings bindings) {
+    return verify(admitted, bindings, SourceBackedPlanResolver::resolveStep);
   }
 
   @SuppressWarnings("PMD.CloseResource")
   // Path and prepared-source owners are registered with the session, including refusal paths.
   private static Result verify(
-      WorkbookPlan request,
-      ExecutionInputBindings bindings,
-      Optional<RequestIntake> analysis,
-      StepResolver stepResolver) {
-    Objects.requireNonNull(request, "request must not be null");
+      Admitted admitted, ExecutionInputBindings bindings, StepResolver stepResolver) {
+    WorkbookPlan request = admitted.plan();
+    Optional<RequestIntake> analysis = admitted.intake();
     Objects.requireNonNull(bindings, "bindings must not be null");
-    Objects.requireNonNull(analysis, "analysis must not be null");
     Objects.requireNonNull(stepResolver, "stepResolver must not be null");
-    List<GridGrindProblemDetail.Problem> staticProblems =
-        new StaticRequestValidator().validate(request);
-    if (!staticProblems.isEmpty()) {
-      return new Result(Optional.empty(), staticProblems, List.of());
-    }
     List<GridGrindProblemDetail.Problem> problems = new ArrayList<>();
     RequestPathAccess pathAccess =
         new RequestPathAccess(

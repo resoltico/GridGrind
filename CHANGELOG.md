@@ -5,6 +5,14 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-03
+
+- Java execution and doctor implementations receive typed admission for bound calls. Update implementations of those ports to use the admitted plan and retained locations.
+- Local application image builds require a staged context with the verified JAR. Follow the [container build instructions](docs/QUICK_START.md#container).
+- Static doctor and static refusals skip native initialization. Plan stdin conflicts refuse before authority intake, and grant-only conflicts refuse after parsing.
+- CLI authority requires a regular file. Authority JSON is limited to 16 MiB independently of request and payload sizes, with the first excess byte reported as INVALID_AUTHORITY.
+- Release preparation verifies Java 27 project and repair headers and assembles both application images from the same JAR carried by the launcher archives.
+- Reference and example generation runs independently of the CLI test runtime and preserves handwritten neighbors.
 - Maintainers can generate a verified patch for the matching Temurin image, CI binaries and release source pins.
 - Golden and container recipe checks batch workbook and sheet summaries in one persisted readback.
 - Product and build-logic bytecode now targets Java 27, matching the existing Java 27 runtime requirement.
@@ -13,6 +21,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Builds use Gradle 9.9.3, Kotlin 2.5.0, Error Prone 2.53.0, PMD 7.30.0 and Spotless 8.12.0.
 - Managed images and CI use Temurin 27.0.1.1+4 and images use the authenticated 3 December Ubuntu snapshot.
 - Contributor and release tooling uses Docker 29.10.1, Buildx 0.39.1, BuildKit 0.35.1 and the updated SBOM scanner.
+- The bounded active fuzz task captures instrumentation warnings when Gradle uses its default console output.
+- Java 27 performance trials preserve prepared inputs, freeze standalone JARs and clean up their processes and private workspaces on SIGINT or SIGTERM.
 - Build checks declare directory-stream ownership and use the configured JDK for PMD type resolution. Tests use current Gradle and Jackson APIs.
 
 ## [0.78.0] - 2026-11-17
@@ -313,7 +323,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Standardized the packaged discovery contract around `requestFileName` plus `requiredWorkspacePaths`, and realigned the release verifier, operator guidance, and public docs to that explicit example/task portability surface instead of carrying forward stale `suggestedRequestPath` and `requiredPaths` terminology.
 - Made the Docker runtime cache layout arbitrary-user-safe: the image now points `HOME` and `XDG_CACHE_HOME` at writable tmp-backed directories so signature-line and other font-backed authoring flows stay silent under `docker run --user <uid>:<gid>` instead of leaking Fontconfig cache warnings on stderr.
 
-[Unreleased]: https://github.com/resoltico/GridGrind/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/resoltico/GridGrind/compare/v0.79.0...HEAD
+[0.79.0]: https://github.com/resoltico/GridGrind/compare/v0.78.0...v0.79.0
+[0.78.0]: https://github.com/resoltico/GridGrind/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/resoltico/GridGrind/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/resoltico/GridGrind/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/resoltico/GridGrind/compare/v0.74.0...v0.75.0

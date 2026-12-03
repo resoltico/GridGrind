@@ -30,6 +30,21 @@ class GridGrindEngineApiPreflightTest {
   @TempDir Path temporaryDirectory;
 
   @Test
+  void oneAdmissionMayEnterOnlyOneBoundInvocation() throws IOException {
+    var plan = GridGrindJson.readRequest(minimalRequest());
+    var admitted = assertInstanceOf(GridGrindAdmission.Admitted.class, GridGrindEngine.admit(plan));
+    assertTrue(admitted.report().valid());
+    assertTrue(GridGrindEngine.requestDoctor().diagnose(admitted, inputs()).valid());
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalStateException.class,
+        () ->
+            GridGrindEngine.requestExecutor()
+                .execute(admitted, inputs(), GridGrindProgressSink.NOOP));
+    assertInstanceOf(
+        WorkbookResult.Success.class, GridGrindEngine.requestExecutor().execute(plan, inputs()));
+  }
+
+  @Test
   void productionDoctorUsesTheSameStaticCoreForTolerantAnalyses() {
     GridGrindRequestDoctor doctor = GridGrindEngine.requestDoctor();
     ProblemContextRequestSurfaces.RequestInput requestInput =

@@ -4,6 +4,7 @@ package dev.erst.gridgrind.core.problem;
 public enum AuthorityDocumentIssue {
   SYNTAX("Authority document is not valid JSON."),
   SHAPE("Authority document does not match the declared grant structure."),
+  DOCUMENT_TOO_LARGE("Authority document exceeds the supported byte limit."),
   VALUE("Authority document contains a value that violates a declared grant constraint.");
 
   private final String message;

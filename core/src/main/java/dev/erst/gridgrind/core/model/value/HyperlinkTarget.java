@@ -36,9 +36,14 @@ public sealed interface HyperlinkTarget
   @Variant(
       id = "FILE",
       summary =
-          "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string.",
+          "Attach a local or shared file path. Accepts plain paths or file: URIs and normalizes to a plain path string. "
+              + File.RELATIVE_PATH_SUMMARY,
       noteRefs = {"fileHyperlinkRelativePathRule"})
   record File(String path) implements HyperlinkTarget {
+    /** Base path for analyzing relative file hyperlinks in a saved workbook. */
+    public static final String RELATIVE_PATH_SUMMARY =
+        "Relative FILE hyperlink paths resolve against the saved workbook's directory when it is available.";
+
     public File {
       path = ProtocolHyperlinkFileSupport.normalizeFileTarget(path);
     }

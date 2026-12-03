@@ -6,8 +6,7 @@ public final class PathGuidance {
 
   /** Describes the CLI-owned path or input policy. */
   public static String standardInputRequiresRequestMessage() {
-    return "STANDARD_INPUT-authored values require --request so stdin is available for input"
-        + " content instead of the request JSON";
+    return "STANDARD_INPUT-authored values require --request <file> so stdin can carry the payload.";
   }
 
   /** Describes the CLI-owned path or input policy. */

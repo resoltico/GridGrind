@@ -45,9 +45,33 @@ class ContainerTest {
             : new DockerFixture(workspace, prebuiltImage, requestedPlatform);
     verifyPinnedPlatforms();
     if (prebuiltImage.isBlank()) {
+      Path context = workspace.resolve("application-context");
+      String[] material =
+          DockerFixture.assertSuccess(
+                  GoldenLauncher.runProcess(
+                      List.of(
+                          "python3",
+                          "-B",
+                          "scripts/stage_container.py",
+                          "cli/build/libs/gridgrind.jar",
+                          context.toString()),
+                      GoldenLauncher.REPOSITORY,
+                      120))
+              .strip()
+              .split(" ", 2);
+      assertEquals(ProductInfo.version(), material[0]);
       docker.build(
-          GoldenLauncher.REPOSITORY,
-          List.of("--build-arg", "GRIDGRIND_VERSION=" + ProductInfo.version()));
+          context,
+          List.of(
+              "--build-arg",
+              "GRIDGRIND_VERSION=" + material[0],
+              "--build-arg",
+              "GRIDGRIND_JAR_SHA256=" + material[1]));
+      assertEquals(
+          material[1],
+          DockerFixture.assertSuccess(
+                  docker.run(List.of("--entrypoint", "sha256sum"), "/app/gridgrind.jar"))
+              .split(" ", 2)[0]);
     }
   }
 
@@ -214,7 +238,7 @@ class ContainerTest {
     Files.writeString(password, "Synthetic-GridGrind-Qualification-2026");
     Path keystore = root.resolve("signer.p12");
     DockerFixture.assertSuccess(
-        docker.runWorkbook(
+        docker.runInWorkspace(
             List.of("--entrypoint", "keytool"),
             root,
             "-genkeypair",

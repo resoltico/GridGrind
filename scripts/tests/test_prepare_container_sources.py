@@ -8,9 +8,12 @@ import os
 from pathlib import Path
 import re
 import tarfile
+import sys
 import tempfile
 import unittest
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 SPEC = importlib.util.spec_from_file_location(
     "prepare_container_sources", Path(__file__).resolve().parents[1] / "prepare-container-sources.py"
@@ -263,12 +266,12 @@ class SourceArchiveTest(unittest.TestCase):
             root = Path(temporary)
             repository = root / "repository"
             content = root / "content"
-            for name in collector.BUILD_INPUTS:
+            for name in collector.CORRESPONDING_INPUTS:
                 source = repository / name
                 source.parent.mkdir(parents=True, exist_ok=True)
                 source.write_bytes(("source fixture: " + name + "\n").encode())
             records = collector.copy_build_inputs(repository, content)
-            self.assertEqual(set(collector.BUILD_INPUTS), {record["sourcePath"] for record in records})
+            self.assertEqual(set(collector.CORRESPONDING_INPUTS), {record["sourcePath"] for record in records})
             for record in records:
                 copied = content / record["archivePath"]
                 original = repository / record["sourcePath"]
@@ -365,24 +368,21 @@ class TemurinSourceTest(unittest.TestCase):
             if "AS" in words:
                 stages[words[words.index("AS") + 1]] = origin
         self.assertEqual([pins["JAVA_BASE_IMAGE"]], external)
-        for role in ["contributor", "build", "application"]:
+        for role in ["contributor", "application"]:
             self.assertEqual(pins["JAVA_BASE_IMAGE"], stages[role])
         self.assertNotIn("jlink", dockerfile)
         config = __import__("json").loads((repository / ".devcontainer/devcontainer.json").read_text())
         self.assertEqual({"dockerfile": "../Dockerfile", "context": "..", "target": "contributor"}, config["build"])
 
-    def test_application_context_contains_each_declared_gradle_project(self):
+    def test_application_recipe_consumes_a_literal_staged_artifact(self):
         repository = Path(__file__).resolve().parents[2]
-        settings = (repository / "settings.gradle.kts").read_text()
-        declarations = re.findall(r"(?m)^include\(([^)]*)\)", settings)
-        projects = [name for declaration in declarations for name in re.findall(r'"([^"]+)"', declaration)]
-        self.assertTrue(projects, "Check the declared Gradle projects rather than an empty set")
-        dockerfile = (repository / "Dockerfile").read_text().splitlines()
-        context = (repository / ".dockerignore").read_text().splitlines()
-        for project in projects:
-            with self.subTest(project=project):
-                self.assertIn(f"COPY {project} ./{project}", dockerfile)
-                self.assertIn(f"!{project}/", context)
+        dockerfile = (repository / "Dockerfile").read_text()
+        application = dockerfile.split(" AS application", 1)[1]
+        self.assertIn(" gridgrind.jar /app/gridgrind.jar", application)
+        self.assertIn("sha256sum --check", application)
+        self.assertNotIn("COPY --from=", application)
+        self.assertNotIn("./gradlew", dockerfile)
+        self.assertNotIn("gridgrind.jar", dockerfile.split(" AS application", 1)[0])
 
 
 if __name__ == "__main__":

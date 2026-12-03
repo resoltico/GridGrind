@@ -217,6 +217,21 @@ final class DockerFixture implements AutoCloseable {
 
   GoldenLauncher.Result runWorkbook(List<String> options, Path root, String... arguments)
       throws java.io.IOException, InterruptedException {
+    List<String> invocationOptions = new ArrayList<>(options);
+    invocationOptions.addAll(List.of("--entrypoint", "java"));
+    List<String> command =
+        new ArrayList<>(
+            List.of(
+                "--illegal-native-access=deny",
+                "--illegal-final-field-mutation=deny",
+                "-jar",
+                "/app/gridgrind.jar"));
+    command.addAll(List.of(arguments));
+    return runInWorkspace(invocationOptions, root, command.toArray(String[]::new));
+  }
+
+  GoldenLauncher.Result runInWorkspace(List<String> options, Path root, String... arguments)
+      throws java.io.IOException, InterruptedException {
     Path cwd = Files.createDirectories(root.resolve("unrelated working directory"));
     List<String> invocationOptions = new ArrayList<>(options);
     invocationOptions.addAll(

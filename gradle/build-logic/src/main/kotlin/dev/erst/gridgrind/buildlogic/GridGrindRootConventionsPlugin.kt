@@ -232,6 +232,7 @@ class GridGrindRootConventionsPlugin : Plugin<Project> {
         buildList {
             add(layout.projectDirectory.dir("src/main/java").asFile)
             add(layout.projectDirectory.dir("src/main/kotlin").asFile)
+            add(layout.projectDirectory.dir("src/referenceTooling/java").asFile)
             subprojects.forEach { subproject ->
                 add(subproject.layout.projectDirectory.dir("src/main/java").asFile)
                 add(subproject.layout.projectDirectory.dir("src/main/kotlin").asFile)

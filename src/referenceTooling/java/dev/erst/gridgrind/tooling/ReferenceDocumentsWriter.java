@@ -1,8 +1,7 @@
-package dev.erst.gridgrind.cli.io;
+package dev.erst.gridgrind.tooling;
 
 import dev.erst.gridgrind.core.catalog.GridGrindProtocolCatalog;
 import dev.erst.gridgrind.core.catalog.TypeEntry;
-import dev.erst.gridgrind.core.limits.EnforcesLimit;
 import dev.erst.gridgrind.core.limits.Limit;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.json.codec.GridGrindJsonMapperSupport;
@@ -18,6 +17,12 @@ import java.util.Map;
 /** Produces reference pages from the same metadata consumed by the wire catalog. */
 public final class ReferenceDocumentsWriter {
   private static final String GENERATED = "<!-- Generated from core metadata; do not edit. -->";
+  private static final java.util.regex.Pattern ANNOTATION =
+      java.util.regex.Pattern.compile(
+          "@dev\\.erst\\.gridgrind\\.core\\.limits\\.EnforcesLimit\\(\\s*\\{([^}]*)}\\s*\\)");
+  private static final java.util.regex.Pattern LIMIT_MEMBER =
+      java.util.regex.Pattern.compile(
+          "(?:dev\\.erst\\.gridgrind\\.core\\.limits\\.)?Limit\\s*\\.(ID_[A-Z0-9_]+)");
   private static final String FENCE = Character.toString((char) 96).repeat(3);
 
   private ReferenceDocumentsWriter() {}
@@ -29,15 +34,14 @@ public final class ReferenceDocumentsWriter {
     Path root = Path.of(args[0]).toAbsolutePath().normalize();
     boolean verify = "--verify".equals(args[1]);
     Map<Path, String> documents = render(root);
-    if (verify) {
-      for (JsonSchemas.Document schema : JsonSchemas.Document.values()) {
-        documents.put(
-            root.resolve("docs/reference/schema").resolve(schema.fileName()),
-            JsonSchemas.document(schema));
-      }
+    for (JsonSchemas.Document schema : JsonSchemas.Document.values()) {
+      documents.put(
+          root.resolve("docs/reference/schema").resolve(schema.fileName()),
+          JsonSchemas.document(schema));
     }
     for (var entry : documents.entrySet()) publish(entry.getKey(), entry.getValue(), verify);
     removeObsoletePages(root, documents, verify);
+    if (verify) ExampleRequestFixturesWriter.checkOrWrite(root, true);
   }
 
   private static void publish(Path file, String expected, boolean verify) throws IOException {
@@ -46,6 +50,10 @@ public final class ReferenceDocumentsWriter {
         throw new IllegalStateException("Generated reference differs: " + file);
       }
       return;
+    }
+    if (Files.isSymbolicLink(file)
+        || (file.toString().endsWith(".md") && Files.exists(file) && !ownedPage(file))) {
+      throw new IllegalStateException("Generated reference would replace an unowned file: " + file);
     }
     Files.createDirectories(file.getParent());
     Files.writeString(file, expected);
@@ -57,11 +65,18 @@ public final class ReferenceDocumentsWriter {
     if (!Files.isDirectory(reference)) return;
     try (var files = Files.list(reference)) {
       for (Path file : files.filter(path -> path.toString().endsWith(".md")).toList()) {
-        if (documents.containsKey(file)) continue;
+        if (documents.containsKey(file) || !ownedPage(file)) continue;
         if (verify)
           throw new IllegalStateException("Obsolete reference page: " + file.getFileName());
         Files.delete(file);
       }
+    }
+  }
+
+  private static boolean ownedPage(Path file) throws IOException {
+    if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+    try (var reader = Files.newBufferedReader(file)) {
+      return GENERATED.equals(reader.readLine());
     }
   }
 
@@ -186,30 +201,29 @@ public final class ReferenceDocumentsWriter {
       try (var paths = Files.walk(sources)) {
         for (Path path :
             paths.filter(file -> file.toString().endsWith(".java")).sorted().toList()) {
-          if (!Files.readString(path).contains("@dev.erst.gridgrind.core.limits.EnforcesLimit"))
-            continue;
-          String relative = sources.relativize(path).toString();
-          String name =
-              relative.substring(0, relative.length() - 5).replace(java.io.File.separatorChar, '.');
-          try {
-            Class<?> type =
-                Class.forName(name, false, Thread.currentThread().getContextClassLoader());
-            EnforcesLimit annotation = type.getAnnotation(EnforcesLimit.class);
-            if (annotation == null)
-              throw new IllegalStateException("Uncompiled limit annotation: " + name);
-            for (String id : annotation.value()) {
-              if (Limit.find(id).isEmpty())
-                throw new IllegalStateException("Unknown enforced limit: " + id);
-              String link =
-                  "["
-                      + type.getSimpleName()
-                      + "](../"
-                      + root.relativize(path).toString().replace(java.io.File.separatorChar, '/')
-                      + ")";
-              owners.computeIfAbsent(id, ignored -> new ArrayList<>()).add(link);
+          String source = Files.readString(path);
+          if (!source.contains("@dev.erst.gridgrind.core.limits.EnforcesLimit")) continue;
+          var annotation = ANNOTATION.matcher(source);
+          if (!annotation.find()) throw new IOException("Malformed limit annotation: " + path);
+          var name = path.getFileName().toString().replace(".java", "");
+          for (String expression : annotation.group(1).split(",")) {
+            var member = LIMIT_MEMBER.matcher(expression.strip());
+            if (!member.matches()) throw new IOException("Unknown limit declaration: " + path);
+            String id;
+            try {
+              id = (String) Limit.class.getField(member.group(1)).get(null);
+            } catch (ReflectiveOperationException exception) {
+              throw new IOException("Unknown limit constant: " + member.group(1), exception);
             }
-          } catch (ClassNotFoundException exception) {
-            throw new IOException("Uncompiled enforcement owner: " + name, exception);
+            if (Limit.find(id).isEmpty())
+              throw new IllegalStateException("Unknown enforced limit: " + id);
+            String link =
+                "["
+                    + name
+                    + "](../"
+                    + root.relativize(path).toString().replace(java.io.File.separatorChar, '/')
+                    + ")";
+            owners.computeIfAbsent(id, ignored -> new ArrayList<>()).add(link);
           }
         }
       }

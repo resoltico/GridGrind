@@ -59,34 +59,13 @@ USER vscode
 ENV HOME=/home/vscode
 WORKDIR /workspaces/gridgrind
 
-FROM java-base AS build
-
-ARG GRIDGRIND_VERSION
-
-WORKDIR /workspace
-
-COPY gradlew gradle.properties settings.gradle.kts build.gradle.kts gradle.lockfile settings-gradle.lockfile ./
-COPY gradle ./gradle
-COPY release/container-runtime.properties ./release/container-runtime.properties
-COPY LICENSE PROJECT-NOTICE.md LICENSE-COMMERCIAL.md NOTICE PATENTS.md LICENSE-APACHE-2.0 LICENSE-BSD-2-CLAUSE LICENSE-BSD-3-CLAUSE ./
-COPY cli ./cli
-COPY core ./core
-COPY json ./json
-COPY engine ./engine
-COPY native-provider ./native-provider
-COPY architecture-tests ./architecture-tests
-COPY examples ./examples
-
-RUN chmod +x gradlew
-RUN --mount=type=cache,target=/root/.gradle,sharing=locked set --; \
-    if [ -n "${GRIDGRIND_VERSION}" ]; then set -- "-Pversion=${GRIDGRIND_VERSION}"; fi; \
-    ./gradlew --no-daemon :cli:shadowJar "$@"
-
 FROM java-base AS application
 
 ARG GRIDGRIND_VERSION=unknown
 ARG GRIDGRIND_REVISION=unknown
+ARG GRIDGRIND_JAR_SHA256
 
+LABEL dev.erst.gridgrind.jar.sha256="${GRIDGRIND_JAR_SHA256}"
 LABEL org.opencontainers.image.title="GridGrind"
 LABEL org.opencontainers.image.description=".xlsx workbook automation from a JSON request"
 LABEL org.opencontainers.image.version="${GRIDGRIND_VERSION}"
@@ -110,7 +89,8 @@ ENV XDG_CACHE_HOME=/tmp/gridgrind-cache
 
 WORKDIR /work
 
-COPY --from=build --chown=gridgrind:gridgrind /workspace/cli/build/libs/gridgrind.jar /app/gridgrind.jar
+COPY --chown=gridgrind:gridgrind gridgrind.jar /app/gridgrind.jar
+RUN printf '%s  /app/gridgrind.jar\n' "${GRIDGRIND_JAR_SHA256}" | sha256sum --check --status
 
 # Legal files are also embedded in META-INF/ inside gridgrind.jar.
 # Copying them to the image filesystem makes them discoverable without unpacking the JAR.

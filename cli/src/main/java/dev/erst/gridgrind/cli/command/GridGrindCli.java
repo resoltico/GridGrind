@@ -41,7 +41,6 @@ public final class GridGrindCli {
     this.executionCommands =
         new RunCommand(
             GridGrindRequestExecutor.requireNonNull(requestExecutor),
-            GridGrindRequestDoctor.requireNonNull(requestDoctor),
             requestReader,
             this.responseWriter);
     this.doctorCommand = new DoctorCommand(requestDoctor, requestReader, this.responseWriter);

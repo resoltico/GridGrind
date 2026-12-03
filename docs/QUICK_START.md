@@ -48,7 +48,13 @@ workspace at its identical absolute path.
 This keeps absolute grant paths valid inside the container. Match the host uid/gid so output
 files remain caller-owned:
 
-    docker buildx build --load -t gridgrind-local .
+    ./gradlew :cli:shadowJar
+    stage="$(mktemp -d)"
+    material="$(python3 -B scripts/stage_container.py cli/build/libs/gridgrind.jar "$stage/runtime")"
+    docker buildx build --load -t gridgrind-local \
+      --build-arg "GRIDGRIND_VERSION=${material%% *}" \
+      --build-arg "GRIDGRIND_JAR_SHA256=${material#* }" "$stage/runtime"
+    rm -r "$stage"
     workspace="$(pwd)"
     docker run --rm --user "$(id -u):$(id -g)" -v "$workspace:$workspace" -w "$workspace" gridgrind-local help
 

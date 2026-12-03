@@ -80,6 +80,36 @@ class ExcelDeterministicWorkbookArtifactSupportTest {
     }
   }
 
+  @Test
+  void duplicateZipEntriesFailDuringOutputAndLeaveOriginalAndScratchIntact() throws IOException {
+    Path workspace =
+        ManagedTempFiles.createManagedTempDirectory("gridgrind-duplicate-zip-workspace-");
+    Path source = workspace.resolve("duplicate.xlsx");
+    try (var out = new org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream(source)) {
+      writeZipEntry(out, "first");
+      writeZipEntry(out, "second");
+    }
+    byte[] original = Files.readAllBytes(source);
+    var failure =
+        assertThrows(
+            java.util.zip.ZipException.class,
+            () -> WorkbookNormalization.normalizeWorkbookPackage(source));
+    assertEquals("duplicate entry: metadata.txt", failure.getMessage());
+    assertArrayEquals(original, Files.readAllBytes(source));
+    try (var entries = Files.list(workspace)) {
+      assertEquals(java.util.List.of(source), entries.toList());
+    }
+  }
+
+  private static void writeZipEntry(
+      org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream output, String value)
+      throws IOException {
+    output.putArchiveEntry(
+        new org.apache.commons.compress.archivers.zip.ZipArchiveEntry("metadata.txt"));
+    output.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    output.closeArchiveEntry();
+  }
+
   private static void writePackageFixture(
       Path workbookPath, byte[] storedBytes, byte[] deflatedBytes) throws IOException {
     try (ZipOutputStream outputStream = new ZipOutputStream(Files.newOutputStream(workbookPath))) {

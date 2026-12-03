@@ -3,7 +3,7 @@
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :dependencies --write-locks
 biz.aQute.bnd:biz.aQute.bnd.annotation:7.5.0=fuzzCompileClasspath
-com.fasterxml.jackson.core:jackson-annotations:2.23=fuzzCompileClasspath,fuzzRuntimeClasspath
+com.fasterxml.jackson.core:jackson-annotations:2.23=fuzzCompileClasspath,fuzzRuntimeClasspath,referenceToolingCompileClasspath,referenceToolingRuntimeClasspath
 com.fasterxml.jackson.core:jackson-core:2.23.0=fuzzCompileClasspath,fuzzRuntimeClasspath
 com.fasterxml.jackson.core:jackson-databind:2.23.0=fuzzCompileClasspath,fuzzRuntimeClasspath
 com.fasterxml.jackson:jackson-bom:2.23.0=fuzzCompileClasspath,fuzzRuntimeClasspath
@@ -60,7 +60,7 @@ org.ow2.asm:asm-commons:9.11.1=fuzzCompileClasspath,fuzzRuntimeClasspath,jacocoA
 org.ow2.asm:asm-tree:9.11.1=fuzzCompileClasspath,fuzzRuntimeClasspath,jacocoAnt
 org.ow2.asm:asm:9.11.1=fuzzCompileClasspath,fuzzRuntimeClasspath,jacocoAnt
 org.slf4j:slf4j-api:2.0.20=fuzzCompileClasspath,fuzzRuntimeClasspath
-tools.jackson.core:jackson-core:3.3.0=fuzzCompileClasspath,fuzzRuntimeClasspath
-tools.jackson.core:jackson-databind:3.3.0=fuzzCompileClasspath,fuzzRuntimeClasspath
-tools.jackson:jackson-bom:3.3.0=fuzzCompileClasspath,fuzzRuntimeClasspath
-empty=annotationProcessor,compileClasspath,fuzzAnnotationProcessor,fuzzOoxmlNativeCompile,fuzzPoiNativeCompile,runtimeClasspath,testAnnotationProcessor,testCompileClasspath,testRuntimeClasspath
+tools.jackson.core:jackson-core:3.3.0=fuzzCompileClasspath,fuzzRuntimeClasspath,referenceToolingCompileClasspath,referenceToolingRuntimeClasspath
+tools.jackson.core:jackson-databind:3.3.0=fuzzCompileClasspath,fuzzRuntimeClasspath,referenceToolingCompileClasspath,referenceToolingRuntimeClasspath
+tools.jackson:jackson-bom:3.3.0=fuzzCompileClasspath,fuzzRuntimeClasspath,referenceToolingCompileClasspath,referenceToolingRuntimeClasspath
+empty=annotationProcessor,compileClasspath,fuzzAnnotationProcessor,fuzzOoxmlNativeCompile,fuzzPoiNativeCompile,referenceToolingAnnotationProcessor,runtimeClasspath,testAnnotationProcessor,testCompileClasspath,testRuntimeClasspath

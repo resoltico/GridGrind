@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.bootstrap;
 
+import dev.erst.gridgrind.engine.api.GridGrindAdmission;
 import dev.erst.gridgrind.engine.api.GridGrindEngine;
 import dev.erst.gridgrind.engine.api.GridGrindPayloadOpener;
 import dev.erst.gridgrind.engine.api.GridGrindProgressSink;
@@ -17,6 +18,7 @@ final class NativeProviderLoader extends ClassLoader {
   private static final String PREFIX = "META-INF/gridgrind/native-provider/";
   private static final Set<String> SHARED =
       Set.of(
+          GridGrindAdmission.class.getName(),
           GridGrindRequestExecutor.class.getName(),
           GridGrindRequestDoctor.class.getName(),
           GridGrindRequestInputs.class.getName(),

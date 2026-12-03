@@ -109,12 +109,19 @@ jobs:
           fi
           changed=$(git diff --name-only "$base" "${{ github.sha }}" -- \
             '.devcontainer' \
+            '.github/workflows/ci.yml' \
             '.github/actions/setup-temurin' \
             'scripts/verify-managed-jdk.py' \
             'Dockerfile' \
             'release/container-runtime.properties' \
             '.dockerignore' \
             'scripts/lib/common.sh' \
+            'scripts/stage_container.py' \
+            'scripts/release_candidate.py' \
+            'cli/build.gradle.kts' \
+            'build.gradle.kts' \
+            'settings.gradle.kts' \
+            'gradle' \
             'cli/src/test/java/dev/erst/gridgrind/cli/golden/DevcontainerTest.java' \
             'cli/src/test/java/dev/erst/gridgrind/cli/golden/DockerFixture.java' \
             'scripts/devcontainer-prepare-user-home.sh')

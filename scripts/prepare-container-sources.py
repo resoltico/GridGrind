@@ -19,6 +19,8 @@ from urllib.parse import urlparse
 import urllib.request
 import uuid
 
+from stage_container import CORRESPONDING_INPUTS
+
 
 ASSET_LIMIT = 2 * 1024**3 - 1
 INDEX_LIMIT = 256 * 1024**2
@@ -30,11 +32,7 @@ MANIFEST_MEDIA_TYPES = {
     "application/vnd.oci.image.manifest.v1+json",
     "application/vnd.docker.distribution.manifest.v2+json",
 }
-BUILD_INPUTS = (
-    "Dockerfile", "release/container-runtime.properties", "scripts/prepare-container-sources.py",
-    "LICENSE", "PROJECT-NOTICE.md", "LICENSE-COMMERCIAL.md", "NOTICE", "PATENTS.md",
-    "LICENSE-APACHE-2.0", "LICENSE-BSD-2-CLAUSE", "LICENSE-BSD-3-CLAUSE",
-)
+
 
 
 def require(condition, message):
@@ -133,7 +131,7 @@ def write_archive(content, archive, version):
 
 def copy_build_inputs(repository, content):
     records = []
-    for name in BUILD_INPUTS:
+    for name in CORRESPONDING_INPUTS:
         source = repository / name
         require(source.is_file(), "Missing container build source: " + name)
         target = content / "gridgrind-build" / name
@@ -472,7 +470,7 @@ def prepare(args):
             "and component license notices are inside the source archives. No rebuilding is claimed here.\n"
             "vendor/ contains the unchanged complete vendor source and build archives identified in the manifest;\n"
             "its source, native code, build scripts and licenses retain their upstream terms.\n"
-            "gridgrind-build/ contains the exact image Dockerfile, runtime pins and source collector,\n"
+            "gridgrind-build/ contains the exact image Dockerfile, runtime pins, staging tool and source collector,\n"
             "with their hashes in manifest.json. Original GridGrind files use AGPL-3.0-only; LICENSE,\n"
             "PROJECT-NOTICE.md and NOTICE preserve scope, attribution and source-delivery information.\n"
             f"The separate gridgrind-{args.version}-sources.tar.gz archive retains the exact frozen owned\n"
