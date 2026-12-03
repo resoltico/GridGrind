@@ -414,6 +414,29 @@ class InspectionReportTest(unittest.TestCase):
             oci.check_sbom(returned,[{'group':'dev.erst.gridgrind','artifact':'native-provider','version':'0.78.0'}])
 
 
+class PortableLanePreflightTest(unittest.TestCase):
+    def test_candidate_rejects_skipped_portable_tests_before_artifact_assembly(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.chdir(temporary):
+            delivery.WORK.mkdir(parents=True)
+            c.write_json(delivery.WORK/'identity.json', {'version': '0.79.0'})
+            for lane in delivery.DETERMINISTIC_LANES:
+                path = Path(lane)
+                path.mkdir(parents=True)
+                (path/'TEST-fixture.xml').write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>')
+            engine_tests = Path('engine/build/test-results/test/TEST-fixture.xml')
+            engine_tests.write_text('<testsuite tests="1" failures="0" errors="0" skipped="1"/>')
+            with mock.patch.object(delivery, 'copy_file') as stage_artifact:
+                with self.assertRaisesRegex(c.CandidateError, 'portable test lane: engine/build/test-results/test'):
+                    delivery.assemble(None, None)
+                stage_artifact.assert_not_called()
+                self.assertFalse(delivery.DELIVERY.exists())
+
+            engine_tests.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>')
+            with mock.patch.object(delivery, 'copy_file', side_effect=RuntimeError('artifact staging reached')):
+                with self.assertRaisesRegex(RuntimeError, 'artifact staging reached'):
+                    delivery.assemble(None, None)
+
+
 class RuntimeImageReferenceTest(unittest.TestCase):
     def test_same_operational_index_is_used_for_both_platforms_not_selected_ids(self):
         from types import SimpleNamespace

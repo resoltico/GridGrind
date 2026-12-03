@@ -24,6 +24,21 @@ WORK = Path('build/release-work')
 DELIVERY = Path('build/release-candidate')
 PREFIX = 'META-INF/gridgrind/native-provider/'
 
+DETERMINISTIC_LANES = (
+    'build/test-results/fuzzReplay',
+    'core/build/test-results/test',
+    'json/build/test-results/test',
+    'engine/build/test-results/test',
+    'engine/build/test-results/parityTest',
+    'engine/build/test-results/publicNativeTest',
+    'engine/build/test-results/publicNativeLifetimeTest',
+    'cli/build/test-results/test',
+    'cli/build/test-results/documentationTest',
+    'architecture-tests/build/test-results/test',
+    'architecture-tests/build/test-results/architectureTest',
+    'gradle/build-logic/build/test-results/test',
+)
+
 
 def begin(version, source):
     repo = os.environ['GITHUB_REPOSITORY']; token = os.environ['GH_TOKEN']; api = Github(repo, token)
@@ -76,7 +91,7 @@ def xml_counts(root):
     for file in files:
         tree = ET.parse(file).getroot()
         for key in row: row[key] += int(tree.attrib.get(key, 0))
-    require(row['tests'] > 0 and row['failures'] == row['errors'] == row['skipped'] == 0, 'Empty/failed/skipped portable test lane')
+    require(row['tests'] > 0 and row['failures'] == row['errors'] == row['skipped'] == 0, 'Empty/failed/skipped portable test lane: ' + str(root))
     return row
 
 
@@ -306,6 +321,9 @@ def verify_runtime_images(value, runtime, jar_sha):
 def assemble(component_file, component_files):
     value = read_json(WORK/'identity.json'); version = value['version']
     require(not DELIVERY.exists(), 'Delivery staging must be absent')
+    # Refuse unusable portable evidence before building and testing OCI images.
+    for lane in DETERMINISTIC_LANES:
+        xml_counts(lane)
     assets = DELIVERY/'assets'; assets.mkdir(parents=True)
     for source, name in [(Path('cli/build/libs/gridgrind.jar'), 'gridgrind.jar'),
                          (Path('cli/build/distributions')/('gridgrind-'+version+'.zip'), 'gridgrind-'+version+'.zip'),
@@ -390,13 +408,10 @@ def assemble(component_file, component_files):
 def seal():
     value = read_json(WORK/'identity.json')
     evidence = DELIVERY/'evidence'; evidence.mkdir(exist_ok=True)
-    lanes = ['build/test-results/fuzzReplay', 'core/build/test-results/test', 'json/build/test-results/test',
-             'engine/build/test-results/test', 'engine/build/test-results/parityTest', 'engine/build/test-results/publicNativeTest',
-             'engine/build/test-results/publicNativeLifetimeTest', 'cli/build/test-results/test', 'cli/build/test-results/documentationTest',
-             'architecture-tests/build/test-results/test', 'architecture-tests/build/test-results/architectureTest', 'gradle/build-logic/build/test-results/test']
+
     totals = {k: 0 for k in ('tests','failures','errors','skipped')}
     with tarfile.open(evidence/'deterministic-results.tar.gz', 'w:gz') as archive:
-        for lane in lanes:
+        for lane in DETERMINISTIC_LANES:
             counts = xml_counts(lane)
             for key in totals: totals[key] += counts[key]
             for file in sorted(Path(lane).glob('TEST-*.xml')): archive.add(file, arcname=file.as_posix())

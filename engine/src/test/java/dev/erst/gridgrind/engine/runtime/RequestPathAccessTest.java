@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,7 +15,9 @@ import dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactWriteDisposition;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Direct behavioral coverage for request-owned no-follow path capabilities. */
@@ -340,23 +343,61 @@ class RequestPathAccessTest {
     }
   }
 
-  @Test
-  void nativeAliasesReuseOneImmutableSnapshotAndDetectExistingOutputCollisions() throws Exception {
+  @TestFactory
+  DynamicTest alternateSpellingsShareSnapshotAndOutputIdentityOnlyWhenTheHostResolvesThem()
+      throws Exception {
     Path source = Files.write(executionRoot.resolve("source.txt"), new byte[] {1, 2});
-    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(executionRoot.resolve("SOURCE.TXT")));
-    try (RequestPathAccess access = requestPathAccess()) {
-      Path first = access.materializeRead("SOURCE.TXT", "cell text", "gridgrind-test-", ".txt");
-      assertEquals(
-          first, access.materializeRead("source.txt", "cell text", "gridgrind-test-", ".txt"));
-      assertEquals(1, access.materializedReadIdentities().size());
-      assertThrows(
-          OutputPathAlreadyExistsException.class,
-          () ->
-              access.prepareOutput(
-                  "SOURCE.TXT", "persistence", WorkbookArtifactWriteDisposition.CREATE_NEW));
-      Files.delete(source);
-      assertEquals(first, access.materializedReadPath("SOURCE.TXT"));
-    }
+    Path alias = executionRoot.resolve("SOURCE.TXT");
+    boolean hostResolvesAlias = Files.exists(alias);
+    return NativePathCase.select(
+        new NativePathCase(
+            hostResolvesAlias,
+            "a native alias shares the immutable snapshot and collides",
+            () -> {
+              try (RequestPathAccess access = requestPathAccess()) {
+                Path snapshot =
+                    access.materializeRead("source.txt", "cell text", "gridgrind-test-", ".txt");
+                assertEquals(
+                    snapshot,
+                    access.materializeRead("SOURCE.TXT", "cell text", "gridgrind-test-", ".txt"));
+                assertThrows(
+                    OutputPathAlreadyExistsException.class,
+                    () ->
+                        access.prepareOutput(
+                            "SOURCE.TXT",
+                            "persistence",
+                            WorkbookArtifactWriteDisposition.CREATE_NEW));
+                assertImmutableSnapshot(access, source, snapshot, "SOURCE.TXT");
+              }
+            }),
+        new NativePathCase(
+            !hostResolvesAlias,
+            "an absent spelling has distinct read and write authority",
+            () -> {
+              try (RequestPathAccess access = requestPathAccess()) {
+                Path snapshot =
+                    access.materializeRead("source.txt", "cell text", "gridgrind-test-", ".txt");
+                assertThrows(
+                    ExecutionAuthorityDeniedException.class,
+                    () ->
+                        access.materializeRead(
+                            "SOURCE.TXT", "cell text", "gridgrind-test-", ".txt"));
+                access.prepareOutput(
+                    "SOURCE.TXT", "persistence", WorkbookArtifactWriteDisposition.CREATE_NEW);
+                assertEquals(alias, access.outputPath());
+                assertFalse(Files.exists(alias));
+                assertImmutableSnapshot(access, source, snapshot, "source.txt");
+              }
+            }));
+  }
+
+  private static void assertImmutableSnapshot(
+      RequestPathAccess access, Path source, Path snapshot, String spelling)
+      throws java.io.IOException {
+    assertEquals(1, access.materializedReadIdentities().size());
+    Files.delete(source);
+    assertEquals(snapshot, access.materializedReadPath(spelling));
+    assertArrayEquals(new byte[] {1, 2}, Files.readAllBytes(snapshot));
   }
 
   private RequestPathAccess requestPathAccess(Path... additionalReadable)
