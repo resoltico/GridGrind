@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -341,21 +342,35 @@ class RequestPathAccessTest {
   }
 
   @Test
-  void nativeAliasesReuseOneImmutableSnapshotAndDetectExistingOutputCollisions() throws Exception {
+  void alternateSpellingsShareSnapshotAndOutputIdentityOnlyWhenTheHostResolvesThem()
+      throws Exception {
     Path source = Files.write(executionRoot.resolve("source.txt"), new byte[] {1, 2});
-    org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(executionRoot.resolve("SOURCE.TXT")));
+    Path alias = executionRoot.resolve("SOURCE.TXT");
     try (RequestPathAccess access = requestPathAccess()) {
-      Path first = access.materializeRead("SOURCE.TXT", "cell text", "gridgrind-test-", ".txt");
-      assertEquals(
-          first, access.materializeRead("source.txt", "cell text", "gridgrind-test-", ".txt"));
+      Path snapshot = access.materializeRead("source.txt", "cell text", "gridgrind-test-", ".txt");
+      boolean hostResolvesAlias = Files.exists(alias);
+      if (hostResolvesAlias) {
+        assertEquals(
+            snapshot, access.materializeRead("SOURCE.TXT", "cell text", "gridgrind-test-", ".txt"));
+        assertThrows(
+            OutputPathAlreadyExistsException.class,
+            () ->
+                access.prepareOutput(
+                    "SOURCE.TXT", "persistence", WorkbookArtifactWriteDisposition.CREATE_NEW));
+      } else {
+        assertThrows(
+            ExecutionAuthorityDeniedException.class,
+            () -> access.materializeRead("SOURCE.TXT", "cell text", "gridgrind-test-", ".txt"));
+        access.prepareOutput(
+            "SOURCE.TXT", "persistence", WorkbookArtifactWriteDisposition.CREATE_NEW);
+        assertEquals(alias, access.outputPath());
+        assertFalse(Files.exists(alias));
+      }
       assertEquals(1, access.materializedReadIdentities().size());
-      assertThrows(
-          OutputPathAlreadyExistsException.class,
-          () ->
-              access.prepareOutput(
-                  "SOURCE.TXT", "persistence", WorkbookArtifactWriteDisposition.CREATE_NEW));
       Files.delete(source);
-      assertEquals(first, access.materializedReadPath("SOURCE.TXT"));
+      assertEquals(
+          snapshot, access.materializedReadPath(hostResolvesAlias ? "SOURCE.TXT" : "source.txt"));
+      assertArrayEquals(new byte[] {1, 2}, Files.readAllBytes(snapshot));
     }
   }
 
