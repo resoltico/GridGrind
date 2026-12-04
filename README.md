@@ -7,14 +7,14 @@ factual results, assertions and execution evidence.
 ## Install or try GridGrind
 
 **Apple Silicon macOS 15+**. Download and verify the matching `0.79.0` installer and
-archive using the [macOS installation guide](docs/PORTABLE_MACOS.md). From the download
-directory, run:
+archive using the [macOS installation guide](docs/PORTABLE_MACOS.md). Run the command from
+the download directory.
 
 ```sh
 mkdir -p "$HOME/.local/bin" && /bin/sh ./install-gridgrind-macos-arm64.sh --archive ./gridgrind-0.79.0-macos-arm64.tar.gz
 ```
 
-**Linux x64 and ARM64**. Try the published release with Docker:
+**Linux x64 and ARM64**. Try the published release with Docker.
 
 ```sh
 docker run --rm ghcr.io/resoltico/gridgrind:0.79.0 help
