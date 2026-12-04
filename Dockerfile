@@ -16,9 +16,25 @@ RUN set -eu; \
 
 # Keep the acquisition helper in the recipe retained with the image sources.
 FROM java-base AS snapshot-tools
-COPY --chmod=0755 <<'SNAPSHOT_APT' /apt-snapshot
+RUN set -eu; \
+    . /usr/share/gridgrind/container-runtime.properties; \
+    case "$(dpkg --print-architecture)" in \
+        amd64) pool=https://archive.ubuntu.com/ubuntu/ ;; \
+        arm64) pool=https://ports.ubuntu.com/ubuntu-ports/ ;; \
+        *) exit 1 ;; \
+    esac; \
+    mkdir -p /snapshot-build; \
+    printf '%s\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' \
+        "$pool" "$UBUNTU_SNAPSHOT" > /snapshot-build/mirrors; \
+    sed 's@^URIs:.*$@URIs: mirror+file:/snapshot-build/mirrors@' \
+        /etc/apt/sources.list.d/ubuntu.sources > /snapshot-build/snapshot.sources; \
+    printf 'Dir::Etc::sourcelist "/snapshot-build/snapshot.sources";\nDir::Etc::sourceparts "/dev/null";\n' \
+        > /snapshot-build/apt.conf
+
+COPY --chmod=0755 <<'SNAPSHOT_APT' /snapshot-build/apt-snapshot
 #!/bin/sh
 set -eu
+export APT_CONFIG=/snapshot-build/apt.conf
 
 acquire() {
     for delay in 0 5 15; do
@@ -56,17 +72,17 @@ SNAPSHOT_APT
 
 # The source companion reads ubuntu.sources and fetches source indexes separately.
 FROM java-base AS package-indexes
-RUN --mount=type=bind,from=snapshot-tools,source=/apt-snapshot,target=/apt-snapshot \
-    /apt-snapshot update
+RUN --mount=type=bind,from=snapshot-tools,source=/snapshot-build,target=/snapshot-build \
+    /snapshot-build/apt-snapshot update
 
 # Mount the same binary indexes for every install without adding them to either image.
 FROM java-base AS java-runtime
 RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
-    --mount=type=bind,from=snapshot-tools,source=/apt-snapshot,target=/apt-snapshot \
+    --mount=type=bind,from=snapshot-tools,source=/snapshot-build,target=/snapshot-build \
     set -eu; \
     export DEBIAN_FRONTEND=noninteractive; \
-    /apt-snapshot upgrade --no-install-recommends -y; \
-    /apt-snapshot install --no-install-recommends -y fonts-dejavu-core; \
+    /snapshot-build/apt-snapshot upgrade --no-install-recommends -y; \
+    /snapshot-build/apt-snapshot install --no-install-recommends -y fonts-dejavu-core; \
     fc-cache -f >/dev/null
 
 # Default locale is explicit because formatted values are observable workbook facts.
@@ -79,9 +95,9 @@ CMD []
 FROM java-runtime AS contributor
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
-    --mount=type=bind,from=snapshot-tools,source=/apt-snapshot,target=/apt-snapshot \
+    --mount=type=bind,from=snapshot-tools,source=/snapshot-build,target=/snapshot-build \
     export DEBIAN_FRONTEND=noninteractive \
-    && /apt-snapshot install -y --no-install-recommends \
+    && /snapshot-build/apt-snapshot install -y --no-install-recommends \
         ca-certificates curl git gh gnupg jq less lsof procps python3 shellcheck sudo unzip zip \
     && if getent passwd 1000 >/dev/null; then userdel --remove "$(getent passwd 1000 | cut -d: -f1)"; fi \
     && useradd --create-home --uid 1000 --shell /bin/bash vscode \

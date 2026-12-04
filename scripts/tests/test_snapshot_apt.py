@@ -48,7 +48,7 @@ class SnapshotAptTest(unittest.TestCase):
     def run_helper(self, scenario, *arguments):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            shell = DOCKERFILE.read_text().split("<<'SNAPSHOT_APT' /apt-snapshot\n", 1)[1]
+            shell = DOCKERFILE.read_text().split("<<'SNAPSHOT_APT' /snapshot-build/apt-snapshot\n", 1)[1]
             helper = root / "apt-snapshot"
             helper.write_text(shell.split("\nSNAPSHOT_APT\n", 1)[0] + "\n")
             for name, body in {

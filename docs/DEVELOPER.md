@@ -71,10 +71,13 @@ their diagnostic reports for seven days. Advisory mutation starts with absent re
 disables task-output and configuration caching. It checks that both modules produced PIT XML,
 and retains its console log and available reports for 30 days.
 
-Container builds retry APT index and package downloads from the pinned Ubuntu snapshot.
-Each package transaction starts with an empty private archive directory. Retries reuse files
-downloaded and authenticated by APT during the transaction. Once acquisition succeeds, APT
-installs from that directory with downloads disabled. A sustained outage fails the build.
+Container builds acquire repository indexes only from the pinned Ubuntu snapshot. APT can
+fetch the exact binary archives from the regular Ubuntu archive and checks them against the
+signed snapshot indexes. It can retry missing downloads from the snapshot when an archive no
+longer has the pinned bytes. Each package transaction starts with an empty private archive
+directory. APT reuses authenticated downloads across attempts and installs from that directory
+with downloads disabled. The temporary mirror configuration stays in the build. The source
+companion uses the signed snapshot configuration retained in the image.
 
 For optional workflow linting, actionlint 1.7.12 reports the GitHub-hosted `ubuntu-26.04` label
 as unknown. Follow [upstream runner-label support](https://github.com/rhysd/actionlint/issues/682).
