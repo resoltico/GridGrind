@@ -22,7 +22,7 @@ jobs:
   windows-probes:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +39,7 @@ jobs:
         with:
           go-version-file: release/portable-windows/archive/go.mod
           cache: false
-      - name: Test strict Windows ZIP and PE verification
+      - name: Check native Windows Go architecture
         shell: pwsh
         working-directory: release/portable-windows/archive
         env:
@@ -48,11 +48,11 @@ jobs:
           if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_ARCH) {
             throw 'The Go toolchain must match the native Windows runner.'
           }
-          go test -count=1 -v ./...
-          exit $LASTEXITCODE
-      - name: Exercise held-handle and publication primitives on local NTFS
+      - name: Exercise the offline installer and filesystem primitives on local NTFS
         shell: pwsh
         working-directory: release/windows-probes
+        env:
+          GOPROXY: https://proxy.golang.org|direct
         run: |
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
           $drive = $env:SystemDrive.TrimEnd(':')
@@ -65,8 +65,21 @@ jobs:
           $env:TEMP = $probeRoot
           $env:TMP = $probeRoot
           try {
-            go test -count=1 -v ./...
+            go -C ../portable-windows/archive test -count=1 -skip '^TestSealedWorkbook$' -v ./...
             $result = $LASTEXITCODE
+            if ($result -eq 0) {
+              go test -count=1 -v ./...
+              $result = $LASTEXITCODE
+            }
+            if ($result -eq 0) {
+              Push-Location ../portable-windows/archive
+              try {
+                python qualify_workbook.py
+                $result = $LASTEXITCODE
+              } finally {
+                Pop-Location
+              }
+            }
           } finally {
             Remove-Item -LiteralPath $probeRoot -Recurse -Force
           }

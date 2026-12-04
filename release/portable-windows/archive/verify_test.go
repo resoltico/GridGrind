@@ -154,7 +154,8 @@ func TestWindowsNamespaceAndMetadataRefusals(t *testing.T) {
 }
 
 func check(data []byte, machine uint16, expectedJar []byte) error {
-	return verifyArchive(bytes.NewReader(data), int64(len(data)), root, fmt.Sprintf("%x", sha256.Sum256(expectedJar)), machine)
+	_, err := inspectArchive(bytes.NewReader(data), int64(len(data)), root, fmt.Sprintf("%x", sha256.Sum256(expectedJar)), machine)
+	return err
 }
 
 func TestStructureAndIdentityRefusals(t *testing.T) {
