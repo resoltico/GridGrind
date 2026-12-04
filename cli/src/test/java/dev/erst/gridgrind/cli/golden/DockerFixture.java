@@ -171,7 +171,8 @@ final class DockerFixture implements AutoCloseable {
 
   void build(Path context, List<String> options) throws java.io.IOException, InterruptedException {
     if (!ownsImage) throw new IllegalStateException("Cannot rebuild an externally owned image");
-    List<String> arguments = new ArrayList<>(List.of("buildx", "build", "--load", "--tag", image));
+    List<String> arguments =
+        new ArrayList<>(List.of("buildx", "build", "--progress=plain", "--load", "--tag", image));
     arguments.addAll(options);
     arguments.add(context.toString());
     assertSuccess(command(900, arguments.toArray(String[]::new)));
