@@ -80,6 +80,15 @@ vendor source and desktop policy evidence. The hosted probe workflow checks the 
 Win32 primitives on Windows Server x64 and Windows 11 ARM64. Windows 11 x64 desktop policy
 still requires workstation evidence.
 
+A qualification build can also seal one offline archive into the native executable. Set the Go
+linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
+`archiveSha256`, and `jarSha256` from the exact retained package. Run the resulting native
+executable with `install -archive ZIP -install-dir PARENT`. Use an existing local NTFS parent
+owned by the current account and granting access only to that account, SYSTEM, or Administrators.
+The installer publishes a fresh version directory without replacing an existing entry and prints
+its launcher path. This trial entry point covers offline installation only. Updating, uninstalling,
+desktop policy, and file-backed workbook support remain release qualification requirements.
+
 Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
 
 Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.

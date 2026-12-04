@@ -199,17 +199,17 @@ func verifyPE(file *zip.File, machine uint16, library bool) error {
 	return nil
 }
 
-func verifyArchive(source io.ReaderAt, size int64, root, jarSHA string, machine uint16) error {
+func inspectArchive(source io.ReaderAt, size int64, root, jarSHA string, machine uint16) (*zip.Reader, error) {
 	central, length, count, err := directoryEnvelope(source, size)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	reader, err := zip.NewReader(source, size)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(reader.File) != count {
-		return fmt.Errorf("ZIP directory entry count differs")
+		return nil, fmt.Errorf("ZIP directory entry count differs")
 	}
 	entries := make(map[string]*zip.File)
 	names := make(map[string]struct{})
@@ -219,15 +219,15 @@ func verifyArchive(source io.ReaderAt, size int64, root, jarSHA string, machine 
 		directory := strings.HasSuffix(item.Name, "/")
 		name, err := memberName(item.Name, root, directory)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		folded := strings.ToUpper(name)
 		if _, present := names[folded]; present {
-			return fmt.Errorf("duplicate or case-aliased ZIP member %q", name)
+			return nil, fmt.Errorf("duplicate or case-aliased ZIP member %q", name)
 		}
 		if (name == root && !directory) || (name != root &&
 			(entries[path.Dir(name)] == nil || !entries[path.Dir(name)].Mode().IsDir())) {
-			return fmt.Errorf("missing exact preceding ZIP directory parent for %q", name)
+			return nil, fmt.Errorf("missing exact preceding ZIP directory parent for %q", name)
 		}
 		mode := item.Mode() & fs.ModeType
 		unixKind := (item.ExternalAttrs >> 16) & 0o170000
@@ -239,11 +239,11 @@ func verifyArchive(source io.ReaderAt, size int64, root, jarSHA string, machine 
 				item.UncompressedSize64 != 0 || item.CompressedSize64 != 0)) ||
 			(!directory && (mode != 0 || unixKind != 0o100000 || (item.Method != zip.Store && item.Method != zip.Deflate))) ||
 			item.CompressedSize64 > maxArchive || item.UncompressedSize64 > maxArchive-total {
-			return fmt.Errorf("unsupported ZIP member metadata for %q", name)
+			return nil, fmt.Errorf("unsupported ZIP member metadata for %q", name)
 		}
 		data, err := memberOffset(source, item, cursor, central, central+directoryBytes)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		cursor = data + int64(item.CompressedSize64)
 		directoryBytes += centralSize + int64(len(item.Name))
@@ -252,23 +252,23 @@ func verifyArchive(source io.ReaderAt, size int64, root, jarSHA string, machine 
 		names[folded] = struct{}{}
 	}
 	if cursor != central || directoryBytes != length {
-		return fmt.Errorf("unexpected records outside ZIP members")
+		return nil, fmt.Errorf("unexpected records outside ZIP members")
 	}
 	jarName := root + "/lib/gridgrind.jar"
 	if entries[jarName] == nil || !entries[jarName].Mode().IsRegular() {
-		return fmt.Errorf("missing retained JAR")
+		return nil, fmt.Errorf("missing retained JAR")
 	}
 	for _, item := range reader.File {
 		offset, err := item.DataOffset()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		expected := ""
 		if item.Name == jarName {
 			expected = jarSHA
 		}
 		if err := verifyPayload(source, item, offset, expected); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, role := range []struct {
@@ -277,11 +277,11 @@ func verifyArchive(source io.ReaderAt, size int64, root, jarSHA string, machine 
 	}{{"bin/gridgrind.exe", false}, {"runtime/bin/java.exe", false}, {"runtime/bin/server/jvm.dll", true}} {
 		file := entries[root+"/"+role.name]
 		if file == nil || !file.Mode().IsRegular() {
-			return fmt.Errorf("missing Windows binary %q", role.name)
+			return nil, fmt.Errorf("missing Windows binary %q", role.name)
 		}
 		if err := verifyPE(file, machine, role.library); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return reader, nil
 }

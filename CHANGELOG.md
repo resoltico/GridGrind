@@ -9,6 +9,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Maintainers can build and verify Linux x64 and ARM64 portable packages with Temurin Java 27 from the retained release JAR. See the [portable build guide](docs/PORTABLE_BUILD.md).
 - Container builds use signed Ubuntu Snapshot indexes, can retrieve matching packages from the regular archive, and retry downloads before installation.
 - Maintainers can verify Windows ZIP structure, retained JAR bytes and PE architecture. Windows installation remains in [qualification](docs/PORTABLE_BUILD.md#windows-feasibility-probes).
+- Windows qualification builds can install a sealed offline ZIP into a private NTFS parent without replacing an existing version directory.
 
 ## [0.79.0] - 2026-12-03
 

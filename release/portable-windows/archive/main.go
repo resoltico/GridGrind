@@ -1,9 +1,11 @@
-// The Windows package verifier checks release bytes without installing them.
+// The Windows package tool verifies release bytes and installs sealed offline packages.
 package main
 
 import (
+	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -16,7 +18,27 @@ var (
 	digestPattern  = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
-func verifyFile(name string, size int64, version, archiveSHA, jarSHA string, machine uint16) error {
+type identity struct {
+	Target     string `json:"target"`
+	Version    string `json:"version"`
+	Bytes      int64  `json:"bytes"`
+	ArchiveSHA string `json:"archiveSha256"`
+	JarSHA     string `json:"jarSha256"`
+}
+
+// Supplied by the package producer after the archive has been frozen.
+var packagePins string
+
+func (i identity) machine() uint16 {
+	return map[string]uint16{"windows-x64": 0x8664, "windows-arm64": 0xaa64}[i.Target]
+}
+
+func (i identity) valid() bool {
+	return i.machine() != 0 && len(i.Version) <= 64 && versionPattern.MatchString(i.Version) &&
+		i.Bytes >= endSize && i.Bytes <= maxArchive && digestPattern.MatchString(i.ArchiveSHA) && digestPattern.MatchString(i.JarSHA)
+}
+
+func withVerifiedFile(name string, pins identity, use func(*zip.Reader) error) error {
 	input, err := os.Open(name)
 	if err != nil {
 		return err
@@ -26,29 +48,35 @@ func verifyFile(name string, size int64, version, archiveSHA, jarSHA string, mac
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || info.Size() != size {
-		return fmt.Errorf("archive must be a regular file of %d bytes", size)
+	if !info.Mode().IsRegular() || info.Size() != pins.Bytes {
+		return fmt.Errorf("archive must be a regular file of %d bytes", pins.Bytes)
 	}
 
-	frozen, err := os.CreateTemp("", "gridgrind-windows-archive-*")
+	frozen, err := newFrozenArchive()
 	if err != nil {
 		return err
 	}
-	defer os.Remove(frozen.Name())
 	defer frozen.Close()
 
 	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(frozen, hash), io.LimitReader(input, size+1))
+	n, err := io.Copy(io.MultiWriter(frozen, hash), io.LimitReader(input, pins.Bytes+1))
 	if err != nil {
 		return err
 	}
-	if n != size || hex.EncodeToString(hash.Sum(nil)) != archiveSHA {
+	if n != pins.Bytes || hex.EncodeToString(hash.Sum(nil)) != pins.ArchiveSHA {
 		return fmt.Errorf("archive length or SHA-256 differs")
 	}
-	return verifyArchive(frozen, size, "gridgrind-"+version, jarSHA, machine)
+	archive, err := inspectArchive(frozen, pins.Bytes, "gridgrind-"+pins.Version, pins.JarSHA, pins.machine())
+	if err != nil {
+		return err
+	}
+	return use(archive)
 }
 
 func run(args []string, output io.Writer) error {
+	if len(args) > 0 && args[0] == "install" {
+		return runInstall(args[1:], output)
+	}
 	flags := flag.NewFlagSet("verify-windows-archive", flag.ContinueOnError)
 	flags.SetOutput(output)
 	name := flags.String("archive", "", "path to the GridGrind Windows ZIP")
@@ -60,16 +88,40 @@ func run(args []string, output io.Writer) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	machine := map[string]uint16{"windows-x64": 0x8664, "windows-arm64": 0xaa64}[*target]
-	if flags.NArg() != 0 || *name == "" || machine == 0 || len(*version) > 64 || !versionPattern.MatchString(*version) ||
-		*size < endSize || *size > maxArchive || !digestPattern.MatchString(*archiveSHA) || !digestPattern.MatchString(*jarSHA) {
+	pins := identity{*target, *version, *size, *archiveSHA, *jarSHA}
+	if flags.NArg() != 0 || *name == "" || !pins.valid() {
 		return fmt.Errorf("expected an archive, Windows target, version, length and lowercase ZIP and JAR SHA-256 digests")
 	}
-	if err := verifyFile(*name, *size, *version, *archiveSHA, *jarSHA, machine); err != nil {
+	if err := withVerifiedFile(*name, pins, func(*zip.Reader) error { return nil }); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintf(output, "Verified GridGrind %s package transport for %s.\n", *version, *target)
 	return err
+}
+
+func runInstall(args []string, output io.Writer) error {
+	flags := flag.NewFlagSet("install", flag.ContinueOnError)
+	flags.SetOutput(output)
+	name := flags.String("archive", "", "path to the sealed offline Windows ZIP")
+	directory := flags.String("install-dir", "", "existing private local NTFS parent directory")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	var pins identity
+	if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() {
+		return fmt.Errorf("installer has no sealed Windows package identity")
+	}
+	if flags.NArg() != 0 || *name == "" || *directory == "" {
+		return fmt.Errorf("expected -archive and -install-dir")
+	}
+	return withVerifiedFile(*name, pins, func(archive *zip.Reader) error {
+		installed, err := installPackage(*directory, pins, archive)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(output, installed)
+		return err
+	})
 }
 
 func main() {

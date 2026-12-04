@@ -39,7 +39,7 @@ jobs:
         with:
           go-version-file: release/portable-windows/archive/go.mod
           cache: false
-      - name: Test strict Windows ZIP and PE verification
+      - name: Check native Windows Go architecture
         shell: pwsh
         working-directory: release/portable-windows/archive
         env:
@@ -48,9 +48,7 @@ jobs:
           if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_ARCH) {
             throw 'The Go toolchain must match the native Windows runner.'
           }
-          go test -count=1 -v ./...
-          exit $LASTEXITCODE
-      - name: Exercise held-handle and publication primitives on local NTFS
+      - name: Exercise the offline installer and filesystem primitives on local NTFS
         shell: pwsh
         working-directory: release/windows-probes
         run: |
@@ -65,8 +63,12 @@ jobs:
           $env:TEMP = $probeRoot
           $env:TMP = $probeRoot
           try {
-            go test -count=1 -v ./...
+            go -C ../portable-windows/archive test -count=1 -v ./...
             $result = $LASTEXITCODE
+            if ($result -eq 0) {
+              go test -count=1 -v ./...
+              $result = $LASTEXITCODE
+            }
           } finally {
             Remove-Item -LiteralPath $probeRoot -Recurse -Force
           }
