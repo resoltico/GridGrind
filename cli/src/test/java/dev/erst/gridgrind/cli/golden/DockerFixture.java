@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -169,13 +170,14 @@ final class DockerFixture implements AutoCloseable {
     return GoldenLauncher.runProcess(invocation, workspace, timeout);
   }
 
-  void build(Path context, List<String> options) throws java.io.IOException, InterruptedException {
+  void build(Path context, List<String> options, Duration timeout)
+      throws java.io.IOException, InterruptedException {
     if (!ownsImage) throw new IllegalStateException("Cannot rebuild an externally owned image");
     List<String> arguments =
         new ArrayList<>(List.of("buildx", "build", "--progress=plain", "--load", "--tag", image));
     arguments.addAll(options);
     arguments.add(context.toString());
-    assertSuccess(command(900, arguments.toArray(String[]::new)));
+    assertSuccess(command(timeout.toSeconds(), arguments.toArray(String[]::new)));
   }
 
   String createVolume() throws java.io.IOException, InterruptedException {

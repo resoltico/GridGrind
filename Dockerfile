@@ -39,7 +39,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
     export DEBIAN_FRONTEND=noninteractive \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl git gh gnupg jq less lsof procps python3 shellcheck sudo unzip zip >/dev/null \
+        ca-certificates curl git gh gnupg jq less lsof procps python3 shellcheck sudo unzip zip \
     && if getent passwd 1000 >/dev/null; then userdel --remove "$(getent passwd 1000 | cut -d: -f1)"; fi \
     && useradd --create-home --uid 1000 --shell /bin/bash vscode \
     && printf 'vscode ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/vscode \
