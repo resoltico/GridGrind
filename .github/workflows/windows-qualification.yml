@@ -1,0 +1,73 @@
+name: Windows qualification probes
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-qualification.yml'
+      - 'release/portable-windows/**'
+      - 'release/windows-probes/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-qualification.yml'
+      - 'release/portable-windows/**'
+      - 'release/windows-probes/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-probes:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows Server x64 probes
+            runner: windows-2025
+            arch: amd64
+          - name: Windows 11 ARM64 probes
+            runner: windows-11-arm
+            arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-windows/archive/go.mod
+          cache: false
+      - name: Test strict Windows ZIP and PE verification
+        shell: pwsh
+        working-directory: release/portable-windows/archive
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_ARCH) {
+            throw 'The Go toolchain must match the native Windows runner.'
+          }
+          go test -count=1 -v ./...
+          exit $LASTEXITCODE
+      - name: Exercise held-handle and publication primitives on local NTFS
+        shell: pwsh
+        working-directory: release/windows-probes
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+          $drive = $env:SystemDrive.TrimEnd(':')
+          $volume = Get-Volume -DriveLetter $drive
+          if ($volume.FileSystem -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') {
+            throw 'The Windows system drive must be local fixed NTFS.'
+          }
+          $probeRoot = Join-Path "$env:SystemDrive\" "gridgrind-probes-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $probeRoot | Out-Null
+          $env:TEMP = $probeRoot
+          $env:TMP = $probeRoot
+          try {
+            go test -count=1 -v ./...
+            $result = $LASTEXITCODE
+          } finally {
+            Remove-Item -LiteralPath $probeRoot -Recurse -Force
+          }
+          exit $result

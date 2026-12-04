@@ -65,6 +65,21 @@ Use `release_targets.py verify --assemble DIRECTORY` to run the join and assembl
 
 ## Windows feasibility probes
 
+The [Windows ZIP verifier](../release/portable-windows/archive) checks a candidate ZIP against
+its expected length, SHA-256, version, native target and retained JAR digest. Run it from that
+module with the pinned Go toolchain:
+
+```text
+go run . -archive <zip-path> -bytes <zip-length> -sha256 <zip-sha256> -version <version> -target windows-x64 -jar-sha256 <jar-sha256>
+```
+
+Use `windows-arm64` for ARM64. The verifier checks the GridGrind-produced ZIP layout, Windows
+member names, CRCs, archive boundaries, and PE architecture of the launcher and private JVM.
+It is a package transport check. The release join still requires native installer, workbook,
+vendor source and desktop policy evidence. The hosted probe workflow checks the transport and
+Win32 primitives on Windows Server x64 and Windows 11 ARM64. Windows 11 x64 desktop policy
+still requires workstation evidence.
+
 Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
 
 Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.
