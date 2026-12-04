@@ -6,19 +6,26 @@ FROM eclipse-temurin:27.0.1.1_4-jdk-resolute@sha256:3240edc68020ae7017f807988f1c
 
 COPY release/container-runtime.properties /usr/share/gridgrind/container-runtime.properties
 
-# Fixed Ubuntu indexes remain authenticated by the upstream archive keyring.
-# Upgrade inherited packages against the same snapshot used for additions and source collection.
+# Use the same signed snapshot for upgrades, additions and source collection.
 RUN set -eu; \
     . /usr/share/gridgrind/container-runtime.properties; \
     rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; \
+    rm -rf /var/lib/apt/lists/*; \
     printf 'Types: deb deb-src\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: resolute resolute-updates resolute-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\nCheck-Valid-Until: no\n' \
-        "$UBUNTU_SNAPSHOT" > /etc/apt/sources.list.d/ubuntu.sources; \
+        "$UBUNTU_SNAPSHOT" > /etc/apt/sources.list.d/ubuntu.sources
+
+# The source companion reads ubuntu.sources and fetches source indexes separately.
+FROM java-base AS package-indexes
+RUN apt-get -o Acquire::IndexTargets::deb-src::Sources::DefaultEnabled=false --error-on=any update
+
+# Mount the same binary indexes for every install without adding them to either image.
+FROM java-base AS java-runtime
+RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
+    set -eu; \
     export DEBIAN_FRONTEND=noninteractive; \
-    apt-get update >/dev/null; \
     apt-get upgrade --no-install-recommends -y >/dev/null; \
     apt-get install --no-install-recommends -y fonts-dejavu-core >/dev/null; \
-    fc-cache -f >/dev/null; \
-    rm -rf /var/lib/apt/lists/*
+    fc-cache -f >/dev/null
 
 # Default locale is explicit because formatted values are observable workbook facts.
 # Keep Temurin's installed truststore; its certificate-mutating shell entrypoint is
@@ -27,17 +34,16 @@ ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8 TZ=UTC
 ENTRYPOINT []
 CMD []
 
-FROM java-base AS contributor
+FROM java-runtime AS contributor
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-RUN export DEBIAN_FRONTEND=noninteractive \
-    && apt-get update >/dev/null \
+RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
+    export DEBIAN_FRONTEND=noninteractive \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl git gh gnupg jq less lsof procps python3 shellcheck sudo unzip zip >/dev/null \
     && if getent passwd 1000 >/dev/null; then userdel --remove "$(getent passwd 1000 | cut -d: -f1)"; fi \
     && useradd --create-home --uid 1000 --shell /bin/bash vscode \
     && printf 'vscode ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/vscode \
-    && chmod 0440 /etc/sudoers.d/vscode \
-    && rm -rf /var/lib/apt/lists/*
+    && chmod 0440 /etc/sudoers.d/vscode
 RUN set -eu; \
     . /usr/share/gridgrind/container-runtime.properties; \
     case "$(dpkg --print-architecture)" in \
@@ -59,7 +65,7 @@ USER vscode
 ENV HOME=/home/vscode
 WORKDIR /workspaces/gridgrind
 
-FROM java-base AS application
+FROM java-runtime AS application
 
 ARG GRIDGRIND_VERSION=unknown
 ARG GRIDGRIND_REVISION=unknown
