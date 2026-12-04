@@ -4,7 +4,25 @@ GridGrind is a Java 27 / Gradle engine for structured .xlsx automation. Author a
 workbook plan through JSON or the pure Java API, provide explicit host authority, and receive
 factual results, assertions and execution evidence.
 
-## Start
+## Install or try GridGrind
+
+**Apple Silicon macOS 15+**. Download and verify the matching `0.79.0` installer and
+archive using the [macOS installation guide](docs/PORTABLE_MACOS.md). From the download
+directory, run:
+
+```sh
+mkdir -p "$HOME/.local/bin" && /bin/sh ./install-gridgrind-macos-arm64.sh --archive ./gridgrind-0.79.0-macos-arm64.tar.gz
+```
+
+**Linux x64 and ARM64**. Try the published release with Docker:
+
+```sh
+docker run --rm ghcr.io/resoltico/gridgrind:0.79.0 help
+```
+
+**Windows x64 and ARM64**. Native installation is in [qualification](docs/PORTABLE_BUILD.md#windows-feasibility-probes).
+
+## Build from source
 
 Build with the pinned Eclipse Temurin 27 JDK selected by `JAVA_HOME` and `PATH`. Build,
 development and runtime share the same JDK; containers use its Ubuntu 26.04 image.
