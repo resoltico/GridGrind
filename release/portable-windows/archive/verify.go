@@ -155,15 +155,46 @@ func verifyPE(file *zip.File, machine uint16, library bool) error {
 	if _, err := io.CopyN(io.Discard, input, int64(offset)-64); err != nil {
 		return err
 	}
-	var header [26]byte
+	var header [24]byte
 	if _, err := io.ReadFull(input, header[:]); err != nil || string(header[:4]) != "PE\x00\x00" ||
-		binary.LittleEndian.Uint16(header[4:]) != machine || binary.LittleEndian.Uint16(header[20:]) < 2 ||
-		binary.LittleEndian.Uint16(header[24:]) != 0x20b {
+		binary.LittleEndian.Uint16(header[4:]) != machine {
 		return fmt.Errorf("unexpected PE architecture or format in %q", file.Name)
 	}
 	attributes := binary.LittleEndian.Uint16(header[22:])
 	if attributes&2 == 0 || (attributes&0x2000 != 0) != library {
 		return fmt.Errorf("unexpected PE executable type in %q", file.Name)
+	}
+	sections := int(binary.LittleEndian.Uint16(header[6:]))
+	optionalSize := int(binary.LittleEndian.Uint16(header[20:]))
+	if sections < 1 || sections > 96 || optionalSize < 112 || optionalSize > 4096 {
+		return fmt.Errorf("invalid PE optional header or section count in %q", file.Name)
+	}
+	optional := make([]byte, optionalSize)
+	if _, err := io.ReadFull(input, optional); err != nil || binary.LittleEndian.Uint16(optional) != 0x20b ||
+		binary.LittleEndian.Uint32(optional[108:]) > uint32((optionalSize-112)/8) {
+		return fmt.Errorf("invalid PE32+ optional header in %q", file.Name)
+	}
+	imageHeaders := uint64(binary.LittleEndian.Uint32(optional[60:]))
+	if imageHeaders < uint64(int(offset)+len(header)+optionalSize+40*sections) || imageHeaders > file.UncompressedSize64 {
+		return fmt.Errorf("invalid PE header length in %q", file.Name)
+	}
+	var section [40]byte
+	var hasData bool
+	for index := 0; index < sections; index++ {
+		if _, err := io.ReadFull(input, section[:]); err != nil {
+			return err
+		}
+		size := uint64(binary.LittleEndian.Uint32(section[16:]))
+		start := uint64(binary.LittleEndian.Uint32(section[20:]))
+		if size != 0 {
+			if start < imageHeaders || start+size > file.UncompressedSize64 {
+				return fmt.Errorf("invalid PE section extent in %q", file.Name)
+			}
+			hasData = true
+		}
+	}
+	if !hasData {
+		return fmt.Errorf("missing PE section data in %q", file.Name)
 	}
 	return nil
 }
@@ -200,8 +231,10 @@ func verifyArchive(source io.ReaderAt, size int64, root, jarSHA string, machine 
 		}
 		mode := item.Mode() & fs.ModeType
 		unixKind := (item.ExternalAttrs >> 16) & 0o170000
-		if item.Flags != 0 || item.ReaderVersion > 20 || len(item.Extra) != 0 || item.Comment != "" ||
-			item.CreatorVersion>>8 != 3 || (item.ExternalAttrs&0x10 != 0) != directory ||
+		dosAttributes := uint16(item.ExternalAttrs)
+		if item.Flags != 0 || item.ReaderVersion < 10 || item.ReaderVersion > 20 ||
+			(item.Method == zip.Deflate && item.ReaderVersion != 20) || len(item.Extra) != 0 || item.Comment != "" ||
+			item.CreatorVersion>>8 != 3 || dosAttributes&^0x10 != 0 || (dosAttributes == 0x10) != directory ||
 			(directory && (mode != fs.ModeDir || unixKind != 0o040000 || item.Method != zip.Store || item.CRC32 != 0 ||
 				item.UncompressedSize64 != 0 || item.CompressedSize64 != 0)) ||
 			(!directory && (mode != 0 || unixKind != 0o100000 || (item.Method != zip.Store && item.Method != zip.Deflate))) ||

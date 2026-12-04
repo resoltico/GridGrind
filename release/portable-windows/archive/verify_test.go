@@ -28,18 +28,22 @@ type archiveMember struct {
 }
 
 func peHeader(machine uint16, library bool) []byte {
-	data := make([]byte, 90)
+	data := make([]byte, 1024)
 	copy(data, "MZ")
 	binary.LittleEndian.PutUint32(data[60:], 64)
 	copy(data[64:], "PE\x00\x00")
 	binary.LittleEndian.PutUint16(data[68:], machine)
-	binary.LittleEndian.PutUint16(data[84:], 2)
+	binary.LittleEndian.PutUint16(data[70:], 1)
+	binary.LittleEndian.PutUint16(data[84:], 112)
 	characteristics := uint16(2)
 	if library {
 		characteristics |= 0x2000
 	}
 	binary.LittleEndian.PutUint16(data[86:], characteristics)
 	binary.LittleEndian.PutUint16(data[88:], 0x20b)
+	binary.LittleEndian.PutUint32(data[148:], 512)
+	binary.LittleEndian.PutUint32(data[216:], 512)
+	binary.LittleEndian.PutUint32(data[220:], 512)
 	return data
 }
 
@@ -168,6 +172,19 @@ func TestStructureAndIdentityRefusals(t *testing.T) {
 			data[central+34] = 1
 			return data
 		}},
+		{"unsupported ZIP member metadata", func(data []byte) []byte {
+			central := int(binary.LittleEndian.Uint32(data[len(data)-6:]))
+			file := central + centralSize + len(root+"/") + centralSize + len(root+"/bin/")
+			data[file+39] |= 4 // Windows reparse point attribute.
+			return data
+		}},
+		{"unsupported ZIP member metadata", func(data []byte) []byte {
+			central := int(binary.LittleEndian.Uint32(data[len(data)-6:]))
+			file := central + centralSize + len(root+"/") + centralSize + len(root+"/bin/")
+			data[file+6] = 10
+			data[int(binary.LittleEndian.Uint32(data[file+42:]))+4] = 10
+			return data
+		}},
 	} {
 		t.Run(example.want, func(t *testing.T) {
 			data := example.mutate(zipBytes(t, packageMembers(0x8664)))
@@ -182,5 +199,10 @@ func TestStructureAndIdentityRefusals(t *testing.T) {
 	}
 	if err := check(data, 0x8664, []byte("different retained JAR")); err == nil || !strings.Contains(err.Error(), "retained JAR SHA-256") {
 		t.Fatalf("wrong JAR digest returned %v", err)
+	}
+	members := packageMembers(0x8664)
+	members[2].data = members[2].data[:90]
+	if err := check(zipBytes(t, members), 0x8664, jar); err == nil || !strings.Contains(err.Error(), "PE32+ optional header") {
+		t.Fatalf("truncated PE returned %v", err)
 	}
 }

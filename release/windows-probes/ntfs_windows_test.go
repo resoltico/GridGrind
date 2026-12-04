@@ -2,6 +2,7 @@
 package ntfs_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,6 +59,10 @@ type renameInfo struct {
 	name            [256]uint16
 }
 
+type ntStatus uint32
+
+func (status ntStatus) Error() string { return fmt.Sprintf("NTSTATUS 0x%08x", uint32(status)) }
+
 func openRelative(parent syscall.Handle, name string, access, kind uint32) (syscall.Handle, error) {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `\/: `) ||
 		strings.HasSuffix(name, ".") {
@@ -105,7 +110,7 @@ func renameAbsent(source, parent syscall.Handle, name string) error {
 	status, _, _ := renameHandle.Call(uintptr(source), uintptr(unsafe.Pointer(&result)),
 		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), fileRenameInformation)
 	if int32(status) < 0 {
-		return fmt.Errorf("NtSetInformationFile %q: NTSTATUS 0x%08x", name, uint32(status))
+		return fmt.Errorf("NtSetInformationFile %q: %w", name, ntStatus(status))
 	}
 	return nil
 }
@@ -243,19 +248,21 @@ func TestHandlePublicationDoesNotClobberFileOrDirectory(t *testing.T) {
 			}
 			staging := open(t, root, "staging", syscall.GENERIC_READ, checkDirectory)
 			stage := open(t, staging, "staged", syscall.GENERIC_READ|deleteAccess, tc.kind)
-			if err := renameAbsent(stage, root, "occupied"); err == nil {
-				t.Fatal("no-replace rename accepted an occupied destination")
-			} else {
-				t.Log(err)
+			if err := renameAbsent(stage, root, "occupied"); !errors.Is(err, ntStatus(0xc0000035)) {
+				t.Fatalf("no-replace rename did not report an occupied destination: %v", err)
 			}
 			if err := renameAbsent(stage, root, "published"); err != nil {
 				t.Fatal(err)
 			}
 			for name, expected := range map[string]string{"published": "staged", "occupied": "occupied"} {
-				entry := filepath.Join(path, name)
-				if tc.kind == checkDirectory {
-					entry = filepath.Join(entry, "marker")
+				if tc.kind == checkFile {
+					// The held staging handle still has DELETE access after rename.
+					// The verifier must open with FILE_SHARE_DELETE, too.
+					checkHandleBytes(t, open(t, root, name, syscall.GENERIC_READ, checkFile), expected)
+					continue
 				}
+				entry := filepath.Join(path, name)
+				entry = filepath.Join(entry, "marker")
 				if got, err := os.ReadFile(entry); err != nil || string(got) != expected {
 					t.Fatalf("read %s: got %q, error %v, want %q", entry, got, err, expected)
 				}
