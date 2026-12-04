@@ -65,12 +65,13 @@ env:
 
 jobs:
   prepare:
-    name: Prepare candidate
+    name: Prepare Linux delivery
     if: inputs.operation == 'prepare'
     runs-on: ubuntu-26.04
     timeout-minutes: 180
     outputs:
-      delivery-id: ${{ steps.delivery.outputs.artifact-id }}
+      linux-id: ${{ steps.linux.outputs.artifact-id }}
+      linux-digest: ${{ steps.linux.outputs.artifact-digest }}
     steps:
       - name: Require a main dispatch
         shell: bash
@@ -133,15 +134,15 @@ jobs:
         run: ./gradlew :cli:writeRuntimeComponentInventory "-Pversion=$VERSION"
       - name: Build and verify both retained image platforms and corresponding sources
         run: python3 -B scripts/release_delivery.py assemble --components cli/build/runtime-component-inventory.json --component-files cli/build/runtime-component-files.json
-      - name: Seal completed artifact QA and immutable payload inventory
+      - name: Inventory the verified Linux stage
         run: python3 -B scripts/release_delivery.py seal
       # These are CI candidates visible to authenticated artifact readers. No tag,
       # release or registry image exists until the separately dispatched publisher.
-      - name: Retain the validated delivery candidate
-        id: delivery
+      - name: Retain the verified Linux stage
+        id: linux
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: delivery-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: linux-stage-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/release-candidate/
           compression-level: 0
           if-no-files-found: error
@@ -163,12 +164,51 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  qa-receipt:
-    name: Bind candidate QA receipt
+  portable:
+    name: Qualify Apple Silicon and seal delivery
     needs: prepare
     if: inputs.operation == 'prepare'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    runs-on: macos-15
+    timeout-minutes: 50
+    outputs:
+      delivery-id: ${{ steps.delivery.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Qualify the retained JAR on Apple Silicon and seal the complete delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX_ID: ${{ needs.prepare.outputs.linux-id }}
+          LINUX_DIGEST: ${{ needs.prepare.outputs.linux-digest }}
+        run: >-
+          python3 -B scripts/release_macos.py --version "$VERSION" --source "$SOURCE_COMMIT"
+          --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST" --work "$RUNNER_TEMP/portable-release"
+      - name: Retain the complete delivery candidate
+        id: delivery
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/portable-release/delivery/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain portable qualification failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/portable-release/qualification/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  qa-receipt:
+    name: Bind candidate QA receipt
+    needs: portable
+    if: inputs.operation == 'prepare'
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - name: Require a main dispatch
         shell: bash
@@ -183,8 +223,12 @@ jobs:
       - name: Download and bind the exact delivery service artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          DELIVERY_ID: ${{ needs.prepare.outputs.delivery-id }}
+          DELIVERY_ID: ${{ needs.portable.outputs.delivery-id }}
         run: python3 -B scripts/release_pair.py receipt --repo "$GITHUB_REPOSITORY" --version "$VERSION" --source "$SOURCE_COMMIT" --delivery-id "$DELIVERY_ID" --download "$RUNNER_TEMP/delivery-check" --output build/artifact-qa
+      - name: Qualify the exact downloaded installer on a fresh macOS runner
+        run: >-
+          python3 -B scripts/release_macos.py --downloaded-delivery "$RUNNER_TEMP/delivery-check"
+          --work "$RUNNER_TEMP/mac-download-qa"
       - name: Retain the immutable service binding receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

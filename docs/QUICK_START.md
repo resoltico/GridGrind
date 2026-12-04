@@ -35,6 +35,11 @@ own directory does not establish an authority root. Stdin requires an explicit r
 The request document and STANDARD_INPUT payloads cannot consume the same stream. Response
 publication creates a new file; choose a fresh response path on each run.
 
+## Apple Silicon installer
+
+The portable package for Apple Silicon macOS bundles its own Java runtime. See the [installer guide](PORTABLE_MACOS.md)
+for manual extraction, installation and offline removal.
+
 ## Container
 
 Published versions are at `ghcr.io/resoltico/gridgrind:X.Y.Z`; use an explicit version for

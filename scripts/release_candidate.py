@@ -23,7 +23,10 @@ MAX_ARCHIVE = 16 * 1024**3
 MAX_EXPANDED = 32 * 1024**3
 MAX_FILES = 20000
 WORKFLOW_PATH = '.github/workflows/release.yml'
-REQUIRED_JOBS = {'Prepare candidate', 'Bind candidate QA receipt'}
+REQUIRED_JOBS = {'Prepare Linux delivery', 'Qualify Apple Silicon and seal delivery', 'Bind candidate QA receipt'}
+LINUX_STAGE = 'linux-stage'
+PORTABLE_SUITE = 'portable-macos-arm64'
+PORTABLE_RECEIPT = 'evidence/portable-candidate.json'
 SHA = re.compile(r'sha256:[0-9a-f]{64}\Z')
 COMMIT = re.compile(r'[0-9a-f]{40}\Z')
 VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z')
@@ -126,11 +129,16 @@ def identity(value):
         positive(value[key])
     return value
 
-def validate_checks(value):
+def portable_asset_names(version):
+    return ('gridgrind-'+version+'-macos-arm64.tar.gz', 'install-gridgrind-macos-arm64.sh')
+
+def validate_checks(value, *, role='delivery'):
     exact(value, ('formatVersion', 'status', 'suites', 'negativeControls'))
     require(type(value['formatVersion']) is int and value['formatVersion'] == 1 and value['status'] == 'PASS', 'Automated artifact checks did not pass')
     required = {'deterministic', 'active-fuzz', 'bounded-pit', 'runtime-amd64', 'runtime-arm64', 'devcontainer',
                 'delivery-content', 'oci-source-sbom'}
+    if role == 'delivery':
+        required.add(PORTABLE_SUITE)
     require(isinstance(value['suites'], list), 'Missing executed suite records')
     names = []
     for row in value['suites']:
@@ -149,28 +157,54 @@ def validate_checks(value):
     return value
 
 def candidate(root):
+    return load_delivery(root, 'delivery')
+
+def load_delivery(root, role):
+    require(role in {'delivery', LINUX_STAGE}, 'Unknown delivery stage')
     root = Path(root)
-    value = read_json(root / 'candidate.json')
+    name = 'candidate.json' if role == 'delivery' else LINUX_STAGE+'.json'
+    value = read_json(root / name)
     exact(value, ('formatVersion', 'role', 'identity', 'inventory', 'inventorySha256', 'inputHashes', 'oci', 'checks'))
-    require(type(value['formatVersion']) is int and value['formatVersion'] == 1 and value['role'] == 'delivery', 'Wrong candidate role/version')
+    require(type(value['formatVersion']) is int and value['formatVersion'] == 1 and value['role'] == role, 'Wrong candidate role/version')
     identity(value['identity'])
     validate_inventory(value['inventory'])
     require(value['inventorySha256'] == sha_bytes(canonical(value['inventory'])), 'Inventory digest mismatch')
-    require(value['inventory'] == inventory(root, ('candidate.json',)), 'Payload missing, extra, changed or indirect files')
+    require(value['inventory'] == inventory(root, (name,)), 'Payload missing, extra, changed or indirect files')
     require(isinstance(value['inputHashes'], list) and value['inputHashes'], 'Missing authoritative input hashes')
     validate_inventory(value['inputHashes'])
     exact(value['oci'], ('runtime', 'source'))
-    for role in ('runtime', 'source'):
-        row = value['oci'][role]
+    for image_role in ('runtime', 'source'):
+        row = value['oci'][image_role]
         exact(row, ('path', 'root', 'graphSha256'))
         relative(row['path']); digest(row['root']); digest(row['graphSha256'])
         require(row['path'] in {r['path'] for r in value['inventory']}, 'OCI payload is not inventoried')
-    checks = validate_checks(value['checks'])
+    checks = validate_checks(value['checks'], role=role)
     names = {row['path'] for row in value['inventory']}
     for row in checks['suites']:
         require(set(row['evidence']) <= names, 'Suite evidence is absent')
     require(set(checks['negativeControls']) <= names, 'Negative control evidence is absent')
+    if role == 'delivery':
+        verify_portable_payload(root, value['identity']['version'], names)
     return value
+
+def verify_portable_payload(root, version, names):
+    archive, installer = portable_asset_names(version)
+    require({PORTABLE_RECEIPT, 'assets/gridgrind.jar', 'assets/'+archive, 'assets/'+installer} <= names,
+            'Portable macOS assets or receipt are missing')
+    receipt = read_json(root / PORTABLE_RECEIPT, 16 * 1024)
+    exact(receipt, ('archive', 'installer', 'installerSha256', 'package', 'runtime'))
+    package = receipt['package']
+    exact(package, ('schema', 'version', 'archiveBytes', 'archiveSha256', 'jarSha256', 'manifestSha256'))
+    require(receipt['archive'] == archive and receipt['installer'] == installer and package['version'] == version
+            and package['schema'] == 'gridgrind-portable-macos-arm64-1', 'Portable receipt identifies another release')
+    digest('sha256:'+package['manifestSha256'])
+    assets = root/'assets'
+    require(type(package['archiveBytes']) is int and package['archiveBytes'] > 0
+            and package['archiveBytes'] == (assets/archive).stat().st_size, 'Portable archive length differs')
+    for path, expected in ((archive, package['archiveSha256']), (installer, receipt['installerSha256']),
+                           ('gridgrind.jar', package['jarSha256'])):
+        require(sha_file(assets/path) == digest('sha256:'+expected), 'Portable receipt binds different asset bytes: '+path)
+    return receipt
 
 def service_artifact(value, expected_name, expected_identity):
     require(isinstance(value, dict), 'Invalid artifact service record')

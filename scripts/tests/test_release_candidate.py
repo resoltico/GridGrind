@@ -28,7 +28,7 @@ Q = 'sha256:'+'3'*64
 
 
 def checks():
-    names=('deterministic','active-fuzz','bounded-pit','runtime-amd64','runtime-arm64','devcontainer','delivery-content','oci-source-sbom')
+    names=('deterministic','active-fuzz','bounded-pit','runtime-amd64','runtime-arm64','devcontainer','delivery-content','oci-source-sbom',c.PORTABLE_SUITE)
     return {'formatVersion':1,'status':'PASS','suites':[{'id':n,'status':'PASS','tests':1,'failures':0,'errors':0,'skipped':0,'evidence':['evidence/pass.txt']}for n in names],
             'negativeControls':['evidence/negative.txt']}
 
@@ -36,6 +36,15 @@ def checks():
 def fixture(root):
     for name in ('evidence/pass.txt','evidence/negative.txt','oci/runtime.tar','oci/source.tar'):
         p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(name)
+    archive, installer = c.portable_asset_names(IDENTITY['version'])
+    assets = root/'assets'; assets.mkdir()
+    for name in ('gridgrind.jar', archive, installer):
+        (assets/name).write_text(name)
+    c.write_json(root/c.PORTABLE_RECEIPT, {'archive':archive, 'installer':installer,
+        'installerSha256':c.sha_file(assets/installer)[7:], 'runtime':{}, 'package':{
+            'schema':'gridgrind-portable-macos-arm64-1', 'version':IDENTITY['version'],
+            'archiveBytes':(assets/archive).stat().st_size, 'archiveSha256':c.sha_file(assets/archive)[7:],
+            'jarSha256':c.sha_file(assets/'gridgrind.jar')[7:], 'manifestSha256':D[7:]}})
     rows=c.inventory(root)
     value={'formatVersion':1,'role':'delivery','identity':copy.deepcopy(IDENTITY),'inventory':rows,'inventorySha256':c.sha_bytes(c.canonical(rows)),
            'inputHashes':[{'path':'source.txt','size':1,'sha256':D}],
@@ -61,6 +70,70 @@ class CandidateContractTest(unittest.TestCase):
                 if kind=='symlink':(root/'alias').symlink_to(root/'evidence/pass.txt')
                 else:os.link(root/'evidence/pass.txt',root/'alias')
                 with self.assertRaises(c.CandidateError):c.candidate(root)
+
+    def test_resealed_inventory_cannot_substitute_portable_bytes_or_omit_assets(self):
+        for change in ('remove installer', 'substitute archive', 'substitute retained JAR'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                value = fixture(root)
+                archive, installer = c.portable_asset_names(IDENTITY['version'])
+                if change == 'remove installer':
+                    (root/'assets'/installer).unlink()
+                elif change == 'substitute archive':
+                    path = root/'assets'/archive
+                    path.write_bytes(b'x' * path.stat().st_size)
+                else:
+                    (root/'assets/gridgrind.jar').write_text('different JAR')
+                rows = c.inventory(root, ('candidate.json',))
+                value.update(inventory=rows, inventorySha256=c.sha_bytes(c.canonical(rows)))
+                (root/'candidate.json').unlink()
+                c.write_json(root/'candidate.json', value)
+                with self.assertRaisesRegex(c.CandidateError, 'Portable '):
+                    c.candidate(root)
+
+    def test_linux_stage_is_inspectable_but_cannot_be_a_delivery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            value = fixture(root)
+            (root/'candidate.json').unlink()
+            value['role'] = c.LINUX_STAGE
+            value['checks']['suites'].pop()
+            c.write_json(root/(c.LINUX_STAGE+'.json'), value)
+            self.assertEqual(value, c.load_delivery(root, c.LINUX_STAGE))
+            (root/(c.LINUX_STAGE+'.json')).rename(root/'candidate.json')
+            with self.assertRaisesRegex(c.CandidateError, 'Wrong candidate role/version'):
+                c.candidate(root)
+
+    def test_portable_seal_binds_evidence_and_extends_linux_payload(self):
+        import release_macos as macos
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base/'delivery'; root.mkdir()
+            stage = fixture(root)
+            (root/'candidate.json').unlink()
+            stage['role'] = c.LINUX_STAGE
+            stage['checks']['suites'].pop()
+            c.write_json(root/(c.LINUX_STAGE+'.json'), stage)
+            products = base/'products'; products.mkdir()
+            for name in c.portable_asset_names(IDENTITY['version']):
+                (root/'assets'/name).rename(products/name)
+            (root/c.PORTABLE_RECEIPT).rename(products/'portable-candidate.json')
+            proof = base/'proof'; proof.mkdir()
+            result = {str(i): 'matches' for i in range(17)}
+            for name in ('full-jdk','installed','extracted'):
+                c.write_json(proof/(name+'.json'), result)
+            receipt = c.read_json(products/'portable-candidate.json')
+            (proof/'installer-controls.log').write_text('test_journal_recovery_at_removal_boundaries ... ok\nRan 1 tests\nOK\n')
+            (proof/'native-denial.stdout').write_text('recipe directory publication requires native access')
+            c.write_json(proof/'identity.json', {'os':'ProductVersion: 26.0', 'candidate':receipt})
+            with self.assertRaisesRegex(c.CandidateError, 'macOS 15 baseline'):
+                macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
+            (proof/'identity.json').unlink()
+            c.write_json(proof/'identity.json', {'os':'ProductVersion: 15.7', 'candidate':receipt})
+            macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
+            self.assertEqual('delivery', c.candidate(root)['role'])
+            self.assertFalse((root/(c.LINUX_STAGE+'.json')).exists())
+            self.assertIn('install-gridgrind-macos-arm64.sh', (root/'assets/SHA256SUMS').read_text())
 
     def test_identity_rejects_bool_ids_other_workflow_and_control_commit(self):
         for key,value in [('runId',True),('workflowPath','.github/workflows/ci.yml'),('workflowCommit','9'*40),('epoch',False)]:

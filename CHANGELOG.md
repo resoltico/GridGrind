@@ -7,6 +7,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [0.79.0] - 2026-12-03
 
+- Apple Silicon macOS users can install GridGrind with bundled Java 27 and remove it offline. See the [portable installer guide](docs/PORTABLE_MACOS.md).
+
 - Java execution and doctor implementations receive typed admission for bound calls. Update implementations of those ports to use the admitted plan and retained locations.
 - Local application image builds require a staged context with the verified JAR. Follow the [container build instructions](docs/QUICK_START.md#container).
 - Static doctor and static refusals skip native initialization. Plan stdin conflicts refuse before authority intake, and grant-only conflicts refuse after parsing.

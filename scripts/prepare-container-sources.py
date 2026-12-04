@@ -95,12 +95,16 @@ def verify_vendor_material(source, build, pins):
 
 def verify_vendor_metadata(metadata, pins, architecture):
     prefix = "TEMURIN_" + architecture.upper()
-    require(metadata.get("vendor") == "Eclipse Adoptium"
-            and metadata.get("os") == "linux"
+    require(metadata.get("os") == "linux"
             and metadata.get("arch") == {"amd64": "x64", "arm64": "aarch64"}[architecture]
-            and metadata.get("binary_type") == "jdk"
+            and metadata.get("binary_type") == "jdk", "Vendor build metadata does not match selected binary/source tuple")
+    verify_vendor_build_metadata(metadata, pins, pins[prefix + "_SHA256"])
+
+
+def verify_vendor_build_metadata(metadata, pins, archive_sha256):
+    require(metadata.get("vendor") == "Eclipse Adoptium"
             and metadata.get("scmRef") == pins["TEMURIN_SCM_REF"]
-            and metadata.get("sha256") == pins[prefix + "_SHA256"]
+            and metadata.get("sha256") == archive_sha256
             and metadata.get("buildRef") == "https://github.com/adoptium/temurin-build/commit/" + pins["TEMURIN_BUILD_COMMIT"]
             and metadata.get("openjdk_source") == "https://github.com/adoptium/jdk27u/commit/" + pins["TEMURIN_SOURCE_COMMIT"]
             and "Temurin-" + pins["TEMURIN_VERSION"] in metadata.get("full_version_output", "")
