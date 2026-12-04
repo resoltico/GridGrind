@@ -22,7 +22,7 @@ jobs:
   windows-probes:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +51,8 @@ jobs:
       - name: Exercise the offline installer and filesystem primitives on local NTFS
         shell: pwsh
         working-directory: release/windows-probes
+        env:
+          GOPROXY: https://proxy.golang.org|direct
         run: |
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
           $drive = $env:SystemDrive.TrimEnd(':')
@@ -63,11 +65,20 @@ jobs:
           $env:TEMP = $probeRoot
           $env:TMP = $probeRoot
           try {
-            go -C ../portable-windows/archive test -count=1 -v ./...
+            go -C ../portable-windows/archive test -count=1 -skip '^TestSealedWorkbook$' -v ./...
             $result = $LASTEXITCODE
             if ($result -eq 0) {
               go test -count=1 -v ./...
               $result = $LASTEXITCODE
+            }
+            if ($result -eq 0) {
+              Push-Location ../portable-windows/archive
+              try {
+                python qualify_workbook.py
+                $result = $LASTEXITCODE
+              } finally {
+                Pop-Location
+              }
             }
           } finally {
             Remove-Item -LiteralPath $probeRoot -Recurse -Force

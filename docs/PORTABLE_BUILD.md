@@ -89,6 +89,13 @@ The installer publishes a fresh version directory without replacing an existing 
 its launcher path. This trial entry point covers offline installation only. Updating, uninstalling,
 desktop policy, and file-backed workbook support remain release qualification requirements.
 
+Build the native console launcher from `./cmd/gridgrind` in the same Go module and place it at
+`bin/gridgrind.exe`. It runs the private `runtime/bin/java.exe` with `lib/gridgrind.jar` and
+forwards console arguments and streams. The hosted workbook trial verifies a pinned candidate
+runtime and retained release JAR, installs that package, then creates and inspects a sheet in
+memory using the installed command. This trial does not qualify request-owned file access or
+workbook publication on Windows.
+
 Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
 
 Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.

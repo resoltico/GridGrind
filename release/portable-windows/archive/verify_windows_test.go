@@ -34,7 +34,8 @@ func TestNativeExecutablePELayout(t *testing.T) {
 	}
 }
 
-func TestSealedInstallerPublishesOnceOnNativeNTFS(t *testing.T) {
+func privateTestParent(t *testing.T) string {
+	t.Helper()
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +55,11 @@ func TestSealedInstallerPublishesOnceOnNativeNTFS(t *testing.T) {
 	if err := windows.CreateDirectory(destination, &attrs); err != nil {
 		t.Fatal(err)
 	}
+	return directory
+}
+
+func TestSealedInstallerPublishesOnceOnNativeNTFS(t *testing.T) {
+	directory := privateTestParent(t)
 	facts := map[string]struct {
 		target  string
 		machine uint16
@@ -102,5 +108,57 @@ func TestSealedInstallerPublishesOnceOnNativeNTFS(t *testing.T) {
 	installedJar, err := os.ReadFile(filepath.Join(directory, root, "lib", "gridgrind.jar"))
 	if err != nil || !bytes.Equal(installedJar, jar) {
 		t.Fatalf("installed JAR differs: %v", err)
+	}
+}
+
+func TestSealedWorkbook(t *testing.T) {
+	installer := os.Getenv("GRIDGRIND_QUALIFIED_INSTALLER")
+	archive := os.Getenv("GRIDGRIND_QUALIFIED_ARCHIVE")
+	if installer == "" {
+		t.Skip("requires the pinned candidate JVM and retained JAR from qualify_workbook.py")
+	}
+	directory := privateTestParent(t)
+	command := exec.Command(installer, "install", "-archive", archive, "-install-dir", directory)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("installing the workbook application: %v\n%s", err, output)
+	}
+	launcher := strings.TrimSpace(string(output))
+	workspace := t.TempDir()
+	request := filepath.Join(workspace, "request.json")
+	grant := filepath.Join(workspace, "grant.json")
+	if err := os.WriteFile(request, []byte(`{
+  "protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
+  "steps":[
+    {"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Native"},"action":{"type":"ENSURE_SHEET"}},
+    {"stepId":"summary","target":{"type":"SHEET_BY_NAME","name":"Native"},"query":{"type":"GET_SHEET_SUMMARY"}}
+  ]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(grant, []byte(`{
+  "maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET","GET_SHEET_SUMMARY"],
+  "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"NONE"},
+  "allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command = exec.Command(launcher, "run", "--request", filepath.Base(request), "--grant", filepath.Base(grant))
+	command.Dir = workspace
+	var diagnostics bytes.Buffer
+	command.Stderr = &diagnostics
+	output, err = command.Output()
+	if err != nil {
+		t.Fatalf("running an installed Windows workbook: %v\n%s\n%s", err, output, &diagnostics)
+	}
+	var result struct {
+		Inspections []struct {
+			StepID string `json:"stepId"`
+			Sheet  struct {
+				Name string `json:"sheetName"`
+			} `json:"sheet"`
+		} `json:"inspections"`
+	}
+	if err := json.Unmarshal(output, &result); err != nil || len(result.Inspections) != 1 ||
+		result.Inspections[0].StepID != "summary" || result.Inspections[0].Sheet.Name != "Native" {
+		t.Fatalf("unexpected workbook observation: %v\n%s", err, output)
 	}
 }
