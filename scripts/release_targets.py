@@ -1,0 +1,347 @@
+"""Check read-only service roles and assemble or verify the local five-target join."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+
+from portable_archive import MAX_BYTES
+from portable_bootstrap import SYSTEMS, format_bootstrap
+from portable_pair import verify_pair
+from portable_workbook_evidence import verify_workbooks
+from portable_targets import TARGETS, asset_names, target_job, target_role
+from release_candidate import (Github, LINUX_STAGE, canonical, digest, exact, identity, inventory,
+                               load_delivery, platform_neutral_asset_names, positive, read_json,
+                               require, sha_bytes, sha_file, source_asset_names, write_json)
+from release_delivery import verify_launcher_archives, verify_retained_execution
+from release_oci import inspect, runtime_jar_payload, source_payload, unpack
+from release_pair import download_role, expected_identity
+
+JAR_ROLE = 'retained-jar'
+RECEIPT = 'qualification.json'
+FIVE_TARGET_ROLE = 'five-target-candidate'
+LINUX_CHECKSUMS = 'evidence/linux-stage-SHA256SUMS'
+
+
+def stage_jar(source, output, linux_ref):
+    reference(linux_ref)
+    verified = load_delivery(source, LINUX_STAGE)
+    retained = next((row for row in verified['inventory'] if row['path'] == 'assets/gridgrind.jar'), None)
+    require(retained is not None, 'Verified Linux delivery has no retained JAR')
+    row = {**retained, 'path': 'gridgrind.jar'}
+    output.mkdir(mode=0o700)
+    shutil.copyfile(source / retained['path'], output / row['path'])
+    verify_asset(row, output, 'gridgrind.jar')
+    write_json(output / 'retained-jar.json', {'formatVersion': 2, 'identity': verified['identity'], 'jar': row,
+                                             'linuxStage': linux_ref,
+                                             'linuxManifestSha256': sha_file(source / (LINUX_STAGE + '.json'))})
+
+
+def reference(row):
+    exact(row, ('id', 'digest'))
+    positive(row['id'])
+    digest(row['digest'])
+    return row
+
+
+def verify_host(target, value):
+    cell = TARGETS[target]
+    exact(value, ('system', 'release', 'build', 'machine', 'process', 'filesystem', 'native'))
+    require(value['system'] == cell.system and type(value['release']) is str
+            and re.fullmatch(cell.release, value['release']) and type(value['build']) is str and value['build'].strip()
+            and value['machine'] == value['process'] == cell.machine and value['filesystem'] == cell.filesystem
+            and value['native'] is True, f'Unqualified native host for {target}')
+
+
+def required_suites(target):
+    return {f'A{n}' for n in range(1, 11) if n != 8 or TARGETS[target].system == 'Windows 11'}
+
+
+def verify_asset(row, folder, name):
+    exact(row, ('path', 'size', 'sha256'))
+    require(row['path'] == name and type(row['size']) is int and 0 < row['size'] <= MAX_BYTES,
+            f'Wrong asset name or size for {name}')
+    path = folder / name
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size == row['size']
+            and sha_file(path) == digest(row['sha256']), f'Asset bytes differ for {name}')
+    return path
+
+
+def inspect_target(payload, target, ident, stage, jar, jar_sha, vendor_dir):
+    proof = read_json(payload / RECEIPT, 16 * 1024)
+    require(isinstance(proof, dict) and type(proof.get('formatVersion')) is int
+            and proof['formatVersion'] == 2, 'Expected typed native qualification evidence')
+    exact(proof, ('formatVersion', 'identity', 'target', 'stage', 'jarSha256', 'host', 'archive', 'installer'))
+    require(canonical(proof['identity']) == canonical(ident) and proof['target'] == target
+            and canonical(proof['stage']) == canonical(stage)
+            and proof['jarSha256'] == jar_sha,
+            f'Qualification belongs to another target, source, attempt, stage or JAR: {target}')
+    verify_host(target, proof['host'])
+    archive, installer = asset_names(ident['version'], target)
+    image = verify_asset(proof['archive'], payload, archive)
+    helper = verify_asset(proof['installer'], payload, installer)
+    actual = {row['path'] for row in inventory(payload)}
+    names, controls = verify_workbooks(payload, proof)
+    require(actual == names | {RECEIPT, archive, installer},
+            f'Unexpected or missing target payload files: {target}')
+    with tempfile.TemporaryDirectory(prefix='gridgrind-target-package-') as scratch:
+        verify_pair(target, ident['version'], image, proof['archive']['sha256'][7:], helper, jar, jar_sha[7:],
+                    vendor_dir, Path(scratch))
+    return {'receiptSha256': sha_file(payload / RECEIPT), 'archive': proof['archive'],
+            'installer': proof['installer'], 'workbookComparisons': controls}
+
+
+def target_receipt(payload, target, ident, stage, jar, jar_sha, vendor_dir):
+    inspect_target(payload, target, ident, stage, jar, jar_sha, vendor_dir)
+    # The current workbook comparison covers part of A9. No complete native
+    # suite can be credited from it, even when every recorded workload passes.
+    raise ValueError(f'Complete native qualification evidence is unavailable for {target}: '
+                     + ', '.join(sorted(required_suites(target))))
+
+
+def verify_roles(api, ident, references, work, vendor_dir):
+    identity(ident)
+    required = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)}
+    exact(references, required)
+    refs = {role: reference(row) for role, row in references.items()}
+    require(len({row['id'] for row in refs.values()}) == len(refs), 'Duplicate artifact service roles')
+    api.validate_run(ident, False)
+    branch = api.get('/branches/main')
+    require(branch.get('protected') is True and branch.get('commit', {}).get('sha') == ident['sourceCommit'],
+            'Protected main differs from the intended source')
+    api.require_jobs(ident, {'Prepare Linux delivery', *(target_job(target) for target in TARGETS)})
+
+    def download(role):
+        ref = refs[role]
+        output = work / role
+        service = download_role(api, ident, ref['id'], ref['digest'], role, output)
+        require(service == ref, f'Artifact service identity differs for {role}')
+        return output
+
+    stage = download(JAR_ROLE)
+    retained = read_json(stage / 'retained-jar.json')
+    exact(retained, ('formatVersion', 'identity', 'jar', 'linuxStage', 'linuxManifestSha256'))
+    require(type(retained['formatVersion']) is int and retained['formatVersion'] == 2
+            and canonical(retained['identity']) == canonical(ident),
+            'Retained JAR stage belongs to another source or attempt')
+    require(reference(retained['linuxStage']) == refs[LINUX_STAGE],
+            'Retained JAR stage names a different Linux delivery service artifact')
+    jar = verify_asset(retained['jar'], stage, 'gridgrind.jar')
+    require({row['path'] for row in inventory(stage)} == {'gridgrind.jar', 'retained-jar.json'},
+            'Unexpected bytes in the small retained JAR stage')
+    jar_sha = sha_file(jar)
+    linux = download(LINUX_STAGE)
+    neutral = verify_neutral_delivery(linux, ident, retained, jar_sha)
+    bound = {}
+    for target in TARGETS:
+        role = target_role(target)
+        checked = target_receipt(download(role), target, ident, refs[JAR_ROLE], jar, jar_sha, vendor_dir)
+        bound[target] = {'service': refs[role], **checked}
+    return {'identity': ident, 'stage': refs[JAR_ROLE], 'jarSha256': jar_sha, 'linux': neutral, 'targets': bound}
+
+
+def asset_checksums(rows):
+    return ''.join(f'{row["sha256"][7:]}  {name.removeprefix("assets/")}\n'
+                   for name, row in sorted(rows.items())
+                   if name.startswith('assets/') and name != 'assets/SHA256SUMS').encode()
+
+
+def verify_neutral_delivery(linux, ident, retained, jar_sha):
+    manifest_sha = sha_file(linux / (LINUX_STAGE + '.json'))
+    require(manifest_sha == digest(retained['linuxManifestSha256']), 'Linux delivery manifest differs from the retained JAR stage')
+    delivery = load_delivery(linux, LINUX_STAGE)
+    require(canonical(delivery['identity']) == canonical(ident), 'Linux delivery belongs to another source or attempt')
+    verify_neutral_artifacts(linux, delivery, jar_sha)
+    verify_retained_execution(linux, delivery['checks'])
+    return {'service': retained['linuxStage'], 'manifestSha256': manifest_sha,
+            'inventorySha256': delivery['inventorySha256'], 'oci': delivery['oci']}
+
+
+def verify_neutral_artifacts(linux, delivery, jar_sha):
+    """Check payload semantics in a Linux delivery whose inventory was verified."""
+    ident = delivery['identity']
+    version = ident['version']
+    rows = {row['path']: row for row in delivery['inventory']}
+    require({name for name in rows if name.startswith('assets/')} ==
+            {'assets/' + name for name in platform_neutral_asset_names(version)}, 'Wrong platform-neutral asset inventory')
+    require(rows['assets/gridgrind.jar']['sha256'] == jar_sha, 'Linux delivery carries a different retained JAR')
+    require((linux / 'assets/SHA256SUMS').stat().st_size <= 16 * 1024
+            and (linux / 'assets/SHA256SUMS').read_bytes() == asset_checksums(rows), 'Linux delivery checksums differ')
+    verify_launcher_archives(linux / 'assets', version, jar_sha)
+
+    # Compare the Linux producer's evidence with the delivered bytes.
+    report = read_json(linux / 'evidence/delivery-content.json')
+    source_name = f'gridgrind-{version}-sources.tar.gz'
+    source = report['ownedSource']
+    require(report['status'] == 'PASS' and report['jarSha256'] == jar_sha and source['commit'] == ident['sourceCommit']
+            and source['name'] == source_name and source['sha256'] == rows['assets/' + source_name]['sha256'],
+            'Linux source or content evidence differs from the delivery')
+    sbom = read_json(linux / 'evidence/oci-source-sbom.json')
+    source_manifest = f'assets/gridgrind-container-sources-{version}.manifest.json'
+    require(sbom['status'] == 'PASS' and sbom['sourceManifestSha256'] == rows[source_manifest]['sha256'],
+            'Linux corresponding-source manifest differs from OCI evidence')
+    oci = delivery['oci']
+    inspections = {}
+    for role, record in oci.items():
+        require(record['path'] == f'oci/{role}.oci.tar', 'Unexpected Linux OCI archive role')
+        result = read_json(linux / f'evidence/{role}-inspection.json')
+        with tempfile.TemporaryDirectory(prefix=f'gridgrind-join-{role}-') as scratch:
+            layout = Path(scratch) / 'layout'
+            root = unpack(linux / record['path'], layout)
+            require(root['digest'] == record['root'], f'Delivered {role} OCI root differs from Linux stage evidence')
+            actual = inspect(layout, root, role)
+            require(actual['graphSha256'] == record['graphSha256'] == sbom[role+'GraphSha256']
+                    and canonical(result) == canonical({key: actual[key] for key in ('graph', 'graphSha256', 'platforms')}),
+                    f'Delivered {role} OCI graph or platform evidence differs')
+            if role == 'runtime':
+                runtime_jar_payload(layout, actual, jar_sha)
+            else:
+                source_payload(layout, actual, [linux / 'assets' / name for name in source_asset_names(version)])
+        inspections[role] = actual['platforms']
+    runtime = oci['runtime']['root']
+    tested = read_json(linux / 'evidence/runtime-test-bindings.json')
+    platforms = {'linux/amd64', 'linux/arm64'}
+    exact(tested, platforms)
+    exact(inspections['runtime'], platforms)
+    for platform, result in tested.items():
+        require(result['jarSha256'] == jar_sha and result['operationalImageRoot'] == result['retainedIndex'] == runtime
+                and result['platformManifest'] == inspections['runtime'][platform]['digest']
+                and result['containerPlatformProperty'] == platform
+                and result['selectedConfigArchitecture'] == platform.removeprefix('linux/'),
+                'Runtime OCI proof does not bind both tested platforms to the retained JAR')
+
+
+def verify_candidate(api, ident, references, candidate_reference, work, vendor_dir):
+    identity(ident)
+    candidate_ref = reference(candidate_reference)
+    require(candidate_ref['id'] not in {reference(row)['id'] for row in references.values()},
+            'Five-target candidate must have its own artifact service ID')
+    candidate = work / FIVE_TARGET_ROLE
+    observed = download_role(api, ident, candidate_ref['id'], candidate_ref['digest'], FIVE_TARGET_ROLE, candidate)
+    require(observed == candidate_ref, 'Five-target candidate service identity differs')
+    record = read_json(candidate / 'candidate.json', 64 * 1024)
+    require(isinstance(record, dict) and record.get('role') == FIVE_TARGET_ROLE,
+            'Expected the distinct five-target candidate role')
+    exact(record, ('formatVersion', 'role', 'qualification'))
+    require(type(record['formatVersion']) is int and record['formatVersion'] == 1,
+            'Unsupported five-target candidate format')
+    actual = verify_roles(api, ident, references, work, vendor_dir)
+    require(canonical(record['qualification']) == canonical(actual),
+            'Five-target candidate differs from the verified native roles and Linux delivery')
+    verify_joined_payload(candidate, actual, work)
+    return {'candidate': candidate_ref, 'qualification': actual}
+
+
+def joined_payload(qualification, work):
+    version = qualification['identity']['version']
+    linux = work / LINUX_STAGE
+    manifest = linux / (LINUX_STAGE + '.json')
+    stage = read_json(manifest)
+    require(sha_file(manifest) == qualification['linux']['manifestSha256'],
+            'Linux manifest changed after role verification')
+    rows = {row['path']: row for row in stage['inventory']}
+    require(not {'candidate.json', LINUX_CHECKSUMS, manifest.name}.intersection(rows),
+            'Linux stage collides with reserved candidate paths')
+    rows[manifest.name] = {'path': manifest.name, 'size': manifest.stat().st_size, 'sha256': sha_file(manifest)}
+    rows[LINUX_CHECKSUMS] = {**rows.pop('assets/SHA256SUMS'), 'path': LINUX_CHECKSUMS}
+    additions = {}
+    for target, result in qualification['targets'].items():
+        for key in ('archive', 'installer'):
+            row = result[key]
+            name = 'assets/' + row['path']
+            require(name not in rows, f'Native asset collides with existing delivery path: {name}')
+            rows[name] = {**row, 'path': name}
+            additions[name] = work / target_role(target) / row['path']
+    generated = {'assets/install.sh': candidate_bootstrap(version, qualification['targets'])}
+    for path, data in generated.items():
+        require(path not in rows, f'Generated asset collides with existing delivery path: {path}')
+        rows[path] = {'path': path, 'size': len(data), 'sha256': sha_bytes(data)}
+    sums = asset_checksums(rows)
+    generated['assets/SHA256SUMS'] = sums
+    rows['assets/SHA256SUMS'] = {'path': 'assets/SHA256SUMS', 'size': len(sums), 'sha256': sha_bytes(sums)}
+    return rows, additions, generated
+
+
+def verify_joined_payload(candidate, qualification, work):
+    expected, _, _ = joined_payload(qualification, work)
+    actual = {row['path']: row for row in inventory(candidate, ('candidate.json',))}
+    require(set(actual) == set(expected), 'Missing or unexpected files in the joined Linux delivery and native assets')
+    for name in sorted(expected):
+        require(actual[name] == expected[name], f'Joined candidate bytes differ: {name}')
+
+
+def assemble_candidate(api, ident, references, work, vendor_dir, output):
+    require(not os.path.lexists(output) and not output.resolve().is_relative_to((work / LINUX_STAGE).resolve()),
+            'Choose a new candidate directory outside the Linux delivery')
+    qualification = verify_roles(api, ident, references, work, vendor_dir)
+    _, additions, generated = joined_payload(qualification, work)
+    shutil.copytree(work / LINUX_STAGE, output)
+    (output / 'assets/SHA256SUMS').rename(output / LINUX_CHECKSUMS)
+    for name, origin in additions.items():
+        shutil.copyfile(origin, output / name)
+    for name, data in generated.items():
+        (output / name).write_bytes(data)
+    verify_joined_payload(output, qualification, work)
+    record = {'formatVersion': 1, 'role': FIVE_TARGET_ROLE, 'qualification': qualification}
+    write_json(output / 'candidate.json', record)
+    return record
+
+
+def candidate_bootstrap(version, targets):
+    verified = {}
+    for target, (_, platform) in SYSTEMS.items():
+        values = {'platform': platform}
+        for role, name in [('archive', 'package'), ('installer', 'helper')]:
+            row = targets[target][role]
+            values.update({name: row['path'], name + '_size': str(row['size']), name + '_sha': row['sha256'][7:]})
+        verified[target] = values
+    return format_bootstrap(version, verified).encode()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='operation', required=True)
+    stage = commands.add_parser('stage', help='Separate the retained JAR from the verified Linux delivery')
+    stage.add_argument('--linux-stage', required=True, type=Path)
+    stage.add_argument('--output', required=True, type=Path)
+    stage.add_argument('--linux-id', required=True, type=int)
+    stage.add_argument('--linux-digest', required=True)
+    verify = commands.add_parser('verify', help='Download and validate every required platform role')
+    verify.add_argument('--repo', required=True)
+    verify.add_argument('--version', required=True)
+    verify.add_argument('--source', required=True)
+    verify.add_argument('--run-id', required=True, type=int)
+    verify.add_argument('--attempt', required=True, type=int)
+    verify.add_argument('--roles', required=True, type=Path)
+    verify.add_argument('--vendor-dir', required=True, type=Path)
+    operation = verify.add_mutually_exclusive_group()
+    operation.add_argument('--candidate', type=Path, help='Exact artifact service reference for a five-target candidate')
+    operation.add_argument('--assemble', type=Path, help='Assemble a local candidate in a new directory')
+    args = parser.parse_args()
+    try:
+        if args.operation == 'stage':
+            stage_jar(args.linux_stage, args.output, {'id': args.linux_id,
+                      'digest': 'sha256:' + args.linux_digest.removeprefix('sha256:')})
+            return
+        refs = read_json(args.roles, 64 * 1024)
+        api = Github(args.repo, os.environ['GH_TOKEN'])
+        ident = expected_identity(api, args.repo, args.version, args.source, args.run_id, args.attempt)
+        with tempfile.TemporaryDirectory(prefix='gridgrind-target-roles-') as scratch:
+            if args.assemble is not None:
+                result = assemble_candidate(api, ident, refs, Path(scratch), args.vendor_dir, args.assemble)
+            elif args.candidate is None:
+                result = verify_roles(api, ident, refs, Path(scratch), args.vendor_dir)
+            else:
+                result = verify_candidate(api, ident, refs, read_json(args.candidate, 4096), Path(scratch), args.vendor_dir)
+            print(canonical(result).decode())
+    except (OSError, EOFError, KeyError, TypeError, ValueError, subprocess.SubprocessError, tarfile.TarError, zipfile.BadZipFile) as error:
+        parser.exit(1, f'Target role preflight failed: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

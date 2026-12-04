@@ -1,0 +1,193 @@
+"""Run the shipped POSIX snippets against a fixture downloader."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import portable_linux as linux
+from portable_archive import digest
+from portable_bootstrap import ROOT, SYSTEMS, format_bootstrap, verify_target
+from portable_targets import asset_names
+
+QUICK = ROOT / 'release/portable-posix/quick-install.sh'
+END = '# End of GridGrind bootstrap\n'
+
+
+class BootstrapTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.tools = self.temp / 'tools'
+        self.tools.mkdir()
+        self.downloads = self.temp / 'downloads'
+        self.downloads.mkdir()
+        self.payload = self.temp / 'payload'
+        self.marker = self.temp / 'marker'
+        self.requests = self.temp / 'requests'
+        self.env = {**os.environ, 'PATH': f'{self.tools}:/usr/bin:/bin', 'TMPDIR': str(self.downloads),
+                    'MARKER': str(self.marker), 'REQUESTS': str(self.requests), 'PAYLOAD': str(self.payload),
+                    'HOME': str(self.downloads)}
+        curl = self.tools / 'curl'
+        curl.write_text('''#!/bin/sh
+if [ "$2" = --version ]; then
+    echo "curl ${FIXTURE_VERSION:-8.7.1} test transport"
+    exit 0
+fi
+while [ "$#" -gt 2 ]; do shift; done
+printf '%s\\n' "$2" >> "$REQUESTS"
+if [ -n "${ASSETS:-}" ]; then
+    cp "$ASSETS/${2##*/}" "$1" || exit
+else
+    cp "$PAYLOAD" "$1" || exit
+fi
+exit "${FIXTURE_STATUS:-0}"
+''')
+        curl.chmod(0o755)
+        uname = self.tools / 'uname'
+        uname.write_text('#!/bin/sh\ncase $1 in -s) echo Linux ;; -m) echo aarch64 ;; esac\n')
+        uname.chmod(0o755)
+        for name, body in {'realpath': 'printf "%s\\n" "$3"',
+                           'stat': 'printf "%s 700\\n" "$(id -u)"',
+                           'findmnt': 'echo ext4 rw'}.items():
+            tool = self.tools / name
+            tool.write_text('#!/bin/sh\n' + body + '\n')
+            tool.chmod(0o755)
+        if shutil.which('sha256sum', path='/usr/bin:/bin') is None:
+            sha = self.tools / 'sha256sum'
+            sha.write_text('#!/bin/sh\nexec /usr/bin/shasum -a 256 "$@"\n')
+            sha.chmod(0o755)
+
+    def quick(self, *args, **changes):
+        return subprocess.run(['/bin/sh', '-c', QUICK.read_text(), 'gridgrind-bootstrap', *args],
+                              env={**self.env, **changes}, capture_output=True, timeout=15)
+
+    def test_quick_bootstrap_requires_complete_bounded_download_and_forwards_flags(self):
+        prefix = '#!/bin/sh\nprintf "%s\\n" "$@" > "$MARKER"\n'
+        invalid = ((prefix + END, {'FIXTURE_STATUS': '18'}), (prefix, {}), ('', {}),
+                   ('#!/usr/bin/env sh\n' + prefix + END, {}), (prefix + ('#' * 1048576) + '\n' + END, {}),
+                   (prefix + 'if\n' + END, {}), (prefix + END, {'FIXTURE_VERSION': '8.3.0'}))
+        for index, (data, env) in enumerate(invalid):
+            with self.subTest(case=index):
+                self.payload.write_text(data)
+                self.assertNotEqual(self.quick('--uninstall', **env).returncode, 0)
+                self.assertFalse(self.marker.exists())
+                self.assertFalse(list(self.downloads.iterdir()))
+        self.payload.write_text(prefix + END)
+        proc = self.quick('--uninstall', '--install-dir', '/some/bin path')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.marker.read_text(), '--uninstall\n--install-dir\n/some/bin path\n')
+        self.assertFalse(list(self.downloads.iterdir()))
+
+    def stage_assets(self):
+        assets = self.temp / 'assets'
+        assets.mkdir()
+        verified = {}
+        for target, (_, platform) in SYSTEMS.items():
+            package, name = asset_names('0.80.0', target)
+            (assets / name).write_text(f'#!/bin/sh\n# {target}\nprintf "%s\\n" "$@" > "$MARKER"\n')
+            (assets / package).write_bytes(f'verified fixture bytes for {target}'.encode())
+            values = {'platform': platform}
+            for role, filename in [('helper', name), ('package', package)]:
+                path = assets / filename
+                values.update({role: filename, role + '_size': str(path.stat().st_size), role + '_sha': digest(path)})
+            verified[target] = values
+        return assets, verified
+
+    def test_saved_bootstrap_pins_one_release_and_uninstall_fetches_only_helper(self):
+        assets, verified = self.stage_assets()
+        bootstrap = format_bootstrap('0.80.0', verified)
+        self.assertNotIn('/latest/', bootstrap)
+        command = ['/bin/sh', '-c', bootstrap, 'install.sh', '--uninstall']
+        env = {**self.env, 'ASSETS': str(assets)}
+        result = subprocess.run(command, env=env, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.marker.read_text(), '--uninstall\n')
+        self.assertEqual(self.requests.read_text(),
+                         'https://github.com/resoltico/GridGrind/releases/download/v0.80.0/install-gridgrind-linux-arm64\n')
+        self.marker.unlink()
+        helper = assets / 'install-gridgrind-linux-arm64'
+        helper.write_text(helper.read_text().replace('printf', 'false '))
+        failed = subprocess.run(command, env=env, capture_output=True, timeout=15)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn(b'SHA-256 differs', failed.stderr)
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(list(self.downloads.iterdir()))
+
+    def test_verifier_refuses_relabelled_archives_and_helpers(self):
+        assets = self.temp / 'assets'
+        assets.mkdir()
+        jar = self.temp / 'gridgrind.jar'
+        with zipfile.ZipFile(jar, 'w') as archive:
+            archive.writestr('META-INF/MANIFEST.MF', 'Implementation-Version: 0.80.0\n')
+            for name in ('LICENSE', 'PROJECT-NOTICE.md', 'NOTICE'):
+                archive.writestr('licenses/' + name, name)
+        jar_sha = digest(jar)
+
+        def elf(target):
+            machine = linux.TARGETS[target][3]
+            return b'\x7fELF\x02\x01\x01' + bytes(11) + machine.to_bytes(2, 'little')
+
+        def vendor(target, directory, work):
+            runtime = work / 'image'
+            runtime.mkdir(mode=0o755)
+            (runtime / 'release').write_text(target)
+            return runtime, {'target': target}
+
+        def build(target, facts, output):
+            # The actual rebuild is exercised with native release inputs.
+            output.write_bytes(elf(target) + facts['archiveSha256'].encode())
+            return {'name': output.name, 'bytes': output.stat().st_size, 'sha256': digest(output)}
+
+        receipts = {}
+        self.enterContext(patch.object(linux, 'vendor_inputs', vendor))
+        self.enterContext(patch.object(linux, 'build_installer', build))
+        for target in linux.TARGETS:
+            args = argparse.Namespace(action='build', target=target, version='0.80.0', jar=jar, jar_sha256=jar_sha,
+                                      archive=assets / f'gridgrind-0.80.0-{target}.tar.gz', vendor_dir=self.temp)
+            work = self.temp / f'produce-{target}'
+            work.mkdir()
+            facts = linux.package(args, work)
+            facts['installer'] = build(target, facts, assets / f'install-gridgrind-{target}')
+            receipts[target] = facts
+            (assets / (target + '.json')).write_text(json.dumps(facts))
+
+        arm = 'linux-arm64'
+        x64 = 'linux-x64'
+        arm_receipt = receipts[arm]
+        receipt = assets / (arm + '.json')
+
+        def check():
+            with tempfile.TemporaryDirectory(dir=self.temp) as work:
+                return verify_target(assets, arm, '0.80.0', jar, jar_sha, self.temp, Path(work))
+
+        self.assertEqual(check(), check())
+        archive = assets / arm_receipt['archive']
+        original = archive.read_bytes()
+        archive.write_bytes((assets / receipts[x64]['archive']).read_bytes())
+        receipt.write_text(json.dumps({**arm_receipt, 'archiveSha256': digest(archive),
+                                       'archiveBytes': archive.stat().st_size}))
+        with self.assertRaisesRegex(ValueError, 'verified inventory'):
+            check()
+        archive.write_bytes(original)
+
+        helper = assets / arm_receipt['installer']['name']
+        helper.write_bytes((assets / receipts[x64]['installer']['name']).read_bytes())
+        altered = {**arm_receipt, 'installer': {'name': helper.name, 'bytes': helper.stat().st_size, 'sha256': digest(helper)}}
+        receipt.write_text(json.dumps(altered))
+        with self.assertRaisesRegex(ValueError, 'Wrong Linux architecture'):
+            check()
+
+        helper.write_bytes(elf(arm) + b'unpaired helper')
+        altered['installer'].update(bytes=helper.stat().st_size, sha256=digest(helper))
+        receipt.write_text(json.dumps(altered))
+        with self.assertRaisesRegex(ValueError, 'independently verified'):
+            check()

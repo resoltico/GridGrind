@@ -140,6 +140,28 @@ class ExcelDataValidationControllerTest {
   }
 
   @Test
+  void preservesValidationBeforeInsertedRowsAndColumns() throws IOException {
+    try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+      XSSFSheet sheet = workbook.createSheet("Budget");
+      controller.setDataValidation(
+          sheet, new dev.erst.gridgrind.core.vocabulary.RangeRef("A1"), explicitListValidation());
+      controller.setDataValidation(
+          sheet, new dev.erst.gridgrind.core.vocabulary.RangeRef("B2"), explicitListValidation());
+
+      assertEquals(
+          List.of(List.of("A1"), List.of("B3")),
+          DataValidationAdapter.expectedValidationsAfterInsertRows(sheet, 1, 1).stream()
+              .map(CTDataValidation::getSqref)
+              .toList());
+      assertEquals(
+          List.of(List.of("A1"), List.of("C2")),
+          DataValidationAdapter.expectedValidationsAfterInsertColumns(sheet, 1, 1).stream()
+              .map(CTDataValidation::getSqref)
+              .toList());
+    }
+  }
+
+  @Test
   void selectedSelectionFiltersByIntersection() throws IOException {
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
       XSSFSheet sheet = workbook.createSheet("Budget");

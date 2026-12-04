@@ -61,12 +61,15 @@ is not evidence for a complete campaign. Active fuzzing has its own limits in [F
 
 ## CI and cache ownership
 
-GitHub runs deterministic checks, product Docker smoke and applicable contributor-container
-checks independently; the aggregate Gate requires all applicable results. The deterministic
-job does not install Docker build tooling. Gradle cache writes are restricted to the default
-branch; other refs restore read-only. Setup-gradle removes unused user-home cache entries
-before a permitted cache save, including after a failed build. Failed deterministic, Docker
-and contributor-container checks retain their own diagnostic reports for seven days.
+The aggregate Gate requires successful deterministic checks, product Docker smoke and change
+detection. It accepts a skipped contributor-container check only when the successful change
+detector reports `changed=false`. The deterministic job does not install Docker build tooling.
+CI and advisory mutation jobs restore Gradle caches read-only outside the default branch.
+Setup-gradle removes unused user-home cache entries before a permitted cache save, including
+after a failed build. Failed deterministic, Docker and contributor-container checks retain
+their diagnostic reports for seven days. Advisory mutation starts with absent reports and
+disables task-output and configuration caching. It checks that both modules produced PIT XML,
+and retains its console log and available reports for 30 days.
 
 For optional workflow linting, actionlint 1.7.12 reports the GitHub-hosted `ubuntu-26.04` label
 as unknown. Follow [upstream runner-label support](https://github.com/rhysd/actionlint/issues/682).
@@ -86,6 +89,13 @@ Gradle owns shared user-home dependency and local build caches; the repository d
 a byte quota on that shared directory. The included build reuses one workspace-local TestKit
 home across its functional tests. Deleting these caches routinely forces downloads and build
 setup again. Preserve useful failure evidence before deliberately cleaning project outputs.
+
+Release preparation starts with new staging and test-result paths. It disables the Actions
+Gradle cache, Gradle task-output caching, and configuration caching. Ordinary CI keeps its
+default-branch cache policy. The release seal derives test counts from retained JUnit XML,
+the instrumented fuzz transcript and the bounded PIT report. Apple Silicon installer
+failure tests run in the native Mac job. The bounded mutation control and the release fuzz
+budget provide evidence for those selected runs.
 
 ## Architecture
 

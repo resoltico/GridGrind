@@ -18,6 +18,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import portable_archive as archives
 import portable_macos as portable
 
 
@@ -47,11 +48,11 @@ class ArchiveTest(unittest.TestCase):
                 archive = directory / 'image.tar.gz'
                 archive.write_bytes(gzip.compress(self.archive(root, ordinary, (name, tarfile.REGTYPE, 0o644)).read()))
                 with self.assertRaises(ValueError):
-                    portable.extract(archive, directory, 'image')
+                    archives.extract(archive, directory, 'image')
                 self.assertEqual(list(directory.iterdir()), [archive])
         for name in ('image/café', 'image/cafe\N{COMBINING ACUTE ACCENT}'):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'extension'):
-                portable.archive_members(self.archive(root, (name, tarfile.REGTYPE, 0o644),
+                archives.archive_members(self.archive(root, (name, tarfile.REGTYPE, 0o644),
                                                      format=tarfile.PAX_FORMAT), 'image')
 
     def test_refuses_links_sparse_extensions_devices_modes_and_totals(self):
@@ -60,11 +61,11 @@ class ArchiveTest(unittest.TestCase):
                            (tarfile.CHRTYPE, 0o644), (tarfile.GNUTYPE_SPARSE, 0o644), (tarfile.REGTYPE, 0o4755),
                            (tarfile.DIRTYPE, 0o1755), (tarfile.DIRTYPE, 0o2755)):
             with self.subTest(kind=kind, mode=mode), self.assertRaises(ValueError):
-                portable.archive_members(self.archive(root, ('image/file', kind, mode)), 'image')
-        with patch.object(portable, 'MAX_BYTES', 2), self.assertRaisesRegex(ValueError, 'inventory limits'):
-            portable.archive_members(self.archive(root, ('image/file', tarfile.REGTYPE, 0o644)), 'image')
-        with patch.object(portable, 'MAX_MEMBERS', 1), self.assertRaisesRegex(ValueError, 'inventory limits'):
-            portable.archive_members(self.archive(root, ('image/file', tarfile.REGTYPE, 0o644)), 'image')
+                archives.archive_members(self.archive(root, ('image/file', kind, mode)), 'image')
+        with patch.object(archives, 'MAX_BYTES', 2), self.assertRaisesRegex(ValueError, 'inventory limits'):
+            archives.archive_members(self.archive(root, ('image/file', tarfile.REGTYPE, 0o644)), 'image')
+        with patch.object(archives, 'MAX_MEMBERS', 1), self.assertRaisesRegex(ValueError, 'inventory limits'):
+            archives.archive_members(self.archive(root, ('image/file', tarfile.REGTYPE, 0o644)), 'image')
 
     def test_vendor_directory_mode_is_normalized_and_output_mode_is_preserved(self):
         root = ('image', tarfile.DIRTYPE, 0o2755)
@@ -73,10 +74,10 @@ class ArchiveTest(unittest.TestCase):
             archive = directory / 'vendor.tar.gz'
             archive.write_bytes(gzip.compress(self.archive(root, ('image/file', tarfile.REGTYPE, 0o444)).read()))
             with self.assertRaisesRegex(ValueError, 'mode'):
-                portable.extract(archive, directory, 'image')
+                archives.extract(archive, directory, 'image')
             previous = os.umask(0o077)
             try:
-                image = portable.extract(archive, directory, 'image', vendor=True)
+                image = archives.extract(archive, directory, 'image', vendor=True)
             finally:
                 os.umask(previous)
             self.assertEqual(stat.S_IMODE(image.stat().st_mode), 0o755)
@@ -118,7 +119,7 @@ class InstallerTest(unittest.TestCase):
         (image / 'bin/gridgrind').write_text(launcher)
         (image / 'legal/notice').write_text('Read-only vendor notice')
         (image / 'lib/gridgrind.jar').write_text(f'synthetic {version} {identity}')
-        jar_sha = portable.digest(image / 'lib/gridgrind.jar')
+        jar_sha = archives.digest(image / 'lib/gridgrind.jar')
         if smoke_output is None:
             smoke_output = json.dumps({'protocolVersion': 1, 'version': version, 'description': 'fixture',
                                        'documentRef': 'fixture', 'containerImageRef': 'fixture'}, separators=(',', ':'))
@@ -136,16 +137,16 @@ printf '%s\\n' "$4"
         for path in (image, *image.rglob('*')):
             path.chmod(0o755 if path.is_dir() or path.name in ('gridgrind', 'java') else 0o644)
         (image / 'legal/notice').chmod(0o444)
-        record = {'schema': portable.SCHEMA, 'version': version, 'entries': portable.inventory(image), 'jarSha256': jar_sha}
+        record = {'schema': portable.SCHEMA, 'version': version, 'entries': archives.inventory(image), 'jarSha256': jar_sha}
         manifest_path = image / 'manifest'
         if manifest:
-            manifest_path.write_bytes(portable.encoded(record))
+            manifest_path.write_bytes(archives.encoded(record))
             manifest_path.chmod(0o644)
         archive = stage / f'{image.name}-macos-arm64.tar.gz'
-        portable.make_archive(image, archive)
+        archives.make_archive(image, archive)
         facts = {'schema': portable.SCHEMA, 'version': version, 'archiveBytes': archive.stat().st_size,
-                 'archiveSha256': portable.digest(archive), 'jarSha256': jar_sha,
-                 'manifestSha256': portable.digest(manifest_path) if manifest else '0' * 64}
+                 'archiveSha256': archives.digest(archive), 'jarSha256': jar_sha,
+                 'manifestSha256': archives.digest(manifest_path) if manifest else '0' * 64}
         script = stage / portable.INSTALLER
         script.write_bytes(portable.script_bytes(facts))
         script.chmod(0o755)
@@ -236,7 +237,7 @@ printf '%s\\n' "$4"
         saved = self.directory / 'saved-installer.sh'
         saved.write_bytes(script.read_bytes())
         saved.chmod(0o644)
-        self.assertEqual(portable.digest(saved), portable.digest(script))
+        self.assertEqual(archives.digest(saved), archives.digest(script))
         with self.assertRaises(PermissionError):
             subprocess.run([saved, '--help'], env=self.env, check=True, timeout=10)
         script = saved
@@ -244,10 +245,13 @@ printf '%s\\n' "$4"
                       self.installer(script, '--help', use_default=True).stdout)
         self.installer(script, status=2, use_default=True)
         self.installer(script, '--archive', archive, '--uninstall', status=2)
-        self.installer(script, '--archive', archive, status=1, use_default=True, message='Create it')
         default = self.directory / '.local/bin'
-        default.mkdir(parents=True)
+        self.installer(script, '--uninstall', use_default=True)
+        self.assertFalse(default.parent.exists())
+        self.installer(script, '--archive', self.sentinel, status=1, use_default=True, message='archive length')
+        self.assertFalse(default.parent.exists())
         self.installer(script, '--archive', archive, use_default=True)
+        self.assertEqual(stat.S_IMODE(default.stat().st_mode), 0o700)
         self.installer(script, '--archive', archive)
         selector = self.command.lstat().st_ino
         target = self.command.resolve()
@@ -265,6 +269,18 @@ printf '%s\\n' "$4"
         self.assertFalse(self.root.exists())
         self.assertTrue((default / 'gridgrind').is_symlink())
         self.installer(script, '--uninstall', use_default=True)
+
+    def test_default_creation_refuses_linked_or_writable_parent(self):
+        script, archive = self.fixture()
+        local = self.directory / '.local'
+        local.symlink_to(self.bin)
+        self.installer(script, '--archive', archive, status=1, use_default=True, message='linked')
+        self.assertFalse((self.bin / 'bin').exists())
+        local.unlink()
+        local.mkdir()
+        local.chmod(0o1777)
+        self.installer(script, '--archive', archive, status=1, use_default=True, message='safe namespace')
+        self.assertFalse((local / 'bin').exists())
 
     def test_upgrade_twice_paused_launcher_downgrade_and_version_conflicts(self):
         a, archive_a = self.fixture(launcher_pause=True)
@@ -334,7 +350,7 @@ printf '%s\\n' "$4"
         shutil.copy2(jar, caller)
         jar.unlink()
         os.link(caller, jar)
-        self.assertEqual(portable.digest(jar), portable.digest(caller))
+        self.assertEqual(archives.digest(jar), archives.digest(caller))
         self.installer(script, '--uninstall', status=1, message='identity')
         self.assertEqual(caller.stat().st_nlink, 2)
         with caller.open('ab') as stream:
@@ -390,7 +406,7 @@ printf '%s\\n' "$4"
         script, archive = self.fixture()
         newer, newer_archive = self.fixture('1.0.1')
         self.installer(script, '--archive', archive)
-        before = portable.inventory(self.root)
+        before = archives.inventory(self.root)
         selector = (self.command.lstat().st_ino, self.command.readlink())
         payload = self.command.resolve().parents[1] / 'lib'
         alias = self.directory / 'payload-alias'
@@ -412,7 +428,7 @@ printf '%s\\n' "$4"
                     self.installer(observed, *mode, '--install-dir', destination, status=1,
                                    use_default=True, message=reason)
                     self.assertFalse(seen.exists())
-                    self.assertEqual(portable.inventory(self.root), before)
+                    self.assertEqual(archives.inventory(self.root), before)
                     self.assertEqual((self.command.lstat().st_ino, self.command.readlink()), selector)
         self.installer(newer, '--archive', newer_archive)
         self.assertNotEqual(self.command.readlink(), selector[1])

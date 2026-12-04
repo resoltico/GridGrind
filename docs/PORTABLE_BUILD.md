@@ -1,0 +1,75 @@
+# Build and test portable packages locally
+
+The released Apple Silicon installer is documented in [Install GridGrind on Apple Silicon](PORTABLE_MACOS.md). The Linux package and quick installer commands below are for local qualification. Use a single retained application JAR and its trusted SHA-256 for every package. Keep the existing direct JAR, generic launcher archives, OCI images and corresponding-source assets from that same producer.
+
+## Linux packages
+
+Use Python 3.12 or later and the exact Go version in [the installer module](../release/portable-linux/installer/go.mod). Obtain the Java runtime archives, release metadata and publisher checksum files pinned in [container-runtime.properties](../release/container-runtime.properties). Retain the matching Temurin source and build archives, the Go toolchain source and its license, and the locked Go dependency source and license with release materials.
+
+Run the following from the repository root. Set `version` to the version inside the retained JAR, `jar` and `jar_sha` to the JAR path and trusted digest, and `vendor_dir` and `out` to existing private directories.
+
+```sh
+for target in linux-x64 linux-arm64; do
+    archive="$out/gridgrind-$version-$target.tar.gz"
+    python3 scripts/portable_linux.py build --target "$target" --version "$version" \
+        --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" --archive "$archive" || exit
+    archive_sha=$(shasum -a 256 "$archive") || exit
+    python3 scripts/portable_linux.py installer --target "$target" --version "$version" \
+        --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" --archive "$archive" \
+        --archive-sha256 "${archive_sha%% *}" --installer "$out/install-gridgrind-$target" || exit
+done
+```
+
+The installer builds from the checked archive and embeds its hash, length, version, inventory hash and JAR hash. Use the resulting JSON records to identify the exact bytes under test. An offline user needs the verified installer and matching archive for installation, and just the verified installer for removal.
+
+## Linux install and test
+
+Start with native Ubuntu 26.04, glibc and local ext4. Use physical directories with account ownership and no extended ACLs. Installation and generation publication use qualified local ext4. Archive intake and private verification may also use tmpfs under the standard root-owned, sticky `/tmp`, including a `noexec` mount. The installer creates missing default components under your home directory after checking it and the archive. For a custom location, choose an existing owned directory and supply the same `--install-dir` for install, update and removal. An explicit `TMPDIR` must pass the same intake checks.
+
+After verifying the saved installer and archive, run the matching helper. This example uses ARM64.
+
+```sh
+./install-gridgrind-linux-arm64 --archive "./gridgrind-$version-linux-arm64.tar.gz"
+"$HOME/.local/bin/gridgrind" version --format structured
+./install-gridgrind-linux-arm64 --uninstall
+```
+
+The helper prints the absolute command path. To use `gridgrind` by name, put the bin directory first on PATH in your shell. The launcher forwards the current working directory, arguments, streams and process status to the bundled Java executable. Java option environment variables have the same effect as they do with a direct Java invocation. Native recipe publication requires a UTF-8 locale such as `C.UTF-8`.
+
+Use the matching installer and archive to activate another version. All verified generations stay available until removal. Wait for running GridGrind jobs to finish before removal. If removal is interrupted after the journal is written, use `--uninstall` again in the same bin. If an installer was killed while holding its lock, check for ongoing activity before removing only the empty `.gridgrind-install.lock` with `rmdir`. Inspect any staging left by the interrupted operation.
+
+## POSIX quick bootstrap
+
+Collect the macOS and Linux packages and helpers from one candidate into a private directory. Include the macOS `portable-candidate.json` and the Linux installer-mode JSON records saved as `linux-x64.json` and `linux-arm64.json`. On Apple Silicon, pass the trusted retained JAR, its SHA-256 and the pinned vendor inputs to the [bootstrap generator](../scripts/portable_bootstrap.py). It independently checks each package and verifies that the corresponding helper pins those exact bytes.
+
+```sh
+python3 scripts/portable_bootstrap.py --version "$version" --assets "$out" \
+    --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" > install.sh
+```
+
+The [quick command](../release/portable-posix/quick-install.sh) is the shell body for the eventual published paste block. It requires curl 8.4.0 or later so the transfer can stop at its size limit even without a Content-Length header. The Linux bootstrap uses `findmnt` and `sha256sum` and downloads the executable helper into a private directory on the executable ext4 mount containing your home or explicit bin. It cleans that directory when it exits. For a local qualification, use an HTTPS fixture or explicitly authorized fixed-tag staging. The released `v0.79.0` assets use the saved macOS installer.
+
+With a native ARM64 Docker engine and the existing `ubuntu:26.04` image, run `sh scripts/tests/qualify_linux_tmpfs.sh "$out" "$version"` to check the staged assets with executable and `noexec` tmpfs mounts. The test uses a fixture downloader with networking disabled.
+
+## Native target role preflight
+
+The preparation workflow uploads the Linux delivery before making a small retained-JAR artifact. The small artifact records the Linux delivery's service ID, digest, and manifest hash. [The target role preflight](../scripts/release_targets.py) checks both downloaded roles and all five native roles against the protected-main source and job attempt. It checks the original launcher JARs, source and OCI evidence, and native package and installer witnesses. The preflight shares the bootstrap's POSIX package and installer verifier. Windows roles remain gated on strict ZIP validation and installer-to-archive binding.
+
+[The Linux workbook control](../scripts/qualify_linux_workbooks.py) produces structured installed and direct observations on a native Linux Docker engine. Supply a local Ubuntu 26.04 fixture image with DejaVu fonts and the Temurin test compiler through `--image`. The compiler builds the embedding probe. Both evaluation routes execute with the installed private JVM. The provider case uses the public Java embedding API, with a separate process and class path for each JAR source.
+
+To replay a run that used the retained runtime OCI image, verify the saved archive checksum against the delivery inventory and restore it with `docker image load --input /path/to/runtime.oci.tar`. Pass the recorded OCI index digest to `--image`. Keep that digest alongside the archive checksum and native qualification logs so a Docker cache reset still allows an exact replay.
+
+For each invocation the runner records the live Java executable, JVM properties, runtime library load, process ID and strict options. The verifier matches these to the qualified archive and installed runtime path. It checks recipe files and the occupied-target marker, workbook parts and font preview, the signature on the decrypted copy of the exact encrypted workbook, and provider realm isolation and reclamation. [The strict JVM control](../scripts/tests/qualify_strict_jvm.py) exercises override traces and independent native-access and final-field probes. These controls cover part of A9. Complete native acceptance evidence is required for qualification.
+
+Use `release_targets.py verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted native producers, independent hosted QA, and a five-target publisher remain outstanding.
+
+## Windows feasibility probes
+
+Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
+
+Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.
+
+- Record the OS build and machine and process architectures. With the default policy and a standard user account, exercise the interactive PowerShell and browser acquisition routes for the unsigned helper and launcher. Record exact package hashes, the Mark-of-the-Web from acquisition through execution, and any Smart App Control refusal. Check the managed restrictive-policy route separately.
+- On local NTFS, measure held-handle relative opens and stored-name binding, reparse and hardlink behavior, no-replace file and directory publication, and write-capable flushes. Test alternate data streams, case-sensitive directories and short-name aliases at the file authority boundary. Preserve collision, sharing refusal, interrupted cleanup and ambiguous result witnesses. Exercise strict ZIP validation and extraction on the two native workstations.
+- With the exact Java 27 runtime, exercise the installed launcher and retained JAR, the named module and an embedding application as separate entry points. Record effective native-access and final-field options, granted modules, denial outcomes, process and PE architecture, and workbook behavior. Verify both launcher variants preserve console arguments, I/O, exit status, cancellation and handle inheritance.
+- For the candidate Liberica `27.0.1.1+5` runtime, tie each x64 and ARM64 binary archive to its exact full source tree and additional build and redistribution materials. Record immutable revisions, archive hashes, toolchain and build configuration provenance, and notices for all included components. Confirm the full relation to the vendor's build for both architectures.

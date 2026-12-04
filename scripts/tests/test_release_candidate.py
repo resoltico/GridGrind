@@ -114,6 +114,31 @@ class CandidateContractTest(unittest.TestCase):
             with self.assertRaisesRegex(c.CandidateError, 'Wrong candidate role/version'):
                 c.candidate(root)
 
+    def test_native_stage_copies_only_the_verified_retained_jar(self):
+        from release_targets import stage_jar
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            linux = base / 'linux'; linux.mkdir()
+            value = fixture(linux)
+            (linux / 'candidate.json').unlink()
+            value['role'] = c.LINUX_STAGE
+            value['checks']['suites'].pop()
+            c.write_json(linux / (c.LINUX_STAGE + '.json'), value)
+            output = base / 'native'
+            service = {'id': 42, 'digest': D}
+            stage_jar(linux, output, service)
+            self.assertEqual({'gridgrind.jar', 'retained-jar.json'}, {p.name for p in output.iterdir()})
+            record = c.read_json(output / 'retained-jar.json')
+            self.assertEqual(record['identity'], IDENTITY)
+            self.assertEqual(record['linuxStage'], service)
+            self.assertEqual(record['linuxManifestSha256'], c.sha_file(linux / (c.LINUX_STAGE + '.json')))
+            self.assertEqual(record['jar']['sha256'], c.sha_file(linux / 'assets/gridgrind.jar'))
+            self.assertEqual((output / 'gridgrind.jar').read_bytes(), (linux / 'assets/gridgrind.jar').read_bytes())
+            (linux / 'assets/gridgrind.jar').write_text('substitute')
+            with self.assertRaisesRegex(c.CandidateError, 'Payload'):
+                stage_jar(linux, base / 'unverified', service)
+            self.assertFalse((base / 'unverified').exists())
+
     def test_portable_seal_binds_evidence_and_extends_linux_payload(self):
         import release_macos as macos
         with tempfile.TemporaryDirectory() as temp:
@@ -173,6 +198,22 @@ class CandidateContractTest(unittest.TestCase):
                 with self.assertRaises(c.CandidateError):c.service_artifact(row,value['name'],IDENTITY)
         row=copy.deepcopy(value);row['workflow_run']['head_sha']='9'*40
         with self.assertRaises(c.CandidateError):c.service_artifact(row,value['name'],IDENTITY)
+
+    def test_completed_job_must_belong_to_the_requested_attempt(self):
+        api = object.__new__(c.Github)
+        row = {'name': 'Qualify Linux ARM64', 'run_id': IDENTITY['runId'],
+               'run_attempt': IDENTITY['runAttempt'], 'head_sha': IDENTITY['sourceCommit'],
+               'status': 'completed', 'conclusion': 'success'}
+        api.get = lambda _: {'jobs': [row]}
+        api.require_jobs(IDENTITY, {row['name']})
+        for field, value in [('run_id', 99), ('run_attempt', 99), ('head_sha', '9' * 40), ('conclusion', 'skipped')]:
+            data = {**row, field: value}
+            api.get = lambda _, data=data: {'jobs': [data]}
+            with self.subTest(field=field), self.assertRaises(c.CandidateError):
+                api.require_jobs(IDENTITY, {row['name']})
+        api.get = lambda _: {'jobs': [row, row]}
+        with self.assertRaisesRegex(c.CandidateError, 'missing or ambiguous'):
+            api.require_jobs(IDENTITY, {row['name']})
 
     def test_pair_excludes_later_acceptance_and_distinguishes_service_roles(self):
         pair=c.reviewed_pair(IDENTITY,{'id':7,'digest':D},D,{'id':8,'digest':Q},Q)
@@ -347,6 +388,16 @@ class CommittedExportProjectionTest(unittest.TestCase):
 
 
 class BeginSourcePreflightTest(unittest.TestCase):
+    def test_begin_refuses_existing_test_evidence_without_touching_it(self):
+        with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp):
+            stale = Path(delivery.DETERMINISTIC_LANES[0])/'TEST-earlier.xml'
+            stale.parent.mkdir(parents=True)
+            stale.write_text('earlier evidence')
+            with self.assertRaisesRegex(c.CandidateError, 'new staging and test-result paths'):
+                delivery.begin('0.78.0', '1'*40)
+            self.assertEqual(stale.read_text(), 'earlier evidence')
+            self.assertFalse(delivery.WORK.exists())
+
     def test_begin_refuses_omitted_app_and_runs_all_input_projection_before_expensive_phase(self):
         class MissingTag(Exception):
             status=404
@@ -363,11 +414,14 @@ class BeginSourcePreflightTest(unittest.TestCase):
             if args[0]=='show':return b'1\n'
             raise AssertionError('Unexpected Git source read')
         for exported in (False,True):
-            with self.subTest(exported=exported),tempfile.TemporaryDirectory()as temp:
+            with self.subTest(exported=exported),tempfile.TemporaryDirectory()as temp,contextlib.chdir(temp):
                 env={'GITHUB_REPOSITORY':'example/GridGrind','GH_TOKEN':'synthetic-not-a-token','GITHUB_EVENT_NAME':'workflow_dispatch',
                      'GITHUB_REF':'refs/heads/main','RELEASE_WORKFLOW_COMMIT':'1'*40,'GITHUB_RUN_ID':'3','GITHUB_RUN_ATTEMPT':'4','GITHUB_OUTPUT':str(Path(temp)/'outputs')}
                 projection={'core/src/main/java/App.java':{'exported':exported}}
-                with mock.patch.dict(os.environ,env),mock.patch.object(delivery,'WORK',Path(temp)),                     mock.patch.object(delivery,'Github',return_value=api),mock.patch.object(delivery,'git',side_effect=git),                     mock.patch.object(delivery,'source_projection',return_value=projection),mock.patch.object(delivery,'working_input_hashes')as inputs:
+                with mock.patch.dict(os.environ,env),mock.patch.object(delivery,'Github',return_value=api), \
+                        mock.patch.object(delivery,'git',side_effect=git), \
+                        mock.patch.object(delivery,'source_projection',return_value=projection), \
+                        mock.patch.object(delivery,'working_input_hashes')as inputs:
                     if exported:
                         delivery.begin('0.78.0','1'*40);inputs.assert_called_once_with('1'*40,projection)
                     else:
@@ -377,19 +431,40 @@ class BeginSourcePreflightTest(unittest.TestCase):
 
 class PreparationDiagnosticsTest(unittest.TestCase):
     def test_known_guard_and_unknown_failure_keep_safe_context(self):
-        with tempfile.TemporaryDirectory()as temp,mock.patch.object(delivery,'WORK',Path(temp)),mock.patch.object(delivery,'ACTIVE_PHASE','assemble'):
-            message=delivery.preparation_failure(c.CandidateError('Owned source archive omitted exported committed material'))
-            self.assertIn('omitted exported committed material',message)
-            self.assertEqual('assemble',c.read_json(Path(temp)/'preparation-error.json')['phase'])
-            try:raise RuntimeError('synthetic credential marker must not be logged')
-            except RuntimeError as error:message=delivery.preparation_failure(error)
-            record=c.read_json(Path(temp)/'preparation-error.json')
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(delivery,'ACTIVE_PHASE','assemble'):
+            known = Path(temp)/'known'
+            unknown = Path(temp)/'unknown'
+            with mock.patch.object(delivery,'WORK',known):
+                message=delivery.preparation_failure(c.CandidateError('Owned source archive omitted exported committed material'))
+                self.assertIn('omitted exported committed material',message)
+                self.assertEqual('assemble',c.read_json(known/'preparation-error.json')['phase'])
+            with mock.patch.object(delivery,'WORK',unknown):
+                try:raise RuntimeError('synthetic credential marker must not be logged')
+                except RuntimeError as error:message=delivery.preparation_failure(error)
+            record=c.read_json(unknown/'preparation-error.json')
             self.assertEqual('RuntimeError',record['failureType']);self.assertTrue(record['frames'])
             self.assertNotIn('synthetic credential marker',message+json.dumps(record))
-            with mock.patch.object(Path,'write_bytes',side_effect=OSError('private filesystem detail')):
+            with mock.patch.object(delivery,'WORK',Path(temp)/'unwritable'), \
+                    mock.patch.object(Path,'open',side_effect=OSError('private filesystem detail')):
                 message=delivery.preparation_failure(c.CandidateError('Known fixed guard'))
             self.assertIn('Known fixed guard',message);self.assertIn('could not be retained',message)
             self.assertNotIn('private filesystem detail',message)
+
+    def test_refusal_diagnostics_preserve_earlier_evidence_and_refuse_indirect_staging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            occupied = root/'earlier-work'
+            occupied.mkdir()
+            prior = occupied/'preparation-error.json'
+            prior.write_bytes(b'earlier failure')
+            indirect = root/'indirect'
+            indirect.symlink_to(occupied, target_is_directory=True)
+            for directory in (occupied, indirect, indirect/'child'):
+                with self.subTest(directory=directory), mock.patch.object(delivery,'WORK',directory):
+                    message = delivery.preparation_failure(c.CandidateError('New refusal'))
+                    self.assertIn('could not be retained',message)
+                    self.assertEqual(b'earlier failure', prior.read_bytes())
+                    self.assertFalse((occupied/'child').exists())
 
 
 class OciProfileTest(unittest.TestCase):
@@ -499,22 +574,26 @@ class InspectionReportTest(unittest.TestCase):
 
 class PortableLanePreflightTest(unittest.TestCase):
     def test_candidate_rejects_skipped_portable_tests_before_artifact_assembly(self):
+        passed = ('<testsuite name="FixtureTest" tests="1" failures="0" errors="0" skipped="0">'
+                  '<testcase classname="FixtureTest" name="test()"/></testsuite>')
+        skipped = ('<testsuite name="FixtureTest" tests="1" failures="0" errors="0" skipped="1">'
+                   '<testcase classname="FixtureTest" name="test()"><skipped/></testcase></testsuite>')
         with tempfile.TemporaryDirectory() as temporary, contextlib.chdir(temporary):
             delivery.WORK.mkdir(parents=True)
             c.write_json(delivery.WORK/'identity.json', {'version': '0.79.0'})
             for lane in delivery.DETERMINISTIC_LANES:
                 path = Path(lane)
                 path.mkdir(parents=True)
-                (path/'TEST-fixture.xml').write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>')
+                (path/'TEST-fixture.xml').write_text(passed)
             engine_tests = Path('engine/build/test-results/test/TEST-fixture.xml')
-            engine_tests.write_text('<testsuite tests="1" failures="0" errors="0" skipped="1"/>')
+            engine_tests.write_text(skipped)
             with mock.patch.object(delivery, 'copy_file') as stage_artifact:
                 with self.assertRaisesRegex(c.CandidateError, 'portable test lane: engine/build/test-results/test'):
                     delivery.assemble(None, None)
                 stage_artifact.assert_not_called()
                 self.assertFalse(delivery.DELIVERY.exists())
 
-            engine_tests.write_text('<testsuite tests="1" failures="0" errors="0" skipped="0"/>')
+            engine_tests.write_text(passed)
             with mock.patch.object(delivery, 'copy_file', side_effect=RuntimeError('artifact staging reached')):
                 with self.assertRaisesRegex(RuntimeError, 'artifact staging reached'):
                     delivery.assemble(None, None)
@@ -536,9 +615,21 @@ class RuntimeImageReferenceTest(unittest.TestCase):
                                                               'org.opencontainers.image.revision':'1'*40}}}]))
             self.assertEqual(['docker','run'],args[:2]);self.assertEqual(root,args[-2])
             return SimpleNamespace(stdout=jar[7:]+'  /app/gridgrind.jar\n')
-        with mock.patch.object(delivery,'command',side_effect=command),mock.patch.object(delivery,'run_logged')as suites,\
-             mock.patch.object(delivery,'xml_counts'),mock.patch.object(delivery.shutil,'copytree'),mock.patch.object(delivery,'sha_file',return_value=jar):
+        test_xml = ('<testsuite tests="1" failures="0" errors="0" skipped="0">'
+                    '<testcase classname="FixtureTest" name="test()"/></testsuite>')
+        def publish_xml(_args, _log):
+            reports = delivery.RUNTIME_TEST_RESULTS
+            reports.mkdir(parents=True)
+            (reports/'TEST-fixture.xml').write_text(test_xml)
+
+        with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp), \
+                mock.patch.object(delivery,'command',side_effect=command), \
+                mock.patch.object(delivery,'run_logged',side_effect=publish_xml) as suites:
+            delivery.WORK.mkdir(parents=True)
             bindings,receipts=delivery.verify_runtime_images({'version':'0.78.0','sourceCommit':'1'*40},runtime,jar)
+            self.assertFalse(delivery.RUNTIME_TEST_RESULTS.exists())
+            for arch in ('amd64','arm64'):
+                self.assertEqual((delivery.WORK/f'container-results-{arch}'/'TEST-fixture.xml').read_text(),test_xml)
         self.assertEqual({p:root for p in leaves},bindings)
         self.assertEqual(2,suites.call_count)
         for invocation,platform in zip(suites.call_args_list,leaves):
@@ -547,6 +638,19 @@ class RuntimeImageReferenceTest(unittest.TestCase):
             self.assertEqual(leaves[platform],receipts[platform]['selectedInspectionId'])
             self.assertEqual(leaves[platform],receipts[platform]['platformManifest'])
         self.assertEqual(4,len(operations))
+
+        def publish_only_first(args, log):
+            if '-PcontainerPlatform=linux/amd64' in args:
+                publish_xml(args, log)
+
+        with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp), \
+                mock.patch.object(delivery,'command',side_effect=command), \
+                mock.patch.object(delivery,'run_logged',side_effect=publish_only_first):
+            delivery.WORK.mkdir(parents=True)
+            with self.assertRaisesRegex(c.CandidateError, 'Required test lane produced no XML'):
+                delivery.verify_runtime_images({'version':'0.78.0','sourceCommit':'1'*40},runtime,jar)
+            self.assertTrue((delivery.WORK/'container-results-amd64'/'TEST-fixture.xml').is_file())
+            self.assertFalse((delivery.WORK/'container-results-arm64').exists())
 
     def test_selected_platform_or_descriptor_mismatch_remains_a_refusal(self):
         from types import SimpleNamespace

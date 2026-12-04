@@ -17,7 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from release_candidate import (CandidateError, Github, canonical, candidate, digest, independent_acceptance,
-                               portable_asset_names, read_json, require, sha_bytes, sha_file, write_json)
+                               platform_neutral_asset_names, portable_asset_names, read_json, require, sha_bytes,
+                               sha_file, source_asset_names, write_json)
 from release_pair import expected_identity, download_pair
 from release_oci import (command, inspect, unpack, promote, check_sbom, source_payload, Ghcr)
 from release_confirmation import confirm, diagnostic, redact, tool_write
@@ -58,12 +59,12 @@ def guard_main(api, ident):
 
 def source_files(delivery,version):
     assets=delivery/'assets'
-    return [assets/('gridgrind-'+version+'-sources.tar.gz')] + [assets/('gridgrind-container-sources-'+version+s) for s in ('.tar.gz','.manifest.json','.sha256')]
+    return [assets/name for name in source_asset_names(version)]
 
 
 def assets_for(delivery,version):
     assets=delivery/'assets'
-    names={'gridgrind.jar','gridgrind-'+version+'.zip','gridgrind-'+version+'.tar','SHA256SUMS'}|{p.name for p in source_files(delivery,version)}|set(portable_asset_names(version))
+    names=platform_neutral_asset_names(version)|set(portable_asset_names(version))
     require({p.name for p in assets.iterdir()}==names, 'Release asset set differs from declared delivery contract')
     paths=sorted(assets.iterdir())
     expected=''.join(sha_file(p)[7:]+'  '+p.name+'\n' for p in paths if p.name!='SHA256SUMS')

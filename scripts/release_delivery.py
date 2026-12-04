@@ -8,9 +8,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import traceback
+import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 from release_candidate import (CandidateError, Github, LINUX_STAGE, canonical, identity, inventory, load_delivery, read_json,
@@ -23,6 +25,8 @@ from stage_container import CORRESPONDING_INPUTS, input_hashes, stage_context, v
 WORK = Path('build/release-work')
 DELIVERY = Path('build/release-candidate')
 PREFIX = 'META-INF/gridgrind/native-provider/'
+RUNTIME_TEST_RESULTS = Path('cli/build/test-results/containerTest')
+DEVCONTAINER_TEST_RESULTS = Path('cli/build/test-results/devcontainerTest')
 
 DETERMINISTIC_LANES = (
     'build/test-results/fuzzReplay',
@@ -38,9 +42,19 @@ DETERMINISTIC_LANES = (
     'architecture-tests/build/test-results/architectureTest',
     'gradle/build-logic/build/test-results/test',
 )
+FUZZ_HARNESS = 'protocol-request'
+FUZZ_MAX_TRIALS = 1000
+MUTATION_CLASS = 'dev.erst.gridgrind.core.vocabulary.RgbHex'
+MUTATION_TEST = MUTATION_CLASS + 'Test'
+MUTATION_MUTATOR = 'NEGATE_CONDITIONALS'
+MAX_EVIDENCE_FILE = 16 * 1024**2
 
 
 def begin(version, source):
+    require(not WORK.parent.is_symlink() and not os.path.lexists(WORK) and not os.path.lexists(DELIVERY)
+            and all(not os.path.lexists(lane) for lane in
+                    (*DETERMINISTIC_LANES, RUNTIME_TEST_RESULTS, DEVCONTAINER_TEST_RESULTS)),
+            'Release verification requires new staging and test-result paths')
     repo = os.environ['GITHUB_REPOSITORY']; token = os.environ['GH_TOKEN']; api = Github(repo, token)
     require(os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and os.environ['GITHUB_REF'] == 'refs/heads/main', 'Release controls run only by dispatch on main')
     workflow_commit = os.environ['RELEASE_WORKFLOW_COMMIT']
@@ -61,7 +75,7 @@ def begin(version, source):
     else: raise CandidateError('Preparation requires an untagged version; inspect/resume an existing reviewed publication')
     publication = legacy.Publication(api.api, repo, version, source, '', ())
     require(publication.release() is None, 'Existing release/draft must be inspected instead of preparing another candidate')
-    WORK.mkdir(parents=True, exist_ok=True)
+    WORK.mkdir(parents=True)
     write_json(WORK/'identity.json', value)
     # The exact property is checked again at seal. Refuse unsupported export
     # policy/representations before paying for the complete versioned graph.
@@ -79,7 +93,7 @@ def begin(version, source):
 def run_logged(args, name):
     path = WORK/name
     require(not path.exists(), 'Refusing to overwrite check evidence')
-    with path.open('wb') as log:
+    with path.open('xb') as log:
         result = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT, timeout=5400)
     require(result.returncode == 0, 'Artifact command failed; retain evidence and do not upload a candidate: ' + name)
 
@@ -87,12 +101,152 @@ def run_logged(args, name):
 def xml_counts(root):
     files = sorted(Path(root).glob('TEST-*.xml'))
     require(files, 'Required test lane produced no XML: ' + str(root))
+    return test_report_counts((str(file), evidence_bytes(file)) for file in files)
+
+
+def evidence_bytes(file):
+    require(file.is_file() and not file.is_symlink() and 0 < file.stat().st_size <= MAX_EVIDENCE_FILE,
+            'Missing or oversized check evidence: ' + str(file))
+    return file.read_bytes()
+
+
+def parse_report(data, name):
+    try:
+        return ET.fromstring(data)
+    except ET.ParseError as error:
+        raise CandidateError('Malformed result XML: ' + name) from error
+
+
+def test_report_counts(reports):
     row = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
-    for file in files:
-        tree = ET.parse(file).getroot()
-        for key in row: row[key] += int(tree.attrib.get(key, 0))
-    require(row['tests'] > 0 and row['failures'] == row['errors'] == row['skipped'] == 0, 'Empty/failed/skipped portable test lane: ' + str(root))
+    names = set()
+    for name, data in reports:
+        require(name not in names, 'Duplicate portable test report: ' + name)
+        names.add(name)
+        tree = parse_report(data, name)
+        cases = tree.findall('testcase')
+        require(tree.tag == 'testsuite' and cases and tree.get('tests') == str(len(cases))
+                and all(tree.get(key) == '0' for key in ('failures', 'errors', 'skipped'))
+                and all(case.get('name') and case.get('classname')
+                        and all(case.find(status) is None for status in ('failure', 'error', 'skipped'))
+                        for case in cases), 'Empty/failed/skipped or malformed portable test lane: ' + str(Path(name).parent))
+        row['tests'] += len(cases)
+    require(row['tests'] > 0, 'Required test lane produced no test cases')
     return row
+
+
+def fuzz_seed_count():
+    return sum(path.is_file() for path in (Path(__file__).resolve().parents[1]
+               / 'src/fuzz/resources/seeds' / FUZZ_HARNESS).iterdir())
+
+
+def verify_fuzz_log(path, expected_seeds, max_trials):
+    log = evidence_bytes(path).decode('utf-8')
+    matches = re.findall(r'^JQF completed (\d+) trials; seeds executed=(\d+)/(\d+); product coverage probes=(\d+)$',
+                         log, re.MULTILINE)
+    require(len(matches) == 1 and log.splitlines().count(f'Active JQF harness: {FUZZ_HARNESS}') == 1
+            and log.splitlines().count('> Task :fuzz') == 1
+            and re.search(r'^Active JQF JVM: 27(?:[.+][^\s]+)? \([^)]+\)$', log, re.MULTILINE)
+            and re.search(r'^Verified JQF instrumentation: .+$', log, re.MULTILINE)
+            and re.search(r'^\[INFO\] Instrumenting: dev/erst/gridgrind/(?:core|engine|json)/', log, re.MULTILINE)
+            and re.search(r'^BUILD SUCCESSFUL in .+$', log, re.MULTILINE)
+            and not re.search(r'JQF stopped after|BUILD FAILED|\[WARNING\] Could not instrument ', log),
+            'Missing unique successful active fuzz execution')
+    trials, ran, seeds, probes = map(int, matches[0])
+    require(0 < expected_seeds == seeds == ran < trials <= max_trials and probes > 0,
+            'Active fuzz must execute the full seed corpus and additional instrumented trials')
+    return trials
+
+
+def verify_mutations_xml(path):
+    tree = parse_report(evidence_bytes(path), path.name)
+    rows = list(tree)
+    require(tree.tag == 'mutations' and rows, 'Bounded mutation control has no mutation results')
+    for row in rows:
+        require(row.tag == 'mutation' and row.get('status') == 'KILLED' and row.get('detected') == 'true'
+                and re.fullmatch(r'[1-9][0-9]*', row.get('numberOfTestsRun', ''))
+                and row.findtext('mutatedClass') == MUTATION_CLASS
+                and row.findtext('mutator') == 'org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator'
+                and (row.findtext('killingTest') or '').startswith(MUTATION_TEST + '.'),
+                'Bounded mutation result does not witness the selected class, mutator and killing test')
+    return len(rows)
+
+
+def verify_control_log(path):
+    log = evidence_bytes(path).decode('utf-8')
+    matches = re.findall(r'^Ran ([1-9][0-9]*) tests? in [0-9.]+s$', log, re.MULTILINE)
+    passed = re.findall(r'^(test_[^\n]+? \([^\n]+\)) \.\.\. ok$', log, re.MULTILINE)
+    require(len(matches) == 1 and len(passed) == len(set(passed)) == int(matches[0])
+            and re.search(r'\nOK\s*\Z', log), 'Release-control tests did not execute successfully without skips')
+    return int(matches[0])
+
+
+def release_control_tests():
+    def tests(suite):
+        for item in suite:
+            if isinstance(item, unittest.TestSuite):
+                yield from tests(item)
+            elif sys.platform != 'linux' or not item.id().startswith('test_portable_macos.InstallerTest.'):
+                yield item
+
+    suite = unittest.TestSuite(tests(unittest.defaultTestLoader.discover('scripts/tests')))
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    return result.wasSuccessful() and result.testsRun > 0 and not result.skipped
+
+
+def exercise(phase, version):
+    gradle = ['./gradlew', '--no-build-cache', '--no-configuration-cache', f'-Pversion={version}']
+    if phase == 'fuzz':
+        run_logged([*gradle, 'fuzz', f'-Pharness={FUZZ_HARNESS}', '-PfuzzSeconds=10',
+                    f'-PfuzzRuns={FUZZ_MAX_TRIALS}'], 'active-fuzz.log')
+        verify_fuzz_log(WORK/'active-fuzz.log', fuzz_seed_count(), FUZZ_MAX_TRIALS)
+    else:
+        report = Path('core/build/reports/pitest/mutations.xml')
+        require(not os.path.lexists(report), 'Bounded mutation requires an absent report before execution')
+        run_logged([*gradle, ':core:pitest', '--rerun', '--max-workers=1',
+                    f'-PmutationClasses={MUTATION_CLASS}', f'-PmutationTests={MUTATION_TEST}',
+                    f'-PmutationMutators={MUTATION_MUTATOR}'], 'bounded-pit.log')
+        verify_mutations_xml(report)
+
+
+def verify_retained_test_reports(path, lanes=None):
+    require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 64 * 1024**2,
+            'Missing or oversized portable test archive: ' + path.name)
+    discovered = set()
+    with tarfile.open(path, 'r:gz') as archive:
+        def records():
+            total = 0
+            for entry in archive:
+                total += entry.size
+                relative(entry.name)
+                name = Path(entry.name)
+                lane = name.parent.as_posix()
+                require(entry.isfile() and name.name.startswith('TEST-') and name.suffix == '.xml'
+                        and 0 < entry.size <= MAX_EVIDENCE_FILE and total <= 64 * 1024**2
+                        and (lane in lanes if lanes else lane == '.'),
+                        'Unexpected portable test archive entry: ' + entry.name)
+                discovered.add(lane)
+                with archive.extractfile(entry) as stream:
+                    yield entry.name, stream.read()
+
+        counts = test_report_counts(records())
+    require(lanes is None or discovered == set(lanes), 'Missing required deterministic test lanes')
+    return counts['tests']
+
+
+def verify_retained_execution(delivery, checks):
+    evidence = delivery/'evidence'
+    observed = {
+        'deterministic': verify_retained_test_reports(evidence/'deterministic-results.tar.gz', DETERMINISTIC_LANES),
+        'active-fuzz': verify_fuzz_log(evidence/'active-fuzz.log', fuzz_seed_count(), FUZZ_MAX_TRIALS),
+        'bounded-pit': verify_mutations_xml(evidence/'mutations.xml'),
+    }
+    for lane in ('runtime-amd64', 'runtime-arm64', 'devcontainer'):
+        observed[lane] = verify_retained_test_reports(evidence/(lane+'-results.tar.gz'))
+    for row in checks['suites']:
+        if row['id'] in observed:
+            require(row['tests'] == observed[row['id']], 'Retained test count differs for ' + row['id'])
+    verify_control_log(evidence/'control-tests.log')
 
 
 def copy_file(source, target):
@@ -183,6 +337,28 @@ def verify_class_header(data, name, expected_major):
     require(data[4:6] == b'\x00\x00', 'Nonzero class-file minor (including preview): ' + name)
 
 
+def verify_launcher_archives(assets, version, jar_sha, legal=()):
+    for suffix in ('zip', 'tar'):
+        path = assets/('gridgrind-' + version + '.' + suffix); wanted = 'gridgrind-' + version + '/'
+        if suffix == 'zip':
+            with zipfile.ZipFile(path) as archive:
+                jars = [item for item in archive.infolist()
+                        if item.filename.startswith(wanted+'lib/') and item.filename.endswith('.jar')]
+                require(len(jars) == 1 and 0 < jars[0].file_size <= 1024**3, 'Launcher ZIP JAR missing, duplicated or oversized')
+                with archive.open(jars[0]) as stream:
+                    require('sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest() == jar_sha,
+                            'Launcher ZIP JAR mismatch')
+                for name in legal: require(archive.read(wanted+name) == Path(name).read_bytes(), 'Launcher ZIP legal mismatch')
+        else:
+            with tarfile.open(path) as archive:
+                members = archive.getmembers(); jars = [m for m in members if m.isfile() and m.name.startswith(wanted+'lib/') and m.name.endswith('.jar')]
+                require(len(jars) == 1 and 0 < jars[0].size <= 1024**3, 'Launcher TAR JAR missing, duplicated or oversized')
+                with archive.extractfile(jars[0]) as stream:
+                    require('sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest() == jar_sha,
+                            'Launcher TAR JAR mismatch')
+                for name in legal: require(archive.extractfile(wanted+name).read() == Path(name).read_bytes(), 'Launcher TAR legal mismatch')
+
+
 def inspect_content(jar, components, version, assets, legal_files):
     legal = legal_names(legal_files); stock_count = 0
     expected_major = delivery_class_major(Path('gradle.properties'))
@@ -227,22 +403,7 @@ def inspect_content(jar, components, version, assets, legal_files):
             verify_class_header(z.read(name), name, expected_major)
         require(not any(n.startswith(('org/junit/', 'org/pitest/', 'com/tngtech/archunit/')) for n in names), 'Test tools leaked into delivery JAR')
     jar_sha = sha_file(jar)
-    for suffix in ('zip', 'tar'):
-        path = assets/('gridgrind-' + version + '.' + suffix); wanted = 'gridgrind-' + version + '/'
-        if suffix == 'zip':
-            with zipfile.ZipFile(path) as archive:
-                members = archive.namelist(); jars = [n for n in members if n.startswith(wanted+'lib/') and n.endswith('.jar')]
-                require(len(jars) == 1 and sha_bytes(archive.read(jars[0])) == jar_sha, 'Launcher ZIP JAR mismatch')
-                for name in legal: require(archive.read(wanted+name) == Path(name).read_bytes(), 'Launcher ZIP legal mismatch')
-        else:
-            with tarfile.open(path) as archive:
-                members = archive.getmembers(); jars = [m for m in members if m.isfile() and m.name.startswith(wanted+'lib/') and m.name.endswith('.jar')]
-                require(len(jars) == 1, 'Launcher TAR JAR missing/duplicated')
-                h = hashlib.sha256()
-                stream = archive.extractfile(jars[0])
-                for block in iter(lambda: stream.read(1024 * 1024), b''): h.update(block)
-                require('sha256:' + h.hexdigest() == jar_sha, 'Launcher TAR JAR mismatch')
-                for name in legal: require(archive.extractfile(wanted+name).read() == Path(name).read_bytes(), 'Launcher TAR legal mismatch')
+    verify_launcher_archives(assets, version, jar_sha, legal)
     return {'stockProviderClassesCompared': stock_count, 'repairClasses': len(classes), 'sourceUnits': len(manifest['sources']),
             'projectClasses': len(project), 'classFileMajor': expected_major, 'jarSha256': jar_sha}
 
@@ -309,9 +470,13 @@ def verify_runtime_images(value, runtime, jar_sha):
         output = command(['docker', 'run', '--rm', '--platform', platform, '--entrypoint', 'sha256sum', retained_root, '/app/gridgrind.jar'], capture_output=True, text=True).stdout
         require(output.split()[0] == jar_sha[7:], 'Image JAR differs from retained JAR')
         bindings[platform] = retained_root
-        run_logged(['./gradlew', ':cli:containerTest', '-Pversion='+version, '-PcontainerImage='+retained_root, '-PcontainerPlatform='+platform], 'container-'+arch+'.log')
-        xml_counts('cli/build/test-results/containerTest')
-        shutil.copytree('cli/build/test-results/containerTest', WORK/('container-results-'+arch))
+        retained_results = WORK/('container-results-'+arch)
+        require(not os.path.lexists(RUNTIME_TEST_RESULTS) and not os.path.lexists(retained_results),
+                'Runtime tests require a new report directory for ' + platform)
+        run_logged(['./gradlew', ':cli:containerTest', '--no-build-cache', '--no-configuration-cache',
+                    '-Pversion='+version, '-PcontainerImage='+retained_root, '-PcontainerPlatform='+platform], 'container-'+arch+'.log')
+        xml_counts(RUNTIME_TEST_RESULTS)
+        RUNTIME_TEST_RESULTS.rename(retained_results)
         platform_receipts[platform] = {'containerPlatformProperty': platform, 'retainedIndex': runtime['graph']['root']['digest'],
                                       'operationalImageRoot': retained_root, 'selectedInspectionId': selected['Id'], 'platformManifest': expected,
                                       'selectedConfigArchitecture': selected['Architecture'], 'jarSha256': jar_sha}
@@ -350,7 +515,9 @@ def assemble(component_file, component_files):
     load_for_testing(runtime_archive, runtime, tag, store_version)
     require(sha_file(assets/'gridgrind.jar') == jar_sha, 'Retained delivery JAR changed after OCI assembly')
     bindings, platform_receipts = verify_runtime_images(value, runtime, jar_sha)
-    run_logged(['./gradlew', ':cli:devcontainerTest', '-Pversion='+version], 'devcontainer.log')
+    require(not os.path.lexists(DEVCONTAINER_TEST_RESULTS), 'Devcontainer tests require a new report directory')
+    run_logged(['./gradlew', ':cli:devcontainerTest', '--no-build-cache', '--no-configuration-cache',
+                '-Pversion='+version], 'devcontainer.log')
     write_json(WORK/'runtime-test-bindings.json', platform_receipts)
     pins = properties('release/container-runtime.properties'); vendor = WORK/'vendor'; vendor.mkdir()
     import urllib.request
@@ -416,22 +583,19 @@ def seal():
             for key in totals: totals[key] += counts[key]
             for file in sorted(Path(lane).glob('TEST-*.xml')): archive.add(file, arcname=file.as_posix())
     suites = [{'id': 'deterministic', 'status':'PASS', **totals, 'evidence':['evidence/deterministic-results.tar.gz', 'evidence/check.log']}]
-    fuzz = (WORK/'active-fuzz.log').read_text()
-    match = re.search(r'JQF completed ([0-9]+) trials; seeds executed=([0-9]+)/([0-9]+); product coverage probes=([0-9]+)', fuzz)
-    require(match and int(match[1]) > 0 and match[2] == match[3] and int(match[4]) > 0, 'Missing actual active fuzz discovery/coverage')
-    suites.append({'id':'active-fuzz','status':'PASS','tests':int(match[1]),'failures':0,'errors':0,'skipped':0,'evidence':['evidence/active-fuzz.log']})
-    mutations = ET.parse('core/build/reports/pitest/mutations.xml').getroot().findall('mutation')
-    require(mutations and all(m.get('status') == 'KILLED' for m in mutations), 'Bounded mutation smoke produced no killed controls')
+    fuzz_trials = verify_fuzz_log(WORK/'active-fuzz.log', fuzz_seed_count(), FUZZ_MAX_TRIALS)
+    suites.append({'id':'active-fuzz','status':'PASS','tests':fuzz_trials,'failures':0,'errors':0,'skipped':0,'evidence':['evidence/active-fuzz.log']})
+    mutations = verify_mutations_xml(Path('core/build/reports/pitest/mutations.xml'))
     copy_file('core/build/reports/pitest/mutations.xml', evidence/'mutations.xml')
-    suites.append({'id':'bounded-pit','status':'PASS','tests':len(mutations),'failures':0,'errors':0,'skipped':0,'evidence':['evidence/mutations.xml','evidence/bounded-pit.log']})
+    suites.append({'id':'bounded-pit','status':'PASS','tests':mutations,'failures':0,'errors':0,'skipped':0,'evidence':['evidence/mutations.xml','evidence/bounded-pit.log']})
     for arch in ('amd64','arm64'):
         folder = WORK/('container-results-'+arch); counts = xml_counts(folder)
         with tarfile.open(evidence/('runtime-'+arch+'-results.tar.gz'), 'w:gz') as archive:
             for f in folder.glob('TEST-*.xml'): archive.add(f, arcname=f.name)
         suites.append({'id':'runtime-'+arch,'status':'PASS',**counts,'evidence':['evidence/runtime-'+arch+'-results.tar.gz','evidence/container-'+arch+'.log','evidence/runtime-test-bindings.json']})
-    counts = xml_counts('cli/build/test-results/devcontainerTest')
+    counts = xml_counts(DEVCONTAINER_TEST_RESULTS)
     with tarfile.open(evidence/'devcontainer-results.tar.gz','w:gz') as archive:
-        for f in Path('cli/build/test-results/devcontainerTest').glob('TEST-*.xml'): archive.add(f,arcname=f.name)
+        for f in DEVCONTAINER_TEST_RESULTS.glob('TEST-*.xml'): archive.add(f,arcname=f.name)
     suites.append({'id':'devcontainer','status':'PASS',**counts,'evidence':['evidence/devcontainer-results.tar.gz','evidence/devcontainer.log']})
     for name in ('delivery-content','oci-source-sbom'):
         report = read_json(WORK/(name+'.json')); require(report['status']=='PASS','Missing completed artifact QA')
@@ -440,8 +604,7 @@ def seal():
     for name in ('delivery-content.json','oci-source-sbom.json','oci-negative-controls.json','runtime-inspection.json','source-inspection.json','runtime-test-bindings.json'):
         copy_file(WORK/name,evidence/name)
     checks = validate_checks({'formatVersion':1,'status':'PASS','suites':suites,'negativeControls':['evidence/control-tests.log','evidence/oci-negative-controls.json']}, role=LINUX_STAGE)
-    control = (WORK/'control-tests.log').read_text()
-    require(re.search(r'Ran [1-9][0-9]* tests',control) and re.search(r'\nOK\s*\Z',control), 'Release-control negative tests did not execute successfully')
+    verify_retained_execution(DELIVERY, checks)
     require(not git('status', '--porcelain', '--untracked-files=all').strip(), 'Release checks changed committed source inputs')
     projection = source_projection(value['sourceCommit'])
     owned_projection = read_json(WORK/'delivery-content.json')['ownedSource']['projection']
@@ -470,8 +633,11 @@ def preparation_failure(error):
              'failureType':type(error).__name__, 'reason':reason, 'frames':frames}
     retained = True
     try:
+        if WORK.is_symlink() or WORK.parent.is_symlink():
+            raise OSError('Indirect diagnostics directory')
         WORK.mkdir(parents=True, exist_ok=True)
-        (WORK/'preparation-error.json').write_bytes(canonical(value)+b'\n')
+        with (WORK/'preparation-error.json').open('xb') as diagnostic:
+            diagnostic.write(canonical(value)+b'\n')
     except OSError:
         retained = False
     suffix = '' if retained else ' Diagnostic file could not be retained.'
@@ -482,11 +648,18 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
     b=sub.add_parser('begin');b.add_argument('--version',required=True);b.add_argument('--source',required=True)
     a=sub.add_parser('assemble');a.add_argument('--components',type=Path,required=True);a.add_argument('--component-files',type=Path,required=True)
+    sub.add_parser('control-tests')
+    for phase in ('fuzz', 'mutate'):
+        sub.add_parser(phase).add_argument('--version', required=True)
     sub.add_parser('seal');args=p.parse_args()
     global ACTIVE_PHASE
     ACTIVE_PHASE = args.command
     if args.command=='begin': begin(args.version,args.source)
     elif args.command=='assemble': assemble(args.components,args.component_files)
+    elif args.command=='control-tests':
+        if not release_control_tests():
+            p.exit(1, 'Required release-control tests failed or skipped.\n')
+    elif args.command in ('fuzz', 'mutate'): exercise(args.command, args.version)
     else: seal()
 
 if __name__=='__main__':

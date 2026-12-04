@@ -30,6 +30,7 @@ abstract class FuzzTask : JavaExec() {
         require(seconds.get() > 0) { "fuzzSeconds must be positive" }
         FuzzRunWorkspace.run(workspace.get().asFile.toPath(), seeds.get().asFile.toPath(), harness.get(), runs.get(), maxInputBytes.get()) { files ->
             val toolJvm = javaLauncher.get().metadata
+            logger.lifecycle("Active JQF harness: ${harness.get()}")
             logger.lifecycle("Active JQF JVM: ${toolJvm.javaRuntimeVersion} (${toolJvm.vendor})")
             logger.lifecycle("Corpus payload ceiling: ${files.corpusByteCeiling} bytes; scratch, filesystem overhead and JVM are separate")
             systemProperty("java.io.tmpdir", files.temporary.toAbsolutePath().toString())

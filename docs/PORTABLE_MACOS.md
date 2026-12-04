@@ -28,7 +28,7 @@ later offline removal.
 
 The archive contains GridGrind and its private Eclipse Temurin Java 27 JRE. To run from an extracted archive, invoke `gridgrind-<version>/bin/gridgrind` by its path. Keep the whole directory together when moving it.
 
-The default installation directory is `$HOME/.local/bin`. Create it first if necessary. Then run the saved installer with `/bin/sh` and the matching local archive. The saved script can have ordinary read permissions.
+The default installation directory is `$HOME/.local/bin`. The current installer checks your home directory and creates missing default components after verifying the archive. The published `0.79.0` installer requires the default directory to exist. Run the saved installer with `/bin/sh` and the matching local archive. The saved script can have ordinary read permissions.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
