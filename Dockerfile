@@ -14,17 +14,59 @@ RUN set -eu; \
     printf 'Types: deb deb-src\nURIs: https://snapshot.ubuntu.com/ubuntu/%s/\nSuites: resolute resolute-updates resolute-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\nCheck-Valid-Until: no\n' \
         "$UBUNTU_SNAPSHOT" > /etc/apt/sources.list.d/ubuntu.sources
 
+# Keep the acquisition helper in the recipe retained with the image sources.
+FROM java-base AS snapshot-tools
+COPY --chmod=0755 <<'SNAPSHOT_APT' /apt-snapshot
+#!/bin/sh
+set -eu
+
+acquire() {
+    for delay in 0 5 15; do
+        sleep "$delay"
+        if timeout --kill-after=5s 5m apt-get -o Acquire::Retries=1 \
+            -o Acquire::https::Timeout=30 "$@"; then
+            return 0
+        else
+            status=$?
+        fi
+        case "$status" in
+            100|124) printf 'Ubuntu Snapshot acquisition exited %s: %s\n' "$status" "$*" >&2 ;;
+            *) return "$status" ;;
+        esac
+    done
+    return "$status"
+}
+
+case "$1" in
+    update)
+        acquire -o Acquire::IndexTargets::deb-src::Sources::DefaultEnabled=false --error-on=any update
+        ;;
+    install|upgrade)
+        # APT can reuse a cached archive by name and size. Start with an empty
+        # directory so any reusable archive came from this authenticated download.
+        archives=$(mktemp -d)
+        trap 'rm -rf -- "$archives"' EXIT
+        chmod 0755 "$archives"
+        acquire -o "Dir::Cache::archives=$archives/" --download-only "$@"
+        apt-get -o "Dir::Cache::archives=$archives/" --no-download "$@"
+        ;;
+    *) printf 'Unsupported APT operation: %s\n' "$1" >&2; exit 2 ;;
+esac
+SNAPSHOT_APT
+
 # The source companion reads ubuntu.sources and fetches source indexes separately.
 FROM java-base AS package-indexes
-RUN apt-get -o Acquire::IndexTargets::deb-src::Sources::DefaultEnabled=false --error-on=any update
+RUN --mount=type=bind,from=snapshot-tools,source=/apt-snapshot,target=/apt-snapshot \
+    /apt-snapshot update
 
 # Mount the same binary indexes for every install without adding them to either image.
 FROM java-base AS java-runtime
 RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
+    --mount=type=bind,from=snapshot-tools,source=/apt-snapshot,target=/apt-snapshot \
     set -eu; \
     export DEBIAN_FRONTEND=noninteractive; \
-    apt-get upgrade --no-install-recommends -y >/dev/null; \
-    apt-get install --no-install-recommends -y fonts-dejavu-core >/dev/null; \
+    /apt-snapshot upgrade --no-install-recommends -y; \
+    /apt-snapshot install --no-install-recommends -y fonts-dejavu-core; \
     fc-cache -f >/dev/null
 
 # Default locale is explicit because formatted values are observable workbook facts.
@@ -37,8 +79,9 @@ CMD []
 FROM java-runtime AS contributor
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN --mount=type=bind,from=package-indexes,source=/var/lib/apt/lists,target=/var/lib/apt/lists,rw \
+    --mount=type=bind,from=snapshot-tools,source=/apt-snapshot,target=/apt-snapshot \
     export DEBIAN_FRONTEND=noninteractive \
-    && apt-get install -y --no-install-recommends \
+    && /apt-snapshot install -y --no-install-recommends \
         ca-certificates curl git gh gnupg jq less lsof procps python3 shellcheck sudo unzip zip \
     && if getent passwd 1000 >/dev/null; then userdel --remove "$(getent passwd 1000 | cut -d: -f1)"; fi \
     && useradd --create-home --uid 1000 --shell /bin/bash vscode \

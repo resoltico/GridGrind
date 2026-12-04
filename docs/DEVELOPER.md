@@ -71,6 +71,11 @@ their diagnostic reports for seven days. Advisory mutation starts with absent re
 disables task-output and configuration caching. It checks that both modules produced PIT XML,
 and retains its console log and available reports for 30 days.
 
+Container builds retry APT index and package downloads from the pinned Ubuntu snapshot.
+Each package transaction starts with an empty private archive directory. Retries reuse files
+downloaded and authenticated by APT during the transaction. Once acquisition succeeds, APT
+installs from that directory with downloads disabled. A sustained outage fails the build.
+
 For optional workflow linting, actionlint 1.7.12 reports the GitHub-hosted `ubuntu-26.04` label
 as unknown. Follow [upstream runner-label support](https://github.com/rhysd/actionlint/issues/682).
 The hosted jobs exercise that label directly.

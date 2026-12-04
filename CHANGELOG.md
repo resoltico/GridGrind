@@ -7,6 +7,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - The Apple Silicon installer creates missing default bin directories after verifying the installation path and archive. Existing installation receipts remain supported.
 - Maintainers can build and verify Linux x64 and ARM64 portable packages with Temurin Java 27 from the retained release JAR. See the [portable build guide](docs/PORTABLE_BUILD.md).
+- Container builds retry interrupted Ubuntu Snapshot downloads against the same signed pin and install only after all package downloads succeed.
 
 ## [0.79.0] - 2026-12-03
 
