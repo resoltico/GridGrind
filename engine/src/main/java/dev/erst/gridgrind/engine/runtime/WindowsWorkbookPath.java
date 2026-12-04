@@ -101,6 +101,9 @@ final class WindowsWorkbookPath implements AutoCloseable {
   @SuppressWarnings({"PMD.CloseResource", "PMD.ExceptionAsFlowControl"})
   // The binding takes ownership on success. A partial descriptor chain closes in reverse order.
   static WindowsWorkbookPath bind(Path root, Path path, boolean createParents) throws IOException {
+    if (java.lang.foreign.ValueLayout.ADDRESS.byteSize() != 8) {
+      throw new UnsafePathAccessException("NTFS workbook access requires a 64-bit Windows process");
+    }
     if (!WindowsWorkbookPath.class.getModule().isNativeAccessEnabled()) {
       throw new UnsafePathAccessException(
           "NTFS workbook access requires native access for the engine module");

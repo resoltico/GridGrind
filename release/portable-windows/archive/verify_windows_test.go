@@ -199,8 +199,10 @@ func qualifyFiles(t *testing.T, launcher, workspace string) {
 		persistence := fmt.Sprintf(`{"type":"SAVE_AS","path":"output/native.xlsx","ifExists":%q}`, collision)
 		result := run(`{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
 		if expect {
-			published, ok := result["persistence"].(map[string]any)
-			if !ok || published["publication"].(map[string]any)["status"] != "PUBLISHED" {
+			persistence, _ := result["persistence"].(map[string]any)
+			published, _ := persistence["publication"].(map[string]any)
+			flush, _ := published["durability"].(map[string]any)
+			if published["status"] != "PUBLISHED" || flush["type"] != "FILE_SYNCED_DIRECTORY_UNESTABLISHED" {
 				t.Fatalf("workbook wasn't published: %v", result)
 			}
 		}
@@ -209,8 +211,14 @@ func qualifyFiles(t *testing.T, launcher, workspace string) {
 		steps := fmt.Sprintf(`[{"stepId":"inspect","target":{"type":"SHEET_BY_NAME","name":%q},"query":{"type":"GET_SHEET_SUMMARY"}}]`, sheet)
 		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, file)
 		result := run(`{"type":"EXISTING","path":"output/native.xlsx"}`, `{"type":"NONE"}`, steps, readable, `{"type":"NONE"}`, true)
-		if result["status"] != "SUCCEEDED" {
+		inspections, _ := result["inspections"].([]any)
+		if result["status"] != "SUCCEEDED" || len(inspections) != 1 {
 			t.Fatalf("workbook wasn't read: %v", result)
+		}
+		inspection, _ := inspections[0].(map[string]any)
+		observed, _ := inspection["sheet"].(map[string]any)
+		if observed["sheetName"] != sheet {
+			t.Fatalf("found sheet %v, want %q", observed, sheet)
 		}
 	}
 	save("First", "REJECT", true)
@@ -218,5 +226,24 @@ func qualifyFiles(t *testing.T, launcher, workspace string) {
 	save("Blocked", "REJECT", false)
 	read("First")
 	save("Second", "REPLACE", true)
+	read("Second")
+
+	hardlink := filepath.Join(workspace, "output", "other-name.xlsx")
+	symlink := filepath.Join(workspace, "output", "reparse.xlsx")
+	if err := os.Link(file, hardlink); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(file, symlink); err != nil {
+		t.Fatal(err)
+	}
+	for _, control := range []struct{ path, authorized string }{
+		{"output/other-name.xlsx", file},
+		{"output/reparse.xlsx", symlink},
+		{"output/native.xlsx:alternate.xlsx", file},
+	} {
+		source := fmt.Sprintf(`{"type":"EXISTING","path":%q}`, control.path)
+		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, control.authorized)
+		run(source, `{"type":"NONE"}`, "[]", readable, `{"type":"NONE"}`, false)
+	}
 	read("Second")
 }
