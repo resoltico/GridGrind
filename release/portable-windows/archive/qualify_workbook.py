@@ -7,13 +7,12 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from urllib.parse import quote
 import zipfile
 
 
-VERSION = '0.79.0'
-JAR_SHA = '009a169745ddc69739fa5ccdd71d9dc98aa7e152bcd9cd0be0da8df2b2d10ff4'
 LIBERICA_TAG = '27.0.1.1+5'
 VENDOR = {
     'amd64': ('windows-x64', 'amd64', 78935305, '5f7e20eb44677010fd05eb6d57f450454b4ae8fee9c1f7e61f0ecb1c60d1ad2d'),
@@ -53,6 +52,18 @@ def pack(package, output):
 
 
 def main():
+    retained = Path(sys.argv[1])
+    jar = retained / 'gridgrind.jar'
+    jar_sha = sha256(jar)
+    if (retained / 'SHA256SUMS').read_text().split() != [jar_sha, 'gridgrind.jar']:
+        raise ValueError('The retained qualification JAR SHA-256 differs')
+    with zipfile.ZipFile(jar) as app:
+        versions = [line.removeprefix('Implementation-Version: ')
+                    for line in app.read('META-INF/MANIFEST.MF').decode().splitlines()
+                    if line.startswith('Implementation-Version: ')]
+    if len(versions) != 1:
+        raise ValueError('The retained JAR needs one implementation version')
+    version = versions[0]
     arch = subprocess.check_output(['go', 'env', 'GOARCH'], text=True).strip()
     target, vendor_arch, size, expected = VENDOR[arch]
     with tempfile.TemporaryDirectory(prefix='gridgrind-native-workbook-') as scratch:
@@ -65,18 +76,17 @@ def main():
         # untrusted GridGrind ZIP consumed by the sealed installer.
         with zipfile.ZipFile(vendor) as archive:
             archive.extractall(root / 'vendor')
-        package = root / f'gridgrind-{VERSION}'
+        package = root / f'gridgrind-{version}'
         (package / 'bin').mkdir(parents=True)
         (package / 'lib').mkdir()
         (root / 'vendor' / 'jre-27.0.1.1').rename(package / 'runtime')
-        download(f'https://github.com/resoltico/GridGrind/releases/download/v{VERSION}/gridgrind.jar',
-                 package / 'lib' / 'gridgrind.jar', 53322337, JAR_SHA)
+        shutil.copyfile(jar, package / 'lib' / 'gridgrind.jar')
         subprocess.run(['go', 'build', '-trimpath', '-o', str(package / 'bin' / 'gridgrind.exe'), './cmd/gridgrind'],
                        check=True, timeout=120)
-        packaged = root / f'gridgrind-{VERSION}-{target}.zip'
+        packaged = root / f'gridgrind-{version}-{target}.zip'
         pack(package, packaged)
-        pins = json.dumps({'target': target, 'version': VERSION, 'bytes': packaged.stat().st_size,
-                           'archiveSha256': sha256(packaged), 'jarSha256': JAR_SHA}, separators=(',', ':'))
+        pins = json.dumps({'target': target, 'version': version, 'bytes': packaged.stat().st_size,
+                           'archiveSha256': sha256(packaged), 'jarSha256': jar_sha}, separators=(',', ':'))
         installer = root / 'installer.exe'
         subprocess.run(['go', 'build', '-trimpath', '-ldflags', f"-X 'main.packagePins={pins}'", '-o', str(installer), '.'],
                        check=True, timeout=120)

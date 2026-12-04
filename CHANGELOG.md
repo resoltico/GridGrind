@@ -10,6 +10,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Container builds use signed Ubuntu Snapshot indexes, can retrieve matching packages from the regular archive, and retry downloads before installation.
 - Maintainers can verify Windows ZIP structure, retained JAR bytes and PE architecture. Windows installation remains in [qualification](docs/PORTABLE_BUILD.md#windows-feasibility-probes).
 - Windows qualification builds can install a sealed offline ZIP into a private NTFS parent without replacing an existing version directory.
+- Windows qualification builds can read file-backed workbooks and save them atomically on local NTFS. Public Windows installation remains gated.
 
 ## [0.79.0] - 2026-12-03
 

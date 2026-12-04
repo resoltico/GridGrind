@@ -161,4 +161,89 @@ func TestSealedWorkbook(t *testing.T) {
 		result.Inspections[0].StepID != "summary" || result.Inspections[0].Sheet.Name != "Native" {
 		t.Fatalf("unexpected workbook observation: %v\n%s", err, output)
 	}
+	qualifyFiles(t, launcher, workspace)
+}
+
+func qualifyFiles(t *testing.T, launcher, workspace string) {
+	t.Helper()
+	file := filepath.Join(workspace, "output", "native.xlsx")
+	run := func(source, persistence, steps, readable, publication string, wantSuccess bool) map[string]any {
+		t.Helper()
+		request := fmt.Sprintf("{\"protocolVersion\":1,\"source\":%s,\"persistence\":%s,\"steps\":%s}", source, persistence, steps)
+		grant := fmt.Sprintf(
+			`{"maxInputSnapshotBytes":1048576,"readableResources":%s,"operationIds":["ENSURE_SHEET","GET_SHEET_SUMMARY"],
+"targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":%s,
+"allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, readable, publication)
+		for path, content := range map[string]string{"request.json": request, "grant.json": grant} {
+			if err := os.WriteFile(filepath.Join(workspace, path), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		command := exec.Command(launcher, "run", "--request", "request.json", "--grant", "grant.json")
+		command.Dir = workspace
+		var diagnostics bytes.Buffer
+		command.Stderr = &diagnostics
+		output, err := command.Output()
+		if (err == nil) != wantSuccess {
+			t.Fatalf("workbook execution: %v\n%s\n%s", err, output, &diagnostics)
+		}
+		var result map[string]any
+		if err := json.Unmarshal(output, &result); err != nil {
+			t.Fatalf("invalid workbook result: %v\n%s", err, output)
+		}
+		return result
+	}
+	save := func(sheet, collision string, expect bool) {
+		steps := fmt.Sprintf(`[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":%q},"action":{"type":"ENSURE_SHEET"}}]`, sheet)
+		authority := fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q}`, file, collision)
+		persistence := fmt.Sprintf(`{"type":"SAVE_AS","path":"output/native.xlsx","ifExists":%q}`, collision)
+		result := run(`{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
+		if expect {
+			persistence, _ := result["persistence"].(map[string]any)
+			published, _ := persistence["publication"].(map[string]any)
+			flush, _ := published["durability"].(map[string]any)
+			if published["status"] != "PUBLISHED" || flush["type"] != "FILE_SYNCED_DIRECTORY_UNESTABLISHED" {
+				t.Fatalf("workbook wasn't published: %v", result)
+			}
+		}
+	}
+	read := func(sheet string) {
+		steps := fmt.Sprintf(`[{"stepId":"inspect","target":{"type":"SHEET_BY_NAME","name":%q},"query":{"type":"GET_SHEET_SUMMARY"}}]`, sheet)
+		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, file)
+		result := run(`{"type":"EXISTING","path":"output/native.xlsx"}`, `{"type":"NONE"}`, steps, readable, `{"type":"NONE"}`, true)
+		inspections, _ := result["inspections"].([]any)
+		if result["status"] != "SUCCEEDED" || len(inspections) != 1 {
+			t.Fatalf("workbook wasn't read: %v", result)
+		}
+		inspection, _ := inspections[0].(map[string]any)
+		observed, _ := inspection["sheet"].(map[string]any)
+		if observed["sheetName"] != sheet {
+			t.Fatalf("found sheet %v, want %q", observed, sheet)
+		}
+	}
+	save("First", "REJECT", true)
+	read("First")
+	save("Blocked", "REJECT", false)
+	read("First")
+	save("Second", "REPLACE", true)
+	read("Second")
+
+	hardlink := filepath.Join(workspace, "output", "other-name.xlsx")
+	symlink := filepath.Join(workspace, "output", "reparse.xlsx")
+	if err := os.Link(file, hardlink); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(file, symlink); err != nil {
+		t.Fatal(err)
+	}
+	for _, control := range []struct{ path, authorized string }{
+		{"output/other-name.xlsx", file},
+		{"output/reparse.xlsx", symlink},
+		{"output/native.xlsx:alternate.xlsx", file},
+	} {
+		source := fmt.Sprintf(`{"type":"EXISTING","path":%q}`, control.path)
+		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, control.authorized)
+		run(source, `{"type":"NONE"}`, "[]", readable, `{"type":"NONE"}`, false)
+	}
+	read("Second")
 }

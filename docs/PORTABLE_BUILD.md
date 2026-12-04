@@ -87,14 +87,17 @@ executable with `install -archive ZIP -install-dir PARENT`. Use an existing loca
 owned by the current account and granting access only to that account, SYSTEM, or Administrators.
 The installer publishes a fresh version directory without replacing an existing entry and prints
 its launcher path. This trial entry point covers offline installation only. Updating, uninstalling,
-desktop policy, and file-backed workbook support remain release qualification requirements.
+desktop policy, and the complete workbook qualification matrix remain release requirements.
 
 Build the native console launcher from `./cmd/gridgrind` in the same Go module and place it at
 `bin/gridgrind.exe`. It runs the private `runtime/bin/java.exe` with `lib/gridgrind.jar` and
-forwards console arguments and streams. The hosted workbook trial verifies a pinned candidate
-runtime and retained release JAR, installs that package, then creates and inspects a sheet in
-memory using the installed command. This trial does not qualify request-owned file access or
-workbook publication on Windows.
+forwards console arguments and streams. The hosted workbook trial installs a JAR built from the
+tested revision with a pinned candidate runtime. It exercises request-owned workbook reads, fresh
+saves, occupied-target refusal, and replacement on local NTFS through the installed command.
+Use the exact stored name of each path component on a fixed NTFS drive. The trial refuses junctions,
+other reparse points, case-sensitive directories, short-name aliases, and alternate data streams.
+For named-module hosts, NTFS workbook file operations require native access for the engine module.
+Publication flushes the file through its write-capable handle. Directory durability remains unestablished.
 
 Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
 
