@@ -93,7 +93,7 @@ def inventory(root, excluded=()):
     root = Path(root)
     require(root.is_dir() and not root.is_symlink(), 'Payload must be a real directory')
     rows = []
-    for path in sorted(root.rglob('*')):
+    for path in sorted(root.rglob('*'), key=lambda item: item.relative_to(root).as_posix()):
         require(not path.is_symlink(), 'Payload symlinks are forbidden')
         if path.is_dir():
             continue

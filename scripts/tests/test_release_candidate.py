@@ -54,6 +54,16 @@ def fixture(root):
 
 
 class CandidateContractTest(unittest.TestCase):
+    def test_inventory_uses_lexical_path_strings_across_directory_and_file_prefixes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/'installed').mkdir()
+            (root/'installed/version.stdout').write_text('structured response')
+            (root/'installed.json').write_text('qualification summary')
+            rows = c.inventory(root)
+            self.assertEqual(['installed.json', 'installed/version.stdout'], [row['path'] for row in rows])
+            c.validate_inventory(rows)
+
     def test_actual_payload_mutation_and_extra_file_refuse(self):
         with tempfile.TemporaryDirectory()as temp:
             root=Path(temp);value=fixture(root);self.assertEqual(value,c.candidate(root))
