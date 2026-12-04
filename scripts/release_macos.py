@@ -12,6 +12,7 @@ import sys
 import urllib.parse
 import urllib.request
 
+import portable_archive as archives
 import portable_macos as portable
 from release_candidate import (Github, LINUX_STAGE, PORTABLE_RECEIPT, PORTABLE_SUITE, candidate,
                                canonical, inventory, load_delivery, portable_asset_names, read_json,
@@ -44,7 +45,7 @@ def fetch(url, expected, limit, destination):
 
 
 def fetch_runtimes(work):
-    pins = portable.VENDOR['runtime_pins'](portable.PINS_FILE)
+    pins = archives.VENDOR['runtime_pins'](archives.PINS_FILE)
     key = 'TEMURIN_MAC_ARM64'
     vendor = work / 'vendor'
     vendor.mkdir()
@@ -55,7 +56,7 @@ def fetch_runtimes(work):
     metadata = read_json(metadata_file)
     require(metadata.get('os') == 'mac' and metadata.get('arch') == 'aarch64'
             and metadata.get('binary_type') == 'jdk', 'Reference JDK platform differs')
-    portable.VENDOR['verify_vendor_build_metadata'](metadata, pins, pins[key+'_JDK_SHA256'])
+    archives.VENDOR['verify_vendor_build_metadata'](metadata, pins, pins[key+'_JDK_SHA256'])
     # This is the exact hash-checked upstream JDK, with vendor bundle metadata and symlinks.
     jdk_root = work / 'reference-jdk'
     jdk_root.mkdir()

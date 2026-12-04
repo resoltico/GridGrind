@@ -136,7 +136,7 @@ jobs:
     needs: [devcontainer-changes]
     if: needs.devcontainer-changes.outputs.changed == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +146,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-cleanup: always
+          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -182,15 +183,22 @@ jobs:
       - name: Confirm aggregate gate success
         shell: bash
         env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          DOCKER_RESULT: ${{ needs.docker-smoke.result }}
+          DETECTOR_RESULT: ${{ needs.devcontainer-changes.result }}
+          DEVCONTAINER_CHANGED: ${{ needs.devcontainer-changes.outputs.changed }}
+          DEVCONTAINER_RESULT: ${{ needs.devcontainer.result }}
         run: |
           set -euo pipefail
-          if echo "$RESULTS" | grep -q '"failure"'; then
-            echo "A required job failed."
+          if [[ "$CHECK_RESULT" != success || "$DOCKER_RESULT" != success || "$DETECTOR_RESULT" != success ]]; then
+            echo "Required job results: check=$CHECK_RESULT docker-smoke=$DOCKER_RESULT devcontainer-changes=$DETECTOR_RESULT"
             exit 1
           fi
-          if echo "$RESULTS" | grep -q '"cancelled"'; then
-            echo "A required job was cancelled."
-            exit 1
-          fi
-          echo "All required jobs passed or were skipped."
+          case "$DEVCONTAINER_CHANGED:$DEVCONTAINER_RESULT" in
+            true:success|false:skipped) ;;
+            *)
+              echo "Contributor devcontainer returned $DEVCONTAINER_RESULT for changed=$DEVCONTAINER_CHANGED."
+              exit 1
+              ;;
+          esac
+          echo "All applicable checks passed."

@@ -132,6 +132,16 @@ def identity(value):
 def portable_asset_names(version):
     return ('gridgrind-'+version+'-macos-arm64.tar.gz', 'install-gridgrind-macos-arm64.sh')
 
+
+def source_asset_names(version):
+    return ('gridgrind-' + version + '-sources.tar.gz',
+            *('gridgrind-container-sources-' + version + suffix for suffix in ('.tar.gz', '.manifest.json', '.sha256')))
+
+
+def platform_neutral_asset_names(version):
+    return {'gridgrind.jar', f'gridgrind-{version}.zip', f'gridgrind-{version}.tar', 'SHA256SUMS',
+            *source_asset_names(version)}
+
 def validate_checks(value, *, role='delivery'):
     exact(value, ('formatVersion', 'status', 'suites', 'negativeControls'))
     require(type(value['formatVersion']) is int and value['formatVersion'] == 1 and value['status'] == 'PASS', 'Automated artifact checks did not pass')
@@ -212,7 +222,7 @@ def service_artifact(value, expected_name, expected_identity):
     require(value.get('name') == expected_name and value.get('expired') is False, 'Wrong role, attempt, or expired artifact')
     require(type(value.get('size_in_bytes')) is int and 0 < value['size_in_bytes'] <= MAX_ARCHIVE, 'Invalid artifact transport size')
     run = value.get('workflow_run')
-    require(isinstance(run, dict) and run.get('id') == expected_identity['runId']
+    require(isinstance(run, dict) and type(run.get('id')) is int and run['id'] == expected_identity['runId']
             and run.get('head_sha') == expected_identity['sourceCommit']
             and run.get('head_branch') == 'main', 'Artifact belongs to another run/source/branch')
     return {'id': value['id'], 'digest': value['digest']}
@@ -325,24 +335,39 @@ class Github:
 
     def validate_run(self, ident, completed):
         wf = self.get('/actions/workflows/release.yml')
-        require(wf.get('id') == ident['workflowId'] and wf.get('path') == WORKFLOW_PATH, 'Unexpected trusted workflow identity')
+        require(type(wf.get('id')) is int and wf['id'] == ident['workflowId']
+                and wf.get('path') == WORKFLOW_PATH, 'Unexpected trusted workflow identity')
         run = self.get('/actions/runs/' + str(ident['runId']))
-        require(run.get('workflow_id') == ident['workflowId'] and run.get('event') == 'workflow_dispatch'
+        require(type(run.get('workflow_id')) is int and run['workflow_id'] == ident['workflowId']
+                and run.get('event') == 'workflow_dispatch'
                 and run.get('head_branch') == 'main' and run.get('head_sha') == ident['sourceCommit']
-                and run.get('run_attempt') == ident['runAttempt'], 'Wrong workflow/event/branch/source or stale attempt')
+                and type(run.get('run_attempt')) is int and run['run_attempt'] == ident['runAttempt'],
+                'Wrong workflow/event/branch/source or stale attempt')
         if completed:
             require(run.get('status') == 'completed' and run.get('conclusion') == 'success', 'Preparation run did not finish successfully')
-            jobs = []
-            for page in range(1, 101):
-                data = self.get('/actions/runs/%s/attempts/%s/jobs?per_page=100&page=%s' % (ident['runId'], ident['runAttempt'], page))
-                rows = data.get('jobs'); require(isinstance(rows, list), 'Invalid job service record'); jobs.extend(rows)
-                if len(rows) < 100: break
-            else: raise CandidateError('Job pagination exceeds bound')
-            for name in REQUIRED_JOBS:
-                matches = [j for j in jobs if j.get('name') == name]
-                require(len(matches) == 1 and matches[0].get('status') == 'completed'
-                        and matches[0].get('conclusion') == 'success', 'Required preparation/QA job did not succeed')
+            self.require_jobs(ident, REQUIRED_JOBS)
         return run
+
+    def require_jobs(self, ident, required):
+        jobs = []
+        for page in range(1, 101):
+            data = self.get('/actions/runs/%s/attempts/%s/jobs?per_page=100&page=%s' %
+                            (ident['runId'], ident['runAttempt'], page))
+            rows = data.get('jobs')
+            require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows), 'Invalid job service record')
+            jobs.extend(rows)
+            if len(rows) < 100:
+                break
+        else:
+            raise CandidateError('Job pagination exceeds bound')
+        for name in sorted(required):
+            matches = [job for job in jobs if job.get('name') == name]
+            require(len(matches) == 1, 'Required job is missing or ambiguous: ' + name)
+            job = matches[0]
+            require(type(job.get('run_id')) is int and job['run_id'] == ident['runId']
+                    and type(job.get('run_attempt')) is int and job['run_attempt'] == ident['runAttempt']
+                    and job.get('head_sha') == ident['sourceCommit'], 'Required job belongs to another run, attempt or source: ' + name)
+            require(job.get('status') == 'completed' and job.get('conclusion') == 'success', 'Required job did not succeed: ' + name)
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)

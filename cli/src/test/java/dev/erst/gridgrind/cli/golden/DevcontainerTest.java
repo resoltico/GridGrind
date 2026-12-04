@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,7 +24,8 @@ class DevcontainerTest {
   @BeforeAll
   void buildContributorImage(@TempDir Path directory) throws Exception {
     docker = new DockerFixture(directory);
-    docker.build(GoldenLauncher.REPOSITORY, List.of("--target", "contributor"));
+    docker.build(
+        GoldenLauncher.REPOSITORY, List.of("--target", "contributor"), Duration.ofMinutes(25));
   }
 
   @AfterAll

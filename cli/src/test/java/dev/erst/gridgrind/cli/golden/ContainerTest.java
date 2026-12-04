@@ -7,6 +7,7 @@ import dev.erst.gridgrind.cli.render.ProductInfo;
 import dev.erst.gridgrind.core.discovery.RecipeRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -66,7 +67,8 @@ class ContainerTest {
               "--build-arg",
               "GRIDGRIND_VERSION=" + material[0],
               "--build-arg",
-              "GRIDGRIND_JAR_SHA256=" + material[1]));
+              "GRIDGRIND_JAR_SHA256=" + material[1]),
+          Duration.ofMinutes(15));
       assertEquals(
           material[1],
           DockerFixture.assertSuccess(

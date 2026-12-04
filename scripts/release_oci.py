@@ -12,7 +12,7 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tarfile
@@ -59,9 +59,9 @@ def unpack(archive, output):
     archive, output = Path(archive), Path(output)
     require(not output.exists(), 'OCI layout destination must be absent')
     with tarfile.open(archive) as tar:
-        entries = tar.getmembers(); total = 0; seen = set()
-        require(len(entries) <= MAX_GRAPH + 10, 'Excessive OCI archive entries')
-        for member in entries:
+        entries = []; total = 0; seen = set()
+        for member in tar:
+            require(len(entries) < MAX_GRAPH + 10, 'Excessive OCI archive entries')
             name = member.name.rstrip('/')
             require(name not in seen, 'Duplicate OCI archive path'); seen.add(name)
             require(member.isdir() or member.isfile(), 'OCI links/devices forbidden')
@@ -69,6 +69,7 @@ def unpack(archive, output):
             require(valid and member.size <= MAX_BLOB, 'Unexpected OCI archive entry')
             total += member.size
             require(total <= 32 * 1024**3, 'OCI expansion exceeds bound')
+            entries.append(member)
         output.mkdir(parents=True)
         tar.extractall(output, filter='data')
     require(read_json(output/'oci-layout') == {'imageLayoutVersion': '1.0.0'}, 'Unsupported OCI layout')
@@ -161,17 +162,55 @@ def source_payload(layout, inspection, expected_files):
         manifest = read_json(Path(layout)/'blobs/sha256'/desc['digest'][7:]); found = set()
         require(len(manifest['layers']) == 1, 'Data-only source image must have one payload layer')
         layer = Path(layout)/'blobs/sha256'/manifest['layers'][0]['digest'][7:]
-        with tarfile.open(layer) as archive:
-            for entry in archive:
-                if entry.isdir(): continue
+        with tarfile.open(layer, 'r|*') as archive:
+            for count, entry in enumerate(archive, 1):
+                require(count <= len(expected) + 2, 'Unexpected source-image filesystem entries')
+                if entry.isdir():
+                    require(entry.name.rstrip('/') in ('.', 'sources'), 'Unexpected source-image directory')
+                    continue
                 require(entry.isfile() and entry.name.startswith('sources/'), 'Unexpected source-image filesystem entry')
                 name = entry.name[len('sources/'):]
                 require(name in expected and name not in found, 'Unexpected/duplicate source payload')
-                stream = archive.extractfile(entry); h = hashlib.sha256(); total = 0
-                for block in iter(lambda: stream.read(1024 * 1024), b''): total += len(block); h.update(block)
-                require((total, 'sha256:' + h.hexdigest()) == expected[name], 'Source image payload changed')
+                size, expected_sha = expected[name]
+                require(entry.size == size, 'Source image payload changed')
+                with archive.extractfile(entry) as stream:
+                    require('sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest() == expected_sha,
+                            'Source image payload changed')
                 found.add(name)
         require(found == set(expected), 'Source image payload incomplete')
+
+
+def runtime_jar_payload(layout, inspection, expected_sha):
+    jar_path = 'app/gridgrind.jar'
+    # This producer copies one ordinary JAR into an ordinary directory.
+    # Refuse direct overrides of that path and its parent.
+    whiteouts = {'.wh.app', '.wh..wh..opq', 'app/.wh.gridgrind.jar', 'app/.wh..wh..opq'}
+    for platform, desc in inspection['platforms'].items():
+        manifest = read_json(Path(layout)/'blobs/sha256'/desc['digest'][7:])
+        found = False
+        expanded = 0
+        count = 0
+        for layer in manifest['layers']:
+            path = Path(layout)/'blobs/sha256'/layer['digest'][7:]
+            with tarfile.open(path, 'r|*') as archive:
+                for entry in archive:
+                    count += 1
+                    expanded += entry.size + 512
+                    require(entry.size >= 0 and count <= 250_000 and expanded <= 4 * 1024**3,
+                            'Runtime OCI exceeds payload inspection limits')
+                    name = PurePosixPath(entry.name.lstrip('/')).as_posix()
+                    require('..' not in PurePosixPath(name).parts, 'Unexpected traversal in runtime OCI layer')
+                    require(name not in whiteouts and (name != 'app' or entry.isdir())
+                            and not name.startswith(jar_path + '/'), 'Runtime OCI layer hides or redirects the application JAR')
+                    if name == jar_path:
+                        require(not found and entry.isfile() and 0 < entry.size <= 1024**3,
+                                'Runtime OCI application JAR is duplicated, indirect or oversized')
+                        with archive.extractfile(entry) as stream:
+                            require('sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest() == expected_sha,
+                                    'Runtime OCI JAR differs from the retained JAR for ' + platform)
+                        found = True
+        require(found, 'Runtime OCI application JAR is absent for ' + platform)
+
 
 def load_for_testing(archive, inspection, tag, server_version):
     version = command(['docker', 'version', '--format', '{{.Server.Version}}'], capture_output=True, text=True).stdout.strip()

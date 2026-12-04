@@ -5,6 +5,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+- The Apple Silicon installer creates missing default bin directories after verifying the installation path and archive. Existing installation receipts remain supported.
+- Maintainers can build and verify Linux x64 and ARM64 portable packages with Temurin Java 27 from the retained release JAR. See the [portable build guide](docs/PORTABLE_BUILD.md).
+
 ## [0.79.0] - 2026-12-03
 
 - Apple Silicon macOS users can install GridGrind with bundled Java 27 and remove it offline. See the [portable installer guide](docs/PORTABLE_MACOS.md).

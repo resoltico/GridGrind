@@ -110,6 +110,28 @@ def candidate(version, tag):
                 and pins["TEMURIN_SOURCE_COMMIT"].startswith(source)
                 and identity.get("BUILD_SOURCE") == "git:" + pins["TEMURIN_BUILD_COMMIT"],
                 f"The {arch} image does not match the binary's source and build commits")
+    for arch, vendor_arch in ARCHITECTURES.items():
+        key = 'TEMURIN_LINUX_' + arch.upper()
+        name = f'OpenJDK27U-jre_{vendor_arch}_linux_hotspot_{suffix}.tar.gz'
+        pins.update(asset(key, name))
+        pins.update(asset(key + '_METADATA', name + '.json'))
+        pins.update(asset(key + '_CHECKSUM', name + '.sha256.txt'))
+        size = assets[name]['size']
+        require(type(size) is int and 0 < size <= 1024**3, 'Invalid Linux JRE size')
+        pins[key + '_BYTES'] = str(size)
+        with urlopen(pins[key + '_METADATA_URL'], timeout=30) as response:
+            data = response.read(1024**2 + 1)
+        require(len(data) <= 1024**2 and hashlib.sha256(data).hexdigest() == pins[key + '_METADATA_SHA256'],
+                f'Publisher JRE metadata differs for {arch}')
+        jre = json.loads(data)
+        require(jre.get('os') == 'linux' and jre.get('arch') == vendor_arch and jre.get('binary_type') == 'jre',
+                f'Unexpected Linux JRE platform for {arch}')
+        VENDOR['verify_vendor_build_metadata'](jre, pins, pins[key + '_SHA256'])
+        with urlopen(pins[key + '_CHECKSUM_URL'], timeout=30) as response:
+            data = response.read(1025)
+        require(len(data) <= 1024 and hashlib.sha256(data).hexdigest() == pins[key + '_CHECKSUM_SHA256']
+                and data.split() == [pins[key + '_SHA256'].encode(), name.encode()],
+                f'Linux JRE checksum differs for {arch}')
     mac_key = "TEMURIN_MAC_ARM64"
     mac_name = f"OpenJDK27U-jre_aarch64_mac_hotspot_{suffix}.tar.gz"
     pins.update(asset(mac_key, mac_name))

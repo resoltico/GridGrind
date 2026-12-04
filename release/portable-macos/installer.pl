@@ -144,7 +144,7 @@ sub check_namespace {
         last if $leaf;
         my $part = $parts[$index];
         require_that((grep { $_ eq $part } names($path)) == 1,
-                     'The installation directory is missing or uses an alias. Create it before installing.');
+                     'The installation directory is missing or uses an alias.');
         $parent = $path eq '/' ? '' : $path;
         $path = "$parent/$part";
     }
@@ -161,6 +161,28 @@ sub check_bin {
     for my $name (names($bin)) {
         require_that(!$managed{folded_component($name)} || $managed{$name}, 'An installation path has a conflicting spelling.');
     }
+}
+
+sub default_bin_exists {
+    my ($home, $create) = @_;
+    my $home_info = check_namespace($home);
+    my $info = $home_info;
+    my $parent = $home;
+    for my $part ('.local', 'bin') {
+        my $path = "$parent/$part";
+        if (!@{file_info($path)}) {
+            require_that(!(grep { folded_component($_) eq $part } names($parent)),
+                         'The default installation directory has a conflicting spelling.');
+            require_that(!(grep { $_->[4] != $< || ($_->[2] & 0022) } ($home_info, $info)),
+                         'The default installation requires an account-owned parent with safe namespace permissions.');
+            return 0 unless $create;
+            check_namespace($parent);
+            mkdir $path, 0700 or fail("Cannot create the default installation directory at $path: $!");
+        }
+        $info = check_namespace($path);
+        $parent = $path;
+    }
+    return 1;
 }
 
 sub open_regular {
@@ -490,13 +512,16 @@ sub journal_data {
 }
 
 sub install {
-    my ($archive) = @_;
-    check_bin();
-    require_that(!@{file_info("$bin/$journal")}, 'A removal journal exists. Resume uninstall first.');
-    if (@{file_info("$bin/$command")}) {
-        require_that(@{file_info("$bin/$root")}, 'The public command path is occupied.');
-        my $target = readlink "$bin/$command";
-        require_that(defined($target) && $target =~ /\A$launcher_target\z/, 'The public command path is occupied.');
+    my ($archive, $home) = @_;
+    my $bin_exists = !defined($home) || default_bin_exists($home, 0);
+    if ($bin_exists) {
+        check_bin();
+        require_that(!@{file_info("$bin/$journal")}, 'A removal journal exists. Resume uninstall first.');
+        if (@{file_info("$bin/$command")}) {
+            require_that(@{file_info("$bin/$root")}, 'The public command path is occupied.');
+            my $target = readlink "$bin/$command";
+            require_that(defined($target) && $target =~ /\A$launcher_target\z/, 'The public command path is occupied.');
+        }
     }
     my $stage = private_scratch('/private/tmp');
     my $copy = copy_archive($archive, $stage);
@@ -505,6 +530,7 @@ sub install {
     my $stage_device = file_info($stage)->[0];
     my $verified_image = extract_and_verify($copy, $expanded, $stage_device);
     smoke($verified_image, $stage);
+    default_bin_exists($home, 1) unless $bin_exists;
     acquire_lock();
     require_that(!@{file_info("$bin/$journal")}, 'A removal journal exists. Resume uninstall first.');
     my ($owned, $versions, $old) = state();
@@ -625,9 +651,9 @@ sub usage {
 Usage: /bin/sh ./install-gridgrind-macos-arm64.sh --archive FILE [--install-dir ABSOLUTE_DIR]
        /bin/sh ./install-gridgrind-macos-arm64.sh --uninstall [--install-dir ABSOLUTE_DIR]
        /bin/sh ./install-gridgrind-macos-arm64.sh --help
-The install directory defaults to $HOME/.local/bin. Create it first with
-mkdir -p "$HOME/.local/bin", or choose an existing owned local APFS directory
-outside GridGrind private installation state.
+The install directory defaults to $HOME/.local/bin. The installer creates
+missing default directories in a qualified home. A custom directory must be
+an existing owned local APFS directory outside GridGrind private state.
 Finish GridGrind jobs before uninstalling. A saved installer can remove its supported schema offline.
 HELP
 }
@@ -663,7 +689,8 @@ sub print_command {
 if (@ARGV == 1 && $ARGV[0] eq '--help') { usage(); exit 0; }
 my $arguments = parse_arguments();
 if (!$arguments) { print STDERR "Specify one installer mode. Run with --help for usage.\n"; exit 2; }
-$bin = $arguments->{'--install-dir'} // (($ENV{HOME} // '') . '/.local/bin');
+my $home = exists($arguments->{'--install-dir'}) ? undef : ($ENV{HOME} // '');
+$bin = $arguments->{'--install-dir'} // "$home/.local/bin";
 my $error;
 umask 0077;
 {
@@ -675,7 +702,7 @@ umask 0077;
                      'A native Apple Silicon macOS shell is required.');
         require_that(valid_caller_path($bin), 'Invalid installation directory path.');
         if ($arguments->{'--uninstall'}) {
-            uninstall();
+            uninstall() if !defined($home) || default_bin_exists($home, 0);
             print "GridGrind is absent from $bin.\n";
         } else {
             my $input = $arguments->{'--archive'};
@@ -684,7 +711,7 @@ umask 0077;
                          && length($pins->{version}) <= 64 && $pins->{archiveBytes} > 0 && $pins->{archiveBytes} <= $byte_limit
                          && !(grep { ($pins->{$_} // '') !~ /\A$sha\z/ } qw(archiveSha256 manifestSha256 jarSha256)),
                          'Unsupported installer pins.');
-            install($input);
+            install($input, $home);
             print_command();
         }
         1;

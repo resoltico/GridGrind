@@ -1,6 +1,6 @@
 package dev.erst.gridgrind.cli.golden;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import dev.erst.gridgrind.cli.command.GridGrindCli;
 import java.io.ByteArrayInputStream;
@@ -19,6 +19,7 @@ enum GoldenLauncher implements WorkbookLauncher {
   SHADOW_JAR;
 
   static final Path REPOSITORY = Path.of(System.getProperty("gridgrind.repository"));
+  private static final int TIMEOUT_OUTPUT_BYTES = 16 * 1024;
 
   @Override
   public Result run(Path workspace, String... arguments) throws IOException, InterruptedException {
@@ -52,8 +53,19 @@ enum GoldenLauncher implements WorkbookLauncher {
             .start()) {
       try {
         process.getOutputStream().close();
-        assertTrue(
-            process.waitFor(timeoutSeconds, TimeUnit.SECONDS), () -> "CLI timed out: " + command);
+        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+          process.destroyForcibly();
+          process.waitFor();
+          return fail(
+              "CLI timed out after "
+                  + timeoutSeconds
+                  + " seconds: "
+                  + command
+                  + "\nstdout (tail):\n"
+                  + readOutputTail(stdout)
+                  + "\nstderr (tail):\n"
+                  + readOutputTail(stderr));
+        }
         return new Result(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
       } finally {
         if (process.isAlive()) {
@@ -64,6 +76,13 @@ enum GoldenLauncher implements WorkbookLauncher {
     } finally {
       Files.deleteIfExists(stdout);
       Files.deleteIfExists(stderr);
+    }
+  }
+
+  private static String readOutputTail(Path output) throws IOException {
+    try (var stream = Files.newInputStream(output)) {
+      stream.skipNBytes(Math.max(0, Files.size(output) - TIMEOUT_OUTPUT_BYTES));
+      return new String(stream.readNBytes(TIMEOUT_OUTPUT_BYTES), StandardCharsets.UTF_8);
     }
   }
 
