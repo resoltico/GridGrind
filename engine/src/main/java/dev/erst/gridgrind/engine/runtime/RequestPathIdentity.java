@@ -47,6 +47,12 @@ final class RequestPathIdentity {
 
   void verifyRoot() throws IOException {
     Root root = root();
+    if (WindowsWorkbookPath.applies(declaredRoot)) {
+      if (!root.identity().equals(WindowsWorkbookPath.rootIdentity(declaredRoot))) {
+        throw new UnsafePathAccessException("execution root topology changed: " + declaredRoot);
+      }
+      return;
+    }
     for (EntryPin pin : qualifiedRootPrefix) {
       if (!pin.stamp().equals(stamp(pin.path()))) {
         throw new UnsafePathAccessException("execution root topology changed: " + declaredRoot);
@@ -61,6 +67,9 @@ final class RequestPathIdentity {
       "PMD.CloseResource") // Every opened metadata descriptor transfers to DirectoryChain.
   Path resolve(String rawPath) throws IOException {
     Root root = root();
+    if (WindowsWorkbookPath.applies(declaredRoot)) {
+      return resolveWindows(rawPath, root);
+    }
     Path supplied = declaredRoot.getFileSystem().getPath(rawPath);
     Path query = (supplied.isAbsolute() ? supplied : declaredRoot.resolve(supplied)).normalize();
     if (!supplied.isAbsolute() && !query.startsWith(declaredRoot)) throw escape(rawPath);
@@ -125,6 +134,9 @@ final class RequestPathIdentity {
 
   /** Unused declarations cannot authorize by inode, create entries, or poison another match. */
   boolean matchesGrant(Path grant, Path requested) {
+    if (WindowsWorkbookPath.applies(declaredRoot)) {
+      return grant.toString().equals(requested.toString());
+    }
     if (grant.equals(requested)) return true;
     try {
       return resolve(grant.toString()).equals(requested);
@@ -135,6 +147,10 @@ final class RequestPathIdentity {
 
   private Root root() throws IOException {
     if (admittedRoot != null) return admittedRoot;
+    if (WindowsWorkbookPath.applies(declaredRoot)) {
+      admittedRoot = new Root(declaredRoot, WindowsWorkbookPath.rootIdentity(declaredRoot));
+      return admittedRoot;
+    }
     RequestPathTopology.Identity before = RequestPathTopology.identityOf(declaredRoot, true);
     Root result = new Root(declaredRoot, before);
     try (SecureDirectoryStream<Path> stream = open(declaredRoot)) {
@@ -147,6 +163,18 @@ final class RequestPathIdentity {
     admittedRoot = result;
     rootSpellings.add(declaredRoot);
     return result;
+  }
+
+  private Path resolveWindows(String rawPath, Root root) throws IOException {
+    Path path = WindowsWorkbookPath.resolve(rawPath, declaredRoot);
+    try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(declaredRoot, path, false)) {
+      binding.requireRootIdentity(root.identity());
+      binding.leafIdentity();
+    } catch (NoSuchFileException absentParent) {
+      verifyRoot();
+    }
+    completeSpellings.put(path, path);
+    return path;
   }
 
   private void qualifyRootSpelling(Path supplied, Root root) throws IOException {

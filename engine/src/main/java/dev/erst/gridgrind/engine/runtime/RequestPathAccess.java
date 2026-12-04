@@ -44,6 +44,7 @@ final class RequestPathAccess implements AutoCloseable {
   private final Map<PathWarningKey, RequestWarning> absolutePathWarnings = new LinkedHashMap<>();
 
   private Optional<RequestPathBinding> outputBinding = Optional.empty();
+  private Optional<WindowsWorkbookPath> windowsOutput = Optional.empty();
   private Optional<String> outputPath = Optional.empty();
 
   RequestPathAccess(
@@ -112,6 +113,17 @@ final class RequestPathAccess implements AutoCloseable {
     }
     snapshots.requireAcquisitionAvailable();
 
+    if (WindowsWorkbookPath.applies(executionRoot)) {
+      try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(executionRoot, identity, false)) {
+        binding.requireRootIdentity(pathIdentity.rootIdentity());
+        if ("source".equals(pathRole)
+            && binding.leafIdentity().filter(RequestPathTopology.Identity::directory).isPresent()) {
+          throw new SourcePathIsDirectoryException(rawPath);
+        }
+        return copyMaterialization(
+            identity, identity, pathRole, prefix, suffix, limit, binding::openInput);
+      }
+    }
     try (RequestPathBinding binding =
         RequestPathBinding.bindExistingRead(identity.toString(), executionRoot)) {
       binding.requireRootIdentity(pathIdentity.rootIdentity());
@@ -122,32 +134,51 @@ final class RequestPathAccess implements AutoCloseable {
       }
       requireReadAuthority(binding.resolvedPath(), pathRole);
       recordAbsolutePathWarning(rawPath, pathRole, binding.resolvedPath());
-      Path materialized = tempFileFactory.createTempFile(prefix, suffix);
-      boolean completed = false;
-      try {
-        try (InputStream input = binding.openInputStream();
-            OutputStream output = Files.newOutputStream(materialized)) {
-          if (limit.isPresent()) {
-            snapshots.copyWithin(input, output, limit.orElseThrow());
-          } else {
-            snapshots.copy(input, output);
-          }
+      return copyMaterialization(
+          identity,
+          binding.resolvedPath(),
+          pathRole,
+          prefix,
+          suffix,
+          limit,
+          binding::openInputStream);
+    }
+  }
+
+  private Path copyMaterialization(
+      Path identity,
+      Path resolvedPath,
+      String pathRole,
+      String prefix,
+      String suffix,
+      Optional<InputSnapshotLimit> limit,
+      InputOpener opener)
+      throws IOException {
+    Path materialized = tempFileFactory.createTempFile(prefix, suffix);
+    boolean completed = false;
+    try {
+      try (InputStream input = opener.open();
+          OutputStream output = Files.newOutputStream(materialized)) {
+        if (limit.isPresent()) {
+          snapshots.copyWithin(input, output, limit.orElseThrow());
+        } else {
+          snapshots.copy(input, output);
         }
-        materializedReads.put(
-            identity,
-            new MaterializedRead(
-                pathRole,
-                binding.resolvedPath(),
-                materialized,
-                Files.size(materialized),
-                RequestPathDigest.sha256(materialized)));
-        ownedMaterializations.add(materialized);
-        completed = true;
-        return materialized;
-      } finally {
-        if (!completed) {
-          deleteQuietly(materialized);
-        }
+      }
+      materializedReads.put(
+          identity,
+          new MaterializedRead(
+              pathRole,
+              resolvedPath,
+              materialized,
+              Files.size(materialized),
+              RequestPathDigest.sha256(materialized)));
+      ownedMaterializations.add(materialized);
+      completed = true;
+      return materialized;
+    } finally {
+      if (!completed) {
+        deleteQuietly(materialized);
       }
     }
   }
@@ -162,13 +193,17 @@ final class RequestPathAccess implements AutoCloseable {
     Objects.requireNonNull(rawPath, "rawPath must not be null");
     Objects.requireNonNull(pathRole, "pathRole must not be null");
     Objects.requireNonNull(disposition, "disposition must not be null");
-    if (outputBinding.isPresent()) {
+    if (outputBinding.isPresent() || windowsOutput.isPresent()) {
       if (!outputPath.orElseThrow().equals(rawPath)) {
         throw new IllegalStateException("one request may prepare only one persistence target");
       }
       return;
     }
     Path resolved = pathIdentity.resolve(rawPath);
+    if (WindowsWorkbookPath.applies(executionRoot)) {
+      prepareWindowsOutput(rawPath, pathRole, disposition, resolved);
+      return;
+    }
     RequestPathBinding binding =
         RequestPathBinding.bindWriteTarget(resolved.toString(), executionRoot);
     try {
@@ -196,6 +231,35 @@ final class RequestPathAccess implements AutoCloseable {
     outputPath = Optional.of(rawPath);
   }
 
+  @SuppressWarnings({"PMD.CloseResource", "PMD.ExceptionAsFlowControl"})
+  // The invocation owns the retained output binding. Refused bindings close here.
+  private void prepareWindowsOutput(
+      String rawPath, String pathRole, WorkbookArtifactWriteDisposition disposition, Path resolved)
+      throws IOException {
+    WindowsWorkbookPath binding = WindowsWorkbookPath.bind(executionRoot, resolved, true);
+    try {
+      binding.requireRootIdentity(pathIdentity.rootIdentity());
+      var leaf = binding.leafIdentity();
+      if (leaf.filter(RequestPathTopology.Identity::directory).isPresent()) {
+        throw new OutputPathIsDirectoryException(rawPath);
+      }
+      if (disposition == WorkbookArtifactWriteDisposition.CREATE_NEW && leaf.isPresent()) {
+        throw new OutputPathAlreadyExistsException(rawPath);
+      }
+      binding.retainDestination(leaf);
+      recordAbsolutePathWarning(rawPath, pathRole, resolved);
+      windowsOutput = Optional.of(binding);
+      outputPath = Optional.of(rawPath);
+    } catch (IOException | RuntimeException failure) {
+      try {
+        binding.close();
+      } catch (IOException cleanup) {
+        failure.addSuppressed(cleanup);
+      }
+      throw failure;
+    }
+  }
+
   /** Publishes one verified staged workbook through the phase-four-bound persistence parent. */
   PublicationOutcome.Published publishOutput(
       Path stagedFile,
@@ -206,9 +270,12 @@ final class RequestPathAccess implements AutoCloseable {
     Objects.requireNonNull(disposition, "disposition must not be null");
     Objects.requireNonNull(
         stagedArtifactVerification, "stagedArtifactVerification must not be null");
+    var publication = new RequestPathPublication(publicationFacts);
     PublicationAttempt attempt =
-        new RequestPathPublication(publicationFacts)
-            .publish(
+        windowsOutput.isPresent()
+            ? publication.publish(
+                windowsOutput.orElseThrow(), stagedFile, disposition, stagedArtifactVerification)
+            : publication.publish(
                 outputBinding.orElseThrow(() ->
                     new IllegalStateException(
                         "a persistence write requires a phase-four-bound output target")),
@@ -231,6 +298,7 @@ final class RequestPathAccess implements AutoCloseable {
 
   /** Returns the prepared report path for the persistence target. */
   Path outputPath() {
+    if (windowsOutput.isPresent()) return windowsOutput.orElseThrow().resolvedPath();
     return outputBinding
         .orElseThrow(() -> new IllegalStateException("no persistence target was prepared"))
         .resolvedPath();
@@ -269,6 +337,7 @@ final class RequestPathAccess implements AutoCloseable {
   public void close() throws IOException {
     List<Cleanup> cleanups = new ArrayList<>(ownedMaterializations.size() + 1);
     outputBinding.ifPresent(binding -> cleanups.add(binding::close));
+    windowsOutput.ifPresent(binding -> cleanups.add(binding::close));
     for (int index = ownedMaterializations.size() - 1; index >= 0; index--) {
       Path materialization = ownedMaterializations.get(index);
       cleanups.add(() -> Files.deleteIfExists(materialization));
@@ -334,6 +403,13 @@ final class RequestPathAccess implements AutoCloseable {
       String role, Path resolvedPath, Path materializedPath, long byteSize, String sha256) {}
 
   record MaterializedReadIdentity(String role, String path, long byteSize, String sha256) {}
+
+  /** Provides the already bound stream for creating an immutable snapshot. */
+  @FunctionalInterface
+  private interface InputOpener {
+    /** Opens the retained request input. */
+    InputStream open() throws IOException;
+  }
 
   /**
    * Closes or deletes one request-private resource while retaining checked I/O failure semantics.

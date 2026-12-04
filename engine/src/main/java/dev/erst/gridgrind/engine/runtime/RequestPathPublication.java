@@ -86,7 +86,7 @@ public final class RequestPathPublication {
           PublicationFileOperations.digest(binding.openSiblingReadChannel(createdSibling));
       if (!siblingDigest.equals(stagedDigest)) {
         return failedAttempt(
-            binding,
+            binding.resolvedPath(),
             commitState,
             new IOException("private publication sibling digest differs from staged artifact"));
       }
@@ -106,21 +106,65 @@ public final class RequestPathPublication {
       facts.established(published.outcome());
       return published;
     } catch (IOException exception) {
-      return failedAttempt(binding, commitState, exception);
+      return failedAttempt(binding.resolvedPath(), commitState, exception);
     } finally {
       siblingName.ifPresent(sibling -> cleanupSibling(binding, sibling));
     }
   }
 
+  @SuppressWarnings(
+      "PMD.ExceptionAsFlowControl") // Digest failures go through the commit-state mapping.
+  PublicationAttempt publish(
+      WindowsWorkbookPath binding,
+      Path stagedArtifact,
+      WorkbookArtifactWriteDisposition disposition,
+      PublicationOutcome.StagedArtifactVerification verification) {
+    Path path = binding.resolvedPath();
+    PublicationCommitState state = new PublicationCommitNotAttempted();
+    try (WindowsWorkbookPath.Stage sibling = binding.stage()) {
+      PublicationFileOperations.ArtifactDigest digest =
+          PublicationFileOperations.digest(stagedArtifact);
+      sibling.writeFrom(stagedArtifact);
+      if (!digest.equals(sibling.digest())) {
+        throw new IOException("private publication sibling digest differs from staged artifact");
+      }
+      binding.reverifyDestination();
+      boolean replace =
+          disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING
+              && binding.destinationExisted();
+      state = new PublicationCommitAttempted(!replace);
+      facts.attempting(path.toString());
+      sibling.commit(replace);
+      facts.returnedSuccessfully(path.toString());
+      state = new PublicationCommitCompleted();
+      if (!digest.equals(sibling.digest())) {
+        throw new IOException(
+            "published workbook digest differs from the verified staged artifact: " + path);
+      }
+      var published =
+          new PublishedPublicationAttempt(
+              new PublicationOutcome.Published(
+                  path.toString(),
+                  digest.sha256(),
+                  digest.byteSize(),
+                  verification,
+                  new PublicationOutcome.DurabilityEvidence.FileSyncedDirectoryUnestablished()));
+      facts.established(published.outcome());
+      return published;
+    } catch (IOException exception) {
+      return failedAttempt(path, state, exception);
+    }
+  }
+
   private PublicationAttempt failedAttempt(
-      RequestPathBinding binding, PublicationCommitState commitState, IOException exception) {
+      Path path, PublicationCommitState commitState, IOException exception) {
     PublicationAttempt attempt =
         switch (commitState) {
           case PublicationCommitNotAttempted _ ->
               new FailedPublicationAttempt(new PublicationOutcome.NotAttempted(), exception);
           case PublicationCommitCompleted _ ->
               uncertainAttempt(
-                  binding, exception, PublicationOutcome.CommitObservation.RETURNED_SUCCESSFULLY);
+                  path, exception, PublicationOutcome.CommitObservation.RETURNED_SUCCESSFULLY);
           case PublicationCommitAttempted attempted -> {
             if (attempted.noClobber() && exception instanceof FileAlreadyExistsException) {
               yield new FailedPublicationAttempt(
@@ -129,7 +173,7 @@ public final class RequestPathPublication {
                   exception);
             }
             yield uncertainAttempt(
-                binding, exception, PublicationOutcome.CommitObservation.NOT_ESTABLISHED);
+                path, exception, PublicationOutcome.CommitObservation.NOT_ESTABLISHED);
           }
         };
     facts.established(((FailedPublicationAttempt) attempt).outcome());
@@ -161,12 +205,10 @@ public final class RequestPathPublication {
   }
 
   private static FailedPublicationAttempt uncertainAttempt(
-      RequestPathBinding binding,
-      IOException exception,
-      PublicationOutcome.CommitObservation observation) {
+      Path path, IOException exception, PublicationOutcome.CommitObservation observation) {
     return new FailedPublicationAttempt(
         new PublicationOutcome.Uncertain(
-            binding.resolvedPath().toString(),
+            path.toString(),
             PublicationOutcome.Recovery.INSPECT_DESTINATION_DO_NOT_RETRY,
             observation),
         exception);
