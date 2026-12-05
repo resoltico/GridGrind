@@ -208,3 +208,6 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $proof -Recurse -Force
           }
+      - name: Rehearse the same native source-built runtime using the system CRT
+        shell: pwsh
+        run: ./.github/windows-system-crt-qa/probe.ps1
