@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -9,8 +10,91 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func qualifyNativeRecipe(t *testing.T, launcher, direct string) {
+	t.Helper()
+	workspace := t.TempDir()
+	distribution, err := zip.OpenReader(filepath.Join(direct, "lib", "gridgrind.jar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer distribution.Close()
+	const directory = "recipe µ sheetwork"
+	args := []string{"recipe", "materialize", "CUSTOM_XML", "--workspace", directory}
+	stdout, _ := runNativeCli(t, launcher, workspace, 0, args...)
+	root := filepath.Join(workspace, directory)
+	before, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := filepath.Join(root, "custom-xml-request.json")
+	written, err := os.ReadFile(request)
+	if err != nil || !json.Valid(written) || !bytes.Equal(bytes.TrimSpace(stdout), bytes.TrimSpace(written)) {
+		t.Fatalf("recipe request publication differed from stdout: %s (%v)", written, err)
+	}
+	directArgs := append([]string{"-jar", filepath.Join(direct, "lib", "gridgrind.jar")}, args...)
+	directStdout, _ := runNativeCli(t, filepath.Join(direct, "runtime", "bin", "java.exe"), t.TempDir(), 0, directArgs...)
+	if !bytes.Equal(stdout, directStdout) {
+		t.Fatal("installed and direct recipe output differed")
+	}
+	const base = "custom-xml-assets/"
+	for _, name := range []string{base + "custom-xml-mapping.xlsx", base + "custom-xml-update.xml"} {
+		file, err := distribution.Open("gridgrind/recipe-assets/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := io.ReadAll(file)
+		file.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("published recipe asset %s differed from the retained JAR: %v", name, err)
+		}
+	}
+	const sentinel = "caller sentinel"
+	writeNativeFixture(t, filepath.Join(root, "preserve.txt"), []byte(sentinel))
+	refused, _ := runNativeCli(t, launcher, workspace, 2, args...)
+	var failure struct{ Problems []struct{ Message string } }
+	if err := json.Unmarshal(refused, &failure); err != nil || len(failure.Problems) != 1 ||
+		failure.Problems[0].Message != "Workspace already exists: "+root {
+		t.Fatalf("the occupied recipe did not report the collision: %s (%v)", refused, err)
+	}
+	after, err := os.Stat(root)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatalf("the occupied recipe directory changed identity: %v", err)
+	}
+	kept, err := os.ReadFile(filepath.Join(root, "preserve.txt"))
+	if err != nil || string(kept) != sentinel {
+		t.Fatalf("the occupied recipe changed a caller file: %q (%v)", kept, err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(workspace, "reparse-parent")); err != nil {
+		t.Fatal(err)
+	}
+	refused, _ = runNativeCli(t, launcher, workspace, 2,
+		"recipe", "materialize", "CUSTOM_XML", "--workspace", "reparse-parent/forbidden")
+	if err := json.Unmarshal(refused, &failure); err != nil || len(failure.Problems) != 1 ||
+		!strings.Contains(failure.Problems[0].Message, "reparse points are not accepted") {
+		t.Fatalf("recipe did not report the reparse-point refusal: %s (%v)", refused, err)
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatalf("recipe changed the directory behind the reparse point: %v (%v)", entries, err)
+	}
+	entries, err := os.ReadDir(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".gridgrind-recipe-stage-") {
+			t.Fatalf("recipe left private stage %s after the known collision", entry.Name())
+		}
+	}
+}
 
 func qualifyNativeCli(t *testing.T, launcher, workspace string) {
 	t.Helper()

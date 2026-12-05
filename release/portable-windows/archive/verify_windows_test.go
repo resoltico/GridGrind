@@ -312,6 +312,9 @@ func TestSealedWorkbook(t *testing.T) {
 	t.Run("native-cli-files", func(t *testing.T) {
 		qualifyNativeCli(t, launcher, t.TempDir())
 	})
+	t.Run("native-recipe-publication", func(t *testing.T) {
+		qualifyNativeRecipe(t, launcher, staged)
+	})
 	output, err = exec.Command(installer, "uninstall", "-install-dir", directory).CombinedOutput()
 	if err != nil {
 		t.Fatalf("uninstalling the installed Windows workbook application: %v\n%s", err, output)

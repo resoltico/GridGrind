@@ -42,13 +42,15 @@ the request and declared assets together. It does not execute the workbook plan.
 emits the request on stdout and does not accept a separate response path.
 
 Workspace publication atomically creates a complete directory and rejects a concurrent existing
-entry. Supported local Linux/macOS filesystems must provide the qualified no-clobber primitive;
-other providers fail before publication. The parent directory and ancestors must remain trusted
+entry. Supported local Linux/macOS filesystems must provide the qualified no-clobber primitive.
+Windows qualification builds use a retained local NTFS directory handle for staging and publication.
+Unqualified providers fail before publication. The parent directory and ancestors must remain trusted
 and stable during materialization. The executable JAR and launcher scripts enable the native
 access required for directory publication. A custom classpath launch needs
 `--enable-native-access=ALL-UNNAMED`; a modular launch needs native access for
-`dev.erst.gridgrind.cli`. Core authoring and workbook execution do not need this CLI permission.
-Local workspace publication requires UTF-8 native filename encoding and losslessly representable
+`dev.erst.gridgrind.cli` on Linux and macOS, or `dev.erst.gridgrind.engine` on Windows.
+Core authoring and workbook execution do not need the CLI permission.
+On Linux and macOS, workspace publication requires UTF-8 native filename encoding and losslessly representable
 paths. Use a UTF-8 locale; the managed Temurin environment already supplies it. Unqualified
 encodings and OS paths that cannot round-trip through UTF-8 fail before publication.
 
