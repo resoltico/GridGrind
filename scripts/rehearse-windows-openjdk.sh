@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Build the upstream legacy JRE on the current Windows runner. Outputs stay on the runner.
+# Build the legacy JRE from pinned source on the current Windows runner.
 set -euo pipefail
 
 source_commit=03d8fb0da157ce832839b05c99f2c9f78de25cb8
 source_sha256=f6bcb4557ba40419843e794f5504fc2f8fc4f8ddd5ed3f67a21f6d21abb8037b
 source_url="https://codeload.github.com/openjdk/jdk27u/tar.gz/$source_commit"
+# OpenJDK 27u's jlink determinism fix ships in 27.0.2. Retire this patch after
+# unchanged-image relinks agree on the replacement source: https://github.com/resoltico/GridGrind/issues/266
+patch_sha256=09a52e8ccfe9c3c532ba17c513087c9d7bbdd2a8d10c05cfbc69e66e25aedc9a
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 case "${EXPECTED_ARCH:?}" in
     X64)
         boot_url=https://download.java.net/java/GA/jdk26/c3cc523845074aa0af4f5e1e1ed4151d/35/GPL/openjdk-26_windows-x64_bin.zip
@@ -28,6 +32,8 @@ mkdir "$work"
 source_dir="$work/source"
 mkdir "$source_dir" "$work/boot"
 cd "$work"
+source_patch="$work/openjdk-source.patch"
+cp -- "$repo_root/release/portable-windows/openjdk-source.patch" "$source_patch"
 
 download() {
     local url=$1 destination=$2 checksum=$3
@@ -39,6 +45,8 @@ download() {
 printf 'OpenJDK source %s SHA-256 %s\n%s\nBoot JDK SHA-256 %s\n%s\n' \
     "$source_commit" "$source_sha256" "$source_url" "$boot_sha256" "$boot_url"
 download "$source_url" source.tar.gz "$source_sha256"
+printf 'OpenJDK 27u backport SHA-256 %s\n' "$patch_sha256"
+printf '%s  %s\n' "$patch_sha256" "$source_patch" | sha256sum --strict --check -
 download "$boot_url" boot.zip "$boot_sha256"
 tar --extract --gzip --file source.tar.gz --directory "$source_dir" --strip-components=1
 unzip -q boot.zip -d boot
@@ -75,8 +83,11 @@ printf 'Visual Studio %s at %s\nNative MSVC candidates:\n' "$vs_version" "$vs_pa
 printf '%s\n' "${compilers[@]}"
 
 cd "$source_dir"
-# The verified GitHub source archive has no .git directory. OpenJDK uses this file in that case.
-printf '.:git:%s\n' "$source_commit" > "$work/expected-source"
+git_exe='/c/Program Files/Git/bin/git.exe'
+"$git_exe" apply --check < "$source_patch"
+"$git_exe" apply < "$source_patch"
+# A source archive has no .git directory. OpenJDK's trailing + denotes modified source.
+printf '.:git:%s+\n' "$source_commit" > "$work/expected-source"
 cp "$work/expected-source" .src-rev
 # Fix OpenJDK's build date to the upstream release date at midnight UTC.
 export SOURCE_DATE_EPOCH=1794873600
@@ -134,4 +145,29 @@ if ! make LOG=warn legacy-jre-image > "$work/make.log" 2>&1; then
     exit 1
 fi
 tail -n 40 "$work/make.log"
-mv build/gridgrind/images/jre "$work/runtime"
+
+# Re-run the same native jlink recipe against the existing JMODs and release file.
+# The pre-marker makes OpenJDK remove the old image before linking. Its -only
+# target skips compilation dependencies, leaving the link inputs unchanged.
+jre=build/gridgrind/images/jre
+jlink=build/gridgrind/support/images/jre/_jlink_jre
+original=$(sha256sum -- "$jre/lib/modules")
+printf 'Initial legacy JRE module image SHA-256 %s\n' "${original%% *}"
+rm -- "${jlink}_pre.marker" "${jlink}_exec.marker"
+if ! timeout 5m make LOG=warn legacy-jre-image-only > "$work/relink.log" 2>&1; then
+    tail -n 120 "$work/relink.log"
+    exit 1
+fi
+test -f "${jlink}_pre.marker" && test -f "${jlink}_exec.marker" || {
+    printf '%s\n' 'OpenJDK did not run the legacy JRE link recipe again.' >&2
+    exit 1
+}
+relinked=$(sha256sum -- "$jre/lib/modules")
+printf 'Repeated legacy JRE module image SHA-256 %s\n' "${relinked%% *}"
+if [[ "$original" != "$relinked" ]]; then
+    printf '%s\n' 'The same native OpenJDK link inputs produced a different module image.' >&2
+    exit 1
+fi
+
+mv "$jre" "$work/runtime"
+cp -- "$source_patch" "$work/runtime/${source_patch##*/}"

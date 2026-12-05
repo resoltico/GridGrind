@@ -30,8 +30,10 @@ class WindowsPackageTest(unittest.TestCase):
                 archive.writestr('licenses/' + name, f'GridGrind fixture {name}')
         self.jar_sha = self.hash(self.jar)
         self.runtime = self.root / 'runtime'
+        self.source_patch = windows.SOURCE_PATCH.read_bytes()
+        self.source_patch_sha = hashlib.sha256(self.source_patch).hexdigest()
         files = {
-            'release': f'SOURCE=".:git:{self.commit}"\nOS_NAME="Windows"\nOS_ARCH="aarch64"\nJAVA_RUNTIME_VERSION="27-fixture"\n',
+            'release': f'SOURCE=".:git:{self.commit}+"\nOS_NAME="Windows"\nOS_ARCH="aarch64"\nJAVA_RUNTIME_VERSION="27-fixture"\n',
             'bin/java.exe': 'java fixture', 'bin/server/jvm.dll': 'JVM fixture',
             'conf/Zulu': 'uppercase directory-order witness', 'conf/alpha': 'lowercase directory-order witness',
             'legal/java.base/LICENSE': 'vendor license fixture',
@@ -42,6 +44,7 @@ class WindowsPackageTest(unittest.TestCase):
             path = self.runtime / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(value.encode())
+        (self.runtime / 'openjdk-source.patch').write_bytes(self.source_patch)
         self.runtime_input = self.input()
         self.enterContext(patch.object(windows, 'go_tool', return_value=(['go'], {})))
         self.builder = self.enterContext(patch.object(windows, 'win_build', side_effect=self.fake_build))
@@ -56,7 +59,8 @@ class WindowsPackageTest(unittest.TestCase):
                 for path in self.runtime.rglob('*')}
         rows['.'] = None
         contents = json.dumps(rows, sort_keys=True, separators=(',', ':')).encode()
-        return windows.RuntimeInput(self.runtime, source or self.commit, hashlib.sha256(contents).hexdigest())
+        return windows.RuntimeInput(self.runtime, source or self.commit, self.source_patch_sha,
+                                    hashlib.sha256(contents).hexdigest())
 
     @staticmethod
     def fake_build(_tool, target, output, source, *flags):
@@ -78,6 +82,7 @@ class WindowsPackageTest(unittest.TestCase):
         self.assertEqual(self.validate(archive, installer), result)
         self.assertEqual(result['role'], 'windows-package-rehearsal')
         self.assertEqual(result['runtime']['sourceCommit'], self.commit)
+        self.assertEqual(result['runtime']['sourcePatchSha256'], self.source_patch_sha)
         self.assertEqual(self.transport.call_count, 2)
         self.assertEqual(self.builder.call_count, 4)
         root = f'gridgrind-{self.version}'
@@ -87,6 +92,7 @@ class WindowsPackageTest(unittest.TestCase):
             self.assertLess(names.index(directory), names.index(directory + 'Zulu'))
             self.assertLess(names.index(directory + 'Zulu'), names.index(directory + 'alpha'))
             self.assertEqual(package.read(root + '/lib/gridgrind.jar'), self.jar.read_bytes())
+            self.assertEqual(package.read(root + '/runtime/openjdk-source.patch'), self.source_patch)
             self.assertEqual(package.read(root + '/legal/LICENSE'), b'GridGrind fixture LICENSE')
         link_flags = json.loads(installer.read_bytes())[-1]
         self.assertEqual(json.loads(link_flags.split('main.packagePins=', 1)[1][:-1]), {
@@ -123,6 +129,22 @@ class WindowsPackageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing or oversized Windows runtime notice'):
             self.build(runtime=self.input())
 
+    def test_exact_inventory_cannot_substitute_the_backport_or_claim_pristine_source(self):
+        source_patch = self.runtime / 'openjdk-source.patch'
+        with self.subTest('missing corresponding source'):
+            source_patch.unlink()
+            with self.assertRaisesRegex(ValueError, 'missing the exact corresponding-source backport'):
+                self.build(runtime=self.input())
+        with self.subTest('changed corresponding source'):
+            source_patch.write_bytes(self.source_patch + b'changed')
+            with self.assertRaisesRegex(ValueError, 'missing the exact corresponding-source backport'):
+                self.build(runtime=self.input())
+        source_patch.write_bytes(self.source_patch)
+        release = self.runtime / 'release'
+        release.write_bytes(release.read_bytes().replace(b'+"', b'"'))
+        with self.assertRaisesRegex(ValueError, 'does not identify the trusted source build'):
+            self.build(runtime=self.input())
+
     def test_build_rejects_recursive_runtime_copy(self):
         output = self.runtime / 'output'
         with self.assertRaisesRegex(ValueError, 'outside the runtime input'):
@@ -148,7 +170,7 @@ class WindowsPackageTest(unittest.TestCase):
         main = self.workbook_entrypoint()
         source = self.root / 'source'
         source.mkdir()
-        identity = '.:git:' + self.commit + '\n'
+        identity = '.:git:' + self.commit + '+\n'
         (self.root / 'expected-source').write_text(identity)
         (source / '.src-rev').write_text(identity)
         for notice in ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION'):
