@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -36,8 +37,9 @@ type ownerRecord struct {
 type ownedEntry struct {
 	Name      string
 	Directory bool
-	Size      int64  `json:",omitempty"`
-	SHA256    string `json:",omitempty"`
+	Size      int64        `json:",omitempty"`
+	SHA256    string       `json:",omitempty"`
+	Key       directoryKey `json:",omitzero"`
 }
 
 type generationReceipt struct {
@@ -207,11 +209,39 @@ func exactEntry(parent windows.Handle, name string, directory, remove bool) (sta
 		windows.CloseHandle(handle)
 		return stagedEntry{}, err
 	}
+	if remove {
+		if err := requireOrdinaryStreams(handle, name, directory); err != nil {
+			windows.CloseHandle(handle)
+			return stagedEntry{}, err
+		}
+	}
 	entry := stagedEntry{handle: handle}
 	if !directory {
 		entry.file = os.NewFile(uintptr(handle), name)
 	}
 	return entry, nil
+}
+
+func requireOrdinaryStreams(handle windows.Handle, name string, directory bool) error {
+	// FILE_STREAM_INFO uses 8-byte alignment and returns UTF-16 bytes after the header.
+	var stream struct {
+		next, length     uint32
+		size, allocation int64
+		name             [512]uint16
+	}
+	err := windows.GetFileInformationByHandleEx(handle, windows.FileStreamInfo,
+		(*byte)(unsafe.Pointer(&stream)), uint32(unsafe.Sizeof(stream)))
+	if directory && errors.Is(err, windows.ERROR_HANDLE_EOF) {
+		return nil
+	}
+	if err != nil || stream.next != 0 || stream.length%2 != 0 || stream.length/2 > uint32(len(stream.name)) {
+		return fmt.Errorf("cannot establish ordinary NTFS data streams for %q", name)
+	}
+	streamName := windows.UTF16ToString(stream.name[:stream.length/2])
+	if (directory && streamName != "") || (!directory && streamName != "::$DATA" && streamName != "") {
+		return fmt.Errorf("unowned NTFS data stream on %q", name)
+	}
+	return nil
 }
 
 func checkEntry(handle windows.Handle, name string, directory bool) error {
@@ -397,6 +427,12 @@ func bindOwned(parent windows.Handle, records []ownedEntry, remove, resume bool)
 			return nil, err
 		}
 		opened = append(opened, bound)
+		if entry.Key != (directoryKey{}) {
+			key, err := filesystemKey(bound.handle)
+			if err != nil || key != entry.Key {
+				return nil, fmt.Errorf("installed object was replaced: %q", entry.Name)
+			}
+		}
 		if entry.Directory {
 			directories[entry.Name] = bound.handle
 			expected := children[entry.Name]
@@ -414,6 +450,24 @@ func bindOwned(parent windows.Handle, records []ownedEntry, remove, resume bool)
 		}
 	}
 	return opened, nil
+}
+
+func pinRemovalEntries(entries []ownedEntry, opened []stagedEntry) ([]ownedEntry, error) {
+	entries, err := orderedEntries(entries)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) != len(opened) {
+		return nil, fmt.Errorf("removal inventory changed before journaling")
+	}
+	for index := range entries {
+		key, err := filesystemKey(opened[index].handle)
+		if err != nil {
+			return nil, err
+		}
+		entries[index].Key = key
+	}
+	return entries, nil
 }
 
 func prefixEntries(prefix string, entries []ownedEntry) []ownedEntry {

@@ -94,7 +94,7 @@ Run the same tool with `uninstall` to remove the installation offline. Supply th
 `-install-dir PARENT` for a custom installation. Stop
 GridGrind processes first. Uninstall verifies the owned inventory and leaves caller files in the
 parent and workspace alone. If removal is interrupted, run the same command again to resume.
-Unexpected entries, changes to owned bytes, and files held open can cause a refusal. Desktop
+Unexpected entries, changes to owned bytes, alternate data streams, and files held open can cause a refusal. Desktop
 acquisition policy and the complete workbook qualification matrix remain release requirements.
 
 Build the native console launcher from `./cmd/gridgrind` in the same Go module and place it at

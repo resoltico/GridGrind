@@ -260,7 +260,11 @@ func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_D
 			}
 			entries = append(entries, stagedEntry{handle: handle})
 			directories[entry] = handle
-			receipt.Entries = append(receipt.Entries, ownedEntry{Name: relative, Directory: true})
+			key, err := filesystemKey(handle)
+			if err != nil {
+				return err
+			}
+			receipt.Entries = append(receipt.Entries, ownedEntry{Name: relative, Directory: true, Key: key})
 			continue
 		}
 		handle, err := openRelative(directories[path.Dir(entry)], path.Base(entry), windows.FILE_GENERIC_WRITE|windows.DELETE,
@@ -282,7 +286,11 @@ func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_D
 		if err := file.Sync(); err != nil {
 			return err
 		}
-		receipt.Entries = append(receipt.Entries, ownedEntry{Name: relative, Size: size, SHA256: fmt.Sprintf("%x", hash.Sum(nil))})
+		key, err := filesystemKey(handle)
+		if err != nil {
+			return err
+		}
+		receipt.Entries = append(receipt.Entries, ownedEntry{Name: relative, Size: size, SHA256: fmt.Sprintf("%x", hash.Sum(nil)), Key: key})
 	}
 	receiptBytes, err := encodeRecord(receipt)
 	if err != nil {

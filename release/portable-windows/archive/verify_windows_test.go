@@ -113,6 +113,19 @@ func TestSealedInstallerLifecycleOnNativeNTFS(t *testing.T) {
 	if err := os.WriteFile(installedJar, jar, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	stream := installedJar + ":caller-notes"
+	if err := os.WriteFile(stream, []byte("keep these notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstall(); err == nil || !strings.Contains(err.Error(), "data stream") {
+		t.Fatalf("uninstall with a caller stream returned %v", err)
+	}
+	if data, err := os.ReadFile(stream); err != nil || string(data) != "keep these notes" {
+		t.Fatalf("caller stream was removed or changed: %q, %v", data, err)
+	}
+	if err := os.Remove(stream); err != nil {
+		t.Fatal(err)
+	}
 	p, err := windows.UTF16PtrFromString(launcher)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +147,16 @@ func TestSealedInstallerLifecycleOnNativeNTFS(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		data, err := removalBytes(removalPlan{snapshot.Owner, snapshot.Entries})
+		bound, err := bindOwned(parent, snapshot.Entries, false, false)
+		if err != nil {
+			return err
+		}
+		defer closeStage(bound, false)
+		entries, err := pinRemovalEntries(snapshot.Entries, bound)
+		if err != nil {
+			return err
+		}
+		data, err := removalBytes(removalPlan{snapshot.Owner, entries})
 		if err != nil {
 			return err
 		}
@@ -147,6 +169,26 @@ func TestSealedInstallerLifecycleOnNativeNTFS(t *testing.T) {
 	}
 	if err := install("1.1.0", false); err == nil || !strings.Contains(err.Error(), "interrupted") {
 		t.Fatalf("installer ignored the removal journal: %v", err)
+	}
+	savedLauncher := filepath.Join(directory, "caller-temporary.exe")
+	if err := os.Rename(launcher, savedLauncher); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(savedLauncher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(launcher, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstall(); err == nil || !strings.Contains(err.Error(), "object was replaced") {
+		t.Fatalf("same-byte replacement returned %v", err)
+	}
+	if err := os.Remove(launcher); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(savedLauncher, launcher); err != nil {
+		t.Fatal(err)
 	}
 	if err := uninstall(); err != nil {
 		t.Fatal(err)

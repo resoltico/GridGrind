@@ -283,6 +283,9 @@ func readRemoval(data []byte, key directoryKey) (removalPlan, error) {
 	}
 	var state, generations bool
 	for _, entry := range journal.Plan.Entries {
+		if entry.Key == (directoryKey{}) {
+			return removalPlan{}, fmt.Errorf("removal journal lacks a retained file identity")
+		}
 		switch {
 		case entry.Name == installlayout.State && entry.Directory:
 			state = true
@@ -330,7 +333,10 @@ func uninstallPackage(directory string) error {
 			return err
 		}
 		if !resume {
-			data, err = removalBytes(plan)
+			plan.Entries, err = pinRemovalEntries(plan.Entries, bound)
+			if err == nil {
+				data, err = removalBytes(plan)
+			}
 			if err == nil {
 				err = atomicFile(parent, parent, installlayout.Removal, data, false)
 			}
