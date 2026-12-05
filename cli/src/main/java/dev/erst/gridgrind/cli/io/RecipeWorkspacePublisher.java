@@ -1,6 +1,8 @@
 package dev.erst.gridgrind.cli.io;
 
 import dev.erst.gridgrind.core.discovery.Recipe;
+import dev.erst.gridgrind.engine.runtime.WindowsCliFiles;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -31,8 +33,33 @@ public final class RecipeWorkspacePublisher {
    */
   public static Path publish(Recipe recipe, Path workspace, byte[] requestBytes)
       throws IOException {
+    if (WindowsCliFiles.applies(workspace)) {
+      return publishOnWindows(recipe, workspace, requestBytes);
+    }
     return new RecipeWorkspacePublisher(RecipeWorkspacePublisher::moveAtomically)
         .publishWorkspace(recipe, workspace, requestBytes);
+  }
+
+  private static Path publishOnWindows(Recipe recipe, Path workspace, byte[] requestBytes)
+      throws IOException {
+    Path absolute = workspace.toAbsolutePath().normalize();
+    requireFileName(workspace, absolute);
+    try {
+      return WindowsCliFiles.publishDirectory(
+          workspace,
+          writer -> {
+            RecipeAssetMaterializer.copyAssets(recipe, writer::write);
+            writer.write(recipe.requestFileName(), new ByteArrayInputStream(requestBytes));
+          });
+    } catch (FileAlreadyExistsException exception) {
+      throw new RecipeWorkspacePublicationException(
+          "Workspace already exists: " + absolute, exception);
+    } catch (java.nio.file.NoSuchFileException exception) {
+      throw new RecipeWorkspacePublicationException(
+          "Workspace parent does not exist: " + absolute.getParent(), exception);
+    } catch (AtomicMoveNotSupportedException exception) {
+      throw unsupportedParent(absolute, exception);
+    }
   }
 
   Path publishWorkspace(Recipe recipe, Path workspace, byte[] requestBytes) throws IOException {
@@ -52,13 +79,18 @@ public final class RecipeWorkspacePublisher {
       throw new RecipeWorkspacePublicationException(
           "Workspace already exists: " + target, exception);
     } catch (AtomicMoveNotSupportedException exception) {
-      throw new RecipeWorkspacePublicationException(
-          "Workspace parent does not support atomic recipe publication: "
-              + target.getParent()
-              + "; "
-              + exception.getReason(),
-          exception);
+      throw unsupportedParent(target, exception);
     }
+  }
+
+  private static RecipeWorkspacePublicationException unsupportedParent(
+      Path target, AtomicMoveNotSupportedException exception) {
+    return new RecipeWorkspacePublicationException(
+        "Workspace parent does not support atomic recipe publication: "
+            + target.getParent()
+            + "; "
+            + exception.getReason(),
+        exception);
   }
 
   static void moveAtomically(Path source, Path target) throws IOException {
@@ -67,11 +99,7 @@ public final class RecipeWorkspacePublisher {
 
   private static Path normalizedTarget(Path workspace) throws IOException {
     Path authored = workspace.toAbsolutePath().normalize();
-    Path fileName = authored.getFileName();
-    if (fileName == null) {
-      throw new RecipeWorkspacePublicationException(
-          "Workspace must name a new directory beneath an existing parent: " + workspace);
-    }
+    Path fileName = requireFileName(workspace, authored);
     Path parent =
         Objects.requireNonNull(
             authored.getParent(), "an absolute non-root workspace path must have a parent");
@@ -81,6 +109,15 @@ public final class RecipeWorkspacePublisher {
       throw new RecipeWorkspacePublicationException(
           "Workspace parent does not exist: " + parent, exception);
     }
+  }
+
+  private static Path requireFileName(Path workspace, Path absolute) throws IOException {
+    Path fileName = absolute.getFileName();
+    if (fileName == null) {
+      throw new RecipeWorkspacePublicationException(
+          "Workspace must name a new directory beneath an existing parent: " + workspace);
+    }
+    return fileName;
   }
 
   private static void requireAbsent(Path target) throws RecipeWorkspacePublicationException {

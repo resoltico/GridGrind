@@ -14,19 +14,27 @@ final class RecipeAssetMaterializer {
 
   /** Copies every declared recipe asset into one empty publisher-owned staging directory. */
   static void copyToStaging(Recipe recipe, Path workspace) throws IOException {
-    Objects.requireNonNull(recipe, "recipe must not be null");
     Objects.requireNonNull(workspace, "workspace must not be null");
     Path root = workspace.toAbsolutePath().normalize();
+    copyAssets(
+        recipe,
+        (relativePath, resource) -> {
+          Path destination = root.resolve(relativePath).normalize();
+          if (!destination.startsWith(root)) {
+            throw new IOException("Recipe asset path escapes workspace: " + relativePath);
+          }
+          Path parent =
+              Objects.requireNonNull(destination.getParent(), "asset parent must not be null");
+          java.nio.file.Files.createDirectories(parent);
+          java.nio.file.Files.copy(resource, destination);
+        });
+  }
+
+  static void copyAssets(Recipe recipe, AssetWriter writer) throws IOException {
+    Objects.requireNonNull(recipe, "recipe must not be null");
     for (String relativePath : recipe.requiredWorkspacePaths()) {
-      Path destination = root.resolve(relativePath).normalize();
-      if (!destination.startsWith(root)) {
-        throw new IOException("Recipe asset path escapes workspace: " + relativePath);
-      }
-      Path parent =
-          Objects.requireNonNull(destination.getParent(), "asset parent must not be null");
-      java.nio.file.Files.createDirectories(parent);
       try (InputStream resource = resource(relativePath)) {
-        java.nio.file.Files.copy(resource, destination);
+        writer.write(relativePath, resource);
       }
     }
   }
@@ -40,5 +48,12 @@ final class RecipeAssetMaterializer {
       throw new IOException("Packaged recipe asset is missing: " + relativePath);
     }
     return stream;
+  }
+
+  /** Receives one packaged resource through the current workspace writer. */
+  @FunctionalInterface
+  interface AssetWriter {
+    /** Copies a resource to the given relative workspace path. */
+    void write(String relativePath, InputStream resource) throws IOException;
   }
 }

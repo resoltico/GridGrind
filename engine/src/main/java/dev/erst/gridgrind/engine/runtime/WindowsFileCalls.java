@@ -7,6 +7,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.foreign.ValueLayout.JAVA_SHORT;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -248,6 +249,20 @@ final class WindowsFileCalls {
           throw new IOException("NTFS staged workbook write made no progress");
         }
         written += step;
+      }
+    }
+
+    void writeFrom(InputStream input) throws IOException {
+      try (Arena arena = Arena.ofConfined()) {
+        byte[] bytes = new byte[64 * 1024];
+        MemorySegment buffer = arena.allocate(bytes.length);
+        int count = input.read(bytes);
+        while (count >= 0) {
+          MemorySegment.copy(MemorySegment.ofArray(bytes), 0, buffer, 0, count);
+          write(buffer, count);
+          count = input.read(bytes);
+        }
+        flush();
       }
     }
 

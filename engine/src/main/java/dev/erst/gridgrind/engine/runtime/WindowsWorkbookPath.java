@@ -231,17 +231,7 @@ final class WindowsWorkbookPath implements AutoCloseable {
     }
 
     void writeFrom(InputStream input) throws IOException {
-      try (Arena arena = Arena.ofConfined()) {
-        MemorySegment buffer = arena.allocate(BUFFER_BYTES);
-        byte[] javaBytes = new byte[BUFFER_BYTES];
-        int count = input.read(javaBytes);
-        while (count >= 0) {
-          MemorySegment.copy(MemorySegment.ofArray(javaBytes), 0, buffer, 0, count);
-          handle.write(buffer, count);
-          count = input.read(javaBytes);
-        }
-        handle.flush();
-      }
+      handle.writeFrom(input);
     }
 
     PublicationFileOperations.ArtifactDigest digest() throws IOException {
@@ -308,7 +298,7 @@ final class WindowsWorkbookPath implements AutoCloseable {
     };
   }
 
-  private WindowsFileCalls.Handle parent() {
+  WindowsFileCalls.Handle parent() {
     return directories.getLast();
   }
 
