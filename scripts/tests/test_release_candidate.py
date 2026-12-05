@@ -158,15 +158,19 @@ class CandidateContractTest(unittest.TestCase):
             for name in ('full-jdk','installed','extracted'):
                 c.write_json(proof/(name+'.json'), result)
             receipt = c.read_json(products/'portable-candidate.json')
+            linux_service = {'id':7, 'digest':D}
+            retained = {'identity':stage['identity'], 'stage':{'id':8, 'digest':D},
+                        'linuxStage':linux_service, 'linuxManifestSha256':c.sha_file(root/(c.LINUX_STAGE+'.json')),
+                        'jar':{'path':'gridgrind.jar', 'sha256':c.sha_file(root/'assets/gridgrind.jar')}}
             (proof/'installer-controls.log').write_text('test_journal_recovery_at_removal_boundaries ... ok\nRan 1 tests\nOK\n')
             (proof/'native-denial.stdout').write_text('recipe directory publication requires native access')
             c.write_json(proof/'identity.json', {'os':'ProductVersion: 26.0', 'candidate':receipt})
             with self.assertRaisesRegex(c.CandidateError, 'macOS 15 baseline'):
-                macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
+                macos.bind(root, stage, products, proof, linux_service, retained)
             (proof/'identity.json').unlink()
             c.write_json(proof/'identity.json', {'os':'ProductVersion: 15.7', 'candidate':receipt})
             with self.assertRaisesRegex(ValueError, 'Missing exact installer lifecycle evidence'):
-                macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
+                macos.bind(root, stage, products, proof, linux_service, retained)
             lifecycle = macos.lifecycle
             (proof/'lifecycle').mkdir()
             previous = {'version':lifecycle.PREVIOUS_VERSION, 'jarSha256':lifecycle.PREVIOUS_JAR,
@@ -177,8 +181,9 @@ class CandidateContractTest(unittest.TestCase):
                 'candidateReceiptSha256':c.sha_file(products/'portable-candidate.json')[7:],
                 'observations':{'previous':previous, 'upgraded':upgraded, 'reinstalled':upgraded,
                                 'downgraded':{**previous, 'selectorInode':12}}, 'removedWithoutArchives':True})
-            macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
+            macos.bind(root, stage, products, proof, linux_service, retained)
             self.assertEqual('delivery', c.candidate(root)['role'])
+            self.assertEqual(retained, c.read_json(root/'evidence/portable-macos/retained-jar-service.json'))
             self.assertFalse((root/(c.LINUX_STAGE+'.json')).exists())
             self.assertIn('install-gridgrind-macos-arm64.sh', (root/'assets/SHA256SUMS').read_text())
 
