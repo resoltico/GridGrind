@@ -99,10 +99,15 @@ try {
             throw 'Private unbundled Java did not establish a live AWT process.'
         }
         $loaded = @($child.Modules)
+        $awt = @($loaded | Where-Object ModuleName -IEQ 'awt.dll')
+        if ($awt.Count -ne 1 -or $awt[0].FileName -ine (Join-Path (Split-Path -Parent $inputs.java) 'awt.dll')) {
+            throw 'The child did not load AWT from the exact private runtime.'
+        }
         foreach ($row in $installed) {
             $module = @($loaded | Where-Object ModuleName -IEQ $row.name)
             if ($module.Count -ne 1 -or $module[0].FileName -ine $row.path) {
-                throw "Unexpected system module load for $($row.name): $($module.FileName -join ',')"
+                $observed = $module | ForEach-Object FileName
+                throw "Unexpected system module load for $($row.name): $($observed -join ',')"
             }
         }
         $ucrt = @($loaded | Where-Object ModuleName -IEQ 'ucrtbase.dll')
