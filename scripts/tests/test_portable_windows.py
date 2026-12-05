@@ -60,7 +60,7 @@ class WindowsPackageTest(unittest.TestCase):
         rows['.'] = None
         contents = json.dumps(rows, sort_keys=True, separators=(',', ':')).encode()
         return windows.RuntimeInput(self.runtime, source or self.commit, self.source_patch_sha,
-                                    hashlib.sha256(contents).hexdigest())
+                                    hashlib.sha256(contents).hexdigest(), '14.44.35230')
 
     @staticmethod
     def fake_build(_tool, target, output, source, *flags):
@@ -94,10 +94,26 @@ class WindowsPackageTest(unittest.TestCase):
             self.assertEqual(package.read(root + '/lib/gridgrind.jar'), self.jar.read_bytes())
             self.assertEqual(package.read(root + '/runtime/openjdk-source.patch'), self.source_patch)
             self.assertEqual(package.read(root + '/legal/LICENSE'), b'GridGrind fixture LICENSE')
+            launcher_flags = json.loads(package.read(root + '/bin/gridgrind.exe'))[-1]
         link_flags = json.loads(installer.read_bytes())[-1]
+        self.assertIn('-X main.qualifyMarkedArchives=yes', link_flags)
+        self.assertIn(f'-X {windows.CRT_LINK}=14.44.35230', link_flags)
+        self.assertIn(f'-X {windows.CRT_LINK}=14.44.35230', launcher_flags)
         self.assertEqual(json.loads(link_flags.split('main.packagePins=', 1)[1][:-1]), {
             'target': self.target, 'version': self.version, 'bytes': archive.stat().st_size,
             'archiveSha256': self.hash(archive), 'jarSha256': self.jar_sha})
+
+    def test_trusted_runtime_cannot_carry_app_local_microsoft_dlls(self):
+        for name in ('MSVCP140.DLL', 'ucrtbase.dll', 'api-ms-win-crt-runtime-l1-1-0.dll'):
+            with self.subTest(name=name):
+                dll = self.runtime / 'bin/server' / name
+                dll.write_bytes(b'fixture Microsoft runtime DLL')
+                try:
+                    with self.assertRaisesRegex(ValueError, 'must come from the Windows system directory'):
+                        self.build(runtime=self.input())
+                    self.assertFalse((self.root / 'assets').exists())
+                finally:
+                    dll.unlink()
 
     def test_runtime_tampering_refuses_even_if_a_different_package_is_resealed(self):
         (self.runtime / 'conf/alpha').write_bytes(b'different runtime bytes')
@@ -172,6 +188,7 @@ class WindowsPackageTest(unittest.TestCase):
         source.mkdir()
         identity = '.:git:' + self.commit + '+\n'
         (self.root / 'expected-source').write_text(identity)
+        (self.root / 'msvc-minimum').write_text('14.44.35230\n')
         (source / '.src-rev').write_text(identity)
         for notice in ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION'):
             (source / notice).write_bytes((self.runtime / 'legal/java.base' / notice).read_bytes())
@@ -184,6 +201,7 @@ class WindowsPackageTest(unittest.TestCase):
             direct = Path(env['GRIDGRIND_QUALIFIED_PACKAGE'])
             archive = Path(env['GRIDGRIND_QUALIFIED_ARCHIVE'])
             installer = Path(env['GRIDGRIND_QUALIFIED_INSTALLER'])
+            self.assertEqual(env['GRIDGRIND_QUALIFIED_MARKED'], 'yes')
             self.assertEqual(direct.parent.name, 'independently-verified')
             self.assertEqual(archive.parent.name, 'produced')
             self.assertEqual(installer.parent, archive.parent)

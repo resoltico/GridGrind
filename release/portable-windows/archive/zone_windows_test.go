@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -149,4 +151,46 @@ func TestQualifiedMarkedStagePreservesTheArchiveZoneAndOwnsItForRemoval(t *testi
 	assertAbsent(state)
 	assertBytes(marked, archive)
 	assertBytes(marked+zoneStream, marker)
+}
+
+func testSealedMarkedArchive(t *testing.T, installer, archive, generation string) {
+	t.Helper()
+	source := filepath.Join(t.TempDir(), "marked.zip")
+	input, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.OpenFile(source, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		input.Close()
+		t.Fatal(err)
+	}
+	_, copyErr := io.Copy(output, input)
+	if err := errors.Join(copyErr, input.Close(), output.Close()); err != nil {
+		t.Fatal(err)
+	}
+	mark := []byte("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.test/portable.zip\r\n")
+	if err := os.WriteFile(source+zoneStream, mark, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	directory := privateTestParent(t)
+	data, err := exec.Command(installer, "install", "-archive", source, "-install-dir", directory).CombinedOutput()
+	if err != nil {
+		t.Fatalf("the sealed installer refused the marked ZIP: %v\n%s", err, data)
+	}
+	launcher := strings.TrimSpace(string(data))
+	java := filepath.Join(directory, installlayout.State, installlayout.Generations, generation, "runtime", "bin", "java.exe")
+	for _, path := range []string{source, launcher, java} {
+		got, err := os.ReadFile(path + zoneStream)
+		if err != nil || !bytes.Equal(got, mark) {
+			t.Fatalf("the mark was not preserved on %q: %v", path, err)
+		}
+	}
+	data, err = exec.Command(installer, "uninstall", "-install-dir", directory).CombinedOutput()
+	if err != nil {
+		t.Fatalf("the sealed installer could not remove the marked installation: %v\n%s", err, data)
+	}
+	if _, err := os.Lstat(launcher); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the marked launcher survived uninstall: %v", err)
+	}
 }

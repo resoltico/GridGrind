@@ -17,7 +17,6 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
 from portable_pair import verify_pair
 from portable_windows import SOURCE_PATCH, RuntimeInput, build, pack
-from windows_redist_preflight import preflight as crt_preflight
 
 
 LIBERICA_TAG = '27.0.1.1+5'
@@ -76,7 +75,8 @@ def measure_openjdk_runtime(build_root):
     patch_sha = sha256(SOURCE_PATCH)
     print(f'OpenJDK qualification runtime {expected}, source patch SHA-256 {patch_sha}, '
           f'inventory SHA-256 {inventory_sha}', flush=True)
-    return RuntimeInput(runtime, source_revision.group(1), patch_sha, inventory_sha)
+    crt_minimum = (build_root / 'msvc-minimum').read_text(encoding='ascii').strip()
+    return RuntimeInput(runtime, source_revision.group(1), patch_sha, inventory_sha, crt_minimum)
 
 
 def openjdk_package(root, build_root, target, version, jar, jar_sha):
@@ -125,10 +125,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('retained', type=Path)
     parser.add_argument('--openjdk-build', type=Path, help='Use the verified JRE built on this runner')
-    parser.add_argument('--verify-crt-evidence', action='store_true', help='Check the packaged Microsoft files against native runner evidence')
     args = parser.parse_args()
-    if args.verify_crt_evidence and args.openjdk_build is None:
-        parser.error('CRT evidence requires the source-built runtime and its native runner observations')
     retained = args.retained
     jar = retained / 'gridgrind.jar'
     jar_sha = sha256(jar)
@@ -147,17 +144,12 @@ def main():
         root = Path(scratch)
         if args.openjdk_build is not None:
             installer, packaged, package = openjdk_package(root, args.openjdk_build, target, version, jar, jar_sha)
-            if args.verify_crt_evidence:
-                observations = args.openjdk_build / 'crt-observations.jsonl'
-                minimum = (args.openjdk_build / 'msvc-minimum').read_text(encoding='ascii').strip()
-                report = crt_preflight(target, version, minimum, packaged, sha256(packaged),
-                                       observations, sha256(observations))
-                print(json.dumps(report, sort_keys=True), flush=True)
         else:
             installer, packaged, package = liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, expected)
         subprocess.run(['go', 'test', '-count=1', '-v', '-run', '^TestSealedWorkbook$', '.'], check=True, timeout=120,
                        env={**os.environ, 'GRIDGRIND_QUALIFIED_INSTALLER': str(installer),
                             'GRIDGRIND_QUALIFIED_ARCHIVE': str(packaged),
+                            'GRIDGRIND_QUALIFIED_MARKED': 'yes' if args.openjdk_build is not None else '',
                             'GRIDGRIND_QUALIFIED_PACKAGE': str(package)})
 
 

@@ -191,10 +191,6 @@ func initializeState(parent windows.Handle, owner ownerRecord, acl *windows.SECU
 	return publish(stage, parent, installlayout.State, false)
 }
 
-func installPackage(directory string, pins identity, archive *zip.Reader) (string, error) {
-	return installPackageWithProvenance(directory, pins, archive, nil)
-}
-
 func installPackageWithProvenance(directory string, pins identity, archive *zip.Reader, zone []byte) (string, error) {
 	mark := zoneEvidence(zone)
 	if !mark.valid() {

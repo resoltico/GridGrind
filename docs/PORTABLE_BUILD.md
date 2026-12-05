@@ -105,14 +105,18 @@ The [source-built OpenJDK rehearsal](../.github/workflows/windows-openjdk-rehear
 builds the pinned OpenJDK 27.0.1.1 source with the [27u jlink backport](https://bugs.openjdk.org/browse/JDK-8394306)
 separately for x64 and ARM64. Each runner records the modified upstream revision and the patch
 SHA-256, preserves the patch and matching notices, and exercises the installer with the verified JRE
-and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner. The workflow
-records the selected Microsoft runtime DLL inputs and signature results. The
-[CRT file check](../scripts/windows_redist_preflight.py) binds those native observations to the exact
-sealed Windows ZIP, including the SDK API-set files. The check reports file provenance only.
-Each architecture links the JRE a second time from the same built JMODs and checks that
-the module image SHA-256 agrees before packaging.
-Release qualification still requires repeatable toolchain inputs, corresponding-source materials,
-and confirmation of redistribution rights for the carried Microsoft DLLs.
+and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner.
+The workflow verifies the configured Microsoft DLLs against the selected inputs and native signatures,
+then removes those files before staging. The packager rejects Microsoft runtime DLLs in the package
+input. Each architecture links the JRE a second time from the same built JMODs and checks that the
+module image SHA-256 agrees before packaging.
+
+The source-built installer and launcher require the native [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+at or above the build's selected MSVC toolset version. Users or their administrators install that
+prerequisite separately. The installer checks the Windows system directory before staging, and
+the launcher checks it before starting Java. The installer can remove GridGrind offline even
+if the Microsoft runtime was removed. Windows releases still require matching corresponding source,
+toolchain provenance, and evidence covering the material carried in the final binaries.
 
 To collect the Windows OpenJDK corresponding source locally, use the exact upstream `.tar.gz` from
 the [Windows build recipe](../scripts/rehearse-windows-openjdk.sh) at the GridGrind revision that built
@@ -141,11 +145,11 @@ The installer prints a stable `gridgrind.exe` path. Repeat the command with a ma
 installer and ZIP to update, reinstall, or select an older version. The installer keeps verified
 generations and refuses different bytes claiming a version that is already installed.
 
-The public install entry point refuses a ZIP with Mark-of-the-Web or another named NTFS stream
-before staging. Hosted NTFS tests exercise the internal path that carries the exact marker to
-the staged files and dispatcher and verifies their markers during removal. The
-[Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md) records the host
-policy result. The public marked ZIP path remains gated until the interactive desktop checks pass.
+The source-built desktop qualification installer accepts the downloaded ZIP's existing
+`Zone.Identifier` stream and refuses other named streams. It preserves those exact bytes on
+the dispatcher and the extracted files. Hosted tests verify this through the sealed executable
+and verify removal. The [Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md)
+records the host policy result. Windows remains gated pending clean desktop checks.
 
 Run the same tool with `uninstall` to remove the installation offline. Supply the same
 `-install-dir PARENT` for a custom installation. Stop
@@ -168,7 +172,7 @@ Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probe
 
 Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.
 
-- Record the OS build and machine and process architectures. With the default policy and a standard user account, exercise the interactive PowerShell and browser acquisition routes for the unsigned helper and launcher. Record exact package hashes, the Mark-of-the-Web from acquisition through execution, and any Smart App Control refusal. Check the managed restrictive-policy route separately.
+- Record the OS build and machine and process architectures. With the default policy and a standard user account, exercise the interactive PowerShell and browser acquisition routes for the unsigned helper and launcher. On a clean client without the v14 prerequisite, verify refusal before any GridGrind install state. After provisioning the prerequisite, repeat installation, launch and offline removal. Check removal again after the prerequisite is taken away. Record exact package hashes, the Mark-of-the-Web from acquisition through execution, and any Smart App Control refusal. Check the managed restrictive-policy route separately.
 - On local NTFS, measure held-handle relative opens and stored-name binding, reparse and hardlink behavior, no-replace file and directory publication, and write-capable flushes. Test alternate data streams, case-sensitive directories and short-name aliases at the file authority boundary. Preserve collision, sharing refusal, interrupted cleanup and ambiguous result witnesses. Exercise strict ZIP validation and extraction on the two native workstations.
 - With the exact Java 27 runtime, exercise the installed launcher and retained JAR, the named module and an embedding application as separate entry points. Record effective native-access and final-field options, granted modules, denial outcomes, process and PE architecture, and workbook behavior. Verify both launcher variants preserve console arguments, I/O, exit status, cancellation and handle inheritance.
 - For the selected Windows runtime, tie each x64 and ARM64 image to its exact full source tree and matching build and redistribution materials. Record immutable revisions, archive hashes, toolchain and build configuration provenance, and notices for all included components.

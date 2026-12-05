@@ -7,10 +7,9 @@ on:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
       - 'scripts/fixtures/OpenJdkModuleHashes.java'
-      - 'scripts/windows_redist_preflight.py'
       - 'release/portable-windows/openjdk-source.patch'
       - 'scripts/portable_windows.py'
-      - 'release/portable-windows/archive/qualify_workbook.py'
+      - 'release/portable-windows/archive/**'
   workflow_dispatch:
 
 permissions:
@@ -151,32 +150,23 @@ jobs:
           foreach ($name in @('msvcp140.dll', 'vcruntime140.dll')) {
             if (-not $inputsByName.ContainsKey($name)) { throw "OpenJDK configure did not record $name." }
           }
-          $observations = foreach ($item in $inputs) {
+          foreach ($item in $inputs) {
             $outputPath = Join-Path (Join-Path $runtime 'bin') $item.name
             $inputSha = (Get-FileHash -LiteralPath $item.path -Algorithm SHA256).Hash
             $outputSha = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash
             if ($inputSha -ne $item.sha256 -or $outputSha -ne $item.sha256) {
-              throw "Microsoft runtime input changed or shipped bytes differ for $($item.name)."
+              throw "Microsoft runtime input changed or staged bytes differ for $($item.name)."
             }
             $signature = Get-AuthenticodeSignature -LiteralPath $outputPath
-            if ($signature.Status -eq 'HashMismatch') {
-              throw "The Authenticode digest does not match $($item.name)."
+            if ($signature.Status -ne 'Valid' -or
+                $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+              throw "The toolchain input lacks a verified Microsoft signature: $($item.name)."
             }
-            $certificate = $signature.SignerCertificate
-            [pscustomobject]@{
-              inputRole = $item.role
-              inputPath = $item.path
-              runtimePath = "bin/$($item.name)"
-              sha256 = $outputSha.ToLowerInvariant()
-              fileVersion = (Get-Item -LiteralPath $outputPath).VersionInfo.FileVersion
-              authenticodeStatus = [string]$signature.Status
-              signatureType = [string]$signature.SignatureType
-              certificateSubject = $certificate.Subject
-              certificateThumbprint = $certificate.Thumbprint
-            } | ConvertTo-Json -Compress
           }
-          [IO.File]::WriteAllLines((Join-Path $work 'crt-observations.jsonl'), [string[]]$observations,
-            [Text.UTF8Encoding]::new($false))
+          foreach ($item in $inputs) {
+            Remove-Item -LiteralPath (Join-Path (Join-Path $runtime 'bin') $item.name)
+          }
+          "Excluded $($inputsByName.Count) Microsoft runtime DLLs from the private JRE staging tree."
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: release/portable-windows/archive/go.mod
@@ -202,8 +192,10 @@ jobs:
           $env:TEMP = $proof
           $env:TMP = $proof
           try {
+            go test -count=1 -v ./internal/systemcrt
+            if ($LASTEXITCODE -ne 0) { throw 'The Windows system runtime prerequisite tests failed.' }
             python -B qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') `
-              --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk') --verify-crt-evidence
+              --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk')
             if ($LASTEXITCODE -ne 0) { throw 'The sealed OpenJDK workbook qualification failed.' }
           } finally {
             Remove-Item -LiteralPath $proof -Recurse -Force

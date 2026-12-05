@@ -11,13 +11,12 @@ import tempfile
 import zipfile
 
 from portable_archive import MAX_BYTES, MAX_MEMBERS, SHA, VERSION, encoded, require
-from portable_windows import snapshot_file
+from portable_windows import CRT_NAME, snapshot_file
 
 
 TARGETS = {'windows-x64': 'x64', 'windows-arm64': 'arm64'}
 CRT_ROLES = {'MSVCP_DLL': 'msvcp140.dll', 'MSVCR_DLL': 'vcruntime140.dll',
              'VCRUNTIME_1_DLL': 'vcruntime140_1.dll'}
-CRT_NAME = re.compile(r'(?:api-ms-win-|ext-ms-win-|ucrt|msvcp|msvcr|vcruntime|vccorlib|concrt|vcomp|mfc|atl)[a-z0-9_-]*\.dll')
 SDK_NAME = re.compile(r'(?:api-ms-win-[a-z0-9_-]+|ucrtbase)\.dll')
 EVIDENCE_FIELDS = {'inputRole', 'inputPath', 'runtimePath', 'sha256', 'fileVersion',
                    'authenticodeStatus', 'signatureType', 'certificateSubject', 'certificateThumbprint'}
