@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import runpy
 import shutil
 import stat
 import subprocess
@@ -129,6 +128,24 @@ def verify_transport(tool, archive, facts):
                    stdout=sys.stderr, check=True, timeout=180)
 
 
+def pack(package, output):
+    with zipfile.ZipFile(output, 'x', allowZip64=False) as archive:
+        for item in (package, *sorted(package.rglob('*'), key=lambda path: path.relative_to(package).as_posix())):
+            name = item.relative_to(package.parent).as_posix()
+            if item.is_dir():
+                entry = zipfile.ZipInfo(name + '/')
+                entry.create_system = 3
+                entry.external_attr = (stat.S_IFDIR | 0o755) << 16 | 0x10
+                archive.writestr(entry, b'')
+            else:
+                entry = zipfile.ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = (stat.S_IFREG | 0o644) << 16
+                entry.file_size = item.stat().st_size
+                with item.open('rb') as source, archive.open(entry, 'w') as destination:
+                    shutil.copyfileobj(source, destination)
+
+
 def package(tool, target, version, jar, jar_sha, runtime, work):
     image = work / ('gridgrind-' + version)
     (image / 'bin').mkdir(parents=True)
@@ -139,8 +156,7 @@ def package(tool, target, version, jar, jar_sha, runtime, work):
     win_build(tool, target, image / 'bin/gridgrind.exe', './cmd/gridgrind')
     archive_name, _ = asset_names(version, target)
     archive = work / archive_name
-    # The native workbook rehearsal produces the same ordinary ZIP transport.
-    runpy.run_path(str(MODULE / 'qualify_workbook.py'))['pack'](image, archive)
+    pack(image, archive)
     with archive.open('rb') as source:
         digest = hashlib.file_digest(source, 'sha256').hexdigest()
     return archive, {'role': ROLE, 'version': version, 'target': target, 'archive': archive.name,

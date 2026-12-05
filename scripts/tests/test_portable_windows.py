@@ -1,8 +1,11 @@
 """Independent fixtures for the Windows rehearsal package trust boundary."""
 
+from contextlib import redirect_stdout
 import hashlib
+import io
 import json
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
@@ -136,6 +139,75 @@ class WindowsPackageTest(unittest.TestCase):
         installer.rename(renamed)
         with self.assertRaisesRegex(ValueError, 'Unexpected portable asset names'):
             self.validate(archive, renamed)
+
+    def workbook_entrypoint(self):
+        (self.root / 'SHA256SUMS').write_text(f'{self.jar_sha}  gridgrind.jar\n')
+        return runpy.run_path(str(windows.MODULE / 'qualify_workbook.py'))['main']
+
+    def test_source_built_workbook_suite_receives_verified_direct_tree_and_exact_assets(self):
+        main = self.workbook_entrypoint()
+        source = self.root / 'source'
+        source.mkdir()
+        identity = '.:git:' + self.commit + '\n'
+        (self.root / 'expected-source').write_text(identity)
+        (source / '.src-rev').write_text(identity)
+        for notice in ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION'):
+            (source / notice).write_bytes((self.runtime / 'legal/java.base' / notice).read_bytes())
+        expected_command = ['go', 'test', '-count=1', '-v', '-run', '^TestSealedWorkbook$', '.']
+
+        def verify_suite(command, *, check, timeout, env):
+            self.assertEqual(command, expected_command)
+            self.assertTrue(check)
+            self.assertEqual(timeout, 120)
+            direct = Path(env['GRIDGRIND_QUALIFIED_PACKAGE'])
+            archive = Path(env['GRIDGRIND_QUALIFIED_ARCHIVE'])
+            installer = Path(env['GRIDGRIND_QUALIFIED_INSTALLER'])
+            self.assertEqual(direct.parent.name, 'independently-verified')
+            self.assertEqual(archive.parent.name, 'produced')
+            self.assertEqual(installer.parent, archive.parent)
+            self.assertEqual(installer.name, 'install-gridgrind-windows-arm64.exe')
+            with zipfile.ZipFile(archive) as package:
+                self.assertEqual(package.read(f'{direct.name}/runtime/bin/java.exe'),
+                                 (direct / 'runtime/bin/java.exe').read_bytes())
+                self.assertEqual(package.read(f'{direct.name}/lib/gridgrind.jar'), self.jar.read_bytes())
+            self.assertEqual(self.transport.call_count, 2)
+            self.assertEqual(self.builder.call_count, 4)
+
+        args = ['qualify_workbook.py', str(self.root), '--openjdk-build', str(self.root)]
+        with patch.object(sys, 'argv', args), patch('subprocess.check_output', return_value='arm64'), \
+                patch('subprocess.run', side_effect=verify_suite) as suite, redirect_stdout(io.StringIO()):
+            main()
+        suite.assert_called_once()
+
+    def test_workbook_rehearsal_preserves_the_liberica_route(self):
+        main = self.workbook_entrypoint()
+
+        def vendor_download(url, output, size, expected):
+            self.assertIn('bellsoft-jre27.0.1.1%2B5-windows-aarch64.zip', url)
+            self.assertEqual((size, expected), (43812876, '6e575cd9191fb3b4257d10307a22f63b2aa54911fecb1d09ef5cba1270ba69ee'))
+            with zipfile.ZipFile(output, 'w') as archive:
+                archive.writestr('jre-27.0.1.1/bin/java.exe', b'Liberica fixture')
+
+        def legacy_command(command, **options):
+            if command[:2] == ['go', 'build']:
+                self.assertIn('-trimpath', command)
+                Path(command[command.index('-o') + 1]).write_bytes(b'Go fixture')
+                return
+            self.assertEqual(command, ['go', 'test', '-count=1', '-v', '-run', '^TestSealedWorkbook$', '.'])
+            env = options['env']
+            package = Path(env['GRIDGRIND_QUALIFIED_PACKAGE'])
+            self.assertEqual((package / 'runtime/bin/java.exe').read_bytes(), b'Liberica fixture')
+            self.assertEqual((package / 'lib/gridgrind.jar').read_bytes(), self.jar.read_bytes())
+            self.assertEqual(Path(env['GRIDGRIND_QUALIFIED_INSTALLER']).name, 'installer.exe')
+
+        args = ['qualify_workbook.py', str(self.root)]
+        with patch.object(sys, 'argv', args), patch('subprocess.check_output', return_value='arm64'), \
+                patch.dict(main.__globals__, {'download': vendor_download}), \
+                patch('subprocess.run', side_effect=legacy_command) as commands:
+            main()
+        self.assertEqual(commands.call_count, 3)
+        self.builder.assert_not_called()
+        self.transport.assert_not_called()
 
 
 if __name__ == '__main__':

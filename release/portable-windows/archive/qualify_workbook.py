@@ -9,9 +9,14 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from urllib.parse import quote
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
+from portable_pair import verify_pair
+from portable_windows import RuntimeInput, build, pack
 
 
 LIBERICA_TAG = '27.0.1.1+5'
@@ -34,24 +39,6 @@ def download(url, output, size, expected):
         raise ValueError(f'Length or SHA-256 differs for {output.name}')
 
 
-def pack(package, output):
-    with zipfile.ZipFile(output, 'x', allowZip64=False) as archive:
-        for item in (package, *sorted(package.rglob('*'), key=lambda path: path.relative_to(package).as_posix())):
-            name = item.relative_to(package.parent).as_posix()
-            if item.is_dir():
-                entry = zipfile.ZipInfo(name + '/')
-                entry.create_system = 3
-                entry.external_attr = (stat.S_IFDIR | 0o755) << 16 | 0x10
-                archive.writestr(entry, b'')
-            else:
-                entry = zipfile.ZipInfo(name)
-                entry.create_system = 3
-                entry.external_attr = (stat.S_IFREG | 0o644) << 16
-                entry.file_size = item.stat().st_size
-                with item.open('rb') as source, archive.open(entry, 'w') as destination:
-                    shutil.copyfileobj(source, destination)
-
-
 def runtime_inventory(runtime):
     pending = [runtime]
     inventory = {}
@@ -72,10 +59,10 @@ def runtime_inventory(runtime):
     return inventory
 
 
-def stage_openjdk_runtime(build, destination):
-    source = build / 'source'
-    runtime = build / 'runtime'
-    expected = (build / 'expected-source').read_text(encoding='ascii').strip()
+def measure_openjdk_runtime(build_root):
+    source = build_root / 'source'
+    runtime = build_root / 'runtime'
+    expected = (build_root / 'expected-source').read_text(encoding='ascii').strip()
     inventory = runtime_inventory(runtime)
     if (re.fullmatch(r'\.:git:[0-9a-f]{40}', expected) is None
             or (source / '.src-rev').read_text(encoding='ascii').strip() != expected
@@ -84,11 +71,51 @@ def stage_openjdk_runtime(build, destination):
     for name in ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION'):
         if (runtime / 'legal' / 'java.base' / name).read_bytes() != (source / name).read_bytes():
             raise ValueError(f'The runtime notice differs from the verified OpenJDK source: {name}')
-    shutil.copytree(runtime, destination)
-    if runtime_inventory(destination) != inventory:
-        raise ValueError('The packaged runtime inventory differs from the runner-local OpenJDK build')
     inventory_sha = hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     print(f'OpenJDK qualification runtime {expected} inventory SHA-256 {inventory_sha}', flush=True)
+    return RuntimeInput(runtime, expected.removeprefix('.:git:'), inventory_sha)
+
+
+def openjdk_package(root, build_root, target, version, jar, jar_sha):
+    runtime = measure_openjdk_runtime(build_root)
+    assets = root / 'produced'
+    produced = build(target, version, jar, jar_sha, runtime, assets)
+    archive = assets / produced['archive']
+    installer = assets / produced['installer']['name']
+    rebuilt = root / 'independently-verified'
+    rebuilt.mkdir()
+    verified = verify_pair(target, version, archive, produced['archiveSha256'], installer, jar, jar_sha,
+                           build_root, rebuilt, windows_runtime=runtime)
+    if produced != verified:
+        raise ValueError('Windows source-built ZIP and installer observations disagree after verification')
+    print(f'OpenJDK qualification sealed ZIP SHA-256 {verified["archiveSha256"]}, '
+          f'installer SHA-256 {verified["installer"]["sha256"]}, retained JAR SHA-256 {jar_sha}', flush=True)
+    return installer, archive, rebuilt / f'gridgrind-{version}'
+
+
+def liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, expected):
+    package = root / f'gridgrind-{version}'
+    (package / 'bin').mkdir(parents=True)
+    (package / 'lib').mkdir()
+    vendor_name = f'bellsoft-jre{LIBERICA_TAG}-windows-{vendor_arch}.zip'
+    vendor = root / vendor_name
+    download(f'https://github.com/bell-sw/Liberica/releases/download/{quote(LIBERICA_TAG, safe="")}/'
+             f'{quote(vendor_name, safe="")}', vendor, size, expected)
+    # The verified vendor archive is distinct from the ZIP consumed by the sealed installer.
+    with zipfile.ZipFile(vendor) as archive:
+        archive.extractall(root / 'vendor')
+    (root / 'vendor' / 'jre-27.0.1.1').rename(package / 'runtime')
+    shutil.copyfile(jar, package / 'lib' / 'gridgrind.jar')
+    subprocess.run(['go', 'build', '-trimpath', '-o', str(package / 'bin' / 'gridgrind.exe'), './cmd/gridgrind'],
+                   check=True, timeout=120)
+    packaged = root / f'gridgrind-{version}-{target}.zip'
+    pack(package, packaged)
+    pins = json.dumps({'target': target, 'version': version, 'bytes': packaged.stat().st_size,
+                       'archiveSha256': sha256(packaged), 'jarSha256': jar_sha}, separators=(',', ':'))
+    installer = root / 'installer.exe'
+    subprocess.run(['go', 'build', '-trimpath', '-ldflags', f"-X 'main.packagePins={pins}'", '-o', str(installer), '.'],
+                   check=True, timeout=120)
+    return installer, packaged, package
 
 
 def main():
@@ -112,33 +139,10 @@ def main():
     target, vendor_arch, size, expected = VENDOR[arch]
     with tempfile.TemporaryDirectory(prefix='gridgrind-native-workbook-') as scratch:
         root = Path(scratch)
-        package = root / f'gridgrind-{version}'
-        (package / 'bin').mkdir(parents=True)
-        (package / 'lib').mkdir()
         if args.openjdk_build is not None:
-            stage_openjdk_runtime(args.openjdk_build, package / 'runtime')
+            installer, packaged, package = openjdk_package(root, args.openjdk_build, target, version, jar, jar_sha)
         else:
-            vendor_name = f'bellsoft-jre{LIBERICA_TAG}-windows-{vendor_arch}.zip'
-            vendor = root / vendor_name
-            download(f'https://github.com/bell-sw/Liberica/releases/download/{quote(LIBERICA_TAG, safe="")}/'
-                     f'{quote(vendor_name, safe="")}', vendor, size, expected)
-            # The verified vendor archive is distinct from the ZIP consumed by the sealed installer.
-            with zipfile.ZipFile(vendor) as archive:
-                archive.extractall(root / 'vendor')
-            (root / 'vendor' / 'jre-27.0.1.1').rename(package / 'runtime')
-        shutil.copyfile(jar, package / 'lib' / 'gridgrind.jar')
-        subprocess.run(['go', 'build', '-trimpath', '-o', str(package / 'bin' / 'gridgrind.exe'), './cmd/gridgrind'],
-                       check=True, timeout=120)
-        packaged = root / f'gridgrind-{version}-{target}.zip'
-        pack(package, packaged)
-        package_sha = sha256(packaged)
-        pins = json.dumps({'target': target, 'version': version, 'bytes': packaged.stat().st_size,
-                           'archiveSha256': package_sha, 'jarSha256': jar_sha}, separators=(',', ':'))
-        if args.openjdk_build is not None:
-            print(f'OpenJDK qualification sealed ZIP SHA-256 {package_sha}, retained JAR SHA-256 {jar_sha}', flush=True)
-        installer = root / 'installer.exe'
-        subprocess.run(['go', 'build', '-trimpath', '-ldflags', f"-X 'main.packagePins={pins}'", '-o', str(installer), '.'],
-                       check=True, timeout=120)
+            installer, packaged, package = liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, expected)
         subprocess.run(['go', 'test', '-count=1', '-v', '-run', '^TestSealedWorkbook$', '.'], check=True, timeout=120,
                        env={**os.environ, 'GRIDGRIND_QUALIFIED_INSTALLER': str(installer),
                             'GRIDGRIND_QUALIFIED_ARCHIVE': str(packaged),
