@@ -1,16 +1,19 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"unsafe"
@@ -238,8 +241,12 @@ func installFixture(t *testing.T, directory, version string, different bool) err
 func TestSealedWorkbook(t *testing.T) {
 	installer := os.Getenv("GRIDGRIND_QUALIFIED_INSTALLER")
 	archive := os.Getenv("GRIDGRIND_QUALIFIED_ARCHIVE")
-	if installer == "" {
+	staged := os.Getenv("GRIDGRIND_QUALIFIED_PACKAGE")
+	if installer == "" && archive == "" && staged == "" {
 		t.Skip("requires the pinned candidate JVM and retained JAR from qualify_workbook.py")
+	}
+	if installer == "" || archive == "" || staged == "" {
+		t.Fatal("qualification requires the sealed installer, ZIP and direct package")
 	}
 	directory := privateTestParent(t)
 	command := exec.Command(installer, "install", "-archive", archive, "-install-dir", directory)
@@ -285,7 +292,23 @@ func TestSealedWorkbook(t *testing.T) {
 		result.Inspections[0].StepID != "summary" || result.Inspections[0].Sheet.Name != "Native" {
 		t.Fatalf("unexpected workbook observation: %v\n%s", err, output)
 	}
-	qualifyFiles(t, launcher, workspace)
+	installed := filepath.Join(directory, installlayout.State, installlayout.Generations, filepath.Base(staged))
+	installedProof := qualifyFiles(t, workspace, installed, launcher)
+	directWorkspace := t.TempDir()
+	directProof := qualifyFiles(t, directWorkspace, staged, filepath.Join(staged, "runtime", "bin", "java.exe"),
+		"-jar", filepath.Join(staged, "lib", "gridgrind.jar"))
+	if !slices.Equal(installedProof.observations, directProof.observations) {
+		t.Fatalf("installed and direct workbook outcomes differ:\ninstalled: %+v\ndirect: %+v",
+			installedProof.observations, directProof.observations)
+	}
+	if !maps.Equal(installedProof.parts, directProof.parts) {
+		t.Fatalf("installed and direct workbook parts differ:\ninstalled: %x\ndirect: %x", installedProof.parts, directProof.parts)
+	}
+	t.Logf("Installed and direct Java agreed on %d workbook outcomes and %d saved XML parts.",
+		len(installedProof.observations), len(installedProof.parts))
+	t.Run("response-file-transport", func(t *testing.T) {
+		qualifyResponseFiles(t, launcher)
+	})
 	output, err = exec.Command(installer, "uninstall", "-install-dir", directory).CombinedOutput()
 	if err != nil {
 		t.Fatalf("uninstalling the installed Windows workbook application: %v\n%s", err, output)
@@ -293,15 +316,119 @@ func TestSealedWorkbook(t *testing.T) {
 	if _, err := os.Stat(launcher); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the public command survived uninstall: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(workspace, "output", "native.xlsx")); err != nil {
-		t.Fatalf("the caller's workbook was lost on uninstall: %v", err)
+	if got := workbookDigest(t, filepath.Join(workspace, "output", "native.xlsx")); got != installedProof.digest {
+		t.Fatal("uninstall changed the caller's workbook")
 	}
 }
 
-func qualifyFiles(t *testing.T, launcher, workspace string) {
+func qualifyResponseFiles(t *testing.T, launcher string) {
+	t.Helper()
+	workspace := t.TempDir()
+	response := filepath.Join(workspace, "response.json")
+	workbook := filepath.Join(workspace, "published.xlsx")
+	const competitor = "caller-owned response"
+	request := `{"protocolVersion":1,"source":{"type":"NEW"},
+"persistence":{"type":"SAVE_AS","path":"published.xlsx","ifExists":"REJECT"},
+"steps":[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Reserved"},"action":{"type":"ENSURE_SHEET"}}]}`
+	grant := fmt.Sprintf(`{"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET"],
+"targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"SAVE_AS","path":%q,"ifExists":"REJECT"},
+"allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, workbook)
+	for name, data := range map[string]string{"request.json": request, "grant.json": grant, "response.json": competitor} {
+		if err := os.WriteFile(filepath.Join(workspace, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invoke := func(wantExit int, arguments ...string) ([]byte, []byte) {
+		t.Helper()
+		command := exec.Command(launcher, arguments...)
+		command.Dir = workspace
+		var stderr bytes.Buffer
+		command.Stderr = &stderr
+		stdout, err := command.Output()
+		exit := 0
+		if err != nil {
+			var status *exec.ExitError
+			if !errors.As(err, &status) {
+				t.Fatal(err)
+			}
+			exit = status.ExitCode()
+		}
+		if exit != wantExit {
+			t.Fatalf("%v exited %d, want %d\n%s\n%s", arguments, exit, wantExit, stdout, stderr.Bytes())
+		}
+		return stdout, stderr.Bytes()
+	}
+	assertNotice := func(stderr []byte, reason, destination string) {
+		t.Helper()
+		var notice struct{ Reason, WroteTo, ResponsePath string }
+		if err := json.Unmarshal(stderr, &notice); err != nil || notice.Reason != reason ||
+			notice.WroteTo != destination || notice.ResponsePath != response {
+			t.Fatalf("unexpected response transport notice: %s (%v)", stderr, err)
+		}
+	}
+	assertCompetitor := func() {
+		t.Helper()
+		if data, err := os.ReadFile(response); err != nil || string(data) != competitor {
+			t.Fatalf("caller response changed: %q, %v", data, err)
+		}
+	}
+	run := []string{"run", "--request", "request.json", "--grant", "grant.json", "--response", "response.json"}
+	stdout, stderr := invoke(1, run...)
+	if len(stdout) != 0 {
+		t.Fatalf("occupied response produced a primary payload: %s", stdout)
+	}
+	assertNotice(stderr, "RESPONSE_PATH_EXISTS", "NOT_DELIVERED")
+	assertCompetitor()
+	if _, err := os.Lstat(workbook); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("response occupation did not prevent workbook publication: %v", err)
+	}
+
+	version := []string{"version", "--format", "structured"}
+	baseline, _ := invoke(0, version...)
+	stdout, stderr = invoke(1, append(version, "--response", "response.json")...)
+	if !json.Valid(baseline) || !bytes.Equal(stdout, baseline) {
+		t.Fatalf("stdout fallback differed from the structured version: %s, want %s", stdout, baseline)
+	}
+	assertNotice(stderr, "RESPONSE_WRITE_FAILED", "STDOUT")
+	assertCompetitor()
+
+	if err := os.Remove(response); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _ = invoke(0, run...)
+	if len(stdout) != 0 {
+		t.Fatalf("reserved response also emitted primary stdout: %s", stdout)
+	}
+	data, err := os.ReadFile(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Status      string
+		Persistence struct{ Publication struct{ Status string } }
+	}
+	if err := json.Unmarshal(data, &result); err != nil || result.Status != "SUCCEEDED" || result.Persistence.Publication.Status != "PUBLISHED" {
+		t.Fatalf("reserved response does not report successful publication: %s (%v)", data, err)
+	}
+	workbookParts(t, workbook)
+}
+
+type workbookObservation struct {
+	caseName, status, problem, publication, durability, sheet string
+	exitCode                                                  int
+}
+
+type workbookProof struct {
+	observations []workbookObservation
+	parts        map[string][32]byte
+	digest       [32]byte
+}
+
+func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...string) workbookProof {
 	t.Helper()
 	file := filepath.Join(workspace, "output", "native.xlsx")
-	run := func(source, persistence, steps, readable, publication string, wantSuccess bool) map[string]any {
+	var proof workbookProof
+	run := func(caseName, source, persistence, steps, readable, publication string, wantSuccess bool) workbookObservation {
 		t.Helper()
 		request := fmt.Sprintf("{\"protocolVersion\":1,\"source\":%s,\"persistence\":%s,\"steps\":%s}", source, persistence, steps)
 		grant := fmt.Sprintf(
@@ -313,51 +440,89 @@ func qualifyFiles(t *testing.T, launcher, workspace string) {
 				t.Fatal(err)
 			}
 		}
-		command := exec.Command(launcher, "run", "--request", "request.json", "--grant", "grant.json")
+		arguments := append(slices.Clone(prefix), "run", "--request", "request.json", "--grant", "grant.json")
+		command := exec.Command(executable, arguments...)
 		command.Dir = workspace
+		for _, setting := range command.Environ() {
+			name, _, _ := strings.Cut(setting, "=")
+			switch strings.ToUpper(name) {
+			case "JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS":
+			default:
+				command.Env = append(command.Env, setting)
+			}
+		}
+		command.Env = append(command.Env, "JDK_JAVA_OPTIONS=--illegal-native-access=deny --illegal-final-field-mutation=deny -XshowSettings:properties")
 		var diagnostics bytes.Buffer
 		command.Stderr = &diagnostics
 		output, err := command.Output()
+		observation := workbookObservation{caseName: caseName}
 		if (err == nil) != wantSuccess {
-			t.Fatalf("workbook execution: %v\n%s\n%s", err, output, &diagnostics)
+			t.Fatalf("%s via %q: %v\n%s\n%s", caseName, executable, err, output, &diagnostics)
 		}
-		var result map[string]any
+		if err != nil {
+			var failed *exec.ExitError
+			if !errors.As(err, &failed) {
+				t.Fatalf("%s failed to start: %v", caseName, err)
+			}
+			observation.exitCode = failed.ExitCode()
+		}
+		verifyWorkbookVM(t, home, diagnostics.String())
+		var result struct {
+			Status      string
+			Problem     struct{ Code string }
+			Persistence struct {
+				Publication struct {
+					Status     string
+					Durability struct{ Type string }
+				}
+			}
+			Inspections []struct {
+				Sheet struct{ SheetName string }
+			}
+		}
 		if err := json.Unmarshal(output, &result); err != nil {
-			t.Fatalf("invalid workbook result: %v\n%s", err, output)
+			t.Fatalf("invalid workbook result for %s: %v\n%s", caseName, err, output)
 		}
-		return result
+		observation.status = result.Status
+		observation.problem = result.Problem.Code
+		observation.publication = result.Persistence.Publication.Status
+		observation.durability = result.Persistence.Publication.Durability.Type
+		if len(result.Inspections) == 1 {
+			observation.sheet = result.Inspections[0].Sheet.SheetName
+		}
+		if wantSuccess && observation.status != "SUCCEEDED" || !wantSuccess && observation.problem == "" {
+			t.Fatalf("unexpected result for %s: %s", caseName, output)
+		}
+		proof.observations = append(proof.observations, observation)
+		return observation
 	}
 	save := func(sheet, collision string, expect bool) {
 		steps := fmt.Sprintf(`[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":%q},"action":{"type":"ENSURE_SHEET"}}]`, sheet)
 		authority := fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q}`, file, collision)
 		persistence := fmt.Sprintf(`{"type":"SAVE_AS","path":"output/native.xlsx","ifExists":%q}`, collision)
-		result := run(`{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
-		if expect {
-			persistence, _ := result["persistence"].(map[string]any)
-			published, _ := persistence["publication"].(map[string]any)
-			flush, _ := published["durability"].(map[string]any)
-			if published["status"] != "PUBLISHED" || flush["type"] != "FILE_SYNCED_DIRECTORY_UNESTABLISHED" {
-				t.Fatalf("workbook wasn't published: %v", result)
-			}
+		result := run("save "+sheet, `{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
+		if expect && (result.publication != "PUBLISHED" || result.durability != "FILE_SYNCED_DIRECTORY_UNESTABLISHED") {
+			t.Fatalf("workbook wasn't published: %+v", result)
+		}
+		if !expect && result.problem != "OUTPUT_PATH_ALREADY_EXISTS" {
+			t.Fatalf("occupied publication failed for the wrong reason: %+v", result)
 		}
 	}
 	read := func(sheet string) {
 		steps := fmt.Sprintf(`[{"stepId":"inspect","target":{"type":"SHEET_BY_NAME","name":%q},"query":{"type":"GET_SHEET_SUMMARY"}}]`, sheet)
 		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, file)
-		result := run(`{"type":"EXISTING","path":"output/native.xlsx"}`, `{"type":"NONE"}`, steps, readable, `{"type":"NONE"}`, true)
-		inspections, _ := result["inspections"].([]any)
-		if result["status"] != "SUCCEEDED" || len(inspections) != 1 {
-			t.Fatalf("workbook wasn't read: %v", result)
-		}
-		inspection, _ := inspections[0].(map[string]any)
-		observed, _ := inspection["sheet"].(map[string]any)
-		if observed["sheetName"] != sheet {
-			t.Fatalf("found sheet %v, want %q", observed, sheet)
+		result := run("read "+sheet, `{"type":"EXISTING","path":"output/native.xlsx"}`, `{"type":"NONE"}`, steps, readable, `{"type":"NONE"}`, true)
+		if result.sheet != sheet {
+			t.Fatalf("found sheet %q, want %q", result.sheet, sheet)
 		}
 	}
 	save("First", "REJECT", true)
 	read("First")
+	before := workbookDigest(t, file)
 	save("Blocked", "REJECT", false)
+	if got := workbookDigest(t, file); got != before {
+		t.Fatal("occupied publication changed the original workbook bytes")
+	}
 	read("First")
 	save("Second", "REPLACE", true)
 	read("Second")
@@ -377,7 +542,59 @@ func qualifyFiles(t *testing.T, launcher, workspace string) {
 	} {
 		source := fmt.Sprintf(`{"type":"EXISTING","path":%q}`, control.path)
 		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, control.authorized)
-		run(source, `{"type":"NONE"}`, "[]", readable, `{"type":"NONE"}`, false)
+		run("refuse "+control.path, source, `{"type":"NONE"}`, "[]", readable, `{"type":"NONE"}`, false)
 	}
 	read("Second")
+	proof.parts = workbookParts(t, file)
+	proof.digest = workbookDigest(t, file)
+	return proof
+}
+
+func verifyWorkbookVM(t *testing.T, home, diagnostics string) {
+	t.Helper()
+	properties := map[string]string{
+		"java.home":       filepath.Join(home, "runtime"),
+		"java.class.path": filepath.Join(home, "lib", "gridgrind.jar"),
+	}
+	for _, line := range strings.Split(diagnostics, "\n") {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), " = ")
+		if expected, ok := properties[key]; ok && strings.EqualFold(filepath.Clean(value), expected) {
+			delete(properties, key)
+		}
+	}
+	if len(properties) != 0 {
+		t.Fatalf("Java process did not report the expected runtime or JAR: %v\n%s", properties, diagnostics)
+	}
+}
+
+func workbookDigest(t *testing.T, filename string) [32]byte {
+	t.Helper()
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha256.Sum256(data)
+}
+
+func workbookParts(t *testing.T, filename string) map[string][32]byte {
+	t.Helper()
+	workbook, err := zip.OpenReader(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workbook.Close()
+	parts := map[string][32]byte{}
+	for _, name := range []string{"xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml"} {
+		entry, err := workbook.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(io.LimitReader(entry, 1<<20+1))
+		entry.Close()
+		if err != nil || len(data) == 0 || len(data) > 1<<20 {
+			t.Fatalf("invalid workbook part %q: %d bytes, %v", name, len(data), err)
+		}
+		parts[name] = sha256.Sum256(data)
+	}
+	return parts
 }

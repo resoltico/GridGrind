@@ -97,6 +97,11 @@ downloaded delivery to check the archive, installer and retained JAR again. Brow
 and enterprise policy behavior are separate from the documented command-line route. Publication
 verifies the anonymously fetched installer and archive before stable exposure.
 
+Both hosted macOS checks also exercise the exact published v0.79.0 installer and archive. They
+install it in a fresh home, activate the candidate, verify an idempotent reinstall, and reactivate
+v0.79.0 before removing the installation twice without either archive. The lifecycle receipt
+binds the tested selector and JAR identities to the candidate receipt.
+
 The release maintainer reviews the pinned runtime and its security updates. Updating the bundled
 JRE requires a new candidate even when the application JAR is identical. The existing Temurin
 source and build archives correspond to the same pinned upstream source and build commits as
