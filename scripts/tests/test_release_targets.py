@@ -115,6 +115,8 @@ class JoinTest(unittest.TestCase):
             self.add_role(target_role(target), directory, i)
         self.verifier = self.enterContext(patch.object(join, 'verify_pair', side_effect=self.verify_fixture_pair))
         self.enterContext(patch.object(join, 'verify_workbooks', return_value=({'evidence/fixture.log'}, ['fixture'])))
+        self.enterContext(patch.object(join, 'verify_linux_lifecycle', return_value=(set(), ['lifecycle-fixture'])))
+        self.enterContext(patch.object(join, 'verify_linux_jvm_denials', return_value=(set(), ['denial-fixture'])))
         self.enterContext(patch.object(join.macos_evidence, 'verify_role',
                                        return_value=({'evidence/fixture.log'}, ['fixture'])))
         # The transport fixture substitutes the currently gated acceptance step.
