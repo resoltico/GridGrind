@@ -100,6 +100,15 @@ func (s *archiveStream) Read(data []byte) (int, error) {
 // With no destination, scan every header and body before any extraction. The
 // second pass reads the same private file handle and creates ordinary nodes.
 func scanArchive(file *os.File, rootName, destination string) error {
+	var output *os.Root
+	if destination != "" {
+		root, err := os.OpenRoot(destination)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		output = root
+	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -132,7 +141,7 @@ func scanArchive(file *os.File, rootName, destination string) error {
 		alias := strings.ToLower(name)
 		validMode := dir && header.Mode == 0755 && header.Size == 0 ||
 			!dir && header.Typeflag == tar.TypeReg && slices.Contains([]int64{0444, 0644, 0755}, header.Mode)
-		if header.Format != tar.FormatUSTAR || len(name) > 240 || len(parts) > 32 || parts[0] != rootName ||
+		if header.Format != tar.FormatUSTAR || !filepath.IsLocal(name) || len(name) > 240 || len(parts) > 32 || parts[0] != rootName ||
 			slices.ContainsFunc(parts, func(part string) bool { return !archivePart(part) }) ||
 			!validMode || header.Linkname != "" || header.Size < 0 ||
 			(len(parts) == 1 && !dir) || (len(parts) > 1 && !directories[filepath.Dir(name)]) ||
@@ -143,8 +152,8 @@ func scanArchive(file *os.File, rootName, destination string) error {
 		records += 512 + (header.Size+511)/512*512
 		names[alias] = true
 		directories[name] = dir
-		if destination != "" {
-			if err := writeMember(reader, filepath.Join(destination, name), dir, os.FileMode(header.Mode)); err != nil {
+		if output != nil {
+			if err := writeMember(output, reader, name, dir, os.FileMode(header.Mode)); err != nil {
 				return err
 			}
 		}
@@ -163,14 +172,19 @@ func scanArchive(file *os.File, rootName, destination string) error {
 	return nil
 }
 
-func writeMember(reader io.Reader, path string, dir bool, mode os.FileMode) error {
+func writeMember(root *os.Root, reader io.Reader, name string, dir bool, mode os.FileMode) error {
 	if dir {
-		if err := os.Mkdir(path, mode); err != nil {
+		if err := root.Mkdir(name, mode); err != nil {
 			return err
 		}
-		return os.Chmod(path, mode)
+		directory, err := root.Open(name)
+		if err != nil {
+			return err
+		}
+		defer directory.Close()
+		return directory.Chmod(mode)
 	}
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	out, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
