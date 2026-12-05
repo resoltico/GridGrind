@@ -6,13 +6,40 @@ on:
     paths:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
+      - 'release/portable-windows/archive/qualify_workbook.py'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  workbook-jar:
+    name: Build the retained workbook JAR
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-temurin
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: Record the JAR for this revision
+        run: |
+          ./gradlew :cli:shadowJar
+          mkdir "$RUNNER_TEMP/openjdk-workbook-jar"
+          cp cli/build/libs/gridgrind.jar "$RUNNER_TEMP/openjdk-workbook-jar/"
+          cd "$RUNNER_TEMP/openjdk-workbook-jar"
+          sha256sum gridgrind.jar > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openjdk-workbook-jar
+          path: ${{ runner.temp }}/openjdk-workbook-jar/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
   build:
+    needs: workbook-jar
     name: OpenJDK source build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
@@ -23,14 +50,17 @@ jobs:
           - runner: windows-2025
             arch: X64
             java-arch: amd64
+            go-arch: amd64
             pe-machine: '0x8664'
           - runner: windows-11-arm
             arch: ARM64
             java-arch: aarch64
+            go-arch: arm64
             pe-machine: '0xaa64'
     env:
       EXPECTED_ARCH: ${{ matrix.arch }}
       EXPECTED_JAVA_ARCH: ${{ matrix.java-arch }}
+      EXPECTED_GO_ARCH: ${{ matrix.go-arch }}
       EXPECTED_PE_MACHINE: ${{ matrix.pe-machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,3 +128,33 @@ jobs:
           Get-ChildItem (Join-Path $runtime 'bin') -Filter '*.dll' |
             Where-Object Name -Match '^(msvcp|vcruntime|ucrt)' |
             Get-FileHash -Algorithm SHA256
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-windows/archive/go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openjdk-workbook-jar
+          path: ${{ runner.temp }}/openjdk-workbook-jar
+      - name: Qualify the sealed installer with this source-built JRE
+        shell: pwsh
+        working-directory: release/portable-windows/archive
+        run: |
+          if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_GO_ARCH) {
+            throw 'The Go toolchain must match the native Windows runner.'
+          }
+          $drive = $env:SystemDrive.TrimEnd(':')
+          $volume = Get-Volume -DriveLetter $drive
+          if ($volume.FileSystem -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') {
+            throw 'The Windows system drive must be local fixed NTFS.'
+          }
+          $proof = Join-Path "$env:SystemDrive\" "gridgrind-openjdk-workbook-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $proof | Out-Null
+          $env:TEMP = $proof
+          $env:TMP = $proof
+          try {
+            python -B qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk')
+            if ($LASTEXITCODE -ne 0) { throw 'The sealed OpenJDK workbook qualification failed.' }
+          } finally {
+            Remove-Item -LiteralPath $proof -Recurse -Force
+          }

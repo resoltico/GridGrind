@@ -36,7 +36,8 @@ download() {
     printf '%s  %s\n' "$checksum" "$destination" | sha256sum --strict --check -
 }
 
-printf 'OpenJDK source %s\n%s\nBoot JDK %s\n' "$source_commit" "$source_url" "$boot_url"
+printf 'OpenJDK source %s SHA-256 %s\n%s\nBoot JDK SHA-256 %s\n%s\n' \
+    "$source_commit" "$source_sha256" "$source_url" "$boot_sha256" "$boot_url"
 download "$source_url" source.tar.gz "$source_sha256"
 download "$boot_url" boot.zip "$boot_sha256"
 tar --extract --gzip --file source.tar.gz --directory "$source_dir" --strip-components=1
