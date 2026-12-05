@@ -328,6 +328,11 @@ func TestSealedWorkbook(t *testing.T) {
 	if got := workbookDigest(t, filepath.Join(workspace, "output", "native.xlsx")); got != installedProof.digest {
 		t.Fatal("uninstall changed the caller's workbook")
 	}
+	if os.Getenv("GRIDGRIND_QUALIFIED_MARKED") == "yes" {
+		t.Run("marked-archive-provenance", func(t *testing.T) {
+			testSealedMarkedArchive(t, installer, archive, filepath.Base(staged))
+		})
+	}
 }
 
 func qualifyResponseFiles(t *testing.T, launcher string) {

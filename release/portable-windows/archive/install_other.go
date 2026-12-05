@@ -20,7 +20,7 @@ func newFrozenArchive() (*os.File, error) {
 	return file, nil
 }
 
-func installPackage(string, identity, *zip.Reader) (string, error) {
+func installPackageWithProvenance(string, identity, *zip.Reader, []byte) (string, error) {
 	return "", fmt.Errorf("installation requires native Windows")
 }
 

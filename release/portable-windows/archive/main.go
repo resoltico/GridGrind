@@ -13,6 +13,7 @@ import (
 	"regexp"
 
 	"gridgrind/windows-archive/internal/installlayout"
+	"gridgrind/windows-archive/internal/systemcrt"
 )
 
 var (
@@ -29,6 +30,9 @@ type identity struct {
 
 // Supplied by the package producer after the archive has been frozen.
 var packagePins string
+
+// Only sealed desktop qualification builds accept an archive with a zone mark.
+var qualifyMarkedArchives string
 
 func (i identity) machine() uint16 {
 	return map[string]uint16{"windows-x64": 0x8664, "windows-arm64": 0xaa64}[i.Target]
@@ -151,8 +155,11 @@ func runInstall(args []string, output io.Writer) error {
 	if flags.NArg() != 0 || *name == "" {
 		return fmt.Errorf("expected -archive and optional -install-dir")
 	}
-	return withVerifiedFile(*name, pins, func(archive *zip.Reader) error {
-		installed, err := installPackage(*directory, pins, archive)
+	if err := systemcrt.Check(); err != nil {
+		return err
+	}
+	return withQualifiedSource(*name, pins, qualifyMarkedArchives == "yes", func(archive *zip.Reader, zone []byte) error {
+		installed, err := installPackageWithProvenance(*directory, pins, archive, zone)
 		if err != nil {
 			return err
 		}

@@ -14,9 +14,13 @@ import (
 
 	"golang.org/x/sys/windows"
 	"gridgrind/windows-archive/internal/installlayout"
+	"gridgrind/windows-archive/internal/systemcrt"
 )
 
 func launch(home string, arguments []string, input io.Reader, output, diagnostics io.Writer) error {
+	if err := systemcrt.Check(); err != nil {
+		return err
+	}
 	java := filepath.Join(home, "runtime", "bin", "java.exe")
 	jar := filepath.Join(home, "lib", "gridgrind.jar")
 	command := exec.Command(java, append([]string{"-jar", jar}, arguments...)...)

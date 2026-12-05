@@ -16,6 +16,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Windows qualification builds can publish a complete recipe workspace atomically on local NTFS and reject an occupied destination.
 - Windows qualification builds have a stable launcher, sealed offline updates and journaled uninstall. Stop running GridGrind processes before removal.
 - The Windows launcher keeps its private Java process tied to the launcher lifetime, including forced launcher termination.
+- Source-built Windows qualification installers require the native Microsoft Visual C++ v14 runtime to be installed separately and preserve the downloaded ZIP’s Mark-of-the-Web.
 
 ## [0.79.0] - 2026-12-03
 

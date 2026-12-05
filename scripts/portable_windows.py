@@ -23,6 +23,9 @@ MODULE = ROOT / 'release/portable-windows/archive'
 ROLE = 'windows-package-rehearsal'
 NOTICE_NAMES = ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION')
 SOURCE_PATCH = MODULE.parent / 'openjdk-source.patch'
+CRT_NAME = re.compile(r'(?:api-ms-win-|ext-ms-win-|ucrt|msvcp|msvcr|vcruntime|vccorlib|concrt|vcomp|mfc|atl)[a-z0-9_-]*\.dll')
+CRT_FLOOR = re.compile(r'14\.[0-9]{1,2}\.[0-9]{1,5}(?:\.[0-9]{1,5})?')
+CRT_LINK = 'gridgrind/windows-archive/internal/systemcrt.minimum'
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,7 @@ class RuntimeInput:
     source: str
     source_patch_sha256: str
     inventory_sha256: str
+    crt_minimum: str
 
 
 def ordinary(info):
@@ -86,6 +90,8 @@ def snapshot_runtime(runtime, target, destination):
                     require(len(rows) + len(pending) < MAX_MEMBERS, 'Excessive Windows runtime entries')
                     pending.append(Path(child.path))
         else:
+            require(not CRT_NAME.fullmatch(source.name.lower()),
+                    f'Microsoft runtime DLL must come from the Windows system directory: {name}')
             length, digest = snapshot_file(source, output, MAX_BYTES - total)
             rows[name] = (length, digest)
             total += length
@@ -104,7 +110,10 @@ def snapshot_runtime(runtime, target, destination):
     for notice in NOTICE_NAMES:
         entry = rows.get(f'legal/java.base/{notice}')
         require(entry and 0 < entry[0] <= 1024 * 1024, f'Missing or oversized Windows runtime notice: {notice}')
-    return {'sourceCommit': runtime.source, 'sourcePatchSha256': runtime.source_patch_sha256,
+    require(CRT_FLOOR.fullmatch(runtime.crt_minimum)
+            and all(int(part) <= 65535 for part in runtime.crt_minimum.split('.')),
+            'Expected the Windows runtime’s selected Microsoft v14 toolset version')
+    return {'crtMinimum': runtime.crt_minimum, 'sourceCommit': runtime.source, 'sourcePatchSha256': runtime.source_patch_sha256,
             'inventorySha256': measured, 'version': release['JAVA_RUNTIME_VERSION']}
 
 
@@ -160,7 +169,8 @@ def package(tool, target, version, jar, jar_sha, runtime, work):
     _, measured_jar = snapshot_file(jar, image / 'lib/gridgrind.jar', MAX_BYTES, jar_sha)
     retained_legal(image / 'lib/gridgrind.jar', version, image / 'legal')
     runtime_identity = snapshot_runtime(runtime, target, image / 'runtime')
-    win_build(tool, target, image / 'bin/gridgrind.exe', './cmd/gridgrind')
+    win_build(tool, target, image / 'bin/gridgrind.exe', './cmd/gridgrind',
+              '-ldflags', f'-X {CRT_LINK}={runtime.crt_minimum}')
     archive_name, _ = asset_names(version, target)
     archive = work / archive_name
     pack(image, archive)
@@ -174,7 +184,8 @@ def package(tool, target, version, jar, jar_sha, runtime, work):
 def seal_installer(tool, target, facts, output):
     pins = encoded({'target': target, 'version': facts['version'], 'bytes': facts['archiveBytes'],
                     'archiveSha256': facts['archiveSha256'], 'jarSha256': facts['jarSha256']}).decode('ascii').strip()
-    win_build(tool, target, output, '.', '-ldflags', f"-X 'main.packagePins={pins}'")
+    win_build(tool, target, output, '.', '-ldflags', f"-X {CRT_LINK}={facts['runtime']['crtMinimum']} -X main.qualifyMarkedArchives=yes "
+              f"-X 'main.packagePins={pins}'")
     with output.open('rb') as source:
         return {'name': output.name, 'bytes': output.stat().st_size, 'sha256': hashlib.file_digest(source, 'sha256').hexdigest()}
 
@@ -242,10 +253,11 @@ def main():
         command.add_argument('--runtime', type=Path, required=True, help='Private source-built OpenJDK JRE tree')
         command.add_argument('--runtime-source', required=True, help='Trusted exact OpenJDK source commit')
         command.add_argument('--runtime-source-patch-sha256', required=True, help='Trusted SHA-256 of the corresponding-source backport')
+        command.add_argument('--runtime-crt-minimum', required=True, help='Exact selected MSVC v14 toolset version')
         command.add_argument('--runtime-inventory-sha256', required=True, help='Independently trusted runtime inventory digest')
     args = parser.parse_args()
     runtime = RuntimeInput(args.runtime, args.runtime_source, args.runtime_source_patch_sha256,
-                           args.runtime_inventory_sha256)
+                           args.runtime_inventory_sha256, args.runtime_crt_minimum)
     try:
         if args.command == 'build':
             facts = build(args.target, args.version, args.jar, args.jar_sha256, runtime, args.output)
