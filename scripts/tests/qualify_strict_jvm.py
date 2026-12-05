@@ -4,42 +4,16 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from portable_archive import PINS_FILE, VENDOR
-from portable_workbook_evidence import verify_vm, workbook_vm_options
+from portable_archive import PINS_FILE, ROOT, VENDOR
+from portable_workbook_evidence import (STRICT_DENIALS, STRICT_OVERRIDES, STRICT_PROBE, verify_jvm_denial,
+                                        verify_vm, workbook_vm_options)
 from release_candidate import digest, require, sha_file, write_json
-
-OVERRIDES = ['--illegal-native-access=allow', '--illegal-final-field-mutation=allow']
-PROBE = '''import java.lang.foreign.*;
-
-public class StrictJvmProbe {
-    static final class Sample {
-        final String value;
-        Sample(String value) { this.value = value; }
-    }
-
-    public static void main(String[] args) throws Throwable {
-        if (args[0].equals("native")) {
-            var linker = Linker.nativeLinker();
-            var symbol = linker.defaultLookup().find("getpid").orElseThrow();
-            int pid = (int) linker.downcallHandle(symbol, FunctionDescriptor.of(ValueLayout.JAVA_INT)).invokeExact();
-            if (pid <= 0) throw new IllegalStateException("Missing process ID");
-        } else {
-            var sample = new Sample("before");
-            var field = Sample.class.getDeclaredField("value");
-            field.setAccessible(true);
-            field.set(sample, "after");
-            if (!field.get(sample).equals("after")) throw new IllegalStateException("Missing field mutation");
-        }
-        System.out.println("allowed");
-    }
-}
-'''
-
 
 def verify(jdk, jar, jar_sha, output):
     pins = VENDOR['runtime_pins'](PINS_FILE)
@@ -54,12 +28,12 @@ def verify(jdk, jar, jar_sha, output):
         cwd = Path(scratch) / 'direct'
         cwd.mkdir(mode=0o700)
         env = {'HOME': scratch, 'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}
-        source = output / 'StrictJvmProbe.java'
-        source.write_text(PROBE, encoding='ascii')
+        source = output / f'{STRICT_PROBE}.java'
+        shutil.copyfile(ROOT / 'scripts/fixtures' / source.name, source)
         subprocess.run([jdk / 'bin/javac', '-d', cwd, source], check=True, env=env, timeout=30)
         options = workbook_vm_options(str(cwd), 'startup')
         trace = cwd / 'startup.vm.log'
-        overrides = {'strict': [], 'late-allow': OVERRIDES}
+        overrides = {'strict': [], 'late-allow': STRICT_OVERRIDES}
         for mode, extra in overrides.items():
             proc = subprocess.run([java, *options[:-1], *extra, options[-1], '-jar', jar,
                                    'version', '--format', 'structured'],
@@ -79,18 +53,13 @@ def verify(jdk, jar, jar_sha, output):
             else:
                 verify_vm(mode_trace, str(jar), 'startup', str(cwd))
             observations[mode] = {'version': version['version'], 'traceSha256': sha_file(mode_trace)}
-            for feature, denied in [('native', b'java.lang.IllegalCallerException'),
-                                    ('field', b'java.lang.IllegalAccessException')]:
-                proc = subprocess.run([java, *options[:-1], *extra, '-cp', cwd, 'StrictJvmProbe', feature],
+            for feature in STRICT_DENIALS:
+                proc = subprocess.run([java, *options[:-1], *extra, '-cp', cwd, STRICT_PROBE, feature],
                                       cwd=cwd, env=env, capture_output=True, timeout=30)
                 witness = f'{mode}-{feature}'
                 (output / f'{witness}.stdout').write_bytes(proc.stdout)
                 (output / f'{witness}.stderr').write_bytes(proc.stderr)
-                if extra:
-                    require(proc.returncode == 0 and proc.stdout == b'allowed\n', f'Positive control failed: {witness}')
-                else:
-                    require(proc.returncode != 0 and not proc.stdout and denied in proc.stderr,
-                            f'Independent denial control failed: {witness}')
+                verify_jvm_denial(proc, feature, allow=bool(extra))
                 observations[mode][feature] = {'exitCode': proc.returncode}
     write_json(output / 'controls.json', {'jarSha256': jar_sha, 'runtime': release['JAVA_RUNTIME_VERSION'],
                                          'controls': observations})

@@ -49,7 +49,7 @@ class WorkbookEvidenceTest(unittest.TestCase):
                                                       'native': True, 'machine': 'arm64', 'process': 'arm64',
                                                       'filesystem': 'ext4'}, **assets}
         root = '/managed/generation/1.2.3-' + assets['archive']['sha256'][7:]
-        self.report = {'formatVersion': 3, 'binding': evidence.binding(self.proof),
+        self.report = {'formatVersion': 4, 'binding': evidence.binding(self.proof),
                        'installation': {'root': root, 'jarSha256': self.jar}, 'observations': {}}
         home = root + '/runtime'
         runtime_version = VENDOR['runtime_pins'](PINS_FILE)['TEMURIN_VERSION']
@@ -69,6 +69,7 @@ class WorkbookEvidenceTest(unittest.TestCase):
                 if name == 'custom-xml-request.json':
                     path.write_bytes(path.read_bytes().rstrip(b'\n'))
             (self.folder / f'{route}-occupied.marker').write_bytes(evidence.OCCUPIED_MARKER)
+            (self.folder / f'{route}-occupied.json').write_bytes(b'caller-owned response')
             setup_id = '0b722948-2584-42ce-9782-a88d210c5f9a'
             preview = b'\x89PNG\r\n\x1a\npreview fixture'
             font_workbook = self.folder / f'{route}-font.xlsx'
@@ -85,7 +86,7 @@ class WorkbookEvidenceTest(unittest.TestCase):
                 response = {'protocolVersion': 1}
                 if case == 'startup':
                     response['version'] = '1.2.3'
-                elif case in ('static', 'bound'):
+                elif case in ('static', 'bound', 'response-occupied'):
                     response.update(valid=True, problems=[])
                 elif case == 'native-recipe':
                     response = json.loads((evidence.ROOT / 'examples/custom-xml-request.json').read_text())
@@ -126,6 +127,11 @@ class WorkbookEvidenceTest(unittest.TestCase):
                 stderr.write_text(f'    java.home = {home}\n    java.runtime.version = {runtime_version}\n'
                                   '    java.vendor = Eclipse Adoptium\n    os.arch = aarch64\n'
                                   '    user.language = lv\n    user.country = LV\n    user.timezone = Pacific/Auckland\n')
+                if case == 'response-occupied':
+                    with stderr.open('a') as output:
+                        output.write('{"type":"NATIVE_DIAGNOSTIC","component":"LOGGING"}\n')
+                        output.write(json.dumps({'reason': 'RESPONSE_WRITE_FAILED', 'wroteTo': 'STDOUT',
+                                                 'responsePath': f'{cwd}/occupied.json'}) + '\n')
                 vm = self.folder / f'{route}-{case}.vm.log'
                 jar_path = root + '/lib/gridgrind.jar' if route == 'installed' else '/native/assets/reference.jar'
                 entry = [jar_path, *arguments] if case != 'provider' else [evidence.PROVIDER_MAIN, cwd]
@@ -156,12 +162,24 @@ class WorkbookEvidenceTest(unittest.TestCase):
         return evidence.verify_workbooks(self.payload, self.proof)
 
     def test_comparisons_pass_without_qualifying_a_complete_target(self):
-        self.assertEqual(len(self.verify()[1]), 13)
+        self.assertEqual(len(self.verify()[1]), 14)
         with patch.object(join, 'verify_pair'):
             args = (self.payload, 'linux-arm64', self.ident, self.stage, self.payload / 'jar', self.jar, self.payload)
-            self.assertEqual(len(join.inspect_target(*args)['workbookComparisons']), 13)
+            self.assertEqual(len(join.inspect_target(*args)['workbookComparisons']), 14)
             with self.assertRaisesRegex(ValueError, 'Complete native qualification evidence is unavailable'):
                 join.target_receipt(*args)
+
+    def test_occupied_response_requires_preserved_bytes_and_reported_stdout_fallback(self):
+        marker = self.folder / 'installed-occupied.json'
+        marker.write_bytes(b'changed file')
+        with self.assertRaisesRegex(ValueError, 'Response publication changed the caller file'):
+            self.verify()
+        marker.write_bytes(b'caller-owned response')
+        stderr = self.folder / 'installed-response-occupied.stderr'
+        stderr.write_bytes(stderr.read_bytes().replace(b'"STDOUT"', b'"FILE"'))
+        self.report['observations']['installed']['cases']['response-occupied']['stderrSha256'] = sha_file(stderr)
+        with self.assertRaisesRegex(ValueError, 'did not report the expected stdout fallback'):
+            self.verify()
 
     def test_reauthored_response_cannot_contradict_execution(self):
         path = self.folder / 'installed-full.json'

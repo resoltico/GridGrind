@@ -14,6 +14,7 @@ from portable_archive import MAX_BYTES
 from portable_bootstrap import SYSTEMS, format_bootstrap
 from portable_pair import verify_pair
 from portable_workbook_evidence import verify_workbooks
+import portable_windows_bootstrap as windows_bootstrap
 from portable_targets import TARGETS, asset_names, target_job, target_role
 from release_candidate import (Github, LINUX_STAGE, canonical, digest, exact, identity, inventory,
                                load_delivery, platform_neutral_asset_names, positive, read_json,
@@ -296,7 +297,8 @@ def joined_payload(qualification, work):
             require(name not in rows, f'Native asset collides with existing delivery path: {name}')
             rows[name] = {**row, 'path': name}
             additions[name] = work / target_role(target) / row['path']
-    generated = {'assets/install.sh': candidate_bootstrap(version, qualification['targets'])}
+    generated = {'assets/install.sh': candidate_bootstrap(version, qualification['targets']),
+                 'assets/install.ps1': candidate_windows_bootstrap(version, qualification['targets'])}
     for path, data in generated.items():
         require(path not in rows, f'Generated asset collides with existing delivery path: {path}')
         rows[path] = {'path': path, 'size': len(data), 'sha256': sha_bytes(data)}
@@ -340,6 +342,17 @@ def candidate_bootstrap(version, targets):
             values.update({name: row['path'], name + '_size': str(row['size']), name + '_sha': row['sha256'][7:]})
         verified[target] = values
     return format_bootstrap(version, verified).encode()
+
+
+def candidate_windows_bootstrap(version, targets):
+    verified = {}
+    for target in windows_bootstrap.MACHINES:
+        record = targets[target]
+        verified[target] = {}
+        for name, role in (('Helper', 'installer'), ('Archive', 'archive')):
+            entry = record[role]
+            verified[target][name] = (entry['path'], entry['size'], digest(entry['sha256'])[7:])
+    return windows_bootstrap.format_bootstrap(version, verified).encode('ascii')
 
 
 def main():

@@ -1,0 +1,106 @@
+name: Native Windows rehearsal
+
+on:
+  workflow_call:
+    inputs:
+      source-commit:
+        type: string
+        required: true
+      jar-id:
+        type: string
+        required: true
+      jar-sha256:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-probes:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows Server x64 probes
+            runner: windows-2025
+            arch: amd64
+          - name: Windows 11 ARM64 probes
+            runner: windows-11-arm
+            arch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-windows/archive/go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.jar-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/windows-workbook-jar
+      - name: Bind the checkout and JAR to the producer outputs
+        shell: pwsh
+        env:
+          EXPECTED_SOURCE: ${{ inputs.source-commit }}
+          EXPECTED_JAR: ${{ inputs.jar-sha256 }}
+        run: |
+          $source = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $source -cne $env:EXPECTED_SOURCE) {
+            throw 'The worker checkout differs from the measured JAR producer.'
+          }
+          $jar = Join-Path $env:RUNNER_TEMP 'windows-workbook-jar/gridgrind.jar'
+          $hash = (Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ("sha256:$hash" -cne $env:EXPECTED_JAR) {
+            throw 'The downloaded JAR differs from the measured producer output.'
+          }
+          Write-Host "Source $source"
+          Write-Host "JAR sha256:$hash"
+      - name: Check native Windows Go architecture
+        shell: pwsh
+        working-directory: release/portable-windows/archive
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_ARCH) {
+            throw 'The Go toolchain must match the native Windows runner.'
+          }
+      - name: Exercise the offline installer and filesystem primitives on local NTFS
+        shell: pwsh
+        working-directory: release/windows-probes
+        env:
+          GOPROXY: https://proxy.golang.org|direct
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+          $drive = $env:SystemDrive.TrimEnd(':')
+          $volume = Get-Volume -DriveLetter $drive
+          if ($volume.FileSystem -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') {
+            throw 'The Windows system drive must be local fixed NTFS.'
+          }
+          $probeRoot = Join-Path "$env:SystemDrive\" "gridgrind-probes-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $probeRoot | Out-Null
+          $env:TEMP = $probeRoot
+          $env:TMP = $probeRoot
+          try {
+            go -C ../portable-windows/archive test -count=1 -skip '^TestSealedWorkbook$' -v ./...
+            $result = $LASTEXITCODE
+            if ($result -eq 0) {
+              go test -count=1 -v ./...
+              $result = $LASTEXITCODE
+            }
+            if ($result -eq 0) {
+              Push-Location ../portable-windows/archive
+              try {
+                python qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar')
+                $result = $LASTEXITCODE
+              } finally {
+                Pop-Location
+              }
+            }
+          } finally {
+            Remove-Item -LiteralPath $probeRoot -Recurse -Force
+          }
+          exit $result

@@ -7,14 +7,16 @@ import shutil
 import subprocess
 import tempfile
 
-from portable_archive import ROOT
+from portable_archive import ROOT, VERSION
 from portable_targets import TARGETS, asset_names
-from portable_workbook_evidence import (COMPARISON, EVIDENCE_FOLDER, OCCUPIED_MARKER, OCCUPIED_WORKSPACE,
-                                        OUTPUT_LIMIT, PROVIDER_CLASSES, PROVIDER_MAIN, RECIPE_FILES,
-                                        RECIPE_WORKSPACE, ROUTES, WORKLOADS, binding, security_inputs,
-                                        trial_directory, verify_workbooks, workbook_vm_options, workbooks)
-from release_candidate import digest, identity, read_json, require, sha_file, write_json
-from release_targets import RECEIPT, reference, verify_host
+from portable_workbook_evidence import (COMPARISON, COMPARISON_VERSION, EVIDENCE_FOLDER, OCCUPIED_MARKER,
+                                        OCCUPIED_RESPONSE, OCCUPIED_WORKSPACE, OUTPUT_LIMIT, PROVIDER_CLASSES,
+                                        PROVIDER_MAIN, RECIPE_FILES, RECIPE_WORKSPACE, ROUTES, STRICT_DENIALS,
+                                        STRICT_PROBE, WORKLOADS, binding, security_inputs, strict_jvm_options,
+                                        trial_directory, verify_jvm_denial, verify_workbooks, workbook_vm_options,
+                                        workbooks)
+from release_candidate import COMMIT, digest, identity, read_json, require, sha_file, write_json
+from release_targets import RECEIPT, reference, verify_asset, verify_host
 
 PLATFORMS = {'linux-arm64': ('linux/arm64', 'aarch64'), 'linux-x64': ('linux/amd64', 'x86_64')}
 
@@ -25,10 +27,6 @@ def docker(*args, check=True):
 
 def text(*args):
     return docker(*args).stdout.decode().strip()
-
-
-def row(path):
-    return {'path': path.name, 'size': path.stat().st_size, 'sha256': sha_file(path)}
 
 
 def run_case(guest, cwd, case, command, arguments):
@@ -63,9 +61,39 @@ wait "$pid"
     return result, {'pid': int(pid), 'executable': executable, 'sha256': digest('sha256:' + sha)}
 
 
+def strict_controls(guest, java, output):
+    output.mkdir()
+    observations = {}
+    for mode, allow in (('strict', False), ('late-allow', True)):
+        options = strict_jvm_options(allow=allow)
+        for feature in STRICT_DENIALS:
+            name = f'{mode}-{feature}'
+            result = guest('/usr/bin/env', '-u', 'JDK_JAVA_OPTIONS', '-u', 'JAVA_TOOL_OPTIONS', '-u', '_JAVA_OPTIONS',
+                           java, *options, '-cp', PROVIDER_CLASSES, STRICT_PROBE, feature, check=False)
+            stdout = output / f'{name}.stdout'
+            stderr = output / f'{name}.stderr'
+            stdout.write_bytes(result.stdout)
+            stderr.write_bytes(result.stderr)
+            verify_jvm_denial(result, feature, allow=allow)
+            observations[name] = {'exitCode': result.returncode, 'options': options,
+                                  'stdoutSha256': sha_file(stdout), 'stderrSha256': sha_file(stderr)}
+    return observations
+
+
 def run(args):
-    ident = identity(read_json(args.identity, 16384))
-    stage = reference(read_json(args.stage, 4096))
+    rehearsal = args.rehearsal_version is not None
+    if rehearsal:
+        require(args.identity is None and args.stage is None and args.source_commit is not None
+                and COMMIT.fullmatch(args.source_commit) and VERSION.fullmatch(args.rehearsal_version)
+                and args.archive_sha256 is not None and args.installer_sha256 is not None,
+                'Rehearsal requires a source commit, version and trusted Linux package digests')
+        ident = {'sourceCommit': args.source_commit, 'version': args.rehearsal_version}
+        stage = None
+    else:
+        require(args.identity is not None and args.stage is not None and args.source_commit is None,
+                'Release comparison requires exact release identity and stage records')
+        ident = identity(read_json(args.identity, 16384))
+        stage = reference(read_json(args.stage, 4096))
     version = ident['version']
     target = args.target
     jar_sha = digest(args.jar_sha256)
@@ -78,8 +106,17 @@ def run(args):
     args.output.mkdir(mode=0o700)
     folder = args.output / EVIDENCE_FOLDER
     folder.mkdir(parents=True)
-    for name in (archive, helper):
-        shutil.copyfile(args.assets / name, args.output / name)
+    assets = {}
+    for role, name, expected in (('archive', archive, args.archive_sha256),
+                                 ('installer', helper, args.installer_sha256)):
+        path = args.assets / name
+        require(path.is_file() and not path.is_symlink(), f'Missing or indirect package asset: {name}')
+        record = {'path': name, 'size': path.stat().st_size,
+                  'sha256': sha_file(path) if expected is None else digest(expected)}
+        verify_asset(record, args.assets, name)
+        shutil.copyfile(path, args.output / name)
+        verify_asset(record, args.output, name)
+        assets[role] = record
 
     with tempfile.TemporaryDirectory(prefix='gridgrind-workbooks-') as scratch:
         fixtures = Path(scratch) / 'fixtures'
@@ -92,6 +129,8 @@ def run(args):
         occupied.mkdir()
         (occupied / 'caller.marker').write_bytes(OCCUPIED_MARKER)
         image = text('image', 'inspect', '--format', '{{.Id}}', args.image)
+        require(text('image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', image) == platform,
+                'The workbook fixture image must match the native target')
         print(f'Using qualification image {image}', flush=True)
         container = text('run', '-d', '--rm', '--pull=never', '--platform', platform, '--network', 'none',
                          '--user', '0:0', '--entrypoint', '/bin/sleep',
@@ -104,17 +143,6 @@ def run(args):
             def copy_out(remote, path):
                 docker('cp', f'{container}:{remote}', path)
 
-            docker('exec', container, '/bin/sh', '-eu', '-c',
-                   'mkdir /native/assets /native/direct /native/installed /native/home; '
-                   'chown 65534:65534 /native/home /native/direct /native/installed')
-            for name in (archive, helper):
-                docker('cp', args.output / name, f'{container}:/native/assets/{name}')
-            docker('exec', container, 'chmod', '755', f'/native/assets/{helper}')
-            docker('cp', args.jar, f'{container}:/native/assets/reference.jar')
-            docker('cp', ROOT / 'scripts/fixtures/GridGrindProviderProbe.java',
-                   f'{container}:/native/assets/{PROVIDER_MAIN}.java')
-            docker('exec', container, '/opt/java/openjdk/bin/javac', '-cp', '/native/assets/reference.jar',
-                   '-d', PROVIDER_CLASSES, f'/native/assets/{PROVIDER_MAIN}.java')
             require(text('exec', container, 'uname', '-m') == machine, 'The guest is not the expected architecture')
             release = text('exec', container, '/bin/sh', '-c', '. /etc/os-release; printf "%s" "$VERSION_ID"')
             filesystem = text('exec', container, 'findmnt', '-no', 'FSTYPE', '-T', '/native')
@@ -122,15 +150,36 @@ def run(args):
                     'release': release, 'build': text('exec', container, 'uname', '-r'),
                     'machine': machine_name, 'process': machine_name, 'filesystem': filesystem, 'native': True}
             verify_host(target, host)
+            print(f'Running {target} workbooks on the {filesystem} volume mounted at /native', flush=True)
+            docker('exec', container, '/bin/sh', '-eu', '-c',
+                   'mkdir /native/assets /native/direct /native/installed /native/home; '
+                   'chown 65534:65534 /native/home /native/direct /native/installed')
+            for record in assets.values():
+                name = record['path']
+                docker('cp', args.output / name, f'{container}:/native/assets/{name}')
+                guest_sha = text('exec', container, 'sha256sum', f'/native/assets/{name}').split()[0]
+                require('sha256:' + guest_sha == record['sha256'], f'Staged guest asset differs: {name}')
+            docker('exec', container, 'chmod', '755', f'/native/assets/{helper}')
+            docker('cp', args.jar, f'{container}:/native/assets/reference.jar')
+            direct_jar = text('exec', container, 'sha256sum', '/native/assets/reference.jar').split()[0]
+            require('sha256:' + direct_jar == jar_sha, 'Staged guest JAR differs from the trusted retained bytes')
+            probes = [PROVIDER_MAIN]
+            if rehearsal:
+                probes.append(STRICT_PROBE)
+            inputs = []
+            for probe in probes:
+                name = probe + '.java'
+                inputs.append('/native/assets/' + name)
+                docker('cp', ROOT / 'scripts/fixtures' / name, f'{container}:{inputs[-1]}')
+            docker('exec', container, '/opt/java/openjdk/bin/javac', '-cp', '/native/assets/reference.jar',
+                   '-d', PROVIDER_CLASSES, *inputs)
             guest(f'/native/assets/{helper}', '--archive', f'/native/assets/{archive}')
             launcher = '/native/home/.local/bin/gridgrind'
             root = str(PurePosixPath(text('exec', container, 'readlink', '-f', launcher)).parents[1])
             installed_jar = text('exec', container, 'sha256sum', root + '/lib/gridgrind.jar').split()[0]
-            direct_jar = text('exec', container, 'sha256sum', '/native/assets/reference.jar').split()[0]
-            require('sha256:' + installed_jar == 'sha256:' + direct_jar == jar_sha,
-                    'Installed and direct JAR bytes differ')
+            require('sha256:' + installed_jar == jar_sha, 'Installed and direct JAR bytes differ')
             proof = {'formatVersion': 2, 'identity': ident, 'target': target, 'stage': stage, 'jarSha256': jar_sha,
-                     'archive': row(args.output / archive), 'installer': row(args.output / helper), 'host': host}
+                     **assets, 'host': host}
 
             reports = {}
             for route in ROUTES:
@@ -175,6 +224,7 @@ def run(args):
                     witness.parent.mkdir(parents=True, exist_ok=True)
                     copy_out(cwd + '/' + RECIPE_WORKSPACE + '/' + name, witness)
                 copy_out(cwd + '/' + OCCUPIED_WORKSPACE + '/caller.marker', folder / f'{route}-occupied.marker')
+                copy_out(cwd + '/' + OCCUPIED_RESPONSE, folder / f'{route}-{OCCUPIED_RESPONSE}')
                 recipe_entries = guest('find', cwd + '/' + RECIPE_WORKSPACE, '-mindepth', '1',
                                        '-printf', '%P\n').stdout.decode().splitlines()
                 occupied_entries = guest('find', cwd + '/' + OCCUPIED_WORKSPACE, '-mindepth', '1',
@@ -182,11 +232,19 @@ def run(args):
                 reports[route] = {'cwd': cwd, 'cases': cases, 'streamWorkbookSha256': sha_file(workbook),
                                   'recipeEntries': sorted(recipe_entries), 'occupiedEntries': sorted(occupied_entries),
                                   'afterInvalidZip': {'scratchEntries': entries, 'inputSha256': 'sha256:' + broken}}
-            write_json(args.output / COMPARISON, {'formatVersion': 3, 'binding': binding(proof),
+            write_json(args.output / COMPARISON, {'formatVersion': COMPARISON_VERSION, 'binding': binding(proof),
                                                   'installation': {'root': root, 'jarSha256': jar_sha},
                                                   'observations': reports})
             _, controls = verify_workbooks(args.output, proof)
-            write_json(args.output / RECEIPT, proof)
+            if rehearsal:
+                denial = strict_controls(guest, root + '/runtime/bin/java', args.output / 'evidence/jvm-denial')
+                write_json(args.output / 'workbook-rehearsal.json', {
+                    'role': 'linux-workbook-rehearsal', 'binding': binding(proof), 'fixtureImage': image,
+                    'network': 'none', 'workloadMount': '/native', 'workbookComparisons': controls,
+                    'jvmDenialControls': denial,
+                })
+            else:
+                write_json(args.output / RECEIPT, proof)
             print(f'Validated {len(controls)} exact installed and direct workbook outcomes')
         finally:
             docker('stop', container, check=False)
@@ -195,8 +253,12 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--assets', required=True, type=Path)
-    parser.add_argument('--identity', required=True, type=Path)
-    parser.add_argument('--stage', required=True, type=Path)
+    parser.add_argument('--identity', type=Path)
+    parser.add_argument('--stage', type=Path)
+    parser.add_argument('--rehearsal-version', help='Run the comparison without creating a release qualification role')
+    parser.add_argument('--source-commit', help='Exact source commit of the rehearsal JAR')
+    parser.add_argument('--archive-sha256')
+    parser.add_argument('--installer-sha256')
     parser.add_argument('--jar', required=True, type=Path)
     parser.add_argument('--jar-sha256', required=True)
     parser.add_argument('--target', required=True, choices=PLATFORMS)
