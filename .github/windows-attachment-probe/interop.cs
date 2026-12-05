@@ -38,6 +38,8 @@ public static class GridGrindAttachmentProbe {
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback, IntPtr context);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr child);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maximum);
@@ -60,12 +62,52 @@ public static class GridGrindAttachmentProbe {
         EnumWindows(delegate(IntPtr hwnd, IntPtr ignored) {
             uint candidatePid;
             GetWindowThreadProcessId(hwnd, out candidatePid);
-            if (candidatePid != (uint)processId || GetWindow(hwnd, 4) != owner || !IsWindowVisible(hwnd)) return true;
+            if (candidatePid != (uint)processId || !OwnedBy(hwnd, owner, processId) || !IsWindowVisible(hwnd)) return true;
             var name = new StringBuilder(64);
             if (GetClassName(hwnd, name, name.Capacity) != 0 && name.ToString() == "#32770") matches.Add(hwnd);
             return true;
         }, IntPtr.Zero);
         return matches.ToArray();
+    }
+
+    private static bool OwnedBy(IntPtr hwnd, IntPtr owner, int processId) {
+        for (int depth = 0; depth < 8; depth++) {
+            hwnd = GetWindow(hwnd, 4);
+            if (hwnd == IntPtr.Zero) return false;
+            uint ownerPid;
+            GetWindowThreadProcessId(hwnd, out ownerPid);
+            if (ownerPid != (uint)processId) return false;
+            if (hwnd == owner) return true;
+        }
+        return false;
+    }
+
+    public static string[] ObservedFixtureClasses(int processId, IntPtr owner) {
+        uint ownerPid;
+        GetWindowThreadProcessId(owner, out ownerPid);
+        var matches = new List<string>();
+        if (owner == IntPtr.Zero || ownerPid != (uint)processId) return matches.ToArray();
+        EnumWindows(delegate(IntPtr hwnd, IntPtr ignored) {
+            uint candidatePid;
+            GetWindowThreadProcessId(hwnd, out candidatePid);
+            if (candidatePid != (uint)processId || !IsWindowVisible(hwnd)) return true;
+            var name = new StringBuilder(64);
+            if (matches.Count < 16 && GetClassName(hwnd, name, name.Capacity) != 0) {
+                string relation = hwnd == owner ? "owner" : (OwnedBy(hwnd, owner, processId) ? "owned" : "unowned");
+                matches.Add(relation + ":" + name.ToString());
+            }
+            return true;
+        }, IntPtr.Zero);
+        return matches.ToArray();
+    }
+
+    public static int VerifiedControlId(IntPtr dialog, IntPtr control) {
+        uint dialogPid;
+        uint controlPid;
+        GetWindowThreadProcessId(dialog, out dialogPid);
+        GetWindowThreadProcessId(control, out controlPid);
+        if (dialogPid == 0 || dialogPid != controlPid || !IsChild(dialog, control)) return 0;
+        return GetDlgCtrlID(control);
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -84,22 +84,54 @@ function Read-Ready([string]$Path) {
     return $null
 }
 
-function Get-FixtureDialog([IntPtr]$Window, [string]$Path) {
+function Get-FixtureDialog([IntPtr]$Window, [string]$Path, [ref]$Metadata) {
     $dialog = [Windows.Automation.AutomationElement]::FromHandle($Window)
+    $Metadata.Value = [ordered]@{ title = $dialog.Current.Name; exactFileMatch = $false; matchingField = $null; buttons = @() }
     if ($dialog.Current.Name -cne 'Open File - Security Warning') { return $null }
     $children = $dialog.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
     $filename = [IO.Path]::GetFileName($Path)
     $labels = @($Path, $filename, "Name: $Path", "Name: $filename")
-    $named = @($children | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $_.Current.Name -cin $labels })
-    if ($named.Count -lt 1) { return $null }
+    foreach ($child in $children) {
+        $type = $child.Current.ControlType
+        if ($type -eq [Windows.Automation.ControlType]::Button) {
+            $caption = $child.Current.Name
+            if ($caption -cin 'Run', 'Cancel') {
+                $id = [GridGrindAttachmentProbe]::VerifiedControlId($Window, [IntPtr]$child.Current.NativeWindowHandle)
+                $Metadata.Value.buttons += [ordered]@{ caption = $caption; automationId = $child.Current.AutomationId; verifiedNativeID = $id }
+            }
+            continue
+        }
+        if ($Metadata.Value.exactFileMatch) { continue }
+        $fields = [ordered]@{ Name = $child.Current.Name }
+        $pattern = $null
+        if ($child.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+            $fields.Value = $pattern.Current.Value
+        }
+        $pattern = $null
+        if ($child.TryGetCurrentPattern([Windows.Automation.LegacyIAccessiblePattern]::Pattern, [ref]$pattern)) {
+            $fields.LegacyValue = $pattern.Current.Value
+        }
+        foreach ($field in $fields.Keys) {
+            if ($fields[$field] -cin $labels) {
+                $Metadata.Value.exactFileMatch = $true
+                $Metadata.Value.matchingField = $field
+                break
+            }
+        }
+    }
+    if (!$Metadata.Value.exactFileMatch) { return $null }
     return $children
 }
 
-function Find-FixtureButton([IntPtr]$Window, [string]$Path, [string]$ButtonName, [string]$ButtonID) {
-    $children = Get-FixtureDialog $Window $Path
+function Find-FixtureButton([IntPtr]$Window, [string]$Path, [string]$ButtonName, [string]$ButtonID, [ref]$Metadata) {
+    $children = Get-FixtureDialog $Window $Path $Metadata
     if ($null -eq $children) { return $null }
-    $buttons = @($children | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
-            $_.Current.Name -ceq $ButtonName -and $_.Current.AutomationId -ceq $ButtonID -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen })
+    $buttons = @($children | Where-Object {
+        if ($_.Current.ControlType -ne [Windows.Automation.ControlType]::Button -or $_.Current.Name -cne $ButtonName -or
+                !$_.Current.IsEnabled -or $_.Current.IsOffscreen) { return $false }
+        if ($_.Current.NativeWindowHandle -eq 0) { return $_.Current.AutomationId -ceq $ButtonID }
+        return [GridGrindAttachmentProbe]::VerifiedControlId($Window, [IntPtr]$_.Current.NativeWindowHandle) -eq [int]$ButtonID
+    })
     if ($buttons.Count -ne 1) { return $null }
     $invoke = $null
     if (!$buttons[0].TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) { return $null }
@@ -120,6 +152,9 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
         exactFileAndZonePreserved = $false
         policy = $null
         observedScopedDialog = $false
+        fixtureClasses = @()
+        dialogMetadata = $null
+        attemptedButton = $null
         button = $null
         nativePrompt = $null
         shellLaunch = $null
@@ -168,11 +203,15 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             $readyRecord = Read-Ready $readyFile
             if ($null -ne $readyRecord) {
                 if ($readyRecord.process -ne $process.Id -or $readyRecord.owner -eq 0) { throw 'The ready record did not identify this fixture process.' }
-                $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($process.Id, [IntPtr][long]$readyRecord.owner))
+                $owner = [IntPtr][long]$readyRecord.owner
+                $report.fixtureClasses = @([GridGrindAttachmentProbe]::ObservedFixtureClasses($process.Id, $owner))
+                $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($process.Id, $owner))
                 if ($windows.Count -gt 1) { throw 'Multiple fixture-owned security dialog candidates.' }
                 if ($windows.Count -eq 1) {
                     $report.observedScopedDialog = $true
-                    $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID
+                    $details = $null
+                    $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID ([ref]$details)
+                    $report.dialogMetadata = $details
                     if ($null -ne $observed) { break }
                 }
             }
@@ -185,6 +224,7 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
         }
         # A UI Automation failure is deliberately fatal for this trial. There
         # is no key, mouse, dialog-class fallback, or repeated action.
+        $report.attemptedButton = $buttonName
         $observed.Invoke()
         $report.button = $buttonName
         if (!$process.WaitForExit(8000)) {
@@ -221,7 +261,8 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             $readyRecord = Read-Ready $launchReady
             if ($null -ne $readyRecord -and $readyRecord.process -eq $launchProcess.Id -and $readyRecord.owner -ne 0) {
                 $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($launchProcess.Id, [IntPtr][long]$readyRecord.owner))
-                if ($windows.Count -eq 1 -and $null -ne (Get-FixtureDialog $windows[0] $candidate)) {
+                $details = $null
+                if ($windows.Count -eq 1 -and $null -ne (Get-FixtureDialog $windows[0] $candidate ([ref]$details))) {
                     $report.shellObservedScopedPrompt = $true
                     break
                 }
@@ -254,6 +295,9 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             $report.exactFileAndZonePreserved = (StreamHash $file) -ceq $Digest -and
                 (StreamHash $zone) -ceq $report.zoneSHA256 -and [GridGrindAttachmentProbe]::FileIdentity($file.SafeFileHandle) -ceq $id -and
                 [GridGrindAttachmentProbe]::FileIdentity($zone.SafeFileHandle) -ceq $id
+        }
+        if (Test-Path -LiteralPath $marker) {
+            $report.launched = [IO.File]::ReadAllText($marker) -ceq "GridGrind attachment fixture ran`n"
         }
         if ($null -ne $zone) { $zone.Dispose() }
         if ($null -ne $file) { $file.Dispose() }
