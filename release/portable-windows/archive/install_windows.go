@@ -230,7 +230,7 @@ func reopenStage(stage windows.Handle, archive *zip.Reader) ([]stagedEntry, erro
 	return entries, nil
 }
 
-func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_DESCRIPTOR, pins identity, archive *zip.Reader) (err error) {
+func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_DESCRIPTOR, pins identity, archive *zip.Reader, zone []byte) (err error) {
 	stageName := ".gridgrind-stage-" + rand.Text()
 	stage, err := openRelative(parent, stageName, directoryAccess|windows.DELETE, windows.FILE_CREATE, windows.FILE_DIRECTORY_FILE, acl)
 	if err != nil {
@@ -244,7 +244,7 @@ func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_D
 		}
 	}()
 	name := installlayout.Generation(pins.Version)
-	receipt := generationReceipt{Package: pins}
+	receipt := generationReceipt{Package: pins, Zone: zoneEvidence(zone)}
 	directories := map[string]windows.Handle{name: stage}
 	for _, item := range archive.File[1:] {
 		entry := strings.TrimSuffix(item.Name, "/")
@@ -285,6 +285,16 @@ func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_D
 		}
 		if err := file.Sync(); err != nil {
 			return err
+		}
+		// Every transported regular file inherits the archive's origin. Generated
+		// control records and directories are never archive members' data streams.
+		if len(zone) != 0 {
+			if err := writeZone(handle, zone); err != nil {
+				return err
+			}
+			if err := verifyZone(handle, entry, receipt.Zone); err != nil {
+				return err
+			}
 		}
 		key, err := filesystemKey(handle)
 		if err != nil {

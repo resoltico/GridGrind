@@ -40,13 +40,21 @@ func (i identity) valid() bool {
 }
 
 func withVerifiedFile(name string, pins identity, use func(*zip.Reader) error) error {
+	return withQualifiedSource(name, pins, false, func(archive *zip.Reader, _ []byte) error { return use(archive) })
+}
+
+func withQualifiedSource(name string, pins identity, marked bool, use func(*zip.Reader, []byte) error) error {
 	input, err := openArchiveSource(name)
 	if err != nil {
 		return err
 	}
 	defer input.Close()
-	if err := requireArchiveSourceStreams(input); err != nil {
+	zone, held, err := readArchiveZone(input, marked)
+	if err != nil {
 		return err
+	}
+	if held != nil {
+		defer held.Close()
 	}
 	info, err := input.Stat()
 	if err != nil {
@@ -74,10 +82,10 @@ func withVerifiedFile(name string, pins identity, use func(*zip.Reader) error) e
 	if err != nil {
 		return err
 	}
-	if err := requireArchiveSourceStreams(input); err != nil {
+	if err := recheckArchiveZone(input, len(zone)); err != nil {
 		return err
 	}
-	return use(archive)
+	return use(archive, zone)
 }
 
 func run(args []string, output io.Writer) error {
