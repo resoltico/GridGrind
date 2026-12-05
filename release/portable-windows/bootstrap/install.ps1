@@ -30,6 +30,37 @@ namespace GridGrind.Bootstrap {
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateDirectory(string path, ref SecurityAttributes security);
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct ShellExecution {
+            public int Size;
+            public uint Mask;
+            public IntPtr Owner;
+            public string Verb;
+            public string File;
+            public string Parameters;
+            public string Directory;
+            public int Show;
+            public IntPtr Instance;
+            public IntPtr ItemList;
+            public string Class;
+            public IntPtr ClassKey;
+            public uint HotKey;
+            public IntPtr IconOrMonitor;
+            public IntPtr Process;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool ShellExecuteEx(ref ShellExecution execution);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint timeout);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(IntPtr process, out int exitCode);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
         [ComImport, Guid("73db1241-1e85-4581-8e4f-a81e1d0f8c57"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface Attachment {
             void SetClientTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
@@ -65,31 +96,44 @@ namespace GridGrind.Bootstrap {
             }
         }
 
-        public static int SaveAttachment(string path, string source, bool executable, bool prompt) {
+        public static int SaveAttachment(string path, string source, bool executable) {
             var service = Type.GetTypeFromCLSID(new Guid("4125dd96-e03a-4103-8f70-e0597d803b9c"), true);
             var attachment = (Attachment)Activator.CreateInstance(service);
             try {
                 attachment.SetLocalPath(path);
                 attachment.SetSource(source);
                 attachment.Save();
-                if (executable) {
-                    int policy = attachment.CheckPolicy();
-                    if (!prompt)
-                        return policy;
-                    if (policy == 1) {
-                        if (!Environment.UserInteractive)
-                            throw new InvalidOperationException("Windows attachment policy requires an interactive decision.");
-                        int action;
-                        attachment.Prompt(IntPtr.Zero, 2, out action); // ATTACHMENT_PROMPT_EXEC.
-                        if (action != 2)
-                            throw new InvalidOperationException("The GridGrind attachment was not accepted for execution.");
-                    } else if (policy != 0) {
-                        throw new InvalidOperationException("Windows attachment policy refused the GridGrind installer.");
-                    }
-                }
-                return 0;
+                return executable ? attachment.CheckPolicy() : 0;
             } finally {
                 Marshal.ReleaseComObject(attachment);
+            }
+        }
+
+        public static int RunAttachment(string file, string parameters, string directory) {
+            const uint retainProcess = 0x40;
+            const uint synchronous = 0x100;
+            const uint inheritConsole = 0x8000;
+            var execution = new ShellExecution {
+                Size = Marshal.SizeOf(typeof(ShellExecution)),
+                Mask = retainProcess | synchronous | inheritConsole,
+                Verb = "open",
+                File = file,
+                Parameters = parameters,
+                Directory = directory,
+                Show = 1
+            };
+            if (!ShellExecuteEx(ref execution))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (execution.Process == IntPtr.Zero)
+                throw new InvalidOperationException("Windows returned no GridGrind installer process.");
+            try {
+                int exitCode;
+                if (WaitForSingleObject(execution.Process, UInt32.MaxValue) != 0 ||
+                    !GetExitCodeProcess(execution.Process, out exitCode))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                return exitCode;
+            } finally {
+                CloseHandle(execution.Process);
             }
         }
     }
@@ -203,9 +247,27 @@ function Get-GridGrindAssetPlan($Pins, [bool]$Remove, [string]$LocalArchive) {
 }
 
 function Complete-GridGrindAttachment($Asset, [string]$Path, [bool]$Executable) {
-    [void][GridGrind.Bootstrap.Windows]::SaveAttachment($Path, $Asset.Url, $Executable, $true)
+    $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($Path, $Asset.Url, $Executable)
+    if ($Executable -and $policy -notin 0, 1) { throw 'Windows attachment policy refused the GridGrind installer.' }
+    if ($policy -eq 1 -and ![Environment]::UserInteractive) {
+        throw 'Windows attachment policy requires an interactive decision.'
+    }
     # Attachment Services may scan, change or remove the file before it returns.
     Assert-GridGrindDownload $Path $Asset.Bytes $Asset.Sha256
+}
+
+function Join-GridGrindArguments([string[]]$Arguments) {
+    $quoted = foreach ($argument in $Arguments) {
+        if ($argument.Contains('"') -or $argument.Contains([char]0)) { throw 'Invalid installer argument.' }
+        '"' + ($argument -replace '(\\+)$', '$1$1') + '"'
+    }
+    return ($quoted -join ' ')
+}
+
+function Invoke-GridGrindHelper([string]$Path, [string[]]$Arguments) {
+    # Keep the ordinary Shell zone checks on the same saved executable.
+    return [GridGrind.Bootstrap.Windows]::RunAttachment($Path, (Join-GridGrindArguments $Arguments),
+        $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.Path)
 }
 
 function Invoke-GridGrindAssets($Pins, [string]$Scratch, [bool]$Remove, [string]$LocalArchive,
@@ -223,8 +285,7 @@ function Invoke-GridGrindAssets($Pins, [string]$Scratch, [bool]$Remove, [string]
         $installerArguments = @('install', '-archive', $LocalArchive)
     }
     if ($Bin) { $installerArguments += @('-install-dir', $Bin) }
-    & $helper @installerArguments
-    $InstallerExit.Value = $LASTEXITCODE
+    $InstallerExit.Value = Invoke-GridGrindHelper $helper $installerArguments
 }
 
 # Dot-sourcing loads the same transport functions for qualification without fetching or executing.
