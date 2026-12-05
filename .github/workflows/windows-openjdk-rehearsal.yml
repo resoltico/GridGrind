@@ -7,6 +7,7 @@ on:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
       - 'scripts/fixtures/OpenJdkModuleHashes.java'
+      - 'scripts/windows_redist_preflight.py'
       - 'release/portable-windows/openjdk-source.patch'
       - 'scripts/portable_windows.py'
       - 'release/portable-windows/archive/qualify_workbook.py'
@@ -150,7 +151,7 @@ jobs:
           foreach ($name in @('msvcp140.dll', 'vcruntime140.dll')) {
             if (-not $inputsByName.ContainsKey($name)) { throw "OpenJDK configure did not record $name." }
           }
-          foreach ($item in $inputs) {
+          $observations = foreach ($item in $inputs) {
             $outputPath = Join-Path (Join-Path $runtime 'bin') $item.name
             $inputSha = (Get-FileHash -LiteralPath $item.path -Algorithm SHA256).Hash
             $outputSha = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash
@@ -174,11 +175,8 @@ jobs:
               certificateThumbprint = $certificate.Thumbprint
             } | ConvertTo-Json -Compress
           }
-          $shipped = Get-ChildItem (Join-Path $runtime 'bin') -Filter '*.dll' |
-            Where-Object Name -Match '^(msvcp|vcruntime|ucrt|api-ms-win-crt)'
-          foreach ($item in $shipped) {
-            if (-not $inputsByName.ContainsKey($item.Name)) { throw "Unrecorded Microsoft runtime file $($item.Name)." }
-          }
+          [IO.File]::WriteAllLines((Join-Path $work 'crt-observations.jsonl'), [string[]]$observations,
+            [Text.UTF8Encoding]::new($false))
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: release/portable-windows/archive/go.mod
@@ -204,7 +202,8 @@ jobs:
           $env:TEMP = $proof
           $env:TMP = $proof
           try {
-            python -B qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk')
+            python -B qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') `
+              --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk') --verify-crt-evidence
             if ($LASTEXITCODE -ne 0) { throw 'The sealed OpenJDK workbook qualification failed.' }
           } finally {
             Remove-Item -LiteralPath $proof -Recurse -Force

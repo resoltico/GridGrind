@@ -116,6 +116,8 @@ if ! grep -Eq '^CC_VERSION_NUMBER[[:space:]]*:=[[:space:]]*19[.]44([.]|$)' "$spe
     printf '%s\n' 'OpenJDK configure did not select the expected MSVC 14.44 toolset.' >&2
     exit 1
 fi
+sed -n -E 's/^CC_VERSION_NUMBER[[:space:]]*:=[[:space:]]*19\.([0-9.]+)$/14.\1/p' "$spec" > "$work/msvc-minimum"
+test -s "$work/msvc-minimum"
 grep -E '^(OPENJDK_(BUILD|TARGET)_(OS|CPU)|TOOLCHAIN_(TYPE|VERSION)|CC_VERSION_NUMBER|SYSROOT_CFLAGS|MSVCR_DLL|MSVCP_DLL|VCRUNTIME_1_DLL|UCRT_DLL_DIR)[[:space:]]*[:?]?=' "$spec"
 # OpenJDK java.base copies these configured Microsoft DLLs into the Windows image.
 configured_path() {
