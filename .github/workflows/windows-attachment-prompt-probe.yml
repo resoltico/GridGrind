@@ -1,0 +1,57 @@
+name: Draft-only Windows attachment prompt probe
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, converted_to_draft]
+    paths:
+      - '.github/workflows/windows-attachment-prompt-probe.yml'
+      - '.github/windows-attachment-probe/**'
+
+permissions:
+  contents: read
+
+jobs:
+  prompt:
+    if: >-
+      github.event.pull_request.draft && github.head_ref == 'codex/windows-attachment-prompt-probe' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows 11 ARM64 hosted attachment prompt
+            runner: windows-11-arm
+            target: windows-arm64
+          - name: Windows Server x64 hosted attachment prompt
+            runner: windows-2025
+            target: windows-x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-windows/archive/go.mod
+          cache: false
+      - name: Build the benign unsigned fixture
+        shell: cmd
+        env:
+          GOTOOLCHAIN: local
+        run: go build -trimpath -buildvcs=false -o "%RUNNER_TEMP%\gridgrind-prompt-fixture.exe" .github\windows-attachment-probe\fixture.go
+      - name: Record actual Windows attachment prompt and decision
+        shell: cmd
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+        run: >-
+          powershell.exe -NoLogo -NoProfile -STA -File .github\windows-attachment-probe\probe.ps1
+          -Fixture "%RUNNER_TEMP%\gridgrind-prompt-fixture.exe" -ExpectedTarget %EXPECTED_TARGET%
+          -Evidence "%RUNNER_TEMP%\windows-prompt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-prompt-${{ matrix.target }}
+          path: ${{ runner.temp }}/windows-prompt.json
+          if-no-files-found: warn
+          retention-days: 7

@@ -1,0 +1,289 @@
+param(
+    [Parameter(Mandatory = $true)][string]$Fixture,
+    [string]$ExpectedTarget,
+    [string]$Evidence,
+    [switch]$Child,
+    [switch]$Launch,
+    [string]$Ready,
+    [string]$Outcome
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2
+$origin = 'https://github.com/resoltico/GridGrind/releases/'
+Add-Type -Path (Join-Path $PSScriptRoot 'interop.cs')
+
+function Write-ProbeJson([string]$Path, $Value) {
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Value -Depth 6) + "`n")
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Dispose() }
+}
+
+if ($Child -and $Launch) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $owner = [Windows.Forms.Form]::new()
+    try {
+        $owner.Text = 'GridGrind Shell test owner'
+        $owner.Show()
+        Write-ProbeJson $Ready ([ordered]@{ process = $PID; owner = $owner.Handle.ToInt64() })
+        $start = [Diagnostics.ProcessStartInfo]::new()
+        $start.FileName = $Fixture
+        $start.Verb = 'open'
+        $start.UseShellExecute = $true
+        $start.ErrorDialog = $true
+        $start.ErrorDialogParentHandle = $owner.Handle
+        $start.WorkingDirectory = [IO.Path]::GetDirectoryName($Fixture)
+        try { $helper = [Diagnostics.Process]::Start($start) }
+        catch {
+            Write-ProbeJson $Outcome ([ordered]@{ status = 'SHELL_REFUSED'; error = $_.Exception.Message })
+            return
+        }
+        try {
+            if ($null -eq $helper -or !$helper.WaitForExit(5000)) {
+                Write-ProbeJson $Outcome ([ordered]@{ status = 'SHELL_DID_NOT_OBSERVE_EXIT' })
+            } else {
+                Write-ProbeJson $Outcome ([ordered]@{ status = 'EXITED'; exit = $helper.ExitCode })
+            }
+        } finally { if ($null -ne $helper) { $helper.Dispose() } }
+    } finally { $owner.Dispose() }
+    return
+}
+
+if ($Child) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $owner = [Windows.Forms.Form]::new()
+    try {
+        $owner.Text = 'GridGrind attachment test owner'
+        $owner.Show()
+        Write-ProbeJson $Ready ([ordered]@{ process = $PID; owner = $owner.Handle.ToInt64() })
+        $prompt = [GridGrindAttachmentProbe]::Prompt($owner.Handle, $Fixture, $origin)
+        Write-ProbeJson $Outcome ([ordered]@{
+            policy = ('0x{0:x8}' -f $prompt[0]); prompt = ('0x{0:x8}' -f $prompt[1]); action = $prompt[2]
+        })
+    } finally { $owner.Dispose() }
+    return
+}
+
+. (Join-Path $PSScriptRoot '../../release/portable-windows/bootstrap/install.ps1')
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Initialize-GridGrindWindows
+
+function StreamHash([IO.Stream]$Stream) {
+    $Stream.Position = 0
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($hash.ComputeHash($Stream)).Replace('-', '').ToLowerInvariant() }
+    finally { $hash.Dispose() }
+}
+
+function Read-Ready([string]$Path) {
+    try {
+        if (Test-Path -LiteralPath $Path) { return ConvertFrom-Json ([IO.File]::ReadAllText($Path)) }
+    } catch [IO.IOException] { return $null }
+    return $null
+}
+
+function Get-FixtureDialog([IntPtr]$Window, [string]$Path) {
+    $dialog = [Windows.Automation.AutomationElement]::FromHandle($Window)
+    if ($dialog.Current.Name -cne 'Open File - Security Warning') { return $null }
+    $children = $dialog.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $filename = [IO.Path]::GetFileName($Path)
+    $labels = @($Path, $filename, "Name: $Path", "Name: $filename")
+    $named = @($children | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Text -and $_.Current.Name -cin $labels })
+    if ($named.Count -lt 1) { return $null }
+    return $children
+}
+
+function Find-FixtureButton([IntPtr]$Window, [string]$Path, [string]$ButtonName, [string]$ButtonID) {
+    $children = Get-FixtureDialog $Window $Path
+    if ($null -eq $children) { return $null }
+    $buttons = @($children | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+            $_.Current.Name -ceq $ButtonName -and $_.Current.AutomationId -ceq $ButtonID -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen })
+    if ($buttons.Count -ne 1) { return $null }
+    $invoke = $null
+    if (!$buttons[0].TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) { return $null }
+    return $invoke
+}
+
+function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
+    $scratch = New-GridGrindScratch
+    $name = 'GridGrind-probe-' + [Guid]::NewGuid().ToString('N') + '.exe'
+    $candidate = Join-Path $scratch $name
+    $marker = Join-Path $scratch 'launched.witness'
+    $report = [ordered]@{
+        intent = $(if ($Accept) { 'accept' } else { 'decline' })
+        outcome = 'UNESTABLISHED'
+        helperSHA256 = $Digest
+        zoneSHA256 = $null
+        collisionPreserved = $false
+        exactFileAndZonePreserved = $false
+        policy = $null
+        observedScopedDialog = $false
+        button = $null
+        nativePrompt = $null
+        shellLaunch = $null
+        shellObservedScopedPrompt = $false
+        launched = $false
+        helperExit = $null
+    }
+    $process = $null
+    $launchProcess = $null
+    $file = $null
+    $zone = $null
+    $id = $null
+    try {
+        [IO.File]::Copy($Source, $candidate, $false)
+        try { [IO.File]::Copy($Source, $candidate, $false) }
+        catch [IO.IOException] { $report.collisionPreserved = $true }
+        if (!$report.collisionPreserved) { throw 'Fixture publication replaced an occupied path.' }
+        Assert-GridGrindDownload $candidate ([IO.FileInfo]::new($Source)).Length $Digest
+        if ((Get-AuthenticodeSignature -LiteralPath $candidate).Status -ne 'NotSigned') { throw 'Expected an unsigned fixture.' }
+
+        $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, $origin, $true, $false)
+        $report.policy = '0x{0:x8}' -f $policy
+        if ($policy -ne 1) {
+            $report.outcome = $(if ($policy -eq 0) { 'POLICY_DID_NOT_REQUEST_PROMPT' } else { 'POLICY_REFUSED' })
+            return $report
+        }
+        $file = [IO.File]::Open($candidate, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        $zone = [GridGrindAttachmentProbe]::OpenZone($candidate)
+        $id = [GridGrindAttachmentProbe]::FileIdentity($file.SafeFileHandle)
+        $report.zoneSHA256 = StreamHash $zone
+        if ($file.Length -ne ([IO.FileInfo]::new($Source)).Length -or (StreamHash $file) -ne $Digest -or $zone.Length -eq 0 -or
+                [GridGrindAttachmentProbe]::FileIdentity($zone.SafeFileHandle) -ne $id -or (Test-Path -LiteralPath $marker)) {
+            throw 'Fixture, zone or absent launch witness did not verify.'
+        }
+
+        $readyFile = Join-Path $scratch 'ready.json'
+        $outcomeFile = Join-Path $scratch 'outcome.json'
+        $arguments = '-NoLogo -NoProfile -STA -File "{0}" -Child -Fixture "{1}" -Ready "{2}" -Outcome "{3}"' -f `
+            $PSCommandPath, $candidate, $readyFile, $outcomeFile
+        $process = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $arguments -NoNewWindow -PassThru
+        $null = $process.Handle
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $observed = $null
+        $buttonName, $buttonID = if ($Accept) { 'Run', '1' } else { 'Cancel', '2' }
+        while ($clock.Elapsed.TotalSeconds -lt 20 -and !$process.HasExited) {
+            $readyRecord = Read-Ready $readyFile
+            if ($null -ne $readyRecord) {
+                if ($readyRecord.process -ne $process.Id -or $readyRecord.owner -eq 0) { throw 'The ready record did not identify this fixture process.' }
+                $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($process.Id, [IntPtr][long]$readyRecord.owner))
+                if ($windows.Count -gt 1) { throw 'Multiple fixture-owned security dialog candidates.' }
+                if ($windows.Count -eq 1) {
+                    $report.observedScopedDialog = $true
+                    $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID
+                    if ($null -ne $observed) { break }
+                }
+            }
+            Start-Sleep -Milliseconds 150
+        }
+        if ($null -eq $observed -or $process.HasExited) {
+            $report.nativePrompt = Read-Ready $outcomeFile
+            $report.outcome = 'UI_SCOPE_NOT_ESTABLISHED'
+            return $report
+        }
+        # A UI Automation failure is deliberately fatal for this trial. There
+        # is no key, mouse, dialog-class fallback, or repeated action.
+        $observed.Invoke()
+        $report.button = $buttonName
+        if (!$process.WaitForExit(8000)) {
+            $report.outcome = 'PROMPT_DID_NOT_RETURN'
+            return $report
+        }
+        $answered = Read-Ready $outcomeFile
+        $report.nativePrompt = $answered
+        if ($null -eq $answered -or $answered.policy -ne '0x00000001') {
+            $report.outcome = 'UNVERIFIED_PROMPT_RESULT'
+            return $report
+        }
+        if (!$Accept) {
+            if ($answered.action -eq 0 -and $answered.prompt -in '0x00000000', '0x800704c7' -and !(Test-Path -LiteralPath $marker)) {
+                $report.outcome = 'VERIFIED_DECLINE'
+            } else { $report.outcome = 'DECLINE_NOT_CONFIRMED' }
+            return $report
+        }
+        if ($answered.action -ne 2 -or $answered.prompt -ne '0x00000000' -or (Test-Path -LiteralPath $marker) -or
+                (StreamHash $file) -ne $Digest -or (StreamHash $zone) -ne $report.zoneSHA256) {
+            $report.outcome = 'ACCEPT_NOT_CONFIRMED'
+            return $report
+        }
+        # A separate worker uses the normal Windows Shell. If this introduces
+        # another prompt, no automation acts on it and the trial is bounded.
+        $launchFile = Join-Path $scratch 'launch.json'
+        $launchReady = Join-Path $scratch 'shell-ready.json'
+        $launchArguments = '-NoLogo -NoProfile -STA -File "{0}" -Child -Launch -Fixture "{1}" -Ready "{2}" -Outcome "{3}"' -f `
+            $PSCommandPath, $candidate, $launchReady, $launchFile
+        $launchProcess = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $launchArguments -NoNewWindow -PassThru
+        $null = $launchProcess.Handle
+        $clock.Restart()
+        while ($clock.Elapsed.TotalSeconds -lt 8 -and !$launchProcess.HasExited) {
+            $readyRecord = Read-Ready $launchReady
+            if ($null -ne $readyRecord -and $readyRecord.process -eq $launchProcess.Id -and $readyRecord.owner -ne 0) {
+                $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($launchProcess.Id, [IntPtr][long]$readyRecord.owner))
+                if ($windows.Count -eq 1 -and $null -ne (Get-FixtureDialog $windows[0] $candidate)) {
+                    $report.shellObservedScopedPrompt = $true
+                    break
+                }
+            }
+            Start-Sleep -Milliseconds 150
+        }
+        if (!$launchProcess.HasExited) {
+            $report.outcome = if ($report.shellObservedScopedPrompt) { 'VERIFIED_ACCEPT_SECOND_SHELL_PROMPT_NO_ACTION' }
+                              else { 'VERIFIED_ACCEPT_SHELL_DID_NOT_RETURN' }
+            return $report
+        }
+        $report.shellLaunch = Read-Ready $launchFile
+        $report.outcome = 'VERIFIED_ACCEPT_LAUNCH_UNVERIFIED'
+        if ($null -ne $report.shellLaunch -and $report.shellLaunch.status -eq 'EXITED') {
+            $report.helperExit = $report.shellLaunch.exit
+        }
+        $report.launched = (Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker) -ceq "GridGrind attachment fixture ran`n"
+        if ($report.launched -and $report.helperExit -eq 37) { $report.outcome = 'VERIFIED_ACCEPT_AND_LAUNCH' }
+        return $report
+    } catch {
+        $report.error = $_.Exception.Message
+        return $report
+    } finally {
+        foreach ($worker in @($process, $launchProcess)) {
+            if ($null -eq $worker) { continue }
+            try { if (!$worker.HasExited) { $worker.Kill(); $null = $worker.WaitForExit(5000) } }
+            finally { $worker.Dispose() }
+        }
+        if ($null -ne $file -and $null -ne $zone -and $null -ne $id) {
+            $report.exactFileAndZonePreserved = (StreamHash $file) -ceq $Digest -and
+                (StreamHash $zone) -ceq $report.zoneSHA256 -and [GridGrindAttachmentProbe]::FileIdentity($file.SafeFileHandle) -ceq $id -and
+                [GridGrindAttachmentProbe]::FileIdentity($zone.SafeFileHandle) -ceq $id
+        }
+        if ($null -ne $zone) { $zone.Dispose() }
+        if ($null -ne $file) { $file.Dispose() }
+        Remove-Item -LiteralPath $scratch -Recurse -Force
+    }
+}
+
+$machines = [GridGrind.Bootstrap.Windows]::MachineIds()
+if ((Get-GridGrindTarget ($machines[1])) -ne $ExpectedTarget -or $PSVersionTable.PSVersion.Major -ne 5) {
+    throw 'The probe requires matching Windows PowerShell 5.1 and Windows target.'
+}
+$os = Get-CimInstance Win32_OperatingSystem
+$session = (Get-Process -Id $PID).SessionId
+$desktop = [GridGrindAttachmentProbe]::InputDesktopError()
+$explorer = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)
+$report = [ordered]@{
+    os = $os.Caption; build = $os.BuildNumber; nativeTarget = $ExpectedTarget
+    powerShell = $PSVersionTable.PSVersion.ToString(); session = $session
+    userInteractive = [Environment]::UserInteractive; explorerInSession = $explorer.Count -gt 0
+    inputDesktopError = $desktop; effectiveScriptPolicy = (Get-ExecutionPolicy).ToString()
+    scope = 'Hosted session, locally built unsigned fixture, synthetic HTTPS acquisition origin'
+    trials = @()
+}
+if ($report.userInteractive -and $report.explorerInSession -and $desktop -eq 0) {
+    $digest = (Get-FileHash -LiteralPath $Fixture -Algorithm SHA256).Hash.ToLowerInvariant()
+    $decline = Invoke-PromptProbe $false $Fixture $digest
+    $report.trials += $decline
+    if ($decline.outcome -eq 'VERIFIED_DECLINE' -and $decline.exactFileAndZonePreserved) {
+        $report.trials += Invoke-PromptProbe $true $Fixture $digest
+    }
+} else { $report.blocker = 'No verified hosted interactive desktop.' }
+Write-ProbeJson $Evidence $report
+ConvertTo-Json $report -Depth 6
