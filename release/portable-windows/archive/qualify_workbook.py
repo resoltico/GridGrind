@@ -1,4 +1,4 @@
-"""Exercise a real workbook through a sealed, installed Windows package on a hosted lane."""
+"""Compare installed and direct workbook execution on a native Windows runner."""
 
 from hashlib import file_digest
 import json
@@ -92,7 +92,8 @@ def main():
                        check=True, timeout=120)
         subprocess.run(['go', 'test', '-count=1', '-v', '-run', '^TestSealedWorkbook$', '.'], check=True, timeout=120,
                        env={**os.environ, 'GRIDGRIND_QUALIFIED_INSTALLER': str(installer),
-                            'GRIDGRIND_QUALIFIED_ARCHIVE': str(packaged)})
+                            'GRIDGRIND_QUALIFIED_ARCHIVE': str(packaged),
+                            'GRIDGRIND_QUALIFIED_PACKAGE': str(package)})
 
 
 if __name__ == '__main__':
