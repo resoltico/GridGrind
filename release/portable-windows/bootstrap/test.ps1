@@ -26,6 +26,10 @@ Assert-Refused { Get-GridGrindTarget 0x014c } 'requires Windows on x64 or ARM64'
 Assert-Refused { Assert-GridGrindHttps 'http://example.test/downgrade' } 'requires HTTPS'
 Assert-Refused { Assert-GridGrindHttps 'https://user@example.test/credentials' } 'requires HTTPS'
 Assert-GridGrindHttps 'https://example.test/asset'
+if ((Join-GridGrindArguments @('install', 'C:\directory name\', '')) -cne '"install" "C:\directory name\\" ""') {
+    throw 'Windows installer argument framing changed spaces, trailing backslashes or empty arguments.'
+}
+Assert-Refused { Join-GridGrindArguments @('invalid"argument') } 'Invalid installer argument'
 
 if ($ExpectedTarget) {
     if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -lt 1) {
@@ -59,6 +63,10 @@ if ($ExpectedTarget) {
             $length = ([IO.FileInfo]::new($candidate)).Length
             $signature = (Get-AuthenticodeSignature -LiteralPath $candidate).Status.ToString()
             if ($signature -ne 'NotSigned') { throw 'The Windows attachment policy witness must be unsigned.' }
+            if ((Invoke-GridGrindHelper $candidate @('-help')) -ne 0 -or
+                    (Invoke-GridGrindHelper $candidate @('-unrecognized-test-flag')) -ne 1) {
+                throw 'The native Windows Shell path did not preserve the helper exit status.'
+            }
             $os = Get-CimInstance Win32_OperatingSystem
             $record = [ordered]@{
                 os = $os.Caption
@@ -77,7 +85,7 @@ if ($ExpectedTarget) {
             }
             try {
                 $origin = 'https://github.com/resoltico/GridGrind/releases/'
-                $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, $origin, $true, $false)
+                $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, $origin, $true)
                 Assert-GridGrindDownload $candidate $length $digest
                 $record.attachmentPolicy = '0x{0:x8}' -f $policy
                 $record.zoneIdentifier = $null -ne (Get-Item -LiteralPath $candidate -Stream Zone.Identifier -ErrorAction SilentlyContinue)
@@ -85,8 +93,7 @@ if ($ExpectedTarget) {
                     $record.disposition = 'PROMPT_REQUIRES_INTERACTIVE_DESKTOP'
                 } elseif ($policy -eq 0) {
                     $record.disposition = 'LAUNCH_REFUSED'
-                    $null = & $candidate '-help'
-                    $record.helperExit = $LASTEXITCODE
+                    $record.helperExit = Invoke-GridGrindHelper $candidate @('-help')
                     if ($LASTEXITCODE -eq 0) { $record.disposition = 'HELP_EXECUTED' }
                 }
             } catch {
@@ -124,6 +131,10 @@ try {
     function Complete-GridGrindAttachment($Asset, [string]$Path, [bool]$Executable) {
         if ($Executable -and $script:changeAfterVerification) { [IO.File]::AppendAllText($Path, '# Changed') }
         Assert-GridGrindDownload $Path $Asset.Bytes $Asset.Sha256
+    }
+    function Invoke-GridGrindHelper([string]$Path, [string[]]$Arguments) {
+        & $Path @Arguments
+        return $LASTEXITCODE
     }
     function New-Trial([string]$Name) {
         $script:requested = @()

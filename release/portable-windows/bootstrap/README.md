@@ -23,7 +23,8 @@ evidence. The generated online route assumes those pinned assets have been publi
 The script selects the native machine reported by `IsWow64Process2`, including from an
 emulated x64 process on ARM64. It downloads into a protected NTFS directory with a strict byte
 limit and checks SHA-256 before applying Windows Attachment Services. The script rechecks the
-saved file after attachment checks and runs that same file. A policy refusal stops acquisition.
+saved file after attachment checks and asks the Windows Shell to run that same file with its own
+zone checks enabled. A policy refusal stops acquisition.
 
 The hosted rehearsal checks a bounded HTTPS download of a pinned small file, synthetic transfer
 failures, native architecture, private NTFS staging, and the hosted attachment policy response
