@@ -27,6 +27,9 @@
 # Malformed intake fixtures retain exact bytes, including invalid UTF-8 and whitespace.
 /cli/src/test/resources/golden/problems/*.bin binary
 
+# Preserve the upstream diff's exact whitespace and bytes for corresponding source.
+/release/portable-windows/openjdk-source.patch -text whitespace=-blank-at-eol,-blank-at-eof
+
 # Repository-owned agent instructions stay in Git history but do not ship in source archives.
 /AGENTS.md   export-ignore
 /.codex      export-ignore

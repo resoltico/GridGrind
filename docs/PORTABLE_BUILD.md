@@ -90,13 +90,16 @@ member names, CRCs, archive boundaries, and PE architecture of the launcher and 
 It is a package transport check. The release join still requires native installer, workbook,
 vendor source and desktop policy evidence. The hosted probe workflow checks the transport and
 Win32 primitives on Windows Server x64 and Windows 11 ARM64. Windows 11 x64 desktop policy
-still requires workstation evidence.
+still requires evidence from a clean licensed Windows 11 25H2 desktop workstation or VM.
 
 The [source-built OpenJDK rehearsal](../.github/workflows/windows-openjdk-rehearsal.yml)
-builds the pinned public OpenJDK source separately for x64 and ARM64. Each runner verifies the
-private runtime, preserves its matching notices, and exercises the installer with those exact
-runtime files and the retained JAR. The self-built JRE, Windows ZIP, and installer remain on the
-runner. The workflow records the selected Microsoft runtime DLL inputs and signature results.
+builds the pinned OpenJDK 27.0.1.1 source with the [27u jlink backport](https://bugs.openjdk.org/browse/JDK-8394306)
+separately for x64 and ARM64. Each runner records the modified upstream revision and the patch
+SHA-256, preserves the patch and matching notices, and exercises the installer with the verified JRE
+and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner. The workflow
+records the selected Microsoft runtime DLL inputs and signature results.
+Each architecture links the JRE a second time from the same built JMODs and checks that
+the module image SHA-256 agrees before packaging.
 Release qualification still requires repeatable toolchain inputs, corresponding-source materials,
 and confirmation of redistribution rights for the carried Microsoft DLLs.
 

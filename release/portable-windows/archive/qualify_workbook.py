@@ -16,7 +16,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
 from portable_pair import verify_pair
-from portable_windows import RuntimeInput, build, pack
+from portable_windows import SOURCE_PATCH, RuntimeInput, build, pack
 
 
 LIBERICA_TAG = '27.0.1.1+5'
@@ -63,17 +63,19 @@ def measure_openjdk_runtime(build_root):
     source = build_root / 'source'
     runtime = build_root / 'runtime'
     expected = (build_root / 'expected-source').read_text(encoding='ascii').strip()
-    inventory = runtime_inventory(runtime)
-    if (re.fullmatch(r'\.:git:[0-9a-f]{40}', expected) is None
-            or (source / '.src-rev').read_text(encoding='ascii').strip() != expected
+    source_revision = re.fullmatch(r'\.:git:([0-9a-f]{40})\+', expected)
+    if (source_revision is None or (source / '.src-rev').read_text(encoding='ascii').strip() != expected
             or f'SOURCE="{expected}"' not in (runtime / 'release').read_text(encoding='utf-8').splitlines()):
         raise ValueError('The runner-local OpenJDK runtime must identify its verified source checkout')
     for name in ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION'):
         if (runtime / 'legal' / 'java.base' / name).read_bytes() != (source / name).read_bytes():
             raise ValueError(f'The runtime notice differs from the verified OpenJDK source: {name}')
+    inventory = runtime_inventory(runtime)
     inventory_sha = hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-    print(f'OpenJDK qualification runtime {expected} inventory SHA-256 {inventory_sha}', flush=True)
-    return RuntimeInput(runtime, expected.removeprefix('.:git:'), inventory_sha)
+    patch_sha = sha256(SOURCE_PATCH)
+    print(f'OpenJDK qualification runtime {expected}, source patch SHA-256 {patch_sha}, '
+          f'inventory SHA-256 {inventory_sha}', flush=True)
+    return RuntimeInput(runtime, source_revision.group(1), patch_sha, inventory_sha)
 
 
 def openjdk_package(root, build_root, target, version, jar, jar_sha):
