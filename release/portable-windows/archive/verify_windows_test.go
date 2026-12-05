@@ -306,6 +306,9 @@ func TestSealedWorkbook(t *testing.T) {
 	}
 	t.Logf("Installed and direct Java agreed on %d workbook outcomes and %d saved XML parts.",
 		len(installedProof.observations), len(installedProof.parts))
+	t.Run("response-file-transport", func(t *testing.T) {
+		qualifyResponseFiles(t, launcher)
+	})
 	output, err = exec.Command(installer, "uninstall", "-install-dir", directory).CombinedOutput()
 	if err != nil {
 		t.Fatalf("uninstalling the installed Windows workbook application: %v\n%s", err, output)
@@ -316,6 +319,98 @@ func TestSealedWorkbook(t *testing.T) {
 	if got := workbookDigest(t, filepath.Join(workspace, "output", "native.xlsx")); got != installedProof.digest {
 		t.Fatal("uninstall changed the caller's workbook")
 	}
+}
+
+func qualifyResponseFiles(t *testing.T, launcher string) {
+	t.Helper()
+	workspace := t.TempDir()
+	response := filepath.Join(workspace, "response.json")
+	workbook := filepath.Join(workspace, "published.xlsx")
+	const competitor = "caller-owned response"
+	request := `{"protocolVersion":1,"source":{"type":"NEW"},
+"persistence":{"type":"SAVE_AS","path":"published.xlsx","ifExists":"REJECT"},
+"steps":[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Reserved"},"action":{"type":"ENSURE_SHEET"}}]}`
+	grant := fmt.Sprintf(`{"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET"],
+"targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"SAVE_AS","path":%q,"ifExists":"REJECT"},
+"allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, workbook)
+	for name, data := range map[string]string{"request.json": request, "grant.json": grant, "response.json": competitor} {
+		if err := os.WriteFile(filepath.Join(workspace, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invoke := func(wantExit int, arguments ...string) ([]byte, []byte) {
+		t.Helper()
+		command := exec.Command(launcher, arguments...)
+		command.Dir = workspace
+		var stderr bytes.Buffer
+		command.Stderr = &stderr
+		stdout, err := command.Output()
+		exit := 0
+		if err != nil {
+			var status *exec.ExitError
+			if !errors.As(err, &status) {
+				t.Fatal(err)
+			}
+			exit = status.ExitCode()
+		}
+		if exit != wantExit {
+			t.Fatalf("%v exited %d, want %d\n%s\n%s", arguments, exit, wantExit, stdout, stderr.Bytes())
+		}
+		return stdout, stderr.Bytes()
+	}
+	assertNotice := func(stderr []byte, reason, destination string) {
+		t.Helper()
+		var notice struct{ Reason, WroteTo, ResponsePath string }
+		if err := json.Unmarshal(stderr, &notice); err != nil || notice.Reason != reason ||
+			notice.WroteTo != destination || notice.ResponsePath != response {
+			t.Fatalf("unexpected response transport notice: %s (%v)", stderr, err)
+		}
+	}
+	assertCompetitor := func() {
+		t.Helper()
+		if data, err := os.ReadFile(response); err != nil || string(data) != competitor {
+			t.Fatalf("caller response changed: %q, %v", data, err)
+		}
+	}
+	run := []string{"run", "--request", "request.json", "--grant", "grant.json", "--response", "response.json"}
+	stdout, stderr := invoke(1, run...)
+	if len(stdout) != 0 {
+		t.Fatalf("occupied response produced a primary payload: %s", stdout)
+	}
+	assertNotice(stderr, "RESPONSE_PATH_EXISTS", "NOT_DELIVERED")
+	assertCompetitor()
+	if _, err := os.Lstat(workbook); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("response occupation did not prevent workbook publication: %v", err)
+	}
+
+	version := []string{"version", "--format", "structured"}
+	baseline, _ := invoke(0, version...)
+	stdout, stderr = invoke(1, append(version, "--response", "response.json")...)
+	if !json.Valid(baseline) || !bytes.Equal(stdout, baseline) {
+		t.Fatalf("stdout fallback differed from the structured version: %s, want %s", stdout, baseline)
+	}
+	assertNotice(stderr, "RESPONSE_WRITE_FAILED", "STDOUT")
+	assertCompetitor()
+
+	if err := os.Remove(response); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _ = invoke(0, run...)
+	if len(stdout) != 0 {
+		t.Fatalf("reserved response also emitted primary stdout: %s", stdout)
+	}
+	data, err := os.ReadFile(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Status      string
+		Persistence struct{ Publication struct{ Status string } }
+	}
+	if err := json.Unmarshal(data, &result); err != nil || result.Status != "SUCCEEDED" || result.Persistence.Publication.Status != "PUBLISHED" {
+		t.Fatalf("reserved response does not report successful publication: %s (%v)", data, err)
+	}
+	workbookParts(t, workbook)
 }
 
 type workbookObservation struct {
