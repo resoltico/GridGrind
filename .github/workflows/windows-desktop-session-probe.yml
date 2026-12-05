@@ -1,0 +1,48 @@
+name: Windows desktop session feasibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/windows-desktop-session-probe.yml']
+
+permissions: {}
+
+jobs:
+  session:
+    name: Check the hosted desktop session on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - shell: powershell
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class DesktopProbe {
+              [DllImport("user32.dll", SetLastError = true)]
+              private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+              [DllImport("user32.dll", SetLastError = true)]
+              private static extern bool CloseDesktop(IntPtr desktop);
+              public static int Check() {
+                  IntPtr desktop = OpenInputDesktop(0, false, 1);
+                  if (desktop == IntPtr.Zero) return Marshal.GetLastWin32Error();
+                  CloseDesktop(desktop);
+                  return 0;
+              }
+          }
+          '@
+          $os = Get-CimInstance Win32_OperatingSystem
+          $session = (Get-Process -Id $PID).SessionId
+          $shells = @(Get-Process -Name explorer -ErrorAction SilentlyContinue)
+          [ordered]@{
+              os = $os.Caption
+              build = $os.BuildNumber
+              sessionId = $session
+              userInteractive = [Environment]::UserInteractive
+              explorerInRunnerSession = @($shells | Where-Object SessionId -eq $session).Count -gt 0
+              inputDesktopError = [DesktopProbe]::Check()
+          } | ConvertTo-Json
