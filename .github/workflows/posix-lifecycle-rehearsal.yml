@@ -150,7 +150,7 @@ jobs:
           set -euo pipefail
           docker pull "$FIXTURE_IMAGE"
           docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
-          python3 -B scripts/rehearse_linux_lifecycle.py --jar-stage "$RUNNER_TEMP/lifecycle-jar" \
+          python3 -B scripts/prepare_linux_target.py --jar-stage "$RUNNER_TEMP/lifecycle-jar" \
             --jar-sha256 "$JAR_SHA256" --source-commit "$SOURCE_COMMIT" --target "$GRIDGRIND_TARGET" \
             --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-lifecycle"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

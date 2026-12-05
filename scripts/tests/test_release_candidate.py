@@ -168,7 +168,9 @@ class CandidateContractTest(unittest.TestCase):
             with self.assertRaisesRegex(c.CandidateError, 'macOS 15 baseline'):
                 macos.bind(root, stage, products, proof, linux_service, retained)
             (proof/'identity.json').unlink()
-            c.write_json(proof/'identity.json', {'os':'ProductVersion: 15.7', 'candidate':receipt})
+            host = {'system':'macOS', 'release':'15.7', 'build':'24G', 'machine':'arm64', 'process':'arm64',
+                    'filesystem':'apfs', 'native':True}
+            c.write_json(proof/'identity.json', {'os':'ProductVersion: 15.7', 'candidate':receipt, 'host':host})
             with self.assertRaisesRegex(ValueError, 'Missing exact installer lifecycle evidence'):
                 macos.bind(root, stage, products, proof, linux_service, retained)
             lifecycle = macos.lifecycle
@@ -186,6 +188,17 @@ class CandidateContractTest(unittest.TestCase):
             self.assertEqual(retained, c.read_json(root/'evidence/portable-macos/retained-jar-service.json'))
             self.assertFalse((root/(c.LINUX_STAGE+'.json')).exists())
             self.assertIn('install-gridgrind-macos-arm64.sh', (root/'assets/SHA256SUMS').read_text())
+            output = base/'macos-role'
+            macos.retain_native_role(output, products, proof, retained)
+            qualification = c.read_json(output/'qualification.json')
+            self.assertEqual(qualification['stage'], retained['stage'])
+            names, controls = macos.macos_evidence.verify_role(output, qualification, receipt)
+            self.assertEqual(len(controls), 17)
+            self.assertIn('evidence/macos/lifecycle/lifecycle.json', names)
+            with self.assertRaisesRegex(c.CandidateError, 'different host'):
+                macos.macos_evidence.verify_role(output, {**qualification, 'host':{**host, 'build':'24H'}}, receipt)
+            with self.assertRaisesRegex(c.CandidateError, 'independently verified package'):
+                macos.macos_evidence.verify_role(output, qualification, {**receipt, 'archive':'different'})
 
     def test_identity_rejects_bool_ids_other_workflow_and_control_commit(self):
         for key,value in [('runId',True),('workflowPath','.github/workflows/ci.yml'),('workflowCommit','9'*40),('epoch',False)]:
