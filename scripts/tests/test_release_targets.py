@@ -11,6 +11,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -18,6 +19,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release_oci as oci
 import release_targets as join
+from prepare_linux_target import release_input
 from portable_archive import make_archive
 from portable_pair import verify_pair
 from portable_targets import TARGETS, asset_names, target_job, target_role
@@ -334,6 +336,29 @@ class JoinTest(unittest.TestCase):
                     self.fetch_jar()
                 self.assertEqual(self.api.downloaded, [])
                 self.assertFalse((self.work / 'native-jar').exists())
+
+    def test_linux_producer_binds_the_fetched_stage_and_jar_version(self):
+        stage = self.work / 'fetched'
+        stage.mkdir()
+        jar = stage / 'gridgrind.jar'
+        with zipfile.ZipFile(jar, 'w') as package:
+            package.writestr('META-INF/MANIFEST.MF', 'Implementation-Version: 0.80.0\n')
+        reference = self.references[join.JAR_ROLE]
+        retained = {'identity': IDENTITY, 'linuxStage': self.references[join.LINUX_STAGE],
+                    'linuxManifestSha256': 'sha256:' + 'd' * 64, 'jar': self.record(jar)}
+        self.write(stage / 'retained-jar.json', {'formatVersion': 2, **retained})
+        fetch_record = self.work / 'fetch.json'
+        self.write(fetch_record, {**retained, 'stage': reference})
+        args = SimpleNamespace(jar_stage=stage, release_input=fetch_record)
+        self.assertEqual((jar, sha_file(jar), IDENTITY, reference), release_input(args))
+        self.write(fetch_record, {**retained, 'stage': reference, 'linuxManifestSha256': 'sha256:' + 'e' * 64})
+        with self.assertRaisesRegex(CandidateError, 'differs from the downloaded retained JAR stage'):
+            release_input(args)
+        wrong_release = {**retained, 'identity': {**IDENTITY, 'version': '0.81.0'}}
+        self.write(stage / 'retained-jar.json', {'formatVersion': 2, **wrong_release})
+        self.write(fetch_record, {**wrong_release, 'stage': reference})
+        with self.assertRaisesRegex(CandidateError, 'retained JAR has another release version'):
+            release_input(args)
 
     def test_native_fetch_refuses_other_service_roles_or_digests_before_download(self):
         jar_ref = self.references[join.JAR_ROLE]

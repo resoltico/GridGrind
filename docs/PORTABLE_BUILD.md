@@ -55,13 +55,18 @@ With a native ARM64 Docker engine and the existing `ubuntu:26.04` image, run `sh
 
 The preparation workflow uploads the Linux delivery before making a small retained-JAR artifact. The small artifact records the Linux delivery's service ID, digest, and manifest hash. [The target role preflight](../scripts/release_targets.py) checks both downloaded roles and all five native roles against the protected-main source and job attempt. It checks the original launcher JARs, source and OCI evidence, and native package and installer witnesses. The preflight shares the bootstrap's POSIX package and installer verifier. Windows roles remain gated on strict ZIP validation and installer-to-archive binding.
 
+Each Linux preparation job authenticates that small artifact, builds the target package and helper,
+and uploads the exact bytes with its native installed-versus-direct workbook evidence. Lifecycle
+observations have their own artifact. The [Linux target preparer](../scripts/prepare_linux_target.py)
+also runs in checkout rehearsal mode. Complete native acceptance remains necessary for the join.
+
 [The Linux workbook control](../scripts/qualify_linux_workbooks.py) produces structured installed and direct observations on a native Linux Docker engine. Supply a local Ubuntu 26.04 fixture image with DejaVu fonts and the Temurin test compiler through `--image`. The compiler builds the embedding probe. Both evaluation routes execute with the installed private JVM. The provider case uses the public Java embedding API, with a separate process and class path for each JAR source.
 
 To replay a run that used the retained runtime OCI image, verify the saved archive checksum against the delivery inventory and restore it with `docker image load --input /path/to/runtime.oci.tar`. Pass the recorded OCI index digest to `--image`. Keep that digest alongside the archive checksum and native qualification logs so a Docker cache reset still allows an exact replay.
 
 For each invocation the runner records the live Java executable, JVM properties, runtime library load, process ID and strict options. The verifier matches these to the qualified archive and installed runtime path. It checks recipe files and the occupied-target marker, workbook parts and font preview, the signature on the decrypted copy of the exact encrypted workbook, and provider realm isolation and reclamation. [The strict JVM control](../scripts/tests/qualify_strict_jvm.py) exercises override traces and independent native-access and final-field probes. These controls cover part of A9. Complete native acceptance evidence is required for qualification.
 
-Use `release_targets.py verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted native producers, independent hosted QA, and a five-target publisher remain outstanding.
+Use `release_targets.py verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted macOS and Windows role producers, independent hosted QA, and a five-target publisher remain outstanding.
 
 ## Windows feasibility probes
 
