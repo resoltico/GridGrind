@@ -12,6 +12,7 @@ import zipfile
 
 from portable_archive import MAX_BYTES
 from portable_bootstrap import SYSTEMS, format_bootstrap
+import portable_macos_evidence as macos_evidence
 from portable_pair import verify_pair
 from portable_workbook_evidence import verify_workbooks
 import portable_windows_bootstrap as windows_bootstrap
@@ -89,12 +90,15 @@ def inspect_target(payload, target, ident, stage, jar, jar_sha, vendor_dir):
     image = verify_asset(proof['archive'], payload, archive)
     helper = verify_asset(proof['installer'], payload, installer)
     actual = {row['path'] for row in inventory(payload)}
-    names, controls = verify_workbooks(payload, proof)
+    with tempfile.TemporaryDirectory(prefix='gridgrind-target-package-') as scratch:
+        reconstructed = verify_pair(target, ident['version'], image, proof['archive']['sha256'][7:],
+                                    helper, jar, jar_sha[7:], vendor_dir, Path(scratch))
+    if target == 'macos-arm64':
+        names, controls = macos_evidence.verify_role(payload, proof, reconstructed)
+    else:
+        names, controls = verify_workbooks(payload, proof)
     require(actual == names | {RECEIPT, archive, installer},
             f'Unexpected or missing target payload files: {target}')
-    with tempfile.TemporaryDirectory(prefix='gridgrind-target-package-') as scratch:
-        verify_pair(target, ident['version'], image, proof['archive']['sha256'][7:], helper, jar, jar_sha[7:],
-                    vendor_dir, Path(scratch))
     return {'receiptSha256': sha_file(payload / RECEIPT), 'archive': proof['archive'],
             'installer': proof['installer'], 'workbookComparisons': controls}
 

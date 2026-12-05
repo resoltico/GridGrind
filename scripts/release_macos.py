@@ -4,13 +4,13 @@ import argparse
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import subprocess
 import sys
 
 import portable_archive as archives
 import portable_macos as portable
+import portable_macos_evidence as macos_evidence
 import qualify_macos_lifecycle as lifecycle
 from release_candidate import (Github, LINUX_STAGE, PORTABLE_RECEIPT, PORTABLE_SUITE, candidate,
                                canonical, inventory, load_delivery, portable_asset_names, read_json,
@@ -18,7 +18,7 @@ from release_candidate import (Github, LINUX_STAGE, PORTABLE_RECEIPT, PORTABLE_S
 from release_delivery import begin
 from release_pair import download_role
 from release_sources import git, source_projection, working_input_hashes
-from release_targets import fetch_retained_jar
+from release_targets import RECEIPT, fetch_retained_jar, verify_host
 
 
 def fetch_portable_runtime(work):
@@ -63,22 +63,7 @@ def bind(delivery, stage, products, proof, service, retained):
     version = stage['identity']['version']
     assets = delivery/'assets'
     evidence = delivery/'evidence'
-    platform_receipt = read_json(products/'portable-candidate.json')
-    reference, installed, extracted = (read_json(proof/(name+'.json'))
-                                       for name in ('full-jdk','installed','extracted'))
-    require(len(reference) == 17 and reference == installed == extracted, 'Portable comparison evidence differs')
-    controls = (proof/'installer-controls.log').read_text()
-    count = re.search(r'Ran ([1-9][0-9]*) tests', controls)
-    require(count and re.search(r'\nOK\s*\Z', controls) and 'test_journal_recovery_at_removal_boundaries' in controls,
-            'Missing passing native installer controls')
-    platform_identity = read_json(proof/'identity.json')
-    require(platform_identity['candidate'] == platform_receipt
-            and re.search(r'^ProductVersion:\s*15\.', platform_identity['os'], re.M),
-            'Portable evidence must qualify the exact assets on the macOS 15 baseline')
-    require(b'requires native access' in (proof/'native-denial.stdout').read_bytes(), 'Missing native denial witness')
-    require((proof / 'lifecycle/lifecycle.json').is_file(), 'Missing exact installer lifecycle evidence')
-    lifecycle.verify_evidence(read_json(proof / 'lifecycle/lifecycle.json'), platform_receipt['package'],
-                              sha_file(products / 'portable-candidate.json')[7:])
+    _, comparisons, count = macos_evidence.verify_observations(proof, products / macos_evidence.RECEIPT)
     for name in portable_asset_names(version):
         require(not (assets/name).exists(), 'Linux stage already contains portable assets')
         shutil.copyfile(products/name, assets/name)
@@ -91,7 +76,7 @@ def bind(delivery, stage, products, proof, service, retained):
                                            for p in sorted(assets.iterdir()) if p.name != 'SHA256SUMS'))
     (delivery/(LINUX_STAGE+'.json')).unlink()
     stage['role'] = 'delivery'
-    stage['checks']['suites'].append({'id':PORTABLE_SUITE, 'status':'PASS', 'tests':len(reference)+7+int(count[1]),
+    stage['checks']['suites'].append({'id':PORTABLE_SUITE, 'status':'PASS', 'tests':len(comparisons)+7+count,
                                     'failures':0, 'errors':0, 'skipped':0,
                                     'evidence':[PORTABLE_RECEIPT, 'evidence/portable-macos/identity.json',
                                                 'evidence/portable-macos/installed.json', 'evidence/portable-macos/installer-controls.log',
@@ -103,6 +88,27 @@ def bind(delivery, stage, products, proof, service, retained):
     stage['inventorySha256'] = sha_bytes(canonical(stage['inventory']))
     write_json(delivery/'candidate.json', stage)
     candidate(delivery)
+
+
+def retain_native_role(output, products, proof, retained):
+    observed, _, _ = macos_evidence.verify_observations(proof, products / macos_evidence.RECEIPT)
+    verify_host('macos-arm64', observed['host'])
+    output.mkdir(mode=0o700)
+    version = retained['identity']['version']
+    archive, installer = portable_asset_names(version)
+    for name in (archive, installer, macos_evidence.RECEIPT):
+        shutil.copyfile(products / name, output / name)
+    for name in macos_evidence.FILES:
+        destination = output / macos_evidence.FOLDER / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(proof / name, destination)
+    assets = {name: {'path': name, 'size': (output / name).stat().st_size, 'sha256': sha_file(output / name)}
+              for name in (archive, installer)}
+    write_json(output / RECEIPT, {
+        'formatVersion': 2, 'identity': retained['identity'], 'target': 'macos-arm64',
+        'stage': retained['stage'], 'jarSha256': retained['jar']['sha256'], 'host': observed['host'],
+        'archive': assets[archive], 'installer': assets[installer],
+    })
 
 
 def require_macos_baseline():
@@ -192,6 +198,7 @@ def main():
                                         'Browser quarantine is outside this qualified acquisition route.\n')
     require(not git('status', '--porcelain', '--untracked-files=all').strip(), 'Portable qualification changed source inputs')
     bind(delivery, stage, products, proof, service, retained)
+    retain_native_role(args.work / 'native-role', products, proof, retained)
 
 
 if __name__ == '__main__':
