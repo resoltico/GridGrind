@@ -106,6 +106,7 @@ function Get-FixtureDialog([IntPtr]$Window, [string]$Path, [ref]$Metadata) {
     $children = $dialog.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
     $filename = [IO.Path]::GetFileName($Path)
     $labels = @($Path, $filename, "Name: $Path", "Name: $filename")
+    $legacy = 'Windows.Automation.LegacyIAccessiblePattern' -as [type]
     foreach ($child in $children) {
         $type = $child.Current.ControlType
         if ($type -eq [Windows.Automation.ControlType]::Button) {
@@ -123,7 +124,7 @@ function Get-FixtureDialog([IntPtr]$Window, [string]$Path, [ref]$Metadata) {
             $fields.Value = $pattern.Current.Value
         }
         $pattern = $null
-        if ($child.TryGetCurrentPattern([Windows.Automation.LegacyIAccessiblePattern]::Pattern, [ref]$pattern)) {
+        if ($null -ne $legacy -and $child.TryGetCurrentPattern($legacy::Pattern, [ref]$pattern)) {
             $fields.LegacyValue = $pattern.Current.Value
         }
         foreach ($field in $fields.Keys) {
@@ -230,8 +231,8 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             if ($windows.Count -eq 1) {
                 $report.observedScopedDialog = $true
                 $details = $null
-                $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID ([ref]$details)
-                $report.dialogMetadata = $details
+                try { $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID ([ref]$details) }
+                finally { $report.dialogMetadata = $details }
                 if ($null -ne $observed) { break }
             }
             Start-Sleep -Milliseconds 150
