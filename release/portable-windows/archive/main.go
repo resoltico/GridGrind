@@ -40,11 +40,14 @@ func (i identity) valid() bool {
 }
 
 func withVerifiedFile(name string, pins identity, use func(*zip.Reader) error) error {
-	input, err := os.Open(name)
+	input, err := openArchiveSource(name)
 	if err != nil {
 		return err
 	}
 	defer input.Close()
+	if err := requireArchiveSourceStreams(input); err != nil {
+		return err
+	}
 	info, err := input.Stat()
 	if err != nil {
 		return err
@@ -69,6 +72,9 @@ func withVerifiedFile(name string, pins identity, use func(*zip.Reader) error) e
 	}
 	archive, err := inspectArchive(frozen, pins.Bytes, "gridgrind-"+pins.Version, pins.JarSHA, pins.machine())
 	if err != nil {
+		return err
+	}
+	if err := requireArchiveSourceStreams(input); err != nil {
 		return err
 	}
 	return use(archive)
