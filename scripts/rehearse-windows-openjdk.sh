@@ -11,12 +11,14 @@ case "${EXPECTED_ARCH:?}" in
         boot_sha256=2dd2d92c9374cd49a120fe9d916732840bf6bb9f0e0cc29794917a3c08b99c5f
         vs_component=Microsoft.VisualStudio.Component.VC.Tools.x86.x64
         compiler_arch=x64
+        openjdk_cpu=x86_64
         ;;
     ARM64)
         boot_url=https://github.com/adoptium/temurin26-binaries/releases/download/jdk-26%2B35-ea-beta/OpenJDK26U-jdk_aarch64_windows_hotspot_26_35-ea.zip
         boot_sha256=4892cd9714e222947de1a7415a696f43adf691560522dc5858c0a8af070912c0
         vs_component=Microsoft.VisualStudio.Component.VC.Tools.ARM64
         compiler_arch=arm64
+        openjdk_cpu=aarch64
         ;;
     *) printf 'Unsupported Windows runner architecture: %s\n' "$EXPECTED_ARCH" >&2; exit 1 ;;
 esac
@@ -76,16 +78,27 @@ printf '.:git:%s\n' "$source_commit" > "$work/expected-source"
 cp "$work/expected-source" .src-rev
 # Fix OpenJDK's build date to the upstream release date at midnight UTC.
 export SOURCE_DATE_EPOCH=1794873600
+# An x64 MSYS2 shell on Windows ARM64 can report x64 even on a native ARM64 runner.
+platform="$openjdk_cpu-pc-cygwin"
 if ! bash configure --with-conf-name=gridgrind \
+    --build="$platform" --openjdk-target="$platform" \
     --with-boot-jdk="$boot_dir" \
     --with-toolchain-version="$vs_year" --with-msvc-toolset-version=14.44 \
-    --with-version-build=4 --with-version-opt=gridgrind-rehearsal \
+    --without-version-pre --with-version-build=4 --with-version-opt=gridgrind-rehearsal \
     --with-native-debug-symbols=none --with-jobs=2 \
     --disable-warnings-as-errors; then
-    if [[ -f config.log ]]; then tail -n 100 config.log; fi
+    if [[ -f config.log ]]; then
+        grep -n -E -C 12 'checking whether the C compiler works|fatal error|LINK :' config.log || :
+    fi
     exit 1
 fi
 spec=build/gridgrind/spec.gmk
+for role in BUILD TARGET; do
+    if ! grep -Eq "^OPENJDK_${role}_CPU[[:space:]]*:=[[:space:]]*${openjdk_cpu}[[:space:]]*$" "$spec"; then
+        printf 'OpenJDK configure did not select the expected %s CPU %s.\n' "$role" "$openjdk_cpu" >&2
+        exit 1
+    fi
+done
 if ! grep -Eq '^CC_VERSION_NUMBER[[:space:]]*:=[[:space:]]*19[.]44([.]|$)' "$spec"; then
     printf '%s\n' 'OpenJDK configure did not select the expected MSVC 14.44 toolset.' >&2
     exit 1
