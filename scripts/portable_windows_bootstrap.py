@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from portable_archive import MAX_BYTES, ROOT, SHA, VERSION, freeze_input, require
 from portable_targets import asset_names
@@ -64,25 +64,37 @@ def verified_assets(version, assets, work, checksums):
     return result
 
 
-def render(version, assets, inventory_digest, *, paste=False, uninstall=False):
+def render(version, assets, inventory_digest, *, paste=False, uninstall=False, rehearsal_url=None):
     require(SHA.fullmatch(inventory_digest), 'Expected the trusted lowercase SHA-256 of SHA256SUMS')
     validate_version(version)
     with tempfile.TemporaryDirectory(prefix='gridgrind-windows-bootstrap-') as scratch:
         work = Path(scratch)
         checksums = checksum_inventory(assets / 'SHA256SUMS', work, inventory_digest)
         verified = verified_assets(version, assets, work, checksums)
-    return format_bootstrap(version, verified, paste=paste, uninstall=uninstall)
+    return format_bootstrap(version, verified, paste=paste, uninstall=uninstall, rehearsal_url=rehearsal_url)
 
 
 def validate_version(version):
     require(len(version) <= 64 and VERSION.fullmatch(version), 'Expected a canonical release version')
 
 
-def format_bootstrap(version, verified, *, paste=False, uninstall=False):
+def rehearsal_base(value):
+    # This URL becomes a PowerShell string literal and a Windows attachment origin.
+    require(re.fullmatch(r'https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9_.-]+)*/?', value)
+            and all(part not in ('.', '..') for part in urlsplit(value).path.split('/')),
+            'Expected an HTTPS rehearsal directory URL with no credentials, query, fragment or dot segments')
+    port = urlsplit(value).port
+    require(port != 0, 'Invalid HTTPS rehearsal port')
+    return value.rstrip('/')
+
+
+def format_bootstrap(version, verified, *, paste=False, uninstall=False, rehearsal_url=None):
     validate_version(version)
     require(paste or not uninstall, 'Specify uninstall mode only for the pasted block')
     require(set(verified) == set(MACHINES), 'Incomplete Windows target inventory')
     base = 'https://github.com/resoltico/GridGrind/releases/download/' + quote('v' + version, safe='')
+    if rehearsal_url is not None:
+        base = rehearsal_base(rehearsal_url)
     lines = ['$releasePins = @{']
     for target in MACHINES:
         records = verified[target]
@@ -117,10 +129,11 @@ def main():
     parser.add_argument('--checksums-sha256', required=True)
     parser.add_argument('--paste', action='store_true')
     parser.add_argument('--uninstall', action='store_true')
+    parser.add_argument('--rehearsal-url', help='Private HTTPS directory with the exact verified desktop test assets')
     args = parser.parse_args()
     try:
         sys.stdout.write(render(args.version, args.assets, args.checksums_sha256, paste=args.paste,
-                                uninstall=args.uninstall))
+                                uninstall=args.uninstall, rehearsal_url=args.rehearsal_url))
     except (OSError, ValueError) as error:
         parser.exit(1, f'Windows bootstrap generation failed: {error}\n')
 

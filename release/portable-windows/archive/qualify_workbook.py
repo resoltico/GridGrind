@@ -16,7 +16,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
 from portable_pair import verify_pair
-from portable_windows import SOURCE_PATCH, RuntimeInput, build, pack
+from portable_windows import MAX_BYTES, MODULE, SOURCE_PATCH, RuntimeInput, build, pack, snapshot_file
 
 
 LIBERICA_TAG = '27.0.1.1+5'
@@ -93,7 +93,7 @@ def openjdk_package(root, build_root, target, version, jar, jar_sha):
         raise ValueError('Windows source-built ZIP and installer observations disagree after verification')
     print(f'OpenJDK qualification sealed ZIP SHA-256 {verified["archiveSha256"]}, '
           f'installer SHA-256 {verified["installer"]["sha256"]}, retained JAR SHA-256 {jar_sha}', flush=True)
-    return installer, archive, rebuilt / f'gridgrind-{version}'
+    return installer, archive, rebuilt / f'gridgrind-{version}', verified
 
 
 def liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, expected):
@@ -121,11 +121,48 @@ def liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, exp
     return installer, packaged, package
 
 
+def packager_commit():
+    status = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=normal'],
+                                     cwd=MODULE, text=True, timeout=30)
+    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=MODULE, text=True, timeout=30).strip()
+    if status or not re.fullmatch(r'[0-9a-f]{40}', revision):
+        raise ValueError('Retaining a desktop kit requires a clean checkout of the packager')
+    return revision
+
+
+def retain_desktop_kit(output, archive, installer, verified, revision):
+    output.mkdir()
+    try:
+        # Recheck the exact bytes after the native suite, including on cross-volume copies.
+        checksum_rows = []
+        for source, length, expected in (
+                (archive, verified['archiveBytes'], verified['archiveSha256']),
+                (installer, verified['installer']['bytes'], verified['installer']['sha256'])):
+            actual, _ = snapshot_file(source, output / source.name, MAX_BYTES, expected)
+            if actual != length:
+                raise ValueError(f'The tested asset length changed: {source.name}')
+            checksum_rows.append(f'{expected}  {source.name}\n')
+        (output / 'SHA256SUMS').write_bytes(''.join(sorted(checksum_rows)).encode('ascii'))
+        record = {'formatVersion': 1, 'role': 'windows-desktop-qualification-kit',
+                  'packagerCommit': revision, 'nativeWorkbookChecks': 'passed',
+                  'desktopChecks': 'pending', 'package': verified}
+        receipt = output / 'desktop-kit.json'
+        receipt.write_bytes((json.dumps(record, sort_keys=True, indent=2) + '\n').encode('utf-8'))
+    except Exception:
+        shutil.rmtree(output)
+        raise
+    print(f'Desktop kit manifest SHA-256 {sha256(receipt)}', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('retained', type=Path)
     parser.add_argument('--openjdk-build', type=Path, help='Use the verified JRE built on this runner')
+    parser.add_argument('--desktop-kit', type=Path, help='Retain the tested source-built pair in a new local directory')
     args = parser.parse_args()
+    if args.desktop_kit is not None and (args.openjdk_build is None or os.path.lexists(args.desktop_kit)):
+        parser.error('Desktop kit requires --openjdk-build and a new local output directory')
+    revision = packager_commit() if args.desktop_kit is not None else None
     retained = args.retained
     jar = retained / 'gridgrind.jar'
     jar_sha = sha256(jar)
@@ -143,7 +180,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='gridgrind-native-workbook-') as scratch:
         root = Path(scratch)
         if args.openjdk_build is not None:
-            installer, packaged, package = openjdk_package(root, args.openjdk_build, target, version, jar, jar_sha)
+            installer, packaged, package, verified = openjdk_package(
+                root, args.openjdk_build, target, version, jar, jar_sha)
         else:
             installer, packaged, package = liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, expected)
         subprocess.run(['go', 'test', '-count=1', '-v', '-run', '^TestSealedWorkbook$', '.'], check=True, timeout=120,
@@ -151,6 +189,8 @@ def main():
                             'GRIDGRIND_QUALIFIED_ARCHIVE': str(packaged),
                             'GRIDGRIND_QUALIFIED_MARKED': 'yes' if args.openjdk_build is not None else '',
                             'GRIDGRIND_QUALIFIED_PACKAGE': str(package)})
+        if args.desktop_kit is not None:
+            retain_desktop_kit(args.desktop_kit, packaged, installer, verified, revision)
 
 
 if __name__ == '__main__':

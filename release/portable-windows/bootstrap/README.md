@@ -32,3 +32,21 @@ for a locally built unsigned helper. It exercises Windows Server on x64 and Wind
 ARM64. It does not publish an installer, establish the browser acquisition behavior, or replace
 clean Windows 11 x64 desktop or managed client policy evidence. An emulated x64 PowerShell
 process on Windows on Arm is a distinct case and must be recorded when exercised.
+
+
+## Private desktop trial
+
+Use the [desktop qualification kits](../../../docs/PORTABLE_BUILD.md#windows-desktop-qualification-kit)
+for both architectures. Verify each manifest against the digest captured on the build host, then verify
+the four assets against the manifest measurements. Put the four files in one local directory and combine
+the two verified kits’ checksum lines into its `SHA256SUMS`. Put the same four files on a private
+HTTPS endpoint with a certificate trusted by the clean desktop and a URL it can reach without embedded
+credentials or query tokens.
+
+Add `--rehearsal-url "$private_https_directory" --paste` to the renderer command above. Verify
+its expected checksum-file digest from the reviewed local directory. The private URL changes the
+download origin. The exact length, SHA-256, attachment checks and ordinary Shell launch still use the
+same code. Exercise the saved script or the pasted block in stock Windows PowerShell, and separately
+download the installer and ZIP through the browser from the same origin. On each route record the
+actual origin, marks, policy prompts, installer result, launcher result and uninstall result. A policy
+refusal is evidence for that host and policy.

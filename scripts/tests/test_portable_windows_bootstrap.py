@@ -56,6 +56,23 @@ class PortableWindowsBootstrapTest(unittest.TestCase):
                 self.assertIn('releases/download/v1.2.3%2Bproof/' + name.replace('+', '%2B'), script)
                 self.assertIn(f"Bytes = {path.stat().st_size}; Sha256 = '{hashlib.sha256(path.read_bytes()).hexdigest()}'", script)
 
+    def test_rehearsal_uses_private_origin_with_the_same_exact_asset_pins(self):
+        trusted = self.inventory()
+        default = bootstrap.render(self.version, self.assets, trusted, paste=True)
+        private = bootstrap.render(self.version, self.assets, trusted, paste=True,
+                                   rehearsal_url='https://win-qa.example.test:8443/candidate/')
+        self.assertEqual(private, default.replace('https://github.com/resoltico/GridGrind/releases/download/v1.2.3%2Bproof/',
+                                                  'https://win-qa.example.test:8443/candidate/'))
+
+    def test_rehearsal_refuses_unsafe_or_ambiguous_origins(self):
+        trusted = self.inventory()
+        for url in ('http://qa.example.test', 'https://user@qa.example.test', 'https://qa.example.test?token=x',
+                    'https://qa.example.test/#fragment', 'https://qa.example.test/a/../b',
+                    "https://qa.example.test/o'neil", 'https://qa.example.test/%2e%2e',
+                    'https://qa.example.test:0'):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, 'HTTPS rehearsal'):
+                bootstrap.render(self.version, self.assets, trusted, rehearsal_url=url)
+
     def test_paste_keeps_the_host_open_and_preserves_installer_status(self):
         script = bootstrap.render(self.version, self.assets, self.inventory(), paste=True, uninstall=True)
         self.assertTrue(script.startswith('& {\nparam('))

@@ -73,6 +73,14 @@ class WindowsOpenJdkSourceTest(unittest.TestCase):
             sources.bundle(self.revision, self.archive, self.output)
         self.assertEqual(self.output.read_bytes(), second.read_bytes())
 
+    def test_bundle_includes_runtime_staging_helper_when_called_by_the_workflow(self):
+        self.git_objects[sources.WORKFLOW] = f'run: ./{sources.STAGE}'.encode()
+        self.git_objects[sources.STAGE] = b'stage script fixture'
+        sources.bundle(self.revision, self.archive, self.output)
+        with tarfile.open(self.output) as archive:
+            self.assertEqual(archive.extractfile(sources.STAGE).read(), self.git_objects[sources.STAGE])
+            self.assertIn(sources.STAGE.encode(), archive.extractfile('SHA256SUMS').read())
+
     def test_refuses_substituted_source_and_patch_or_missing_notice(self):
         self.archive.write_bytes(self.archive.read_bytes() + b'altered')
         with self.assertRaisesRegex(ValueError, 'archive SHA-256'):

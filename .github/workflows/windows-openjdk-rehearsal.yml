@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
+      - 'scripts/stage-windows-openjdk-runtime.ps1'
       - 'scripts/fixtures/OpenJdkModuleHashes.java'
       - 'release/portable-windows/openjdk-source.patch'
       - 'scripts/portable_windows.py'
@@ -149,32 +150,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not compile the JRT measurement helper.' }
           & $java -cp $classes OpenJdkModuleHashes $entries $jmods $linkInputs
           if ($LASTEXITCODE -ne 0) { throw 'Could not measure the runtime modules and link inputs.' }
-          $inputsByName = @{}
-          $inputs = Import-Csv -LiteralPath (Join-Path $work 'windows-runtime-inputs.tsv') -Delimiter ([char]9)
-          foreach ($item in $inputs) {
-            if ($inputsByName.ContainsKey($item.name)) { throw "Duplicate Windows runtime input $($item.name)." }
-            $inputsByName[$item.name] = $item
-          }
-          foreach ($name in @('msvcp140.dll', 'vcruntime140.dll')) {
-            if (-not $inputsByName.ContainsKey($name)) { throw "OpenJDK configure did not record $name." }
-          }
-          foreach ($item in $inputs) {
-            $outputPath = Join-Path (Join-Path $runtime 'bin') $item.name
-            $inputSha = (Get-FileHash -LiteralPath $item.path -Algorithm SHA256).Hash
-            $outputSha = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash
-            if ($inputSha -ne $item.sha256 -or $outputSha -ne $item.sha256) {
-              throw "Microsoft runtime input changed or staged bytes differ for $($item.name)."
-            }
-            $signature = Get-AuthenticodeSignature -LiteralPath $outputPath
-            if ($signature.Status -ne 'Valid' -or
-                $signature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
-              throw "The toolchain input lacks a verified Microsoft signature: $($item.name)."
-            }
-          }
-          foreach ($item in $inputs) {
-            Remove-Item -LiteralPath (Join-Path (Join-Path $runtime 'bin') $item.name)
-          }
-          "Excluded $($inputsByName.Count) Microsoft runtime DLLs from the private JRE staging tree."
+          ./scripts/stage-windows-openjdk-runtime.ps1 -BuildRoot $work
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: openjdk-workbook-jar
@@ -197,7 +173,8 @@ jobs:
           $env:TMP = $proof
           try {
             python -B qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') `
-              --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk')
+              --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk') `
+              --desktop-kit (Join-Path $proof 'desktop-kit')
             if ($LASTEXITCODE -ne 0) { throw 'The sealed OpenJDK workbook qualification failed.' }
           } finally {
             Remove-Item -LiteralPath $proof -Recurse -Force

@@ -18,6 +18,7 @@ from release_sources import git
 RECIPE = 'scripts/rehearse-windows-openjdk.sh'
 WORKFLOW = '.github/workflows/windows-openjdk-rehearsal.yml'
 PATCH = 'release/portable-windows/openjdk-source.patch'
+STAGE = 'scripts/stage-windows-openjdk-runtime.ps1'
 UPSTREAM = 'openjdk-source.tar.gz'
 NOTICES = ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION')
 
@@ -54,6 +55,8 @@ def bundle(revision, archive, output):
     require(COMMIT.fullmatch(revision), 'Select the full GridGrind revision that built the Windows runtime')
     require(not os.path.lexists(output), 'Choose a new Windows OpenJDK source bundle path')
     files = {path: git('show', revision + ':' + path) for path in (RECIPE, WORKFLOW, PATCH)}
+    if STAGE.encode('ascii') in files[WORKFLOW]:
+        files[STAGE] = git('show', revision + ':' + STAGE)
     recipe = files[RECIPE].decode('utf-8')
     base = pin(recipe, 'source_commit', 40)
     archive_digest = 'sha256:' + pin(recipe, 'source_sha256', 64)
