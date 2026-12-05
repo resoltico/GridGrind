@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -17,11 +18,12 @@ const maxGenerations = 16
 const maxLauncher = 32 << 20
 
 type installSnapshot struct {
-	Owner       ownerRecord
-	Generations map[string]generationReceipt
-	Entries     []ownedEntry
-	Selector    string
-	Launcher    bool
+	Owner        ownerRecord
+	Generations  map[string]generationReceipt
+	Entries      []ownedEntry
+	Selector     string
+	Launcher     bool
+	LauncherZone zoneFact
 }
 
 type removalPlan struct {
@@ -92,7 +94,7 @@ func readSnapshot(parent windows.Handle, key directoryKey, sid *windows.SID) (in
 		if err := decodeRecord(receiptBytes, &receipt); err != nil {
 			return installSnapshot{}, err
 		}
-		if !receipt.Package.valid() || receipt.Package.Target != snapshot.Owner.Target ||
+		if !receipt.Package.valid() || !receipt.Zone.valid() || receipt.Package.Target != snapshot.Owner.Target ||
 			name != installlayout.Generation(receipt.Package.Version) {
 			return installSnapshot{}, fmt.Errorf("installation generation does not match its receipt: %q", name)
 		}
@@ -100,7 +102,16 @@ func readSnapshot(parent windows.Handle, key directoryKey, sid *windows.SID) (in
 		snapshot.Generations[name] = receipt
 		snapshot.Entries = append(snapshot.Entries, ownedEntry{Name: prefix, Directory: true},
 			ownedBytes(prefix+"/"+installlayout.Receipt, receiptBytes))
-		snapshot.Entries = append(snapshot.Entries, prefixEntries(prefix, receipt.Entries)...)
+		entries := prefixEntries(prefix, receipt.Entries)
+		for i := range entries {
+			if entries[i].Zone != (zoneFact{}) {
+				return installSnapshot{}, fmt.Errorf("installation entry duplicates generation zone evidence: %q", entries[i].Name)
+			}
+			if !entries[i].Directory {
+				entries[i].Zone = receipt.Zone
+			}
+		}
+		snapshot.Entries = append(snapshot.Entries, entries...)
 	}
 	selector, err := readOwned(state.handle, installlayout.Active, 128)
 	if err == nil {
@@ -112,13 +123,15 @@ func readSnapshot(parent windows.Handle, key directoryKey, sid *windows.SID) (in
 	} else if !missing(err) {
 		return installSnapshot{}, err
 	}
-	launcher, err := readOwned(parent, installlayout.Launcher, maxLauncher)
+	launcher, zone, err := readLauncher(parent)
 	if err == nil {
 		measured := ownedBytes(installlayout.Launcher, launcher)
+		measured.Zone = zoneEvidence(zone)
 		if !knownLauncher(snapshot.Generations, measured) {
 			return installSnapshot{}, fmt.Errorf("the public GridGrind command differs from every owned launcher")
 		}
 		snapshot.Launcher = true
+		snapshot.LauncherZone = measured.Zone
 		snapshot.Entries = append(snapshot.Entries, measured)
 	} else if !missing(err) {
 		return installSnapshot{}, err
@@ -134,7 +147,7 @@ func knownLauncher(generations map[string]generationReceipt, launcher ownedEntry
 	for _, receipt := range generations {
 		for _, entry := range receipt.Entries {
 			if entry.Name == "bin/"+installlayout.Launcher && !entry.Directory &&
-				entry.Size == launcher.Size && entry.SHA256 == launcher.SHA256 {
+				entry.Size == launcher.Size && entry.SHA256 == launcher.SHA256 && receipt.Zone == launcher.Zone {
 				return true
 			}
 		}
@@ -179,6 +192,14 @@ func initializeState(parent windows.Handle, owner ownerRecord, acl *windows.SECU
 }
 
 func installPackage(directory string, pins identity, archive *zip.Reader) (string, error) {
+	return installPackageWithProvenance(directory, pins, archive, nil)
+}
+
+func installPackageWithProvenance(directory string, pins identity, archive *zip.Reader, zone []byte) (string, error) {
+	mark := zoneEvidence(zone)
+	if !mark.valid() {
+		return "", fmt.Errorf("invalid NTFS zone data stream")
+	}
 	var process, native uint16
 	if err := windows.IsWow64Process2(windows.CurrentProcess(), &process, &native); err != nil || process != 0 || native != pins.machine() {
 		return "", fmt.Errorf("the installer must run on its matching native Windows architecture")
@@ -211,6 +232,12 @@ func installPackage(directory string, pins identity, archive *zip.Reader) (strin
 		if found && existing.Package != pins {
 			return fmt.Errorf("different bytes already own Windows version %q", pins.Version)
 		}
+		if found && existing.Zone != mark {
+			return fmt.Errorf("Windows version %q is already bound to different zone provenance", pins.Version)
+		}
+		if snapshot.Launcher && snapshot.LauncherZone != mark {
+			return fmt.Errorf("the existing public launcher has different zone provenance")
+		}
 		if snapshot.Selector == name && snapshot.Launcher {
 			return nil
 		}
@@ -228,12 +255,12 @@ func installPackage(directory string, pins identity, archive *zip.Reader) (strin
 			if len(snapshot.Generations) >= maxGenerations || len(snapshot.Entries)+len(archive.File)+6 > maxOwned {
 				return fmt.Errorf("installation inventory limit reached")
 			}
-			if err := stageGeneration(parent, generations.handle, acl, pins, archive); err != nil {
+			if err := stageGeneration(parent, generations.handle, acl, pins, archive, zone); err != nil {
 				return err
 			}
 		}
 		if !snapshot.Launcher {
-			if err := installDispatcher(parent, generations.handle, name); err != nil {
+			if err := installDispatcher(parent, generations.handle, name, zone); err != nil {
 				return err
 			}
 		}
@@ -245,7 +272,7 @@ func installPackage(directory string, pins identity, archive *zip.Reader) (strin
 	return filepath.Join(directory, installlayout.Launcher), nil
 }
 
-func installDispatcher(parent, generations windows.Handle, name string) error {
+func installDispatcher(parent, generations windows.Handle, name string, zone []byte) error {
 	generation, err := exactEntry(generations, name, true, false)
 	if err != nil {
 		return err
@@ -256,11 +283,32 @@ func installDispatcher(parent, generations windows.Handle, name string) error {
 		return err
 	}
 	defer windows.CloseHandle(bin.handle)
-	data, err := readOwned(bin.handle, installlayout.Launcher, maxLauncher)
+	data, originalZone, err := readLauncher(bin.handle)
 	if err != nil {
 		return err
 	}
-	return atomicFile(parent, parent, installlayout.Launcher, data, false)
+	if !bytes.Equal(originalZone, zone) {
+		return fmt.Errorf("staged dispatcher zone provenance changed")
+	}
+	return atomicMarkedFile(parent, parent, installlayout.Launcher, data, originalZone, false)
+}
+
+func readLauncher(parent windows.Handle) ([]byte, []byte, error) {
+	name := installlayout.Launcher
+	entry, err := exactEntry(parent, name, false, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer entry.file.Close()
+	data, err := readEntry(entry.file, name, maxLauncher)
+	if err != nil {
+		return nil, nil, err
+	}
+	zone, held, err := readZone(entry.handle, name, windows.FILE_SHARE_READ)
+	if held != nil {
+		err = errors.Join(err, held.Close())
+	}
+	return data, zone, err
 }
 
 func removalBytes(plan removalPlan) ([]byte, error) {
@@ -365,6 +413,9 @@ func uninstallPackage(directory string) error {
 		journal, err := exactEntry(parent, installlayout.Removal, false, true)
 		if err != nil {
 			return err
+		}
+		if err := requireOrdinaryStreams(journal.handle, installlayout.Removal, false); err != nil {
+			return errors.Join(err, closeStage([]stagedEntry{journal}, false))
 		}
 		return closeStage([]stagedEntry{journal}, true)
 	})

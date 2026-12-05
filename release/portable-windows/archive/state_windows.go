@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -40,11 +39,13 @@ type ownedEntry struct {
 	Size      int64        `json:",omitempty"`
 	SHA256    string       `json:",omitempty"`
 	Key       directoryKey `json:",omitzero"`
+	Zone      zoneFact     `json:",omitzero"`
 }
 
 type generationReceipt struct {
 	Package identity
 	Entries []ownedEntry
+	Zone    zoneFact `json:",omitzero"`
 }
 
 func fileInfo(handle windows.Handle) (windows.ByHandleFileInformation, error) {
@@ -209,12 +210,6 @@ func exactEntry(parent windows.Handle, name string, directory, remove bool) (sta
 		windows.CloseHandle(handle)
 		return stagedEntry{}, err
 	}
-	if remove {
-		if err := requireOrdinaryStreams(handle, name, directory); err != nil {
-			windows.CloseHandle(handle)
-			return stagedEntry{}, err
-		}
-	}
 	entry := stagedEntry{handle: handle}
 	if !directory {
 		entry.file = os.NewFile(uintptr(handle), name)
@@ -223,25 +218,8 @@ func exactEntry(parent windows.Handle, name string, directory, remove bool) (sta
 }
 
 func requireOrdinaryStreams(handle windows.Handle, name string, directory bool) error {
-	// FILE_STREAM_INFO uses 8-byte alignment and returns UTF-16 bytes after the header.
-	var stream struct {
-		next, length     uint32
-		size, allocation int64
-		name             [512]uint16
-	}
-	err := windows.GetFileInformationByHandleEx(handle, windows.FileStreamInfo,
-		(*byte)(unsafe.Pointer(&stream)), uint32(unsafe.Sizeof(stream)))
-	if directory && errors.Is(err, windows.ERROR_HANDLE_EOF) {
-		return nil
-	}
-	if err != nil || stream.next != 0 || stream.length%2 != 0 || stream.length/2 > uint32(len(stream.name)) {
-		return fmt.Errorf("cannot establish ordinary NTFS data streams for %q", name)
-	}
-	streamName := windows.UTF16ToString(stream.name[:stream.length/2])
-	if (directory && streamName != "") || (!directory && streamName != "::$DATA" && streamName != "") {
-		return fmt.Errorf("unowned NTFS data stream on %q", name)
-	}
-	return nil
+	_, err := zoneSize(handle, name, directory, false)
+	return err
 }
 
 func checkEntry(handle windows.Handle, name string, directory bool) error {
@@ -308,7 +286,14 @@ func readOwned(parent windows.Handle, name string, limit int64) (data []byte, er
 		return nil, err
 	}
 	defer entry.file.Close()
-	data, err = io.ReadAll(io.LimitReader(entry.file, limit+1))
+	if err := requireOrdinaryStreams(entry.handle, name, false); err != nil {
+		return nil, err
+	}
+	return readEntry(entry.file, name, limit)
+}
+
+func readEntry(file *os.File, name string, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +307,11 @@ func ownedBytes(name string, data []byte) ownedEntry {
 	return ownedEntry{Name: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
 }
 
-func atomicFile(parent, destination windows.Handle, name string, data []byte, replace bool) (err error) {
+func atomicFile(parent, destination windows.Handle, name string, data []byte, replace bool) error {
+	return atomicMarkedFile(parent, destination, name, data, nil, replace)
+}
+
+func atomicMarkedFile(parent, destination windows.Handle, name string, data, zone []byte, replace bool) (err error) {
 	scratch := ".gridgrind-stage-" + rand.Text()
 	entry, err := newOwnedFile(parent, scratch)
 	if err != nil {
@@ -332,6 +321,14 @@ func atomicFile(parent, destination windows.Handle, name string, data []byte, re
 	defer func() { err = errors.Join(err, closeStage([]stagedEntry{entry}, remove)) }()
 	if err := writeSynced(entry.file, data); err != nil {
 		return err
+	}
+	if len(zone) != 0 {
+		if err := writeZone(entry.handle, zone); err != nil {
+			return err
+		}
+		if err := verifyZone(entry.handle, name, zoneEvidence(zone)); err != nil {
+			return err
+		}
 	}
 	// A rename whose result is uncertain must not be followed by deleting its source handle.
 	remove = false
@@ -376,8 +373,8 @@ func orderedEntries(records []ownedEntry) ([]ownedEntry, error) {
 				return nil, err
 			}
 		}
-		if record.Directory && (record.Size != 0 || record.SHA256 != "") ||
-			!record.Directory && (record.Size < 0 || record.Size > maxArchive || !digestPattern.MatchString(record.SHA256)) {
+		if record.Directory && (record.Size != 0 || record.SHA256 != "" || record.Zone != (zoneFact{})) ||
+			!record.Directory && (record.Size < 0 || record.Size > maxArchive || !digestPattern.MatchString(record.SHA256) || !record.Zone.valid()) {
 			return nil, fmt.Errorf("invalid installation entry %q", record.Name)
 		}
 		parent := path.Dir(record.Name)
@@ -434,6 +431,9 @@ func bindOwned(parent windows.Handle, records []ownedEntry, remove, resume bool)
 			}
 		}
 		if entry.Directory {
+			if err := requireOrdinaryStreams(bound.handle, entry.Name, true); err != nil {
+				return nil, err
+			}
 			directories[entry.Name] = bound.handle
 			expected := children[entry.Name]
 			names, err := namesIn(bound.handle, len(expected))
@@ -445,8 +445,13 @@ func bindOwned(parent windows.Handle, records []ownedEntry, remove, resume bool)
 					return nil, fmt.Errorf("unowned installation entry %q", path.Join(entry.Name, name))
 				}
 			}
-		} else if err := verifyBytes(bound.file, entry); err != nil {
-			return nil, err
+		} else {
+			if err := verifyZone(bound.handle, entry.Name, entry.Zone); err != nil {
+				return nil, err
+			}
+			if err := verifyBytes(bound.file, entry); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return opened, nil

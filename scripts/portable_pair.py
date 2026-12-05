@@ -5,10 +5,11 @@ import argparse
 from portable_archive import MAX_BYTES, check_file, freeze_input, require, retained_legal
 import portable_linux as linux
 import portable_macos as macos
+import portable_windows as windows
 from portable_targets import asset_names
 
 
-def verify_pair(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work):
+def verify_pair(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work, *, windows_runtime=None):
     archive_name, installer_name = asset_names(version, target)
     require(archive.name == archive_name and installer.name == installer_name, 'Unexpected portable asset names')
     if target in linux.TARGETS:
@@ -20,8 +21,11 @@ def verify_pair(target, version, archive, archive_sha, installer, jar, jar_sha, 
         require(check_file(installer) == produced['sha256'],
                 f'Installer differs from the independently verified {target} build for this archive')
         return {**facts, 'installer': produced}
-    require(target == 'macos-arm64',
-            'Windows package verification is gated on strict ZIP validation and installer binding')
+    if target in windows.TARGETS:
+        require(windows_runtime is not None,
+                'Windows package verification is gated without an independently trusted rehearsal runtime')
+        return windows.verify(target, version, archive, archive_sha, installer, jar, jar_sha, windows_runtime, work)
+    require(target == 'macos-arm64', 'Unsupported portable package target')
     macos.require_native_host()
     retained = freeze_input(jar, work / 'retained.jar', jar_sha, MAX_BYTES)
     frozen = freeze_input(archive, work / archive_name, archive_sha, MAX_BYTES)

@@ -110,10 +110,11 @@ The installer prints a stable `gridgrind.exe` path. Repeat the command with a ma
 installer and ZIP to update, reinstall, or select an older version. The installer keeps verified
 generations and refuses different bytes claiming a version that is already installed.
 
-The installer refuses a ZIP with Mark-of-the-Web or another named NTFS stream before staging.
-The [Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md) records the
-host policy result. An online install remains gated until it preserves the archive's origin
-through extraction and passes the interactive desktop checks.
+The public install entry point refuses a ZIP with Mark-of-the-Web or another named NTFS stream
+before staging. Hosted NTFS tests exercise the internal path that carries the exact marker to
+the staged files and dispatcher and verifies their markers during removal. The
+[Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md) records the host
+policy result. The public marked ZIP path remains gated until the interactive desktop checks pass.
 
 Run the same tool with `uninstall` to remove the installation offline. Supply the same
 `-install-dir PARENT` for a custom installation. Stop
