@@ -70,10 +70,22 @@ func openArchiveSource(name string) (_ *os.File, err error) {
 	return os.NewFile(uintptr(handle), absolute), nil
 }
 
-func requireArchiveSourceStreams(file *os.File) error {
+func readArchiveZone(file *os.File, marked bool) ([]byte, *os.File, error) {
 	handle := windows.Handle(file.Fd())
+	if marked {
+		return readZone(handle, file.Name())
+	}
+	// The public installer keeps its gate until desktop launch preserves Windows policy.
 	if err := requireOrdinaryStreams(handle, file.Name(), false); err != nil {
-		return fmt.Errorf("cannot take an archive with named or unverified NTFS data streams: %w", err)
+		return nil, nil, fmt.Errorf("cannot take an archive with named or unverified NTFS data streams before desktop policy qualification: %w", err)
+	}
+	return nil, nil, nil
+}
+
+func recheckArchiveZone(file *os.File, length int) error {
+	size, err := zoneSize(windows.Handle(file.Fd()), file.Name(), false, length != 0)
+	if err != nil || size != length {
+		return fmt.Errorf("archive NTFS data streams changed before installation: %v", err)
 	}
 	return nil
 }
