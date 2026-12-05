@@ -312,6 +312,9 @@ func TestSealedWorkbook(t *testing.T) {
 	t.Run("native-cli-files", func(t *testing.T) {
 		qualifyNativeCli(t, launcher, t.TempDir())
 	})
+	t.Run("native-recipe-publication", func(t *testing.T) {
+		qualifyNativeRecipe(t, launcher, staged)
+	})
 	t.Run("forced-launcher-termination", func(t *testing.T) {
 		verifyLauncherOwnsJVM(t, launcher, installed)
 	})

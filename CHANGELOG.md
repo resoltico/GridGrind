@@ -13,6 +13,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Windows qualification builds can install a sealed offline ZIP into a private NTFS parent without replacing an existing version directory.
 - Windows qualification builds can read file-backed workbooks and save them atomically on local NTFS. Public Windows installation remains gated.
 - Windows qualification builds can publish response files without overwriting existing files and use file secrets on local NTFS.
+- Windows qualification builds can publish a complete recipe workspace atomically on local NTFS and reject an occupied destination.
 - Windows qualification builds have a stable launcher, sealed offline updates and journaled uninstall. Stop running GridGrind processes before removal.
 - The Windows launcher keeps its private Java process tied to the launcher lifetime, including forced launcher termination.
 
