@@ -89,7 +89,7 @@ func zoneSize(handle windows.Handle, name string, directory, allowZone bool) (in
 
 // An ADS has its own sharing state. Bind the only supported stream name, and
 // require the volume/file identity of the still-open unnamed stream before use.
-func openZone(base windows.Handle, access, disposition uint32) (_ *os.File, err error) {
+func openZone(base windows.Handle, access, share, disposition uint32) (_ *os.File, err error) {
 	var stored [32768]uint16
 	count, err := windows.GetFinalPathNameByHandle(base, &stored[0], uint32(len(stored)), 0)
 	if err != nil || count == 0 || count >= uint32(len(stored)) {
@@ -100,10 +100,14 @@ func openZone(base windows.Handle, access, disposition uint32) (_ *os.File, err 
 	if err != nil {
 		return nil, err
 	}
-	handle, err := windows.CreateFile(pointer, access|windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ, nil,
+	handle, err := windows.CreateFile(pointer, access|windows.FILE_READ_ATTRIBUTES, share, nil,
 		disposition, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
-		return nil, fmt.Errorf("open the NTFS zone data stream: %w", err)
+		action := "read"
+		if disposition == windows.CREATE_NEW {
+			action = "create"
+		}
+		return nil, fmt.Errorf("%s the NTFS zone data stream: %w", action, err)
 	}
 	defer func() {
 		if err != nil {
@@ -126,12 +130,12 @@ func openZone(base windows.Handle, access, disposition uint32) (_ *os.File, err 
 	return os.NewFile(uintptr(handle), name), nil
 }
 
-func readZone(handle windows.Handle, name string) (data []byte, held *os.File, err error) {
+func readZone(handle windows.Handle, name string, share uint32) (data []byte, held *os.File, err error) {
 	length, err := zoneSize(handle, name, false, true)
 	if err != nil || length == 0 {
 		return nil, nil, err
 	}
-	stream, err := openZone(handle, windows.GENERIC_READ, windows.OPEN_EXISTING)
+	stream, err := openZone(handle, windows.GENERIC_READ, share, windows.OPEN_EXISTING)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -146,7 +150,9 @@ func verifyZone(handle windows.Handle, name string, expected zoneFact) error {
 	if expected == (zoneFact{}) {
 		return requireOrdinaryStreams(handle, name, false)
 	}
-	data, held, err := readZone(handle, name)
+	// An owned file may already be held with DELETE for staged publication or
+	// removal. NTFS evaluates delete sharing across all streams of the file.
+	data, held, err := readZone(handle, name, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE)
 	if err != nil {
 		return err
 	}
@@ -165,7 +171,7 @@ func writeZone(handle windows.Handle, data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
-	stream, err := openZone(handle, windows.GENERIC_WRITE, windows.CREATE_NEW)
+	stream, err := openZone(handle, windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE, windows.CREATE_NEW)
 	if err != nil {
 		return err
 	}

@@ -117,7 +117,7 @@ func TestQualifiedMarkedStagePreservesTheArchiveZoneAndOwnsItForRemoval(t *testi
 	}
 
 	modified := filepath.Join(generation, "lib", "gridgrind.jar") + zoneStream
-	changed := []byte("[ZoneTransfer]\r\nZoneId=1\r\n")
+	changed := bytes.Replace(marker, []byte("ZoneId=3"), []byte("ZoneId=1"), 1)
 	if err := os.WriteFile(modified, changed, 0o600); err != nil {
 		t.Fatal(err)
 	}

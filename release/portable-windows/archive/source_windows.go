@@ -73,7 +73,7 @@ func openArchiveSource(name string) (_ *os.File, err error) {
 func readArchiveZone(file *os.File, marked bool) ([]byte, *os.File, error) {
 	handle := windows.Handle(file.Fd())
 	if marked {
-		return readZone(handle, file.Name())
+		return readZone(handle, file.Name(), windows.FILE_SHARE_READ)
 	}
 	// The public installer keeps its gate until desktop launch preserves Windows policy.
 	if err := requireOrdinaryStreams(handle, file.Name(), false); err != nil {

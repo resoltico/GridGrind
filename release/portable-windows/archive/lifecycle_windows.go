@@ -304,7 +304,7 @@ func readLauncher(parent windows.Handle) ([]byte, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	zone, held, err := readZone(entry.handle, name)
+	zone, held, err := readZone(entry.handle, name, windows.FILE_SHARE_READ)
 	if held != nil {
 		err = errors.Join(err, held.Close())
 	}
