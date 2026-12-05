@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
+      - 'scripts/fixtures/OpenJdkModuleHashes.java'
       - 'release/portable-windows/archive/qualify_workbook.py'
   workflow_dispatch:
 
@@ -125,6 +126,19 @@ jobs:
           "Verified PE machine $env:EXPECTED_PE_MACHINE for both Java binaries."
           $release
           Get-FileHash -Algorithm SHA256 $java, $jvm, (Join-Path $runtime 'lib/modules')
+          $boot = (Get-Content -Raw (Join-Path $work 'boot-path')).Trim()
+          $javac = Join-Path $boot 'bin/javac.exe'
+          $probe = Join-Path $env:GITHUB_WORKSPACE 'scripts/fixtures/OpenJdkModuleHashes.java'
+          $classes = Join-Path $work 'module-probe'
+          $build = Join-Path $work 'source/build/gridgrind'
+          $entries = Join-Path $work 'jrt-entry-hashes.tsv'
+          $jmods = Join-Path $build 'images/jmods'
+          $linkInputs = Join-Path $build 'support/link_opt'
+          New-Item -ItemType Directory -Path $classes | Out-Null
+          & $javac --release 26 -d $classes $probe
+          if ($LASTEXITCODE -ne 0) { throw 'Could not compile the JRT measurement helper.' }
+          & $java -cp $classes OpenJdkModuleHashes $entries $jmods $linkInputs
+          if ($LASTEXITCODE -ne 0) { throw 'Could not measure the runtime modules and link inputs.' }
           $inputsByName = @{}
           $inputs = Import-Csv -LiteralPath (Join-Path $work 'windows-runtime-inputs.tsv') -Delimiter ([char]9)
           foreach ($item in $inputs) {
