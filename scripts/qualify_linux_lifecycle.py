@@ -9,7 +9,7 @@ from portable_archive import MAX_BYTES, ROOT, VERSION
 from portable_linux import TARGETS as LINUX_PACKAGES, verify_elf
 from portable_targets import TARGETS, asset_names
 from qualify_linux_workbooks import PLATFORMS, docker, text
-from release_candidate import digest, exact, identity, read_json, require, sha_file, write_json
+from release_candidate import digest, exact, identity, read_json, require, sha_bytes, sha_file, write_json
 from release_targets import reference, verify_asset, verify_host
 
 
@@ -102,6 +102,7 @@ def run(args):
             **measured_input,
             'target': args.target, 'host': host, 'libc': libc, 'image': image, 'network': 'none',
             'archive': archive_record, 'installer': helper_record, 'exit': result.returncode,
+            'stdoutSha256': sha_bytes(result.stdout), 'stderrSha256': sha_bytes(result.stderr),
         })
         require(result.returncode == 0, f'Native lifecycle rehearsal failed. See {args.output}')
     finally:

@@ -21,6 +21,7 @@ import release_oci as oci
 import release_targets as join
 from prepare_linux_target import release_input
 from portable_archive import make_archive
+import portable_linux_lifecycle_evidence as linux_lifecycle
 from portable_pair import verify_pair
 from portable_targets import TARGETS, asset_names, target_job, target_role
 from release_candidate import CandidateError, Github, REQUIRED_JOBS, canonical, inventory, platform_neutral_asset_names, role_name, sha_bytes, sha_file, source_asset_names
@@ -618,6 +619,37 @@ class JoinTest(unittest.TestCase):
         self.add_role(join.FIVE_TARGET_ROLE, folder, 81)
         with self.assertRaisesRegex(CandidateError, 'Joined candidate bytes differ: assets/install.sh'):
             self.verify_candidate()
+
+    def test_linux_lifecycle_checks_raw_order_and_exact_producer_binding(self):
+        target = 'linux-arm64'
+        payload = self.folders[target_role(target)]
+        proof = json.loads((payload / join.RECEIPT).read_text())
+        retained = json.loads((self.folders[join.JAR_ROLE] / 'retained-jar.json').read_text())
+        folder = payload / linux_lifecycle.FOLDER
+        folder.mkdir()
+        stdout = folder / 'stdout.log'
+        stderr = folder / 'stderr.log'
+        lines = [linux_lifecycle.PREFIX + step.encode('ascii') for step in linux_lifecycle.STEPS]
+        stdout.write_bytes(b'\n'.join(lines) + b'\n')
+        stderr.write_text('fixture trace\n')
+        record = {key: proof[key] for key in ('identity', 'target', 'archive', 'installer', 'host')}
+        record.update({key: retained[key] for key in ('jar', 'linuxStage', 'linuxManifestSha256')})
+        record.update(libc='glibc 2.43', image='sha256:' + 'c' * 64, network='none', exit=0,
+                      stdoutSha256=sha_file(stdout), stderrSha256=sha_file(stderr))
+        self.write(folder / linux_lifecycle.RECORD, record)
+        files, steps = linux_lifecycle.verify_linux_lifecycle(payload, proof, retained)
+        self.assertIn(f'{linux_lifecycle.FOLDER}/stderr.log', files)
+        self.assertEqual(steps, list(linux_lifecycle.STEPS))
+        stdout.write_bytes(b'\n'.join(lines[:-1]) + b'\n')
+        with self.assertRaisesRegex(CandidateError, 'Wrong Linux lifecycle stdout'):
+            linux_lifecycle.verify_linux_lifecycle(payload, proof, retained)
+        self.write(folder / linux_lifecycle.RECORD, {**record, 'stdoutSha256': sha_file(stdout)})
+        with self.assertRaisesRegex(CandidateError, 'Missing, duplicate or reordered'):
+            linux_lifecycle.verify_linux_lifecycle(payload, proof, retained)
+        self.write(folder / linux_lifecycle.RECORD,
+                   {**record, 'linuxStage': {'id': 42, 'digest': retained['linuxStage']['digest']}})
+        with self.assertRaisesRegex(CandidateError, 'differs in linuxStage'):
+            linux_lifecycle.verify_linux_lifecycle(payload, proof, retained)
 
     def test_candidate_windows_bootstrap_binds_both_targets_and_its_own_bytes(self):
         candidate = self.candidate_fixture()

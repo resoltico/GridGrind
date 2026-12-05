@@ -3,6 +3,7 @@
 
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -94,6 +95,8 @@ def run(args):
         subprocess.run([sys.executable, '-B', 'scripts/qualify_linux_workbooks.py', '--jar', str(jar),
                         *workbook_input, *shared, '--image', args.workbook_image, '--output', str(output)],
                        check=True, timeout=600)
+        if args.release_input is not None:
+            shutil.copytree(args.work / 'evidence', output / 'evidence/linux-lifecycle')
 
 
 def main():

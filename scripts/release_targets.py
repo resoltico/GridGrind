@@ -12,6 +12,7 @@ import zipfile
 
 from portable_archive import MAX_BYTES, PINS_FILE, VENDOR, fetch_pinned_asset
 from portable_bootstrap import SYSTEMS, format_bootstrap
+from portable_linux_lifecycle_evidence import FOLDER as LINUX_LIFECYCLE, verify_linux_lifecycle
 import portable_macos_evidence as macos_evidence
 from portable_pair import verify_pair
 from portable_workbook_evidence import verify_workbooks
@@ -101,10 +102,16 @@ def inspect_target(payload, target, ident, stage, jar, jar_sha, vendor_dir):
         names, controls = macos_evidence.verify_role(payload, proof, reconstructed)
     else:
         names, controls = verify_workbooks(payload, proof)
+    lifecycle_controls = []
+    if target.startswith('linux-') and (payload / LINUX_LIFECYCLE).exists():
+        retained = read_json(jar.parent / 'retained-jar.json', 16 * 1024)
+        lifecycle_names, lifecycle_controls = verify_linux_lifecycle(payload, proof, retained)
+        names |= lifecycle_names
     require(actual == names | {RECEIPT, archive, installer},
             f'Unexpected or missing target payload files: {target}')
     return {'receiptSha256': sha_file(payload / RECEIPT), 'archive': proof['archive'],
-            'installer': proof['installer'], 'workbookComparisons': controls}
+            'installer': proof['installer'], 'workbookComparisons': controls,
+            **({'lifecycleControls': lifecycle_controls} if lifecycle_controls else {})}
 
 
 def target_receipt(payload, target, ident, stage, jar, jar_sha, vendor_dir):
