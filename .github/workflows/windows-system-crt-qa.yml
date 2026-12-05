@@ -1,0 +1,46 @@
+name: Draft-only system CRT compatibility probe
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/windows-system-crt-qa.yml', '.github/windows-system-crt-qa/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  native:
+    name: Exercise the unbundled CRT on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            native: X64
+            go: amd64
+          - runner: windows-11-arm
+            native: Arm64
+            go: arm64
+    env:
+      EXPECTED_ARCH: ${{ matrix.native }}
+      GO_TARGET: ${{ matrix.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-windows/archive/go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: '15915148014'
+          github-token: ${{ github.token }}
+          run-id: '47478681302'
+          path: ${{ runner.temp }}/system-crt-retained
+      - name: Verify the native system dependency without installing it
+        shell: pwsh
+        run: ./.github/windows-system-crt-qa/probe.ps1
