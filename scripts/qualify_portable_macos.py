@@ -5,6 +5,8 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import platform
+import plistlib
 import runpy
 import shutil
 import stat
@@ -264,8 +266,16 @@ def main():
         portable.verify_signature(installed / 'runtime')
         (evidence / 'codesign.txt').write_bytes(subprocess.check_output(
             ['/usr/bin/codesign', '-dv', '--verbose=4', installed / 'runtime'], stderr=subprocess.STDOUT))
-        write(evidence / 'identity.json', {'os': os_identity, 'filesystem': subprocess.check_output(
-              ['/bin/df', '-P', scratch], text=True), 'candidate': receipt, 'jdk': identity['JAVA_RUNTIME_VERSION'],
+        filesystem = subprocess.check_output(['/bin/df', '-P', scratch], text=True)
+        device = filesystem.splitlines()[1].split()[0]
+        volume = plistlib.loads(subprocess.check_output(['/usr/sbin/diskutil', 'info', '-plist', device], timeout=30))
+        process = platform.machine()
+        host = {'system': 'macOS', 'release': platform.mac_ver()[0], 'build': subprocess.check_output(
+            ['/usr/bin/sw_vers', '-buildVersion'], text=True).strip(), 'machine': process, 'process': process,
+            'filesystem': volume['FilesystemType'], 'native': process == 'arm64'}
+        archives.require(host['filesystem'] == 'apfs' and host['native'], 'Expected native Apple Silicon on APFS')
+        write(evidence / 'identity.json', {'os': os_identity, 'filesystem': filesystem, 'host': host,
+              'candidate': receipt, 'jdk': identity['JAVA_RUNTIME_VERSION'],
               'savedInstallerMode': f'{saved_mode:04o}', 'installerShell': '/bin/sh'})
         for name in ('full-jdk', 'installed', 'extracted'):
             workbooks(scratch / name)

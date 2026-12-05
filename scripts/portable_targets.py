@@ -29,6 +29,8 @@ def asset_names(version, target):
 
 
 def target_job(target):
+    if target == 'macos-arm64':
+        return 'Qualify Apple Silicon and seal delivery'
     return 'Qualify portable ' + target
 
 
