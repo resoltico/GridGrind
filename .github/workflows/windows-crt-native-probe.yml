@@ -1,0 +1,84 @@
+name: Draft-only native CRT audit probe
+
+on:
+  pull_request:
+    branches: [codex/five-target-seal-workflow]
+    paths: ['.github/workflows/windows-crt-native-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Audit the installed Microsoft CRT files on ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            arch: x64
+            runner: windows-2025
+            component: Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+          - target: windows-arm64
+            arch: arm64
+            runner: windows-11-arm
+            component: Microsoft.VisualStudio.Component.VC.Tools.ARM64
+    env:
+      TARGET: ${{ matrix.target }}
+      ARCH: ${{ matrix.arch }}
+      VS_COMPONENT: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare native file observations and a local-only fixture ZIP
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $install = & $vswhere -latest -products '*' -requires $env:VS_COMPONENT -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$install) { throw 'The previously observed Visual Studio installation is unavailable.' }
+          $crt = Join-Path $install "VC/Redist/MSVC/14.52.37025/$env:ARCH/Microsoft.VC145.CRT"
+          $sources = [ordered]@{
+            MSVCR_DLL = @(Join-Path $crt 'vcruntime140.dll')
+            MSVCP_DLL = @(Join-Path $crt 'msvcp140.dll')
+          }
+          if ($env:ARCH -eq 'x64') {
+            $sources['VCRUNTIME_1_DLL'] = @(Join-Path $crt 'vcruntime140_1.dll')
+            $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/redist/ucrt/dlls/x64'
+            $sources['UCRT_DLL_DIR'] = @(Get-ChildItem -LiteralPath $sdk -Filter '*.dll' | ForEach-Object FullName)
+          }
+          $root = Join-Path $env:RUNNER_TEMP 'gridgrind-crt-audit-fixture'
+          $files = Join-Path $root 'input/gridgrind-0.80.0/runtime/bin'
+          New-Item -ItemType Directory -Force -Path $files | Out-Null
+          $observations = foreach ($group in $sources.GetEnumerator()) {
+            foreach ($path in $group.Value) {
+              $item = Get-Item -LiteralPath $path
+              $signature = Get-AuthenticodeSignature -LiteralPath $path
+              Copy-Item -LiteralPath $path -Destination $files
+              [ordered]@{
+                inputRole = $group.Key
+                inputPath = $item.FullName
+                runtimePath = "bin/$($item.Name)"
+                sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+                fileVersion = $item.VersionInfo.FileVersion
+                authenticodeStatus = [string]$signature.Status
+                signatureType = [string]$signature.SignatureType
+                certificateSubject = $signature.SignerCertificate.Subject
+                certificateThumbprint = $signature.SignerCertificate.Thumbprint
+              } | ConvertTo-Json -Compress
+            }
+          }
+          $evidence = Join-Path $root 'native-observations.jsonl'
+          $zip = Join-Path $root 'fixture.zip'
+          [IO.File]::WriteAllLines($evidence, [string[]]$observations, [Text.UTF8Encoding]::new($false))
+          [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $root 'input'), $zip)
+          $verify = @('scripts/windows_redist_preflight.py', '--target', $env:TARGET, '--version', '0.80.0',
+            '--archive', $zip, '--archive-sha256', (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant(),
+            '--runner-evidence', $evidence, '--runner-evidence-sha256', (Get-FileHash -LiteralPath $evidence).Hash.ToLowerInvariant())
+          $report = python -B @verify --msvc-toolset 14.44.35230 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $report.redistributionApproval -ne 'not-evaluated') {
+            throw 'The exact-file technical audit failed.'
+          }
+          Write-Host "Verified $($report.files.Count) native files against the local-only ZIP. Redistribution approval is unevaluated."
