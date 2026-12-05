@@ -58,7 +58,7 @@ if ($Child) {
         $owner.Text = 'GridGrind attachment test owner'
         $owner.Show()
         Write-ProbeJson $Ready ([ordered]@{ process = $PID; owner = $owner.Handle.ToInt64() })
-        $prompt = [GridGrindAttachmentProbe]::Prompt($owner.Handle, $Fixture, $origin)
+        $prompt = [GridGrindAttachmentProbe]::Prompt($owner.Handle, $Fixture, $origin + [IO.Path]::GetFileName($Fixture))
         Write-ProbeJson $Outcome ([ordered]@{
             policy = ('0x{0:x8}' -f $prompt[0]); prompt = ('0x{0:x8}' -f $prompt[1]); action = $prompt[2]
         })
@@ -84,10 +84,25 @@ function Read-Ready([string]$Path) {
     return $null
 }
 
+function Wait-FixtureReady([Diagnostics.Process]$Worker, [string]$Path) {
+    # On a cold ARM64 image, native Windows PowerShell may need more than the
+    # prompt observation budget to compile interop and create the owner window.
+    $startup = [Diagnostics.Stopwatch]::StartNew()
+    while ($startup.Elapsed.TotalSeconds -lt 65 -and !$Worker.HasExited) {
+        $ready = Read-Ready $Path
+        if ($null -ne $ready) {
+            if ($ready.process -ne $Worker.Id -or $ready.owner -eq 0) { throw 'The ready record did not identify this fixture process.' }
+            return $ready
+        }
+        Start-Sleep -Milliseconds 150
+    }
+    return $null
+}
+
 function Get-FixtureDialog([IntPtr]$Window, [string]$Path, [ref]$Metadata) {
     $dialog = [Windows.Automation.AutomationElement]::FromHandle($Window)
     $Metadata.Value = [ordered]@{ title = $dialog.Current.Name; exactFileMatch = $false; matchingField = $null; buttons = @() }
-    if ($dialog.Current.Name -cne 'Open File - Security Warning') { return $null }
+    if ($dialog.Current.Name -cne 'File Download - Security Warning') { return $null }
     $children = $dialog.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
     $filename = [IO.Path]::GetFileName($Path)
     $labels = @($Path, $filename, "Name: $Path", "Name: $filename")
@@ -152,6 +167,7 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
         exactFileAndZonePreserved = $false
         policy = $null
         observedScopedDialog = $false
+        promptWorkerReady = $false
         fixtureClasses = @()
         dialogMetadata = $null
         attemptedButton = $null
@@ -175,7 +191,7 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
         Assert-GridGrindDownload $candidate ([IO.FileInfo]::new($Source)).Length $Digest
         if ((Get-AuthenticodeSignature -LiteralPath $candidate).Status -ne 'NotSigned') { throw 'Expected an unsigned fixture.' }
 
-        $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, $origin, $true, $false)
+        $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, ($origin + $name), $true, $false)
         $report.policy = '0x{0:x8}' -f $policy
         if ($policy -ne 1) {
             $report.outcome = $(if ($policy -eq 0) { 'POLICY_DID_NOT_REQUEST_PROMPT' } else { 'POLICY_REFUSED' })
@@ -196,24 +212,27 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             $PSCommandPath, $candidate, $readyFile, $outcomeFile
         $process = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $arguments -NoNewWindow -PassThru
         $null = $process.Handle
+        $readyRecord = Wait-FixtureReady $process $readyFile
+        if ($null -eq $readyRecord) {
+            $report.outcome = 'ATTACHMENT_PROMPT_WORKER_NOT_READY'
+            if ($process.HasExited) { $report.promptWorkerExit = $process.ExitCode }
+            return $report
+        }
+        $report.promptWorkerReady = $true
+        $owner = [IntPtr][long]$readyRecord.owner
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $observed = $null
         $buttonName, $buttonID = if ($Accept) { 'Run', '1' } else { 'Cancel', '2' }
         while ($clock.Elapsed.TotalSeconds -lt 20 -and !$process.HasExited) {
-            $readyRecord = Read-Ready $readyFile
-            if ($null -ne $readyRecord) {
-                if ($readyRecord.process -ne $process.Id -or $readyRecord.owner -eq 0) { throw 'The ready record did not identify this fixture process.' }
-                $owner = [IntPtr][long]$readyRecord.owner
-                $report.fixtureClasses = @([GridGrindAttachmentProbe]::ObservedFixtureClasses($process.Id, $owner))
-                $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($process.Id, $owner))
-                if ($windows.Count -gt 1) { throw 'Multiple fixture-owned security dialog candidates.' }
-                if ($windows.Count -eq 1) {
-                    $report.observedScopedDialog = $true
-                    $details = $null
-                    $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID ([ref]$details)
-                    $report.dialogMetadata = $details
-                    if ($null -ne $observed) { break }
-                }
+            $report.fixtureClasses = @([GridGrindAttachmentProbe]::ObservedFixtureClasses($process.Id, $owner))
+            $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($process.Id, $owner))
+            if ($windows.Count -gt 1) { throw 'Multiple fixture-owned security dialog candidates.' }
+            if ($windows.Count -eq 1) {
+                $report.observedScopedDialog = $true
+                $details = $null
+                $observed = Find-FixtureButton $windows[0] $candidate $buttonName $buttonID ([ref]$details)
+                $report.dialogMetadata = $details
+                if ($null -ne $observed) { break }
             }
             Start-Sleep -Milliseconds 150
         }
@@ -256,16 +275,18 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             $PSCommandPath, $candidate, $launchReady, $launchFile
         $launchProcess = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $launchArguments -NoNewWindow -PassThru
         $null = $launchProcess.Handle
+        $shellOwner = Wait-FixtureReady $launchProcess $launchReady
+        if ($null -eq $shellOwner -and !$launchProcess.HasExited) {
+            $report.outcome = 'VERIFIED_ACCEPT_SHELL_WORKER_NOT_READY'
+            return $report
+        }
         $clock.Restart()
-        while ($clock.Elapsed.TotalSeconds -lt 8 -and !$launchProcess.HasExited) {
-            $readyRecord = Read-Ready $launchReady
-            if ($null -ne $readyRecord -and $readyRecord.process -eq $launchProcess.Id -and $readyRecord.owner -ne 0) {
-                $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($launchProcess.Id, [IntPtr][long]$readyRecord.owner))
-                $details = $null
-                if ($windows.Count -eq 1 -and $null -ne (Get-FixtureDialog $windows[0] $candidate ([ref]$details))) {
-                    $report.shellObservedScopedPrompt = $true
-                    break
-                }
+        while ($null -ne $shellOwner -and $clock.Elapsed.TotalSeconds -lt 8 -and !$launchProcess.HasExited) {
+            $windows = @([GridGrindAttachmentProbe]::OwnedDialogs($launchProcess.Id, [IntPtr][long]$shellOwner.owner))
+            $details = $null
+            if ($windows.Count -eq 1 -and $null -ne (Get-FixtureDialog $windows[0] $candidate ([ref]$details))) {
+                $report.shellObservedScopedPrompt = $true
+                break
             }
             Start-Sleep -Milliseconds 150
         }
