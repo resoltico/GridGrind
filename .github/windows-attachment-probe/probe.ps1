@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Fixture,
     [string]$ExpectedTarget,
     [string]$Evidence,
+    [switch]$DescribeButtons,
     [switch]$Child,
     [switch]$Launch,
     [string]$Ready,
@@ -151,13 +152,13 @@ function Find-FixtureButton([IntPtr]$Window, [IntPtr]$Owner, [int]$Worker, [stri
     return $Window
 }
 
-function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
+function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest, [bool]$Describe) {
     $scratch = New-GridGrindScratch
     $name = 'GridGrind-probe-' + [Guid]::NewGuid().ToString('N') + '.exe'
     $candidate = Join-Path $scratch $name
     $marker = Join-Path $scratch 'launched.witness'
     $report = [ordered]@{
-        intent = $(if ($Accept) { 'accept' } else { 'decline' })
+        intent = $(if ($Describe) { 'describe-buttons' } elseif ($Accept) { 'accept' } else { 'decline' })
         outcome = 'UNESTABLISHED'
         helperSHA256 = $Digest
         zoneSHA256 = $null
@@ -228,6 +229,17 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
             if ($windows.Count -eq 1) {
                 $report.observedScopedDialog = $true
                 $details = $null
+                if ($Describe) {
+                    $controls = Get-FixtureDialog $windows[0] $candidate ([ref]$details)
+                    $report.dialogMetadata = $details
+                    if ($null -ne $controls) {
+                        $report.nativeButtons = @([GridGrindAttachmentProbe]::InspectButtons($windows[0], $process.Id, $owner, $msaa))
+                        $report.outcome = 'NATIVE_BUTTONS_OBSERVED_WITHOUT_ACTION'
+                        return $report
+                    }
+                    Start-Sleep -Milliseconds 150
+                    continue
+                }
                 try { $observed = Find-FixtureButton $windows[0] $owner $process.Id $candidate $buttonName $buttonID ([ref]$details) }
                 finally { $report.dialogMetadata = $details }
                 if ($null -ne $observed) { break }
@@ -351,10 +363,14 @@ $report = [ordered]@{
 }
 if ($report.userInteractive -and $report.explorerInSession -and $desktop -eq 0) {
     $digest = (Get-FileHash -LiteralPath $Fixture -Algorithm SHA256).Hash.ToLowerInvariant()
-    $decline = Invoke-PromptProbe $false $Fixture $digest
-    $report.trials += $decline
-    if ($decline.outcome -eq 'VERIFIED_DECLINE' -and $decline.exactFileAndZonePreserved) {
-        $report.trials += Invoke-PromptProbe $true $Fixture $digest
+    if ($DescribeButtons) {
+        $report.trials += Invoke-PromptProbe $false $Fixture $digest $true
+    } else {
+        $decline = Invoke-PromptProbe $false $Fixture $digest $false
+        $report.trials += $decline
+        if ($decline.outcome -eq 'VERIFIED_DECLINE' -and $decline.exactFileAndZonePreserved) {
+            $report.trials += Invoke-PromptProbe $true $Fixture $digest $false
+        }
     }
 } else { $report.blocker = 'No verified hosted interactive desktop.' }
 Write-ProbeJson $Evidence $report

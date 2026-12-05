@@ -130,6 +130,59 @@ public static class GridGrindAttachmentProbe {
     private static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint identifier, ref Guid iid,
         [MarshalAs(UnmanagedType.Interface)] out object accessible);
 
+    public sealed class ObservedButton {
+        public int Id;
+        public string Caption;
+        public bool Enabled;
+        public string AccessibleName;
+        public int? Role;
+        public int? State;
+        public string DefaultAction;
+        public string AccessibilityError;
+    }
+
+    // Read-only inventory of the exact fixture dialog. Never resolve a global
+    // button, a proxy in another process, or an unrelated desktop window.
+    public static ObservedButton[] InspectButtons(IntPtr dialog, int processId, IntPtr owner, Type accessibility) {
+        var observed = new List<ObservedButton>();
+        var windows = OwnedDialogs(processId, owner);
+        var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71");
+        if (windows.Length != 1 || windows[0] != dialog || accessibility.GUID != iid) return observed.ToArray();
+        int visited = 0;
+        EnumChildWindows(dialog, delegate(IntPtr child, IntPtr ignored) {
+            uint childPid;
+            GetWindowThreadProcessId(child, out childPid);
+            if (childPid != (uint)processId || !IsWindowVisible(child) || !IsChild(dialog, child)) return true;
+            if (++visited > 64) { observed.Clear(); return false; }
+            var name = new StringBuilder(64);
+            if (GetClassName(child, name, name.Capacity) == 0 || name.ToString() != "Button") return true;
+            var button = new ObservedButton { Id = VerifiedControlId(dialog, child), Enabled = IsWindowEnabled(child) };
+            observed.Add(button);
+            var caption = new StringBuilder(64);
+            UIntPtr read;
+            if (ReadText(child, 0x000D, (UIntPtr)64, caption, 0x0002, 100, out read) != IntPtr.Zero)
+                button.Caption = caption.ToString();
+            object accessible;
+            int hr = AccessibleObjectFromWindow(child, unchecked((uint)-4), ref iid, out accessible);
+            if (hr != 0 || accessible == null) {
+                button.AccessibilityError = String.Format("0x{0:x8}", hr);
+                return true;
+            }
+            try {
+                var self = new object[] { 0 };
+                button.AccessibleName = (string)accessibility.GetProperty("accName").GetValue(accessible, self);
+                button.Role = accessibility.GetProperty("accRole").GetValue(accessible, self) as int?;
+                button.State = accessibility.GetProperty("accState").GetValue(accessible, self) as int?;
+                button.DefaultAction = (string)accessibility.GetProperty("accDefaultAction").GetValue(accessible, self);
+            } catch (Exception error) {
+                var operation = error.InnerException ?? error;
+                button.AccessibilityError = String.Format("0x{0:x8}", operation.HResult);
+            } finally { Marshal.ReleaseComObject(accessible); }
+            return true;
+        }, IntPtr.Zero);
+        return observed.ToArray();
+    }
+
     // The calling driver has already established the fixture's exact filename
     // in the actual dialog. Verify the dialog HWND, its owner chain, and the
     // button's native descendant, class, caption and MSAA role again here.
