@@ -83,11 +83,19 @@ still requires workstation evidence.
 A qualification build can also seal one offline archive into the native executable. Set the Go
 linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
 `archiveSha256`, and `jarSha256` from the exact retained package. Run the resulting native
-executable with `install -archive ZIP -install-dir PARENT`. Use an existing local NTFS parent
+executable with `install -archive ZIP`. It uses `%LOCALAPPDATA%\Programs\GridGrind\bin`.
+To select a custom location, add `-install-dir PARENT` and use an existing local NTFS directory
 owned by the current account and granting access only to that account, SYSTEM, or Administrators.
-The installer publishes a fresh version directory without replacing an existing entry and prints
-its launcher path. This trial entry point covers offline installation only. Updating, uninstalling,
-desktop policy, and the complete workbook qualification matrix remain release requirements.
+The installer prints a stable `gridgrind.exe` path. Repeat the command with a matching sealed
+installer and ZIP to update, reinstall, or select an older version. The installer keeps verified
+generations and refuses different bytes claiming a version that is already installed.
+
+Run the same tool with `uninstall` to remove the installation offline. Supply the same
+`-install-dir PARENT` for a custom installation. Stop
+GridGrind processes first. Uninstall verifies the owned inventory and leaves caller files in the
+parent and workspace alone. If removal is interrupted, run the same command again to resume.
+Unexpected entries, changes to owned bytes, and files held open can cause a refusal. Desktop
+acquisition policy and the complete workbook qualification matrix remain release requirements.
 
 Build the native console launcher from `./cmd/gridgrind` in the same Go module and place it at
 `bin/gridgrind.exe`. It runs the private `runtime/bin/java.exe` with `lib/gridgrind.jar` and

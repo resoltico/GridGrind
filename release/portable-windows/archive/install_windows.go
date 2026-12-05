@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"gridgrind/windows-archive/internal/installlayout"
 )
 
 const directoryAccess = windows.FILE_GENERIC_READ | windows.FILE_GENERIC_WRITE
@@ -52,6 +54,10 @@ func diskDirectory(handle windows.Handle, name string) error {
 }
 
 func openRelative(parent windows.Handle, name string, access, disposition, options uint32, security *windows.SECURITY_DESCRIPTOR) (windows.Handle, error) {
+	return openShared(parent, name, access, shareWithoutDelete, disposition, options, security)
+}
+
+func openShared(parent windows.Handle, name string, access, share, disposition, options uint32, security *windows.SECURITY_DESCRIPTOR) (windows.Handle, error) {
 	component, err := windows.NewNTUnicodeString(name)
 	if err != nil {
 		return 0, err
@@ -60,7 +66,7 @@ func openRelative(parent windows.Handle, name string, access, disposition, optio
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
 	var result windows.Handle
 	err = windows.NtCreateFile(&result, access|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE, &attributes,
-		&windows.IO_STATUS_BLOCK{}, nil, windows.FILE_ATTRIBUTE_NORMAL, shareWithoutDelete, disposition,
+		&windows.IO_STATUS_BLOCK{}, nil, windows.FILE_ATTRIBUTE_NORMAL, share, disposition,
 		options|windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
 	if err != nil {
 		return 0, fmt.Errorf("open %q: %w", name, err)
@@ -162,12 +168,15 @@ type renameInformation struct {
 	filename [256]uint16
 }
 
-func publish(stage, destination windows.Handle, name string) error {
+func publish(stage, destination windows.Handle, name string, replace bool) error {
 	chars, err := windows.UTF16FromString(name)
 	if err != nil || len(chars) > 256 {
 		return fmt.Errorf("invalid installation name %q", name)
 	}
 	info := renameInformation{parent: destination, length: uint32(2 * (len(chars) - 1))}
+	if replace {
+		info.replace = 1
+	}
 	copy(info.filename[:], chars)
 	return windows.NtSetInformationFile(stage, &windows.IO_STATUS_BLOCK{}, (*byte)(unsafe.Pointer(&info)),
 		uint32(unsafe.Sizeof(info)), windows.FileRenameInformation)
@@ -221,32 +230,11 @@ func reopenStage(stage windows.Handle, archive *zip.Reader) ([]stagedEntry, erro
 	return entries, nil
 }
 
-func installPackage(directory string, pins identity, archive *zip.Reader) (installed string, err error) {
-	var process, native uint16
-	if err := windows.IsWow64Process2(windows.CurrentProcess(), &process, &native); err != nil || process != 0 || native != pins.machine() {
-		return "", fmt.Errorf("the installer must run on its matching native Windows architecture")
-	}
-	parents, err := holdInstallParent(directory)
-	if err != nil {
-		return "", err
-	}
-	defer closeHandles(parents)
-	parent := parents[len(parents)-1]
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return "", err
-	}
-	if err := requirePrivate(parent, user.User.Sid); err != nil {
-		return "", err
-	}
-	acl, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;" + user.User.Sid.String() + ")(A;OICI;FA;;;SY)")
-	if err != nil {
-		return "", err
-	}
+func stageGeneration(parent, destination windows.Handle, acl *windows.SECURITY_DESCRIPTOR, pins identity, archive *zip.Reader) (err error) {
 	stageName := ".gridgrind-stage-" + rand.Text()
 	stage, err := openRelative(parent, stageName, directoryAccess|windows.DELETE, windows.FILE_CREATE, windows.FILE_DIRECTORY_FILE, acl)
 	if err != nil {
-		return "", err
+		return err
 	}
 	entries := []stagedEntry{{handle: stage}}
 	removeStage := true
@@ -255,38 +243,58 @@ func installPackage(directory string, pins identity, archive *zip.Reader) (insta
 			err = errors.Join(err, fmt.Errorf("closing installation stage %q: %w", stageName, cleanup))
 		}
 	}()
-	name := "gridgrind-" + pins.Version
+	name := installlayout.Generation(pins.Version)
+	receipt := generationReceipt{Package: pins}
 	directories := map[string]windows.Handle{name: stage}
 	for _, item := range archive.File[1:] {
 		entry := strings.TrimSuffix(item.Name, "/")
+		relative := strings.TrimPrefix(entry, name+"/")
+		if strings.EqualFold(relative, installlayout.Receipt) {
+			return fmt.Errorf("package member uses the reserved installation receipt name")
+		}
 		if item.Mode().IsDir() {
 			handle, err := openRelative(directories[path.Dir(entry)], path.Base(entry), directoryAccess|windows.DELETE,
 				windows.FILE_CREATE, windows.FILE_DIRECTORY_FILE, nil)
 			if err != nil {
-				return "", err
+				return err
 			}
 			entries = append(entries, stagedEntry{handle: handle})
 			directories[entry] = handle
+			receipt.Entries = append(receipt.Entries, ownedEntry{Name: relative, Directory: true})
 			continue
 		}
 		handle, err := openRelative(directories[path.Dir(entry)], path.Base(entry), windows.FILE_GENERIC_WRITE|windows.DELETE,
 			windows.FILE_CREATE, windows.FILE_NON_DIRECTORY_FILE, nil)
 		if err != nil {
-			return "", err
+			return err
 		}
 		file := os.NewFile(uintptr(handle), entry)
 		entries = append(entries, stagedEntry{handle: handle, file: file})
 		input, err := item.Open()
 		if err != nil {
-			return "", err
+			return err
 		}
-		_, copyErr := io.Copy(file, input)
+		hash := sha256.New()
+		size, copyErr := io.Copy(io.MultiWriter(file, hash), input)
 		if err := errors.Join(copyErr, input.Close()); err != nil {
-			return "", err
+			return err
 		}
 		if err := file.Sync(); err != nil {
-			return "", err
+			return err
 		}
+		receipt.Entries = append(receipt.Entries, ownedEntry{Name: relative, Size: size, SHA256: fmt.Sprintf("%x", hash.Sum(nil))})
+	}
+	receiptBytes, err := encodeRecord(receipt)
+	if err != nil {
+		return err
+	}
+	meta, err := newOwnedFile(stage, installlayout.Receipt)
+	if err != nil {
+		return err
+	}
+	entries = append(entries, meta)
+	if err := writeSynced(meta.file, receiptBytes); err != nil {
+		return err
 	}
 	// Close descendants before the directory rename. The stage handle keeps the
 	// directory pinned, and its private DACL protects closed entries from other users.
@@ -294,19 +302,27 @@ func installPackage(directory string, pins identity, archive *zip.Reader) (insta
 	entries = entries[:1]
 	removeStage = false
 	if closeErr != nil {
-		return "", fmt.Errorf("installation stage %q remains after a close failure: %w", stageName, closeErr)
+		return fmt.Errorf("installation stage %q remains after a close failure: %w", stageName, closeErr)
 	}
-	if err := publish(stage, parent, name); err != nil {
+	if err := publish(stage, destination, name, false); err != nil {
 		if errors.Is(err, windows.STATUS_OBJECT_NAME_COLLISION) {
 			var inspectErr error
 			entries, inspectErr = reopenStage(stage, archive)
+			if inspectErr == nil {
+				var handle windows.Handle
+				handle, inspectErr = openRelative(stage, installlayout.Receipt, windows.DELETE,
+					windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE, nil)
+				if inspectErr == nil {
+					entries = append(entries, stagedEntry{handle: handle})
+				}
+			}
 			removeStage = inspectErr == nil
 			if inspectErr != nil {
-				return "", fmt.Errorf("installation stage %q remains after a name collision: %w", stageName, errors.Join(err, inspectErr))
+				return fmt.Errorf("installation stage %q remains after a name collision: %w", stageName, errors.Join(err, inspectErr))
 			}
-			return "", fmt.Errorf("installation already exists at %q: %w", name, err)
+			return fmt.Errorf("installation already exists at %q: %w", name, err)
 		}
-		return "", fmt.Errorf("publishing %q from stage %q without replacement: %w", name, stageName, err)
+		return fmt.Errorf("publishing %q from stage %q without replacement: %w", name, stageName, err)
 	}
-	return filepath.Join(directory, name, "bin", "gridgrind.exe"), nil
+	return nil
 }

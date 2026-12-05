@@ -11,11 +11,12 @@ import (
 	"io"
 	"os"
 	"regexp"
+
+	"gridgrind/windows-archive/internal/installlayout"
 )
 
 var (
-	versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9]+(?:[.+-][A-Za-z0-9]+)*)?$`)
-	digestPattern  = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
 type identity struct {
@@ -34,7 +35,7 @@ func (i identity) machine() uint16 {
 }
 
 func (i identity) valid() bool {
-	return i.machine() != 0 && len(i.Version) <= 64 && versionPattern.MatchString(i.Version) &&
+	return i.machine() != 0 && installlayout.ValidVersion(i.Version) &&
 		i.Bytes >= endSize && i.Bytes <= maxArchive && digestPattern.MatchString(i.ArchiveSHA) && digestPattern.MatchString(i.JarSHA)
 }
 
@@ -74,8 +75,13 @@ func withVerifiedFile(name string, pins identity, use func(*zip.Reader) error) e
 }
 
 func run(args []string, output io.Writer) error {
-	if len(args) > 0 && args[0] == "install" {
-		return runInstall(args[1:], output)
+	if len(args) > 0 {
+		switch args[0] {
+		case "install":
+			return runInstall(args[1:], output)
+		case "uninstall":
+			return runUninstall(args[1:], output)
+		}
 	}
 	flags := flag.NewFlagSet("verify-windows-archive", flag.ContinueOnError)
 	flags.SetOutput(output)
@@ -99,11 +105,28 @@ func run(args []string, output io.Writer) error {
 	return err
 }
 
+func runUninstall(args []string, output io.Writer) error {
+	flags := flag.NewFlagSet("uninstall", flag.ContinueOnError)
+	flags.SetOutput(output)
+	directory := flags.String("install-dir", "", "private local NTFS installation parent (defaults to LocalAppData)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("uninstall accepts only -install-dir")
+	}
+	if err := uninstallPackage(*directory); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(output, "GridGrind is uninstalled.")
+	return err
+}
+
 func runInstall(args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	flags.SetOutput(output)
 	name := flags.String("archive", "", "path to the sealed offline Windows ZIP")
-	directory := flags.String("install-dir", "", "existing private local NTFS parent directory")
+	directory := flags.String("install-dir", "", "existing private local NTFS parent (defaults to LocalAppData)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -111,8 +134,8 @@ func runInstall(args []string, output io.Writer) error {
 	if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() {
 		return fmt.Errorf("installer has no sealed Windows package identity")
 	}
-	if flags.NArg() != 0 || *name == "" || *directory == "" {
-		return fmt.Errorf("expected -archive and -install-dir")
+	if flags.NArg() != 0 || *name == "" {
+		return fmt.Errorf("expected -archive and optional -install-dir")
 	}
 	return withVerifiedFile(*name, pins, func(archive *zip.Reader) error {
 		installed, err := installPackage(*directory, pins, archive)

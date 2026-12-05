@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"gridgrind/windows-archive/internal/installlayout"
 )
 
 func TestNativeExecutablePELayout(t *testing.T) {
@@ -58,13 +60,114 @@ func privateTestParent(t *testing.T) string {
 	return directory
 }
 
-func TestSealedInstallerPublishesOnceOnNativeNTFS(t *testing.T) {
+func TestDefaultParentCreatesOnlyForInstall(t *testing.T) {
+	base := privateTestParent(t)
+	if empty, err := appDataInstallParent(base, false); err != nil || empty != "" {
+		t.Fatalf("uninstall lookup created a default path: %q, %v", empty, err)
+	}
+	want := filepath.Join(base, "Programs", "GridGrind", "bin")
+	if installed, err := appDataInstallParent(base, true); err != nil || installed != want {
+		t.Fatalf("default installation parent is %q, want %q: %v", installed, want, err)
+	}
+	if installed, err := appDataInstallParent(base, false); err != nil || installed != want {
+		t.Fatalf("default uninstall parent is %q, want %q: %v", installed, want, err)
+	}
+}
+
+func TestSealedInstallerLifecycleOnNativeNTFS(t *testing.T) {
 	directory := privateTestParent(t)
-	facts := map[string]struct {
-		target  string
-		machine uint16
-	}{"amd64": {"windows-x64", 0x8664}, "arm64": {"windows-arm64", 0xaa64}}[runtime.GOARCH]
-	members := packageMembers(facts.machine)
+	oldPins := packagePins
+	defer func() { packagePins = oldPins }()
+	install := func(version string, different bool) error {
+		t.Helper()
+		return installFixture(t, directory, version, different)
+	}
+	for _, version := range []string{"1.0.0", "1.0.0", "1.1.0", "1.0.0"} {
+		if err := install(version, false); err != nil {
+			t.Fatal(err)
+		}
+		active, err := os.ReadFile(filepath.Join(directory, installlayout.State, installlayout.Active))
+		if err != nil || string(active) != installlayout.Generation(version)+"\n" {
+			t.Fatalf("active generation is %q, want %q: %v", active, version, err)
+		}
+	}
+	if err := install("1.1.0", true); err == nil || !strings.Contains(err.Error(), "different bytes") {
+		t.Fatalf("same-version conflict returned %v", err)
+	}
+	launcher := filepath.Join(directory, installlayout.Launcher)
+	if output, err := exec.Command(launcher, "-test.run=^$").CombinedOutput(); err != nil {
+		t.Fatalf("starting installed executable: %v\n%s", err, output)
+	}
+	installedJar := filepath.Join(directory, installlayout.State, installlayout.Generations, root, "lib", "gridgrind.jar")
+	keep := filepath.Join(directory, "caller-owned.txt")
+	if err := os.WriteFile(keep, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	uninstall := func() error { return run([]string{"uninstall", "-install-dir", directory}, io.Discard) }
+	if err := os.WriteFile(installedJar, []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstall(); err == nil || !strings.Contains(err.Error(), "bytes changed") {
+		t.Fatalf("tampered uninstall returned %v", err)
+	}
+	if err := os.WriteFile(installedJar, jar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := windows.UTF16PtrFromString(launcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := windows.CreateFile(p, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := uninstall()
+	windows.CloseHandle(held)
+	if blocked == nil {
+		t.Fatal("uninstall deleted a file held open without delete sharing")
+	}
+	if _, err := os.Stat(filepath.Join(directory, installlayout.Removal)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("preflight refusal created a removal journal: %v", err)
+	}
+	if err := withParent(directory, func(parent windows.Handle, key directoryKey, sid *windows.SID, _ *windows.SECURITY_DESCRIPTOR) error {
+		snapshot, err := readSnapshot(parent, key, sid)
+		if err != nil {
+			return err
+		}
+		data, err := removalBytes(removalPlan{snapshot.Owner, snapshot.Entries})
+		if err != nil {
+			return err
+		}
+		return atomicFile(parent, parent, installlayout.Removal, data, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(installedJar); err != nil {
+		t.Fatal(err)
+	}
+	if err := install("1.1.0", false); err == nil || !strings.Contains(err.Error(), "interrupted") {
+		t.Fatalf("installer ignored the removal journal: %v", err)
+	}
+	if err := uninstall(); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstall(); err != nil {
+		t.Fatalf("uninstall was not idempotent: %v", err)
+	}
+	remaining, err := os.ReadDir(directory)
+	if err != nil || len(remaining) != 1 || remaining[0].Name() != filepath.Base(keep) {
+		t.Fatalf("uninstall did not preserve exactly the caller file: %v, %v", remaining, err)
+	}
+}
+
+func installFixture(t *testing.T, directory, version string, different bool) error {
+	t.Helper()
+	target := map[string]string{"amd64": "windows-x64", "arm64": "windows-arm64"}[runtime.GOARCH]
+	machine := (identity{Target: target}).machine()
+	members := packageMembers(machine)
+	for index := range members {
+		members[index].name = installlayout.Generation(version) + strings.TrimPrefix(members[index].name, root)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -73,42 +176,21 @@ func TestSealedInstallerPublishesOnceOnNativeNTFS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if different {
+		members = append(members, archiveMember{name: installlayout.Generation(version) + "/extra", mode: 0o644, data: []byte("different")})
+	}
 	archive := zipBytes(t, members)
 	archivePath := filepath.Join(t.TempDir(), "trial.zip")
 	if err := os.WriteFile(archivePath, archive, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pins := identity{facts.target, "1.0.0", int64(len(archive)), fmt.Sprintf("%x", sha256.Sum256(archive)), fmt.Sprintf("%x", sha256.Sum256(jar))}
+	pins := identity{target, version, int64(len(archive)), fmt.Sprintf("%x", sha256.Sum256(archive)), fmt.Sprintf("%x", sha256.Sum256(jar))}
 	encoded, err := json.Marshal(pins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldPins := packagePins
-	defer func() { packagePins = oldPins }()
 	packagePins = string(encoded)
-	args := []string{"install", "-archive", archivePath, "-install-dir", directory}
-	var output bytes.Buffer
-	if err := run(args, &output); err != nil {
-		t.Fatal(err)
-	}
-	launcher := filepath.Join(directory, root, "bin", "gridgrind.exe")
-	if strings.TrimSpace(output.String()) != launcher {
-		t.Fatalf("reported launcher %q, want %q", output.String(), launcher)
-	}
-	if output, err := exec.Command(launcher, "-test.run=^$").CombinedOutput(); err != nil {
-		t.Fatalf("starting installed executable: %v\n%s", err, output)
-	}
-	if err := run(args, io.Discard); err == nil || !strings.Contains(err.Error(), "installation already exists") {
-		t.Fatalf("duplicate install returned %v", err)
-	}
-	remaining, err := os.ReadDir(directory)
-	if err != nil || len(remaining) != 1 || remaining[0].Name() != root {
-		t.Fatalf("unexpected entries after a refused install: %v, %v", remaining, err)
-	}
-	installedJar, err := os.ReadFile(filepath.Join(directory, root, "lib", "gridgrind.jar"))
-	if err != nil || !bytes.Equal(installedJar, jar) {
-		t.Fatalf("installed JAR differs: %v", err)
-	}
+	return run([]string{"install", "-archive", archivePath, "-install-dir", directory}, io.Discard)
 }
 
 func TestSealedWorkbook(t *testing.T) {
@@ -162,6 +244,16 @@ func TestSealedWorkbook(t *testing.T) {
 		t.Fatalf("unexpected workbook observation: %v\n%s", err, output)
 	}
 	qualifyFiles(t, launcher, workspace)
+	output, err = exec.Command(installer, "uninstall", "-install-dir", directory).CombinedOutput()
+	if err != nil {
+		t.Fatalf("uninstalling the installed Windows workbook application: %v\n%s", err, output)
+	}
+	if _, err := os.Stat(launcher); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the public command survived uninstall: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "output", "native.xlsx")); err != nil {
+		t.Fatalf("the caller's workbook was lost on uninstall: %v", err)
+	}
 }
 
 func qualifyFiles(t *testing.T, launcher, workspace string) {

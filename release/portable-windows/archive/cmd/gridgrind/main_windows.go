@@ -9,6 +9,10 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
+
+	"golang.org/x/sys/windows"
+	"gridgrind/windows-archive/internal/installlayout"
 )
 
 func launch(home string, arguments []string, input io.Reader, output, diagnostics io.Writer) error {
@@ -19,8 +23,74 @@ func launch(home string, arguments []string, input io.Reader, output, diagnostic
 	return command.Run()
 }
 
+func ordinary(path string, directory bool) error {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	attributes, err := windows.GetFileAttributes(name)
+	if err != nil {
+		return err
+	}
+	if attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
+		(attributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0) != directory {
+		return fmt.Errorf("GridGrind installation entry is not ordinary: %q", path)
+	}
+	return nil
+}
+
+func installedHome(executable string) (string, error) {
+	parent := filepath.Dir(executable)
+	home := filepath.Dir(parent)
+	if filepath.Base(parent) == "bin" && filepath.Base(filepath.Dir(home)) == installlayout.Generations &&
+		filepath.Base(filepath.Dir(filepath.Dir(home))) == installlayout.State {
+		return home, nil
+	}
+	state := filepath.Join(parent, installlayout.State)
+	if err := ordinary(state, true); err != nil {
+		return "", err
+	}
+	selector := filepath.Join(state, installlayout.Active)
+	if err := ordinary(selector, false); err != nil {
+		return "", err
+	}
+	input, err := os.Open(selector)
+	if err != nil {
+		return "", err
+	}
+	defer input.Close()
+	data, err := io.ReadAll(io.LimitReader(input, 128))
+	if err != nil {
+		return "", err
+	}
+	name, ok := strings.CutSuffix(string(data), "\n")
+	version, prefix := strings.CutPrefix(name, "gridgrind-")
+	if !ok || !prefix || !installlayout.ValidVersion(version) {
+		return "", fmt.Errorf("GridGrind installation has no valid active generation")
+	}
+	generations := filepath.Join(state, installlayout.Generations)
+	home = filepath.Join(generations, name)
+	for _, directory := range []string{generations, home, filepath.Join(home, "runtime"),
+		filepath.Join(home, "runtime", "bin"), filepath.Join(home, "lib")} {
+		if err := ordinary(directory, true); err != nil {
+			return "", err
+		}
+	}
+	for _, file := range []string{filepath.Join(home, "runtime", "bin", "java.exe"), filepath.Join(home, "lib", "gridgrind.jar")} {
+		if err := ordinary(file, false); err != nil {
+			return "", err
+		}
+	}
+	return home, nil
+}
+
 func main() {
 	executable, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	home, err := installedHome(executable)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -29,7 +99,7 @@ func main() {
 	// launcher alive so it can return the child's status after the event.
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
-	err = launch(filepath.Dir(filepath.Dir(executable)), os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	err = launch(home, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	signal.Stop(interrupts)
 	var failed *exec.ExitError
 	switch {

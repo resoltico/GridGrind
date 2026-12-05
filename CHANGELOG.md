@@ -11,6 +11,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Maintainers can verify Windows ZIP structure, retained JAR bytes and PE architecture. Windows installation remains in [qualification](docs/PORTABLE_BUILD.md#windows-feasibility-probes).
 - Windows qualification builds can install a sealed offline ZIP into a private NTFS parent without replacing an existing version directory.
 - Windows qualification builds can read file-backed workbooks and save them atomically on local NTFS. Public Windows installation remains gated.
+- Windows qualification builds have a stable launcher, sealed offline updates and journaled uninstall. Stop running GridGrind processes before removal.
 
 ## [0.79.0] - 2026-12-03
 
