@@ -103,6 +103,23 @@ the module image SHA-256 agrees before packaging.
 Release qualification still requires repeatable toolchain inputs, corresponding-source materials,
 and confirmation of redistribution rights for the carried Microsoft DLLs.
 
+To collect the Windows OpenJDK corresponding source locally, use the exact upstream `.tar.gz` from
+the [Windows build recipe](../scripts/rehearse-windows-openjdk.sh) at the GridGrind revision that built
+the runtime. Run this from the GridGrind checkout, substituting the recorded full commit and paths.
+
+```sh
+python3 scripts/windows_openjdk_sources.py --revision "$BUILD_COMMIT" \
+  --openjdk-archive "$OPENJDK_SOURCE_ARCHIVE" --output windows-openjdk-corresponding-source.tar
+```
+
+The bundle includes the unchanged upstream archive, exact patch, license notices, and committed
+build script and workflow. Its `provenance.json` records the build revision and patched runtime identity.
+After unpacking the bundle, run `sha256sum --check SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`.
+To reconstruct the modified source, unpack `openjdk-source.tar.gz` and run `git apply` from that source
+directory with the bundled
+`release/portable-windows/openjdk-source.patch`. The pinned recipe records the boot JDK downloads
+and native toolchain settings needed for the build.
+
 A qualification build can also seal one offline archive into the native executable. Set the Go
 linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
 `archiveSha256`, and `jarSha256` from the exact retained package. Run the resulting native
