@@ -8,10 +8,14 @@ import dev.erst.gridgrind.core.problem.RequestIntake;
 import dev.erst.gridgrind.core.problem.RequestWarning;
 import dev.erst.gridgrind.core.result.CommandError;
 import dev.erst.gridgrind.core.result.WorkbookResult;
+import dev.erst.gridgrind.engine.runtime.WindowsCliFiles;
 import dev.erst.gridgrind.json.codec.GridGrindJsonOutput;
 import dev.erst.gridgrind.json.codec.RequestDiagnosticRedactor;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.SequenceInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -304,6 +308,16 @@ public final class CliResponseWriter {
   }
 
   static void writePayload(Path targetPath, byte[] payload) throws IOException {
+    if (WindowsCliFiles.applies(targetPath)) {
+      InputStream bytes = new ByteArrayInputStream(payload);
+      if (CliPayloadOutput.needsTrailingNewline(payload)) {
+        bytes = new SequenceInputStream(bytes, new ByteArrayInputStream(new byte[] {'\n'}));
+      }
+      try (InputStream framedPayload = bytes) {
+        WindowsCliFiles.publishResponse(targetPath, framedPayload);
+      }
+      return;
+    }
     writePayload(targetPath, payload, CliResponseWriter::writeTemporaryPayload);
   }
 
