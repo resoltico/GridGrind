@@ -98,7 +98,12 @@ func writeCanonical(path string, record any) error {
 	if len(data) > maxJournal {
 		return fmt.Errorf("ownership metadata exceeds its size limit")
 	}
-	return writeMember(bytes.NewReader(data), path, false, 0600)
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return writeMember(root, bytes.NewReader(data), filepath.Base(path), false, 0600)
 }
 
 func digestInventory(value inventory) (string, error) {
