@@ -189,7 +189,7 @@ function Invoke-PromptProbe([bool]$Accept, [string]$Source, [string]$Digest) {
         Assert-GridGrindDownload $candidate ([IO.FileInfo]::new($Source)).Length $Digest
         if ((Get-AuthenticodeSignature -LiteralPath $candidate).Status -ne 'NotSigned') { throw 'Expected an unsigned fixture.' }
 
-        $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, ($origin + $name), $true, $false)
+        $policy = [GridGrind.Bootstrap.Windows]::SaveAttachment($candidate, ($origin + $name), $true)
         $report.policy = '0x{0:x8}' -f $policy
         if ($policy -ne 1) {
             $report.outcome = $(if ($policy -eq 0) { 'POLICY_DID_NOT_REQUEST_PROMPT' } else { 'POLICY_REFUSED' })
