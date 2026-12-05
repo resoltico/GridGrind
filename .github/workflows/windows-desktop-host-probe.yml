@@ -1,0 +1,35 @@
+name: Windows desktop host feasibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/windows-desktop-host-probe.yml']
+
+permissions: {}
+
+jobs:
+  ubuntu-host:
+    name: Check hardware virtualization on the standard Ubuntu x64 runner
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          uname -m
+          lscpu | sed -n '/Hypervisor vendor:/p; /Virtualization:/p'
+          df -h "$RUNNER_TEMP"
+          if test -c /dev/kvm; then
+            ls -l /dev/kvm
+            sudo -n python3 -c 'import fcntl, os; fd = os.open("/dev/kvm", os.O_RDWR); print("KVM API version", fcntl.ioctl(fd, 0xAE00)); os.close(fd)'
+          else
+            printf '%s\n' 'No KVM device is available to this runner.'
+          fi
+  windows-host:
+    name: Check Windows x64 host identity and virtualization availability
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+          Get-CimInstance Win32_ComputerSystem | Select-Object HypervisorPresent
+          Get-CimInstance Win32_Processor | Select-Object Name, VirtualizationFirmwareEnabled, VMMonitorModeExtensions
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, Free
