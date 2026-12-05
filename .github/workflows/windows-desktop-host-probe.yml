@@ -11,7 +11,7 @@ jobs:
   ubuntu-host:
     name: Check hardware virtualization on the standard Ubuntu x64 runner
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - run: |
           uname -m
@@ -23,6 +23,54 @@ jobs:
           else
             printf '%s\n' 'No KVM device is available to this runner.'
           fi
+      - name: Start an isolated KVM machine with Secure Boot firmware and TPM 2.0
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo -n apt-get -q update
+          sudo -n apt-get -qy install --no-install-recommends qemu-system-x86 ovmf swtpm
+          vm=$(mktemp -d "$RUNNER_TEMP/gridgrind-vm.XXXXXXXX")
+          mkdir "$vm/tpm"
+          cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$vm/vars.fd"
+          swtpm socket --tpm2 --tpmstate "dir=$vm/tpm" --ctrl "type=unixio,path=$vm/tpm.sock" &
+          swtpm_pid=$!
+          trap 'kill "$swtpm_pid" 2>/dev/null || true' EXIT
+          for _ in 1 2 3 4 5; do
+            test ! -S "$vm/tpm.sock" || break
+            sleep 1
+          done
+          sudo -n -u "$(id -un)" -g kvm qemu-system-x86_64 \
+            -machine q35,accel=kvm,smm=on -cpu host -smp 2 -m 4096 \
+            -display none -nic none -monitor none -serial none -S \
+            -global driver=cfi.pflash01,property=secure,value=on \
+            -drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
+            -drive "if=pflash,unit=1,format=raw,file=$vm/vars.fd" \
+            -chardev "socket,id=tpm,path=$vm/tpm.sock" \
+            -tpmdev emulator,id=tpm,chardev=tpm -device tpm-tis,tpmdev=tpm \
+            -qmp "unix:$vm/qmp.sock,server=on,wait=off" -daemonize -pidfile "$vm/qemu.pid"
+          trap 'kill "$(cat "$vm/qemu.pid")" "$swtpm_pid" 2>/dev/null || true' EXIT
+          python3 - "$vm/qmp.sock" <<'PY'
+          import json
+          import socket
+          import sys
+
+          with socket.socket(socket.AF_UNIX) as connection:
+              connection.settimeout(10)
+              connection.connect(sys.argv[1])
+              with connection.makefile('rwb') as stream:
+                  assert 'QMP' in json.loads(stream.readline())
+                  def query(command):
+                      stream.write(json.dumps({'execute': command}).encode() + b'\n')
+                      stream.flush()
+                      response = json.loads(stream.readline())
+                      assert 'return' in response, response
+                      return response['return']
+                  query('qmp_capabilities')
+                  kvm = query('query-kvm')
+                  tpm = query('query-tpm')
+                  assert kvm['enabled'] and any(item['model'] == 'tpm-tis' for item in tpm), (kvm, tpm)
+                  print('KVM is enabled and the isolated x64 machine exposes its TPM device.')
+          PY
   windows-host:
     name: Check Windows x64 host identity and virtualization availability
     runs-on: windows-2025
