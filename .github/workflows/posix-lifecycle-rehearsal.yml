@@ -8,7 +8,12 @@ on:
       - 'scripts/*macos*.py'
       - 'scripts/*linux*.py'
       - 'scripts/portable_archive.py'
+      - 'scripts/portable_workbook_evidence.py'
+      - 'scripts/java27-qualification.py'
+      - 'scripts/fixtures/GridGrindProviderProbe.java'
+      - 'scripts/fixtures/StrictJvmProbe.java'
       - 'scripts/fixtures/linux_lifecycle.sh'
+      - 'Dockerfile'
       - 'release/portable-macos/**'
       - 'release/portable-linux/**'
       - 'release/container-runtime.properties'
@@ -19,7 +24,12 @@ on:
       - 'scripts/*macos*.py'
       - 'scripts/*linux*.py'
       - 'scripts/portable_archive.py'
+      - 'scripts/portable_workbook_evidence.py'
+      - 'scripts/java27-qualification.py'
+      - 'scripts/fixtures/GridGrindProviderProbe.java'
+      - 'scripts/fixtures/StrictJvmProbe.java'
       - 'scripts/fixtures/linux_lifecycle.sh'
+      - 'Dockerfile'
       - 'release/portable-macos/**'
       - 'release/portable-linux/**'
       - 'release/container-runtime.properties'
@@ -33,19 +43,31 @@ jobs:
     name: Build the measured lifecycle JAR
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    outputs:
+      jar-id: ${{ steps.jar-artifact.outputs.artifact-id }}
+      jar-sha256: ${{ steps.measure.outputs.jar-sha256 }}
+      source-commit: ${{ steps.measure.outputs.source-commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-temurin
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: true
-      - run: |
+      - name: Build and measure the exact checkout JAR
+        id: measure
+        run: |
+          set -euo pipefail
           ./gradlew :cli:shadowJar
+          printf 'source-commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/lifecycle-jar"
           cp cli/build/libs/gridgrind.jar "$RUNNER_TEMP/lifecycle-jar/"
           cd "$RUNNER_TEMP/lifecycle-jar"
           sha256sum gridgrind.jar > SHA256SUMS
+          read -r sha name < SHA256SUMS
+          test "$name" = gridgrind.jar
+          printf 'jar-sha256=sha256:%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: jar-artifact
         with:
           name: posix-lifecycle-jar
           path: ${{ runner.temp }}/lifecycle-jar/
@@ -74,10 +96,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   linux:
-    name: Rehearse install and removal on ${{ matrix.target }}
+    name: Rehearse lifecycle and workbooks on ${{ matrix.target }}
     needs: jar
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +111,7 @@ jobs:
     env:
       GRIDGRIND_TARGET: ${{ matrix.target }}
       FIXTURE_IMAGE: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+      WORKBOOK_IMAGE: gridgrind-workbook-rehearsal:${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -97,24 +120,32 @@ jobs:
           cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: posix-lifecycle-jar
+          artifact-ids: ${{ needs.jar.outputs.jar-id }}
           path: ${{ runner.temp }}/lifecycle-jar
       - name: Run the archive extraction confinement test
         working-directory: release/portable-linux/installer
         env:
           GOPROXY: https://proxy.golang.org|direct
         run: go test -count=1 -v ./...
-      - name: Build and verify the exact native ext4 lifecycle
+      - name: Build and verify the lifecycle and workbooks on native ext4
         env:
           GOPROXY: https://proxy.golang.org|direct
+          JAR_SHA256: ${{ needs.jar.outputs.jar-sha256 }}
+          SOURCE_COMMIT: ${{ needs.jar.outputs.source-commit }}
         run: |
+          set -euo pipefail
           docker pull "$FIXTURE_IMAGE"
+          docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
           python3 -B scripts/rehearse_linux_lifecycle.py --jar-stage "$RUNNER_TEMP/lifecycle-jar" \
-            --target "$GRIDGRIND_TARGET" --image "$FIXTURE_IMAGE" --work "$RUNNER_TEMP/linux-lifecycle"
+            --jar-sha256 "$JAR_SHA256" --source-commit "$SOURCE_COMMIT" --target "$GRIDGRIND_TARGET" \
+            --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-lifecycle"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ${{ matrix.target }}-lifecycle-observations
-          path: ${{ runner.temp }}/linux-lifecycle/evidence/
+          path: |
+            ${{ runner.temp }}/linux-lifecycle/evidence/
+            ${{ runner.temp }}/linux-lifecycle/workbooks/workbook-rehearsal.json
+            ${{ runner.temp }}/linux-lifecycle/workbooks/evidence/
           if-no-files-found: ignore
           retention-days: 7

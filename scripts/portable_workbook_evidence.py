@@ -18,13 +18,19 @@ BENCH = runpy.run_path(str(ROOT / 'scripts/java27-qualification.py'))
 RECIPE_WORKSPACE = 'workflow µ [$;()]'
 OCCUPIED_WORKSPACE = 'occupied-workspace'
 OCCUPIED_MARKER = b'GridGrind caller-owned marker\n'
+OCCUPIED_RESPONSE = 'occupied.json'
+OCCUPIED_RESPONSE_MARKER = b'caller-owned response'
 RECIPE_FILES = ('custom-xml-assets/custom-xml-mapping.xlsx', 'custom-xml-assets/custom-xml-update.xml',
                 'custom-xml-request.json')
 PROVIDER_CLASSES = '/native/assets/provider'
 PROVIDER_MAIN = 'GridGrindProviderProbe'
+STRICT_PROBE = 'StrictJvmProbe'
+STRICT_OVERRIDES = ['--illegal-native-access=allow', '--illegal-final-field-mutation=allow']
+STRICT_DENIALS = {'native': b'java.lang.IllegalCallerException', 'field': b'java.lang.IllegalAccessException'}
 LOCALE_FLAGS = ['-Duser.language=lv', '-Duser.country=LV', '-Duser.timezone=Pacific/Auckland']
 WORKLOADS = {**BENCH['WORKLOADS'],
              'bound': (['doctor', '--request', 'full.json', '--grant', 'full-grant.json'], None),
+             'response-occupied': (['doctor', '--request', 'static.json', '--response', OCCUPIED_RESPONSE], None),
              'invalid-zip': (['run', '--request', 'broken.json', '--grant', 'broken-grant.json',
                               '--temp-root', 'owned-temp'], None),
              'native-recipe': (['recipe', 'materialize', 'CUSTOM_XML', '--workspace', RECIPE_WORKSPACE], None),
@@ -39,6 +45,7 @@ ROUTES = ('direct', 'installed')
 BINDING_KEYS = ('identity', 'target', 'stage', 'jarSha256', 'host', 'archive', 'installer')
 EVIDENCE_FOLDER = 'evidence/workbook-comparison'
 COMPARISON = EVIDENCE_FOLDER + '/comparison.json'
+COMPARISON_VERSION = 4
 OUTPUT_LIMIT = 4 * 1024**2
 WORKBOOK_LIMIT = 1024**2
 SHEET = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -58,7 +65,7 @@ def workbooks(root):
     (root / 'broken.xlsx').write_bytes(b'PK\x03\x04truncated-zip')
     write(root / 'broken.json', invalid)
     write(root / 'broken-grant.json', BENCH['grant'](['GET_WORKBOOK_SUMMARY'], [{'type': 'FILE', 'path': 'broken.xlsx'}]))
-    (root / 'occupied.json').write_text('caller-owned response')
+    (root / OCCUPIED_RESPONSE).write_bytes(OCCUPIED_RESPONSE_MARKER)
     (root / 'owned-temp').mkdir()
     plan = json.loads((ROOT / 'examples/source-backed-input-request.json').read_text())
     title = next(step for step in plan['steps'] if step['stepId'] == 'set-title-from-file')
@@ -104,7 +111,7 @@ def binding(proof):
 
 
 def expected_exit(case):
-    return {'invalid-zip': 1, 'recipe-occupied': 2}.get(case, 0)
+    return {'invalid-zip': 1, 'recipe-occupied': 2, 'response-occupied': 1}.get(case, 0)
 
 
 def bounded_file(path, limit, expected=None):
@@ -120,7 +127,7 @@ def verify_response(response, case, version):
             f'Missing structured protocol response for {case}')
     if case == 'startup':
         require(response.get('version') == version, 'Workbook evidence reports another application version')
-    elif case in ('static', 'bound'):
+    elif case in ('static', 'bound', 'response-occupied'):
         require(response.get('valid') is True and response.get('problems') == [], f'Doctor failed: {case}')
     elif case == 'native-recipe':
         require(response.get('planId') == 'custom-xml-workflow'
@@ -153,11 +160,25 @@ def trial_directory(route):
     return '/native/' + route
 
 
+def strict_jvm_options(*, allow):
+    return [*BENCH['FLAGS'], *(STRICT_OVERRIDES if allow else [])]
+
+
 def workbook_vm_options(cwd, case, *, runtime_trace=False):
     selectors = 'arguments=info,os=info' if runtime_trace else 'arguments=info'
     locale = LOCALE_FLAGS if runtime_trace else []
     reclamation = ['-XX:SoftRefLRUPolicyMSPerMB=0'] if case == 'provider' else []
-    return [*BENCH['FLAGS'], *locale, *reclamation, f'-Xlog:{selectors}:file={cwd}/{case}.vm.log']
+    return [*strict_jvm_options(allow=False), *locale, *reclamation,
+            f'-Xlog:{selectors}:file={cwd}/{case}.vm.log']
+
+
+def verify_jvm_denial(result, feature, *, allow):
+    if allow:
+        require(result.returncode == 0 and result.stdout == b'allowed\n',
+                f'Positive JVM control failed: {feature}')
+    else:
+        require(result.returncode != 0 and not result.stdout and STRICT_DENIALS[feature] in result.stderr,
+                f'Independent JVM denial control failed: {feature}')
 
 
 def verify_vm(path, expected_jar, case, cwd, runtime_home=None):
@@ -282,6 +303,17 @@ def verify_recipe(folder, route, observation, published, refused, cwd):
 
 def verify_extended(folder, route, observation, responses, cwd):
     names = verify_recipe(folder, route, observation, responses['native-recipe'], responses['recipe-occupied'], cwd)
+    response_name = f'{route}-{OCCUPIED_RESPONSE}'
+    marker = bounded_file(folder / response_name, 1024)
+    require(marker.read_bytes() == OCCUPIED_RESPONSE_MARKER, 'Response publication changed the caller file')
+    require(responses['response-occupied'] == responses['static'], 'Response fallback changed the doctor result')
+    stderr = (folder / f'{route}-response-occupied.stderr').read_bytes().splitlines()
+    json_objects = [json.loads(line) for line in stderr if line.startswith(b'{')]
+    notices = [record for record in json_objects if isinstance(record, dict) and 'reason' in record]
+    require(notices == [{'reason': 'RESPONSE_WRITE_FAILED', 'wroteTo': 'STDOUT',
+                         'responsePath': f'{cwd}/{OCCUPIED_RESPONSE}'}],
+            'Response publication did not report the expected stdout fallback')
+    names.add(response_name)
     font = responses['font']
     drawing, = font['inspections'][0]['drawingObjects']
     setup_id = drawing['setup']['setupId']
@@ -324,7 +356,7 @@ def verify_workbooks(payload, proof):
     folder = payload / EVIDENCE_FOLDER
     report = read_json(bounded_file(payload / COMPARISON, OUTPUT_LIMIT), OUTPUT_LIMIT)
     exact(report, ('formatVersion', 'binding', 'installation', 'observations'))
-    require(type(report['formatVersion']) is int and report['formatVersion'] == 3
+    require(type(report['formatVersion']) is int and report['formatVersion'] == COMPARISON_VERSION
             and canonical(report['binding']) == canonical(binding(proof)), 'Workbook evidence belongs to another target or release input')
     install = report['installation']
     exact(install, ('root', 'jarSha256'))
