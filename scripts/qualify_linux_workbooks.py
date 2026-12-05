@@ -7,11 +7,13 @@ import shutil
 import subprocess
 import tempfile
 
+from native_acceptance import (STRICT_CONTROLS, STRICT_FOLDER, STRICT_FORMAT_VERSION, STRICT_GUEST_DIR,
+                               STRICT_REPORT, strict_probe_args, verify_linux_jvm_denials)
 from portable_archive import ROOT, VERSION
 from portable_targets import TARGETS, asset_names
 from portable_workbook_evidence import (COMPARISON, COMPARISON_VERSION, EVIDENCE_FOLDER, OCCUPIED_MARKER,
                                         OCCUPIED_RESPONSE, OCCUPIED_WORKSPACE, OUTPUT_LIMIT, PROVIDER_CLASSES,
-                                        PROVIDER_MAIN, RECIPE_FILES, RECIPE_WORKSPACE, ROUTES, STRICT_DENIALS,
+                                        PROVIDER_MAIN, RECIPE_FILES, RECIPE_WORKSPACE, ROUTES,
                                         STRICT_PROBE, WORKLOADS, binding, security_inputs, strict_jvm_options,
                                         trial_directory, verify_jvm_denial, verify_workbooks, workbook_vm_options,
                                         workbooks)
@@ -29,8 +31,7 @@ def text(*args):
     return docker(*args).stdout.decode().strip()
 
 
-def run_case(guest, cwd, case, command, arguments):
-    options = ' '.join(['-XshowSettings:properties', *workbook_vm_options(cwd, case, runtime_trace=True)])
+def observe_java(guest, cwd, case, argv):
     # The installed launcher execs Java, so the child PID can be bound both to
     # the kernel's executable link and to the PID in the VM's own trace.
     witness = case + '.process'
@@ -54,29 +55,33 @@ done
 wait "$pid"
 '''
     result = guest('/bin/sh', '-eu', '-c', observe, 'workbook-control', cwd, witness,
-                   'env', 'JDK_JAVA_OPTIONS=' + options, *command, *arguments, check=False)
+                   *argv, check=False)
     runtime = guest('/bin/cat', cwd + '/' + witness).stdout.decode().splitlines()
     require(len(runtime) == 3, 'Expected one running Java executable witness')
     pid, executable, sha = runtime
     return result, {'pid': int(pid), 'executable': executable, 'sha256': digest('sha256:' + sha)}
 
 
-def strict_controls(guest, java, output):
+def run_case(guest, cwd, case, command, arguments):
+    options = ' '.join(['-XshowSettings:properties', *workbook_vm_options(cwd, case, runtime_trace=True)])
+    return observe_java(guest, cwd, case, ['env', 'JDK_JAVA_OPTIONS=' + options, *command, *arguments])
+
+
+def strict_controls(guest, copy_out, java, output):
     output.mkdir()
     observations = {}
-    for mode, allow in (('strict', False), ('late-allow', True)):
-        options = strict_jvm_options(allow=allow)
-        for feature in STRICT_DENIALS:
-            name = f'{mode}-{feature}'
-            result = guest('/usr/bin/env', '-u', 'JDK_JAVA_OPTIONS', '-u', 'JAVA_TOOL_OPTIONS', '-u', '_JAVA_OPTIONS',
-                           java, *options, '-cp', PROVIDER_CLASSES, STRICT_PROBE, feature, check=False)
-            stdout = output / f'{name}.stdout'
-            stderr = output / f'{name}.stderr'
-            stdout.write_bytes(result.stdout)
-            stderr.write_bytes(result.stderr)
-            verify_jvm_denial(result, feature, allow=allow)
-            observations[name] = {'exitCode': result.returncode, 'options': options,
-                                  'stdoutSha256': sha_file(stdout), 'stderrSha256': sha_file(stderr)}
+    for name, (feature, allow) in STRICT_CONTROLS.items():
+        options, arguments = strict_probe_args(name)
+        command = ['/usr/bin/env', '-u', 'JDK_JAVA_OPTIONS', '-u', 'JAVA_TOOL_OPTIONS', '-u', '_JAVA_OPTIONS',
+                   java, *options, *arguments]
+        result, runtime = observe_java(guest, STRICT_GUEST_DIR, name, command)
+        stdout, stderr, vm = (output / f'{name}.{ext}' for ext in ('stdout', 'stderr', 'vm.log'))
+        stdout.write_bytes(result.stdout)
+        stderr.write_bytes(result.stderr)
+        copy_out(f'{STRICT_GUEST_DIR}/{name}.vm.log', vm)
+        verify_jvm_denial(result, feature, allow=allow)
+        observations[name] = {'exitCode': result.returncode, 'runtime': runtime, 'vmSha256': sha_file(vm),
+                              'stdoutSha256': sha_file(stdout), 'stderrSha256': sha_file(stderr)}
     return observations
 
 
@@ -152,8 +157,8 @@ def run(args):
             verify_host(target, host)
             print(f'Running {target} workbooks on the {filesystem} volume mounted at /native', flush=True)
             docker('exec', container, '/bin/sh', '-eu', '-c',
-                   'mkdir /native/assets /native/direct /native/installed /native/home; '
-                   'chown 65534:65534 /native/home /native/direct /native/installed')
+                   f'mkdir /native/assets /native/direct /native/installed /native/home {STRICT_GUEST_DIR}; '
+                   f'chown 65534:65534 /native/home /native/direct /native/installed {STRICT_GUEST_DIR}')
             for record in assets.values():
                 name = record['path']
                 docker('cp', args.output / name, f'{container}:/native/assets/{name}')
@@ -163,11 +168,8 @@ def run(args):
             docker('cp', args.jar, f'{container}:/native/assets/reference.jar')
             direct_jar = text('exec', container, 'sha256sum', '/native/assets/reference.jar').split()[0]
             require('sha256:' + direct_jar == jar_sha, 'Staged guest JAR differs from the trusted retained bytes')
-            probes = [PROVIDER_MAIN]
-            if rehearsal:
-                probes.append(STRICT_PROBE)
             inputs = []
-            for probe in probes:
+            for probe in (PROVIDER_MAIN, STRICT_PROBE):
                 name = probe + '.java'
                 inputs.append('/native/assets/' + name)
                 docker('cp', ROOT / 'scripts/fixtures' / name, f'{container}:{inputs[-1]}')
@@ -236,14 +238,21 @@ def run(args):
                                                   'installation': {'root': root, 'jarSha256': jar_sha},
                                                   'observations': reports})
             _, controls = verify_workbooks(args.output, proof)
+            denial = strict_controls(guest, copy_out, root + '/runtime/bin/java', args.output / STRICT_FOLDER)
             if rehearsal:
-                denial = strict_controls(guest, root + '/runtime/bin/java', args.output / 'evidence/jvm-denial')
+                summary = {name: {'exitCode': record['exitCode'], 'stdoutSha256': record['stdoutSha256'],
+                                  'stderrSha256': record['stderrSha256'],
+                                  'options': strict_jvm_options(allow=STRICT_CONTROLS[name][1])}
+                           for name, record in denial.items()}
                 write_json(args.output / 'workbook-rehearsal.json', {
                     'role': 'linux-workbook-rehearsal', 'binding': binding(proof), 'fixtureImage': image,
                     'network': 'none', 'workloadMount': '/native', 'workbookComparisons': controls,
-                    'jvmDenialControls': denial,
+                    'jvmDenialControls': summary,
                 })
             else:
+                write_json(args.output / STRICT_REPORT, {'formatVersion': STRICT_FORMAT_VERSION,
+                                                         'binding': binding(proof), 'controls': denial})
+                verify_linux_jvm_denials(args.output, proof)
                 write_json(args.output / RECEIPT, proof)
             print(f'Validated {len(controls)} exact installed and direct workbook outcomes')
         finally:
