@@ -125,9 +125,44 @@ jobs:
           "Verified PE machine $env:EXPECTED_PE_MACHINE for both Java binaries."
           $release
           Get-FileHash -Algorithm SHA256 $java, $jvm, (Join-Path $runtime 'lib/modules')
-          Get-ChildItem (Join-Path $runtime 'bin') -Filter '*.dll' |
-            Where-Object Name -Match '^(msvcp|vcruntime|ucrt)' |
-            Get-FileHash -Algorithm SHA256
+          $inputsByName = @{}
+          $inputs = Import-Csv -LiteralPath (Join-Path $work 'windows-runtime-inputs.tsv') -Delimiter ([char]9)
+          foreach ($item in $inputs) {
+            if ($inputsByName.ContainsKey($item.name)) { throw "Duplicate Windows runtime input $($item.name)." }
+            $inputsByName[$item.name] = $item
+          }
+          foreach ($name in @('msvcp140.dll', 'vcruntime140.dll')) {
+            if (-not $inputsByName.ContainsKey($name)) { throw "OpenJDK configure did not record $name." }
+          }
+          foreach ($item in $inputs) {
+            $outputPath = Join-Path (Join-Path $runtime 'bin') $item.name
+            $inputSha = (Get-FileHash -LiteralPath $item.path -Algorithm SHA256).Hash
+            $outputSha = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash
+            if ($inputSha -ne $item.sha256 -or $outputSha -ne $item.sha256) {
+              throw "Microsoft runtime input changed or shipped bytes differ for $($item.name)."
+            }
+            $signature = Get-AuthenticodeSignature -LiteralPath $outputPath
+            if ($signature.Status -eq 'HashMismatch') {
+              throw "The Authenticode digest does not match $($item.name)."
+            }
+            $certificate = $signature.SignerCertificate
+            [pscustomobject]@{
+              inputRole = $item.role
+              inputPath = $item.path
+              runtimePath = "bin/$($item.name)"
+              sha256 = $outputSha.ToLowerInvariant()
+              fileVersion = (Get-Item -LiteralPath $outputPath).VersionInfo.FileVersion
+              authenticodeStatus = [string]$signature.Status
+              signatureType = [string]$signature.SignatureType
+              certificateSubject = $certificate.Subject
+              certificateThumbprint = $certificate.Thumbprint
+            } | ConvertTo-Json -Compress
+          }
+          $shipped = Get-ChildItem (Join-Path $runtime 'bin') -Filter '*.dll' |
+            Where-Object Name -Match '^(msvcp|vcruntime|ucrt|api-ms-win-crt)'
+          foreach ($item in $shipped) {
+            if (-not $inputsByName.ContainsKey($item.Name)) { throw "Unrecorded Microsoft runtime file $($item.Name)." }
+          }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: release/portable-windows/archive/go.mod

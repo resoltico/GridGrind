@@ -105,6 +105,29 @@ if ! grep -Eq '^CC_VERSION_NUMBER[[:space:]]*:=[[:space:]]*19[.]44([.]|$)' "$spe
     exit 1
 fi
 grep -E '^(OPENJDK_(BUILD|TARGET)_(OS|CPU)|TOOLCHAIN_(TYPE|VERSION)|CC_VERSION_NUMBER|SYSROOT_CFLAGS|MSVCR_DLL|MSVCP_DLL|VCRUNTIME_1_DLL|UCRT_DLL_DIR)[[:space:]]*[:?]?=' "$spec"
+# OpenJDK java.base copies these configured Microsoft DLLs into the Windows image.
+configured_path() {
+    sed -n -E "s/^${1}[[:space:]]*:=[[:space:]]*//p" "$spec"
+}
+
+record_dll() {
+    local role=$1 path=$2 windows_path measurement
+    windows_path=$(cygpath -aw "$path")
+    measurement=$(sha256sum -- "$path")
+    printf '%s\t%s\t%s\t%s\n' "$role" "${path##*/}" "$windows_path" "${measurement%% *}"
+}
+
+{
+    printf 'role\tname\tpath\tsha256\n'
+    for role in MSVCR_DLL MSVCP_DLL VCRUNTIME_1_DLL; do
+        dll=$(configured_path "$role")
+        if [[ -n "$dll" ]]; then record_dll "$role" "$dll"; fi
+    done
+    ucrt=$(configured_path UCRT_DLL_DIR)
+    if [[ -n "$ucrt" ]]; then
+        for dll in "$ucrt"/*.dll; do record_dll UCRT_DLL_DIR "$dll"; done
+    fi
+} > "$work/windows-runtime-inputs.tsv"
 if ! make LOG=warn legacy-jre-image > "$work/make.log" 2>&1; then
     tail -n 120 "$work/make.log"
     exit 1
