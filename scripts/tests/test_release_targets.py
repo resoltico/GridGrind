@@ -498,6 +498,25 @@ class JoinTest(unittest.TestCase):
         with self.assertRaisesRegex(CandidateError, 'Joined candidate bytes differ: assets/install.sh'):
             self.verify_candidate()
 
+    def test_candidate_windows_bootstrap_binds_both_targets_and_its_own_bytes(self):
+        candidate = self.candidate_fixture()
+        bootstrap = candidate / 'assets/install.ps1'
+        rendered = bootstrap.read_text(encoding='ascii')
+        self.assertIn(f'{sha_file(bootstrap)[7:]}  install.ps1\n',
+                      (candidate / 'assets/SHA256SUMS').read_text())
+        self.assertNotIn('/releases/latest/', rendered)
+        for target in ('windows-x64', 'windows-arm64'):
+            archive, helper = asset_names(IDENTITY['version'], target)
+            for name in (archive, helper):
+                path = candidate / 'assets' / name
+                self.assertIn(f"Url = 'https://github.com/resoltico/GridGrind/releases/download/v0.80.0/{name}'"
+                              f"; Bytes = {path.stat().st_size}; Sha256 = '{sha_file(path)[7:]}'", rendered)
+        self.verify_candidate()
+        bootstrap.write_text(rendered + '\n# different bytes\n')
+        self.add_role(join.FIVE_TARGET_ROLE, candidate, 81)
+        with self.assertRaisesRegex(CandidateError, 'Joined candidate bytes differ: assets/install.ps1'):
+            self.verify_candidate()
+
     def test_candidate_rejects_old_seal_and_wrong_service_role(self):
         folder = self.candidate_fixture()
         self.api.names[81] = role_name(join.FIVE_TARGET_ROLE, {**IDENTITY, 'runAttempt': 3})

@@ -65,19 +65,34 @@ def verified_assets(version, assets, work, checksums):
 
 
 def render(version, assets, inventory_digest, *, paste=False, uninstall=False):
-    require(len(version) <= 64 and VERSION.fullmatch(version), 'Expected a canonical release version')
     require(SHA.fullmatch(inventory_digest), 'Expected the trusted lowercase SHA-256 of SHA256SUMS')
-    require(paste or not uninstall, 'Specify uninstall mode only for the pasted block')
+    validate_version(version)
     with tempfile.TemporaryDirectory(prefix='gridgrind-windows-bootstrap-') as scratch:
         work = Path(scratch)
         checksums = checksum_inventory(assets / 'SHA256SUMS', work, inventory_digest)
         verified = verified_assets(version, assets, work, checksums)
+    return format_bootstrap(version, verified, paste=paste, uninstall=uninstall)
 
+
+def validate_version(version):
+    require(len(version) <= 64 and VERSION.fullmatch(version), 'Expected a canonical release version')
+
+
+def format_bootstrap(version, verified, *, paste=False, uninstall=False):
+    validate_version(version)
+    require(paste or not uninstall, 'Specify uninstall mode only for the pasted block')
+    require(set(verified) == set(MACHINES), 'Incomplete Windows target inventory')
     base = 'https://github.com/resoltico/GridGrind/releases/download/' + quote('v' + version, safe='')
     lines = ['$releasePins = @{']
-    for target, records in verified.items():
+    for target in MACHINES:
+        records = verified[target]
+        archive, helper = asset_names(version, target)
+        require(set(records) == {'Helper', 'Archive'}, f'Incomplete Windows asset inventory for {target}')
         lines.append(f"    '{target}' = @{{")
-        for role, (name, length, digest) in records.items():
+        for role, expected, limit in (('Helper', helper, MAX_HELPER), ('Archive', archive, MAX_BYTES)):
+            name, length, digest = records[role]
+            require(name == expected and type(length) is int and 0 < length <= limit and SHA.fullmatch(digest),
+                    f'Wrong Windows {role.lower()} identity for {target}')
             url = base + '/' + quote(name, safe='')
             lines.append(f"        {role} = @{{ Name = '{name}'; Url = '{url}'; Bytes = {length}; Sha256 = '{digest}' }}")
         lines.append('    }')
