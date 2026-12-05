@@ -23,3 +23,7 @@ func newFrozenArchive() (*os.File, error) {
 func installPackage(string, identity, *zip.Reader) (string, error) {
 	return "", fmt.Errorf("installation requires native Windows")
 }
+
+func uninstallPackage(string) error {
+	return fmt.Errorf("uninstallation requires native Windows")
+}
