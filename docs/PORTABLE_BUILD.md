@@ -80,6 +80,14 @@ vendor source and desktop policy evidence. The hosted probe workflow checks the 
 Win32 primitives on Windows Server x64 and Windows 11 ARM64. Windows 11 x64 desktop policy
 still requires workstation evidence.
 
+The [source-built OpenJDK rehearsal](../.github/workflows/windows-openjdk-rehearsal.yml)
+builds the pinned public OpenJDK source separately for x64 and ARM64. Each runner verifies the
+private runtime, preserves its matching notices, and exercises the installer with those exact
+runtime files and the retained JAR. The self-built JRE, Windows ZIP, and installer remain on the
+runner. The workflow records the selected Microsoft runtime DLL inputs and signature results.
+Release qualification still requires repeatable toolchain inputs, corresponding-source materials,
+and confirmation of redistribution rights for the carried Microsoft DLLs.
+
 A qualification build can also seal one offline archive into the native executable. Set the Go
 linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
 `archiveSha256`, and `jarSha256` from the exact retained package. Run the resulting native
@@ -89,6 +97,11 @@ owned by the current account and granting access only to that account, SYSTEM, o
 The installer prints a stable `gridgrind.exe` path. Repeat the command with a matching sealed
 installer and ZIP to update, reinstall, or select an older version. The installer keeps verified
 generations and refuses different bytes claiming a version that is already installed.
+
+The installer refuses a ZIP with Mark-of-the-Web or another named NTFS stream before staging.
+The [Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md) records the
+host policy result. An online install remains gated until it preserves the archive's origin
+through extraction and passes the interactive desktop checks.
 
 Run the same tool with `uninstall` to remove the installation offline. Supply the same
 `-install-dir PARENT` for a custom installation. Stop
@@ -114,4 +127,4 @@ Collect the following evidence separately on native Windows 11 25H2 x64 and ARM6
 - Record the OS build and machine and process architectures. With the default policy and a standard user account, exercise the interactive PowerShell and browser acquisition routes for the unsigned helper and launcher. Record exact package hashes, the Mark-of-the-Web from acquisition through execution, and any Smart App Control refusal. Check the managed restrictive-policy route separately.
 - On local NTFS, measure held-handle relative opens and stored-name binding, reparse and hardlink behavior, no-replace file and directory publication, and write-capable flushes. Test alternate data streams, case-sensitive directories and short-name aliases at the file authority boundary. Preserve collision, sharing refusal, interrupted cleanup and ambiguous result witnesses. Exercise strict ZIP validation and extraction on the two native workstations.
 - With the exact Java 27 runtime, exercise the installed launcher and retained JAR, the named module and an embedding application as separate entry points. Record effective native-access and final-field options, granted modules, denial outcomes, process and PE architecture, and workbook behavior. Verify both launcher variants preserve console arguments, I/O, exit status, cancellation and handle inheritance.
-- For the candidate Liberica `27.0.1.1+5` runtime, tie each x64 and ARM64 binary archive to its exact full source tree and additional build and redistribution materials. Record immutable revisions, archive hashes, toolchain and build configuration provenance, and notices for all included components. Confirm the full relation to the vendor's build for both architectures.
+- For the selected Windows runtime, tie each x64 and ARM64 image to its exact full source tree and matching build and redistribution materials. Record immutable revisions, archive hashes, toolchain and build configuration provenance, and notices for all included components.
