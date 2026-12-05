@@ -1,4 +1,4 @@
-"""Check read-only service roles and assemble or verify the local five-target join."""
+"""Stage retained JARs and assemble or verify the local five-target join."""
 
 import argparse
 import os
@@ -17,12 +17,14 @@ from portable_workbook_evidence import verify_workbooks
 from portable_targets import TARGETS, asset_names, target_job, target_role
 from release_candidate import (Github, LINUX_STAGE, canonical, digest, exact, identity, inventory,
                                load_delivery, platform_neutral_asset_names, positive, read_json,
-                               require, sha_bytes, sha_file, source_asset_names, write_json)
+                               require, role_name, service_artifact, sha_bytes, sha_file,
+                               source_asset_names, write_json)
 from release_delivery import verify_launcher_archives, verify_retained_execution
 from release_oci import inspect, runtime_jar_payload, source_payload, unpack
 from release_pair import download_role, expected_identity
 
 JAR_ROLE = 'retained-jar'
+RETAINED_FILES = frozenset({'gridgrind.jar', 'retained-jar.json'})
 RECEIPT = 'qualification.json'
 FIVE_TARGET_ROLE = 'five-target-candidate'
 LINUX_CHECKSUMS = 'evidence/linux-stage-SHA256SUMS'
@@ -104,37 +106,74 @@ def target_receipt(payload, target, ident, stage, jar, jar_sha, vendor_dir):
                      + ', '.join(sorted(required_suites(target))))
 
 
+def require_preparation(api, ident, jobs=()):
+    api.validate_run(ident, False)
+    branch = api.get('/branches/main')
+    require(branch.get('protected') is True and branch.get('commit', {}).get('sha') == ident['sourceCommit'],
+            'Protected main differs from the intended source')
+    api.require_jobs(ident, {'Prepare Linux delivery', *jobs})
+
+
+def download_exact_role(api, ident, role, ref, output):
+    expected_files = RETAINED_FILES if role == JAR_ROLE else None
+    service = download_role(api, ident, ref['id'], ref['digest'], role, output, expected_files=expected_files)
+    require(service == ref, f'Artifact service identity differs for {role}')
+    return output
+
+
+def verify_retained_jar(stage, ident, linux_ref):
+    retained = read_json(stage / 'retained-jar.json', 16 * 1024)
+    exact(retained, ('formatVersion', 'identity', 'jar', 'linuxStage', 'linuxManifestSha256'))
+    require(type(retained['formatVersion']) is int and retained['formatVersion'] == 2
+            and canonical(retained['identity']) == canonical(ident),
+            'Retained JAR stage belongs to another source or attempt')
+    require(reference(retained['linuxStage']) == linux_ref,
+            'Retained JAR stage names a different Linux delivery service artifact')
+    digest(retained['linuxManifestSha256'])
+    jar = verify_asset(retained['jar'], stage, 'gridgrind.jar')
+    require({row['path'] for row in inventory(stage)} == RETAINED_FILES,
+            'Unexpected bytes in the small retained JAR stage')
+    return retained, jar
+
+
+def fetch_retained_jar(api, ident, jar_ref, linux_ref, output):
+    """Fetch only the measured JAR role for a native job after its trusted producer succeeds."""
+    identity(ident)
+    reference(jar_ref)
+    reference(linux_ref)
+    require(jar_ref['id'] != linux_ref['id'], 'Duplicate artifact service roles')
+    require(not os.path.lexists(output), 'Choose a new retained JAR directory')
+    require_preparation(api, ident)
+    linux = service_artifact(api.artifact(linux_ref['id']), role_name(LINUX_STAGE, ident), ident)
+    require(linux == linux_ref, 'Artifact service identity differs for the linked Linux delivery')
+    with tempfile.TemporaryDirectory(prefix='.gridgrind-fetch-jar-', dir=output.parent) as scratch:
+        stage = download_exact_role(api, ident, JAR_ROLE, jar_ref, Path(scratch) / JAR_ROLE)
+        retained, jar = verify_retained_jar(stage, ident, linux_ref)
+        output.mkdir(mode=0o700)
+        try:
+            jar.rename(output / jar.name)
+            # Consumers accept the directory only when its verified receipt exists.
+            (stage / 'retained-jar.json').rename(output / 'retained-jar.json')
+        except OSError:
+            shutil.rmtree(output)
+            raise
+    return {'identity': ident, 'stage': jar_ref, 'linuxStage': linux_ref,
+            'linuxManifestSha256': retained['linuxManifestSha256'], 'jar': retained['jar']}
+
+
 def verify_roles(api, ident, references, work, vendor_dir):
     identity(ident)
     required = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)}
     exact(references, required)
     refs = {role: reference(row) for role, row in references.items()}
     require(len({row['id'] for row in refs.values()}) == len(refs), 'Duplicate artifact service roles')
-    api.validate_run(ident, False)
-    branch = api.get('/branches/main')
-    require(branch.get('protected') is True and branch.get('commit', {}).get('sha') == ident['sourceCommit'],
-            'Protected main differs from the intended source')
-    api.require_jobs(ident, {'Prepare Linux delivery', *(target_job(target) for target in TARGETS)})
+    require_preparation(api, ident, {target_job(target) for target in TARGETS})
 
     def download(role):
-        ref = refs[role]
-        output = work / role
-        service = download_role(api, ident, ref['id'], ref['digest'], role, output)
-        require(service == ref, f'Artifact service identity differs for {role}')
-        return output
+        return download_exact_role(api, ident, role, refs[role], work / role)
 
-    stage = download(JAR_ROLE)
-    retained = read_json(stage / 'retained-jar.json')
-    exact(retained, ('formatVersion', 'identity', 'jar', 'linuxStage', 'linuxManifestSha256'))
-    require(type(retained['formatVersion']) is int and retained['formatVersion'] == 2
-            and canonical(retained['identity']) == canonical(ident),
-            'Retained JAR stage belongs to another source or attempt')
-    require(reference(retained['linuxStage']) == refs[LINUX_STAGE],
-            'Retained JAR stage names a different Linux delivery service artifact')
-    jar = verify_asset(retained['jar'], stage, 'gridgrind.jar')
-    require({row['path'] for row in inventory(stage)} == {'gridgrind.jar', 'retained-jar.json'},
-            'Unexpected bytes in the small retained JAR stage')
-    jar_sha = sha_file(jar)
+    retained, jar = verify_retained_jar(download(JAR_ROLE), ident, refs[LINUX_STAGE])
+    jar_sha = retained['jar']['sha256']
     linux = download(LINUX_STAGE)
     neutral = verify_neutral_delivery(linux, ident, retained, jar_sha)
     bound = {}
@@ -311,12 +350,19 @@ def main():
     stage.add_argument('--output', required=True, type=Path)
     stage.add_argument('--linux-id', required=True, type=int)
     stage.add_argument('--linux-digest', required=True)
+    fetch = commands.add_parser('fetch-jar', help='Download and validate the small retained JAR for a native job')
+    fetch.add_argument('--retained-id', required=True, type=int)
+    fetch.add_argument('--retained-digest', required=True)
+    fetch.add_argument('--linux-id', required=True, type=int)
+    fetch.add_argument('--linux-digest', required=True)
+    fetch.add_argument('--output', required=True, type=Path)
     verify = commands.add_parser('verify', help='Download and validate every required platform role')
-    verify.add_argument('--repo', required=True)
-    verify.add_argument('--version', required=True)
-    verify.add_argument('--source', required=True)
-    verify.add_argument('--run-id', required=True, type=int)
-    verify.add_argument('--attempt', required=True, type=int)
+    for consumer in (fetch, verify):
+        consumer.add_argument('--repo', required=True)
+        consumer.add_argument('--version', required=True)
+        consumer.add_argument('--source', required=True)
+        consumer.add_argument('--run-id', required=True, type=int)
+        consumer.add_argument('--attempt', required=True, type=int)
     verify.add_argument('--roles', required=True, type=Path)
     verify.add_argument('--vendor-dir', required=True, type=Path)
     operation = verify.add_mutually_exclusive_group()
@@ -328,9 +374,14 @@ def main():
             stage_jar(args.linux_stage, args.output, {'id': args.linux_id,
                       'digest': 'sha256:' + args.linux_digest.removeprefix('sha256:')})
             return
-        refs = read_json(args.roles, 64 * 1024)
+        refs = read_json(args.roles, 64 * 1024) if args.operation == 'verify' else None
         api = Github(args.repo, os.environ['GH_TOKEN'])
         ident = expected_identity(api, args.repo, args.version, args.source, args.run_id, args.attempt)
+        if args.operation == 'fetch-jar':
+            jar_ref = {'id': args.retained_id, 'digest': 'sha256:' + args.retained_digest.removeprefix('sha256:')}
+            linux_ref = {'id': args.linux_id, 'digest': 'sha256:' + args.linux_digest.removeprefix('sha256:')}
+            print(canonical(fetch_retained_jar(api, ident, jar_ref, linux_ref, args.output)).decode())
+            return
         with tempfile.TemporaryDirectory(prefix='gridgrind-target-roles-') as scratch:
             if args.assemble is not None:
                 result = assemble_candidate(api, ident, refs, Path(scratch), args.vendor_dir, args.assemble)

@@ -245,6 +245,27 @@ class CandidateContractTest(unittest.TestCase):
 
 
 class ArtifactZipTest(unittest.TestCase):
+    def test_exact_members_are_required_before_creating_the_destination(self):
+        expected = {'artifact.jar', 'receipt.json'}
+        cases = [('artifact.jar',), ('artifact.jar', 'notes.txt'),
+                 ('artifact.jar', 'receipt.json', 'notes.txt'), ('artifact.jar', 'receipt.json')]
+        for names in cases:
+            with self.subTest(names=names), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                path = root / 'artifact.zip'
+                with zipfile.ZipFile(path, 'w') as archive:
+                    for name in names:
+                        archive.writestr(name, name.encode())
+                target = root / 'out'
+                if set(names) == expected:
+                    c.extract_zip(path, target, c.sha_file(path), expected_files=expected)
+                    self.assertEqual({name: (target / name).read_bytes() for name in names},
+                                     {name: name.encode() for name in names})
+                else:
+                    with self.assertRaisesRegex(c.CandidateError, 'ZIP members differ from declared role files'):
+                        c.extract_zip(path, target, c.sha_file(path), expected_files=expected)
+                    self.assertFalse(target.exists())
+
     def test_namespace_rejected_before_destination_creation(self):
         for names in ([('../escape',b'x')],[('/absolute',b'x')],[('a',b'x'),('a/b',b'y')]):
             with self.subTest(names=names),tempfile.TemporaryDirectory()as temp:
