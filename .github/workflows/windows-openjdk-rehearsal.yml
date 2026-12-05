@@ -1,0 +1,100 @@
+name: Windows OpenJDK source build rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-openjdk-rehearsal.yml'
+      - 'scripts/rehearse-windows-openjdk.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: OpenJDK source build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            arch: X64
+            java-arch: amd64
+            pe-machine: '0x8664'
+          - runner: windows-11-arm
+            arch: ARM64
+            java-arch: aarch64
+            pe-machine: '0xaa64'
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+      EXPECTED_JAVA_ARCH: ${{ matrix.java-arch }}
+      EXPECTED_PE_MACHINE: ${{ matrix.pe-machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805da76410c181273ba90b1 # v7.0.1
+      - name: Confirm the hosted Windows architecture
+        shell: pwsh
+        run: |
+          $native = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($native -ne $env:EXPECTED_ARCH -or $env:RUNNER_ARCH -ne $env:EXPECTED_ARCH) {
+            throw "Expected $env:EXPECTED_ARCH, observed OS=$native runner=$env:RUNNER_ARCH."
+          }
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+          Get-PSDrive -Name ($env:RUNNER_TEMP.Substring(0, 1)) | Select-Object Name, Used, Free
+      - uses: msys2/setup-msys2@cafece8e6baf9247cf9b1bf95097b0b983cc558d # v2.31.0
+        with:
+          msystem: MSYS
+          path-type: minimal
+          release: ${{ matrix.arch == 'ARM64' }}
+          install: autoconf tar unzip zip make curl
+      - name: Compile the pinned source with the native Windows toolchain
+        shell: msys2 {0}
+        run: bash scripts/rehearse-windows-openjdk.sh
+      - name: Verify the runner-local JRE
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk'
+          $runtime = Join-Path $work 'runtime'
+          $java = Join-Path $runtime 'bin/java.exe'
+          $jvm = Join-Path $runtime 'bin/server/jvm.dll'
+          foreach ($binary in @($java, $jvm)) {
+            $bytes = [System.IO.File]::ReadAllBytes($binary)
+            if ($bytes.Length -lt 64 -or [BitConverter]::ToUInt16($bytes, 0) -ne 0x5a4d) {
+              throw "Missing DOS header in $binary"
+            }
+            $header = [BitConverter]::ToInt32($bytes, 60)
+            if ($header -lt 64 -or $header -gt $bytes.Length - 6 -or
+                [BitConverter]::ToUInt32($bytes, $header) -ne 0x4550 -or
+                [BitConverter]::ToUInt16($bytes, $header + 4) -ne [UInt16]$env:EXPECTED_PE_MACHINE) {
+              throw "Unexpected PE header or machine in $binary"
+            }
+          }
+          $version = & $java -XshowSettings:properties -version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or
+              $version -notmatch "(?m)^\s+os\.arch = $env:EXPECTED_JAVA_ARCH\s*$" -or
+              $version -notmatch '27\.0\.1\.1\+4-gridgrind-rehearsal') {
+            throw "Unexpected JRE identity: $version"
+          }
+          $source = (Get-Content -Raw (Join-Path $work 'expected-source')).Trim()
+          $release = Get-Content -Raw (Join-Path $runtime 'release')
+          if ($release -notmatch ('(?m)^SOURCE="' + [Regex]::Escape($source) + '"\s*$')) {
+            throw "The runtime release file does not record the pinned source commit."
+          }
+          $modules = & $java --list-modules
+          if ($LASTEXITCODE -ne 0) { throw 'Java could not list its modules.' }
+          $moduleNames = $modules | ForEach-Object { ($_ -split '@', 2)[0] }
+          foreach ($name in @('java.base', 'java.desktop', 'java.xml', 'jdk.crypto.mscapi', 'jdk.unsupported')) {
+            if ($name -notin $moduleNames) { throw "Missing runtime module $name." }
+          }
+          foreach ($name in @('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION')) {
+            Get-FileHash -Algorithm SHA256 (Join-Path $runtime "legal/java.base/$name")
+          }
+          $version -split "\r?\n" | Select-String 'java.runtime.version|os\.arch|OpenJDK'
+          "Verified PE machine $env:EXPECTED_PE_MACHINE for both Java binaries."
+          $release
+          Get-FileHash -Algorithm SHA256 $java, $jvm, (Join-Path $runtime 'lib/modules')
+          Get-ChildItem (Join-Path $runtime 'bin') -Filter '*.dll' |
+            Where-Object Name -Match '^(msvcp|vcruntime|ucrt)' |
+            Get-FileHash -Algorithm SHA256

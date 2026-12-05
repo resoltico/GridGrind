@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Build the upstream legacy JRE on the current Windows runner. Outputs stay on the runner.
+set -euo pipefail
+
+source_commit=03d8fb0da157ce832839b05c99f2c9f78de25cb8
+source_sha256=f6bcb4557ba40419843e794f5504fc2f8fc4f8ddd5ed3f67a21f6d21abb8037b
+source_url="https://codeload.github.com/openjdk/jdk27u/tar.gz/$source_commit"
+case "${EXPECTED_ARCH:?}" in
+    X64)
+        boot_url=https://download.java.net/java/GA/jdk26/c3cc523845074aa0af4f5e1e1ed4151d/35/GPL/openjdk-26_windows-x64_bin.zip
+        boot_sha256=2dd2d92c9374cd49a120fe9d916732840bf6bb9f0e0cc29794917a3c08b99c5f
+        vs_component=Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+        compiler_arch=x64
+        ;;
+    ARM64)
+        boot_url=https://github.com/adoptium/temurin26-binaries/releases/download/jdk-26%2B35-ea-beta/OpenJDK26U-jdk_aarch64_windows_hotspot_26_35-ea.zip
+        boot_sha256=4892cd9714e222947de1a7415a696f43adf691560522dc5858c0a8af070912c0
+        vs_component=Microsoft.VisualStudio.Component.VC.Tools.ARM64
+        compiler_arch=arm64
+        ;;
+    *) printf 'Unsupported Windows runner architecture: %s\n' "$EXPECTED_ARCH" >&2; exit 1 ;;
+esac
+
+work="$(cygpath -u "${RUNNER_TEMP:?}")/gridgrind-openjdk"
+mkdir "$work"
+source_dir="$work/source"
+mkdir "$source_dir" "$work/boot"
+cd "$work"
+
+download() {
+    local url=$1 destination=$2 checksum=$3
+    curl -q --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+        --max-time 240 --retry 2 --output "$destination" "$url"
+    printf '%s  %s\n' "$checksum" "$destination" | sha256sum --strict --check -
+}
+
+printf 'OpenJDK source %s\n%s\nBoot JDK %s\n' "$source_commit" "$source_url" "$boot_url"
+download "$source_url" source.tar.gz "$source_sha256"
+download "$boot_url" boot.zip "$boot_sha256"
+tar --extract --gzip --file source.tar.gz --directory "$source_dir" --strip-components=1
+unzip -q boot.zip -d boot
+rm -- source.tar.gz boot.zip
+
+shopt -s nullglob
+boot_dirs=("$work"/boot/*/)
+if [[ ${#boot_dirs[@]} != 1 || ! -f "${boot_dirs[0]}bin/java.exe" ]]; then
+    printf '%s\n' 'The boot archive must contain one JDK with a Java launcher.' >&2
+    exit 1
+fi
+boot_dir=${boot_dirs[0]%/}
+boot_settings=$("$boot_dir/bin/java.exe" -XshowSettings:properties -version 2>&1)
+printf '%s\n' "$boot_settings" | grep -E 'java.runtime.version|os.arch'
+printf '%s\n' "$boot_settings" | grep -Eq "^[[:space:]]*os.arch = ${EXPECTED_JAVA_ARCH:?}[[:space:]]*$"
+
+uname -a
+pacman -Q autoconf bash make tar unzip zip curl
+vswhere='/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe'
+vs_path=$("$vswhere" -latest -products '*' -requires "$vs_component" -property installationPath | tr -d '\r')
+vs_version=$("$vswhere" -latest -products '*' -requires "$vs_component" -property installationVersion | tr -d '\r')
+case "$vs_version" in
+    17.*) vs_year=2022 ;;
+    18.*) vs_year=2026 ;;
+    *) printf 'A supported native Visual Studio installation was not found: %s\n' "$vs_version" >&2; exit 1 ;;
+esac
+compilers=("$(cygpath -u "$vs_path")"/VC/Tools/MSVC/14.44.*/bin/Host"$compiler_arch"/"$compiler_arch"/cl.exe)
+if [[ ${#compilers[@]} == 0 ]]; then
+    printf 'Visual Studio %s lacks the native MSVC 14.44 compiler for %s.\n' "$vs_version" "$compiler_arch" >&2
+    exit 1
+fi
+printf 'Visual Studio %s at %s\nNative MSVC candidates:\n' "$vs_version" "$vs_path"
+printf '%s\n' "${compilers[@]}"
+
+cd "$source_dir"
+# The verified GitHub source archive has no .git directory. OpenJDK uses this file in that case.
+printf '.:git:%s\n' "$source_commit" > "$work/expected-source"
+cp "$work/expected-source" .src-rev
+# Fix OpenJDK's build date to the upstream release date at midnight UTC.
+export SOURCE_DATE_EPOCH=1794873600
+if ! bash configure --with-conf-name=gridgrind \
+    --with-boot-jdk="$boot_dir" \
+    --with-toolchain-version="$vs_year" --with-msvc-toolset-version=14.44 \
+    --with-version-build=4 --with-version-opt=gridgrind-rehearsal \
+    --with-native-debug-symbols=none --with-jobs=2 \
+    --disable-warnings-as-errors; then
+    if [[ -f config.log ]]; then tail -n 100 config.log; fi
+    exit 1
+fi
+spec=build/gridgrind/spec.gmk
+if ! grep -Eq '^CC_VERSION_NUMBER[[:space:]]*:=[[:space:]]*19[.]44([.]|$)' "$spec"; then
+    printf '%s\n' 'OpenJDK configure did not select the expected MSVC 14.44 toolset.' >&2
+    exit 1
+fi
+grep -E '^(OPENJDK_(BUILD|TARGET)_(OS|CPU)|TOOLCHAIN_(TYPE|VERSION)|CC_VERSION_NUMBER|SYSROOT_CFLAGS|MSVCR_DLL|MSVCP_DLL|VCRUNTIME_1_DLL|UCRT_DLL_DIR)[[:space:]]*[:?]?=' "$spec"
+if ! make LOG=warn legacy-jre-image > "$work/make.log" 2>&1; then
+    tail -n 120 "$work/make.log"
+    exit 1
+fi
+tail -n 40 "$work/make.log"
+mv build/gridgrind/images/jre "$work/runtime"
