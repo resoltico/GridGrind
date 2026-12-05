@@ -33,6 +33,7 @@ inode=$(stat -c '%d:%i' "$launcher")
 generation=$(dirname "$(dirname "$(readlink -f "$launcher")")")
 java=$generation/runtime/bin/java
 test "$(sha256sum "$generation/lib/gridgrind.jar" | cut -d ' ' -f1)" = "$jar_sha"
+printf '%s\n' 'GridGrind native lifecycle verified: install'
 
 PATH="$bin:$PATH"
 test "$(command -v gridgrind)" = "$launcher"
@@ -60,11 +61,13 @@ test "$installed_status" -eq "$direct_status"
 cmp direct-invalid.stdout installed-invalid.stdout
 cmp direct-invalid.stderr installed-invalid.stderr
 cat installed-invalid.stdout installed-invalid.stderr
+printf '%s\n' 'GridGrind native lifecycle verified: launch-and-streams'
 
 "$installer" --archive "$archive"
 test "$(readlink "$launcher")" = "$selector"
 test "$(stat -c '%d:%i' "$launcher")" = "$inode"
 test "$(find "$root/generations" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1
+printf '%s\n' 'GridGrind native lifecycle verified: identical-generation'
 
 # Simulate stale lock residue. The installer must refuse instead of clearing it.
 lock=$bin/.gridgrind-install.lock
@@ -76,6 +79,7 @@ grep -F 'cannot acquire installer lock' locked.stderr
 test "$(stat -c '%d:%i' "$launcher")" = "$inode"
 test -d "$lock"
 rmdir "$lock"
+printf '%s\n' 'GridGrind native lifecycle verified: stale-lock-refusal'
 
 # Keep unrelated bin entries. Remove the archive and make Java invocation fail if attempted.
 printf '%s\n' 'another command' > "$bin/caller.marker"
@@ -95,3 +99,4 @@ test ! -e "$lock"
 test "$(cat caller.marker)" = 'caller data'
 test "$(cat "$bin/caller.marker")" = 'another command'
 test -z "$(find "$HOME" "$bin" -mindepth 1 -maxdepth 1 -name '.gridgrind-stage-*' -print)"
+printf '%s\n' 'GridGrind native lifecycle verified: offline-uninstall'

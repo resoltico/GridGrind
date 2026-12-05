@@ -165,8 +165,7 @@ class WorkbookEvidenceTest(unittest.TestCase):
         self.assertEqual(len(self.verify()[1]), 14)
         with patch.object(join, 'verify_pair'):
             args = (self.payload, 'linux-arm64', self.ident, self.stage, self.payload / 'jar', self.jar, self.payload)
-            self.assertEqual(len(join.inspect_target(*args)['workbookComparisons']), 14)
-            with self.assertRaisesRegex(ValueError, 'Complete native qualification evidence is unavailable'):
+            with self.assertRaisesRegex(ValueError, 'Missing or oversized JSON input'):
                 join.target_receipt(*args)
 
     def test_occupied_response_requires_preserved_bytes_and_reported_stdout_fallback(self):
