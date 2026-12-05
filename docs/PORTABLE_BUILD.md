@@ -62,6 +62,11 @@ also runs in checkout rehearsal mode. The macOS preparation job retains a separa
 package, helper and measured native observations used in its legacy delivery. Complete native acceptance
 remains necessary for the join.
 
+A fresh Apple Silicon job downloads the POSIX roles from the exact successful producer jobs in the
+same preparation attempt. It independently checks the archives, installers and workbook observations,
+and uploads the `native-posix-preflight` report under its own artifact identity. This report covers
+the POSIX checks it replays. The five-target join still requires full qualification for each platform.
+
 [The Linux workbook control](../scripts/qualify_linux_workbooks.py) produces structured installed and direct observations on a native Linux Docker engine. Supply a local Ubuntu 26.04 fixture image with DejaVu fonts and the Temurin test compiler through `--image`. The compiler builds the embedding probe. Both evaluation routes execute with the installed private JVM. The provider case uses the public Java embedding API, with a separate process and class path for each JAR source.
 
 To replay a run that used the retained runtime OCI image, verify the saved archive checksum against the delivery inventory and restore it with `docker image load --input /path/to/runtime.oci.tar`. Pass the recorded OCI index digest to `--image`. Keep that digest alongside the archive checksum and native qualification logs so a Docker cache reset still allows an exact replay.

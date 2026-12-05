@@ -330,6 +330,36 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  posix-native-preflight:
+    name: Independently inspect the native POSIX roles
+    needs: [portable, linux-native]
+    if: inputs.operation == 'prepare'
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-linux/installer/go.mod
+          cache: false
+      - name: Download and independently inspect the POSIX roles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOPROXY: https://proxy.golang.org|direct
+        run: |
+          python3 -B scripts/release_targets.py inspect-posix --repo "$GITHUB_REPOSITORY" \
+            --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID" \
+            --attempt "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/native-posix-preflight.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-posix-preflight-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-posix-preflight.json
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish reviewed artifacts
     if: inputs.operation == 'publish-prepared'

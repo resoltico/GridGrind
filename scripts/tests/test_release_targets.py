@@ -64,6 +64,8 @@ class ArtifactService:
             return self.run
         if endpoint == '/actions/runs/3/attempts/4/jobs?per_page=100&page=1':
             return {'jobs': self.jobs}
+        if endpoint == '/actions/runs/3/artifacts?per_page=100&page=1':
+            return {'artifacts': [{'id': identifier, 'name': name} for identifier, name in self.names.items()]}
         raise AssertionError(f'Unexpected service request: {endpoint}')
 
     def artifact(self, ident):
@@ -427,6 +429,31 @@ class JoinTest(unittest.TestCase):
                 with self.assertRaises(CandidateError):
                     self.verify()
                 self.assertEqual(len(self.api.downloaded), 7)
+
+    def test_posix_preflight_downloads_only_the_measured_small_jar_and_native_roles(self):
+        output = self.work / 'independent'
+        output.mkdir()
+        report = join.inspect_posix_roles(self.api, IDENTITY, output, self.work)
+        self.assertEqual(report['role'], 'native-posix-preflight')
+        self.assertEqual(set(report['targets']), set(join.SYSTEMS))
+        self.assertEqual(report['jarSha256'], JAR_SHA)
+        self.assertEqual(self.pair_calls, list(join.SYSTEMS))
+        self.assertEqual(self.api.downloaded, [8, *(self.references[target_role(target)]['id']
+                                                    for target in join.SYSTEMS)])
+        self.assertNotIn(self.references[join.LINUX_STAGE]['id'], self.api.downloaded)
+
+    def test_posix_preflight_refuses_duplicate_roles_and_unsuccessful_attempts_before_download(self):
+        output = self.work / 'independent'
+        output.mkdir()
+        self.api.names[45] = self.api.names[self.references[target_role('linux-arm64')]['id']]
+        with self.assertRaisesRegex(CandidateError, 'Ambiguous artifact service role'):
+            join.inspect_posix_roles(self.api, IDENTITY, output, self.work)
+        del self.api.names[45]
+        producer = next(job for job in self.api.jobs if job['name'] == target_job('linux-arm64'))
+        producer['run_attempt'] -= 1
+        with self.assertRaisesRegex(CandidateError, 'another run, attempt or source'):
+            join.inspect_posix_roles(self.api, IDENTITY, output, self.work)
+        self.assertEqual(self.api.downloaded, [])
 
     def test_absence_wrong_service_digest_and_metadata_without_download(self):
         altered = copy.deepcopy(self.references)
