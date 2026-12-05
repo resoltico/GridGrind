@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from portable_archive import MAX_BYTES
+from portable_archive import MAX_BYTES, PINS_FILE, VENDOR, fetch_pinned_asset
 from portable_bootstrap import SYSTEMS, format_bootstrap
 import portable_macos_evidence as macos_evidence
 from portable_pair import verify_pair
@@ -30,6 +30,7 @@ RETAINED_FILES = frozenset({'gridgrind.jar', 'retained-jar.json'})
 RECEIPT = 'qualification.json'
 FIVE_TARGET_ROLE = 'five-target-candidate'
 LINUX_CHECKSUMS = 'evidence/linux-stage-SHA256SUMS'
+POSIX_ROLES = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in SYSTEMS)}
 
 
 def stage_jar(source, output, linux_ref):
@@ -166,12 +167,63 @@ def fetch_retained_jar(api, ident, jar_ref, linux_ref, output):
             'linuxManifestSha256': retained['linuxManifestSha256'], 'jar': retained['jar']}
 
 
-def verify_roles(api, ident, references, work, vendor_dir):
-    identity(ident)
-    required = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)}
-    exact(references, required)
+def distinct_references(references, roles):
+    exact(references, roles)
     refs = {role: reference(row) for role, row in references.items()}
     require(len({row['id'] for row in refs.values()}) == len(refs), 'Duplicate artifact service roles')
+    return refs
+
+
+def discover_roles(api, ident, roles):
+    expected_names = {role_name(role, ident): role for role in roles}
+    refs = {}
+    for page in range(1, 21):
+        response = api.get('/actions/runs/%s/artifacts?per_page=100&page=%s' % (ident['runId'], page))
+        rows = response.get('artifacts')
+        require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows),
+                'Invalid artifact service list')
+        for row in rows:
+            role = expected_names.get(row.get('name'))
+            if role is not None:
+                require(role not in refs, f'Ambiguous artifact service role: {role}')
+                refs[role] = service_artifact(api.artifact(positive(row.get('id'))), row['name'], ident)
+                require(refs[role]['id'] == row['id'], 'Artifact service returned another identifier')
+        if len(rows) < 100:
+            return distinct_references(refs, roles)
+    raise ValueError('Artifact pagination exceeds bound')
+
+
+def fetch_posix_vendors(output):
+    output.mkdir(mode=0o700)
+    pins = VENDOR['runtime_pins'](PINS_FILE)
+    for prefix in ('TEMURIN_MAC_ARM64_', 'TEMURIN_LINUX_AMD64_', 'TEMURIN_LINUX_ARM64_'):
+        for kind, limit in (('', int(pins[prefix+'BYTES'])), ('METADATA_', 1024**2), ('CHECKSUM_', 1024)):
+            fetch_pinned_asset(pins[prefix+kind+'URL'], pins[prefix+kind+'SHA256'], limit, output)
+
+
+def inspect_posix_roles(api, ident, work, vendor_dir=None):
+    identity(ident)
+    require_preparation(api, ident, {target_job(target) for target in SYSTEMS})
+    refs = discover_roles(api, ident, POSIX_ROLES)
+    fetched = fetch_retained_jar(api, ident, refs[JAR_ROLE], refs[LINUX_STAGE], work / JAR_ROLE)
+    jar = work / JAR_ROLE / 'gridgrind.jar'
+    jar_sha = fetched['jar']['sha256']
+    if vendor_dir is None:
+        vendor_dir = work / 'vendor'
+        fetch_posix_vendors(vendor_dir)
+    reports = {}
+    for target in SYSTEMS:
+        role = target_role(target)
+        payload = download_exact_role(api, ident, role, refs[role], work / role)
+        reports[target] = {'service': refs[role], **inspect_target(payload, target, ident, refs[JAR_ROLE], jar,
+                                                                   jar_sha, vendor_dir)}
+    return {'role': 'native-posix-preflight', 'identity': ident, 'stage': refs[JAR_ROLE],
+            'linuxStage': refs[LINUX_STAGE], 'jarSha256': jar_sha, 'targets': reports}
+
+
+def verify_roles(api, ident, references, work, vendor_dir):
+    identity(ident)
+    refs = distinct_references(references, {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)})
     require_preparation(api, ident, {target_job(target) for target in TARGETS})
 
     def download(role):
@@ -374,7 +426,8 @@ def main():
     fetch.add_argument('--linux-digest', required=True)
     fetch.add_argument('--output', required=True, type=Path)
     verify = commands.add_parser('verify', help='Download and validate every required platform role')
-    for consumer in (fetch, verify):
+    posix = commands.add_parser('inspect-posix', help='Independently download and inspect the POSIX roles')
+    for consumer in (fetch, verify, posix):
         consumer.add_argument('--repo', required=True)
         consumer.add_argument('--version', required=True)
         consumer.add_argument('--source', required=True)
@@ -400,7 +453,9 @@ def main():
             print(canonical(fetch_retained_jar(api, ident, jar_ref, linux_ref, args.output)).decode())
             return
         with tempfile.TemporaryDirectory(prefix='gridgrind-target-roles-') as scratch:
-            if args.assemble is not None:
+            if args.operation == 'inspect-posix':
+                result = inspect_posix_roles(api, ident, Path(scratch))
+            elif args.assemble is not None:
                 result = assemble_candidate(api, ident, refs, Path(scratch), args.vendor_dir, args.assemble)
             elif args.candidate is None:
                 result = verify_roles(api, ident, refs, Path(scratch), args.vendor_dir)
