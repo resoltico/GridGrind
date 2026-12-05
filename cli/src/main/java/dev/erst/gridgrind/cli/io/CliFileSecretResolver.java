@@ -2,7 +2,9 @@ package dev.erst.gridgrind.cli.io;
 
 import dev.erst.gridgrind.core.source.SecretReference;
 import dev.erst.gridgrind.engine.api.GridGrindSecretResolver;
+import dev.erst.gridgrind.engine.runtime.WindowsCliFiles;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
@@ -17,16 +19,21 @@ import java.nio.file.SecureDirectoryStream;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /** Resolves one approved secret file through a no-follow directory capability. */
 final class CliFileSecretResolver implements GridGrindSecretResolver, AutoCloseable {
   private static final int MAX_SECRET_BYTES = 65_536;
-  private final SecureDirectoryStream<Path> directory;
+  private final Optional<SecureDirectoryStream<Path>> directory;
+  private final Optional<WindowsCliFiles.SecretFolder> windowsDirectory;
 
   static CliFileSecretResolver open(Path root) throws IOException {
     Path normalizedRoot =
         Objects.requireNonNull(root, "root must not be null").toAbsolutePath().normalize();
+    if (WindowsCliFiles.applies(normalizedRoot)) {
+      return new CliFileSecretResolver(WindowsCliFiles.openSecrets(normalizedRoot));
+    }
     if (Files.isSymbolicLink(normalizedRoot)) {
       throw new IOException("secret-provider root must not be a symbolic link");
     }
@@ -35,6 +42,11 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
 
   private CliFileSecretResolver(Path normalizedRoot) throws IOException {
     this(openProviderDirectory(normalizedRoot));
+  }
+
+  private CliFileSecretResolver(WindowsCliFiles.SecretFolder directory) {
+    this.directory = Optional.empty();
+    this.windowsDirectory = Optional.of(directory);
   }
 
   private static DirectoryStream<Path> openProviderDirectory(Path normalizedRoot)
@@ -48,7 +60,10 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
    */
   CliFileSecretResolver(DirectoryStream<Path> directory) throws IOException {
     this.directory =
-        requireSecureDirectory(Objects.requireNonNull(directory, "directory must not be null"));
+        Optional.of(
+            requireSecureDirectory(
+                Objects.requireNonNull(directory, "directory must not be null")));
+    this.windowsDirectory = Optional.empty();
   }
 
   private static SecureDirectoryStream<Path> requireSecureDirectory(DirectoryStream<Path> candidate)
@@ -65,6 +80,9 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
   public char[] resolve(SecretReference reference) {
     Objects.requireNonNull(reference, "reference must not be null");
     try {
+      if (windowsDirectory.isPresent()) {
+        return decode(readWindowsLeaf(windowsDirectory.orElseThrow(), reference.id()));
+      }
       Path leaf = Path.of(reference.id());
       verifyRegularFile(leaf);
       return decode(readProviderLeaf(leaf));
@@ -73,9 +91,21 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
     }
   }
 
+  private static ByteBuffer readWindowsLeaf(WindowsCliFiles.SecretFolder provider, String name)
+      throws IOException {
+    try (InputStream input = provider.open(name)) {
+      byte[] bytes = input.readNBytes(MAX_SECRET_BYTES + 1);
+      if (bytes.length > MAX_SECRET_BYTES) {
+        throw new IllegalArgumentException("secret provider file exceeds 65536 bytes");
+      }
+      return ByteBuffer.wrap(bytes);
+    }
+  }
+
   private void verifyRegularFile(Path leaf) throws IOException {
     BasicFileAttributes attributes =
         directory
+            .orElseThrow()
             .getFileAttributeView(leaf, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
             .readAttributes();
     if (!attributes.isRegularFile()) {
@@ -85,9 +115,12 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
 
   private ByteBuffer readProviderLeaf(Path leaf) throws IOException {
     try (SeekableByteChannel channel =
-        directory.newByteChannel(
-            leaf,
-            Set.<OpenOption>of(java.nio.file.StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
+        directory
+            .orElseThrow()
+            .newByteChannel(
+                leaf,
+                Set.<OpenOption>of(
+                    java.nio.file.StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
       if (channel.size() > MAX_SECRET_BYTES) {
         throw new IllegalArgumentException("secret provider file exceeds 65536 bytes");
       }
@@ -118,6 +151,10 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
 
   @Override
   public void close() throws IOException {
-    directory.close();
+    if (windowsDirectory.isPresent()) {
+      windowsDirectory.orElseThrow().close();
+    } else {
+      directory.orElseThrow().close();
+    }
   }
 }

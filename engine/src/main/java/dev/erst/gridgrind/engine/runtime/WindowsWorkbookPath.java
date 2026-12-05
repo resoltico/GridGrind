@@ -187,12 +187,28 @@ final class WindowsWorkbookPath implements AutoCloseable {
   }
 
   InputStream openInput() throws IOException {
+    return openInput(name());
+  }
+
+  InputStream openInput(String leaf) throws IOException {
+    validateSpelling(leaf);
+    if (leaf.isEmpty()
+        || ".".equals(leaf)
+        || "..".equals(leaf)
+        || leaf.indexOf('/') >= 0
+        || leaf.indexOf('\\') >= 0) {
+      throw new UnsafePathAccessException("an NTFS leaf must be a single stored name");
+    }
     return input(
-        WindowsFileCalls.open(parent(), name(), READ, SHARE_READ, OPEN, ORDINARY_FILE), true);
+        WindowsFileCalls.open(parent(), leaf, READ, SHARE_READ, OPEN, ORDINARY_FILE), true);
   }
 
   Stage stage() throws IOException {
-    String name = ".gridgrind-publish-" + UUID.randomUUID() + ".xlsx";
+    return stage(".gridgrind-publish-", ".xlsx");
+  }
+
+  Stage stage(String prefix, String extension) throws IOException {
+    String name = prefix + UUID.randomUUID() + extension;
     return new Stage(
         WindowsFileCalls.open(
             parent(), name, READ | WRITE | DELETE, SHARE_READ, CREATE, ORDINARY_FILE));
@@ -209,8 +225,13 @@ final class WindowsWorkbookPath implements AutoCloseable {
     }
 
     void writeFrom(Path source) throws IOException {
-      try (Arena arena = Arena.ofConfined();
-          InputStream input = Files.newInputStream(source)) {
+      try (InputStream input = Files.newInputStream(source)) {
+        writeFrom(input);
+      }
+    }
+
+    void writeFrom(InputStream input) throws IOException {
+      try (Arena arena = Arena.ofConfined()) {
         MemorySegment buffer = arena.allocate(BUFFER_BYTES);
         byte[] javaBytes = new byte[BUFFER_BYTES];
         int count = input.read(javaBytes);
