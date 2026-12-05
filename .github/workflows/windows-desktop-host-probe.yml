@@ -28,7 +28,8 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           sudo -n apt-get -q update
-          sudo -n apt-get -qy install --no-install-recommends qemu-system-x86 ovmf swtpm
+          sudo -n apt-get -qy install --no-install-recommends acl qemu-system-x86 ovmf swtpm
+          sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
           vm=$(mktemp -d "$RUNNER_TEMP/gridgrind-vm.XXXXXXXX")
           mkdir "$vm/tpm"
           cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$vm/vars.fd"
@@ -39,7 +40,7 @@ jobs:
             test ! -S "$vm/tpm.sock" || break
             sleep 1
           done
-          sudo -n -u "$(id -un)" -g kvm qemu-system-x86_64 \
+          qemu-system-x86_64 \
             -machine q35,accel=kvm,smm=on -cpu host -smp 2 -m 4096 \
             -display none -nic none -monitor none -serial none -S \
             -global driver=cfi.pflash01,property=secure,value=on \
