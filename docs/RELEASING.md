@@ -51,6 +51,9 @@ image uses its source-context target independently. The explicit borrowed-image 
 the selected JVM architecture using the borrowed image without invoking the application JAR producer.
 
 The Linux stage retains its verified application and OCI artifacts under a separate Actions role.
+It also uploads the measured JAR and retained-stage record as a two-file artifact. The macOS job
+authenticates its exact service ID and digest, verifies its link to the Linux role and its producing
+job in the same attempt, and compares the two roles' JAR and Linux manifest digests before packaging.
 The Apple Silicon macOS 15 job authenticates that stage by exact artifact ID, digest and attempt,
 then builds with its retained JAR, compares the transported CLI with the pinned full JDK and
 executes native installer controls. The final seal requires both stages and binds the portable

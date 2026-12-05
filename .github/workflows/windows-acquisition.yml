@@ -1,0 +1,59 @@
+name: Windows acquisition rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-acquisition.yml'
+      - 'release/portable-windows/bootstrap/**'
+      - 'release/portable-windows/archive/**'
+      - 'scripts/portable_windows_bootstrap.py'
+      - 'scripts/tests/test_portable_windows_bootstrap.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acquisition:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows Server x64 acquisition rehearsal
+            runner: windows-2025
+            target: windows-x64
+          - name: Windows 11 ARM64 acquisition rehearsal
+            runner: windows-11-arm
+            target: windows-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-windows/archive/go.mod
+          cache: false
+      - name: Build the unsigned Windows archive tool
+        shell: cmd
+        working-directory: release/portable-windows/archive
+        env:
+          GOTOOLCHAIN: local
+        run: go build -mod=readonly -trimpath -buildvcs=false -o "%RUNNER_TEMP%\gridgrind-attachment-probe.exe" .
+      - name: Exercise stock Windows PowerShell acquisition
+        shell: cmd
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+        run: >-
+          powershell.exe -NoLogo -NoProfile -NonInteractive
+          -File release\portable-windows\bootstrap\test.ps1 -ExpectedTarget %EXPECTED_TARGET%
+          -PolicyHelper "%RUNNER_TEMP%\gridgrind-attachment-probe.exe"
+          -Evidence "%RUNNER_TEMP%\windows-acquisition.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-acquisition-${{ matrix.target }}
+          path: ${{ runner.temp }}/windows-acquisition.json
+          if-no-files-found: warn
+          retention-days: 7

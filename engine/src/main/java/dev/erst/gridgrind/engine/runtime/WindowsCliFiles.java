@@ -2,6 +2,7 @@ package dev.erst.gridgrind.engine.runtime;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -24,6 +25,40 @@ public final class WindowsCliFiles {
       staged.writeFrom(payload);
       staged.commit(false);
     }
+  }
+
+  /** Publishes one fully prepared tree beneath an existing local NTFS parent. */
+  public static Path publishDirectory(Path target, DirectoryContents contents) throws IOException {
+    Path absolute = target.toAbsolutePath().normalize();
+    Path drive = Objects.requireNonNull(absolute.getRoot());
+    try {
+      WindowsWorkbookPath.validateSpelling(target.toString());
+      try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(drive, absolute, false);
+          WindowsRecipeDirectory staged = new WindowsRecipeDirectory(binding.parent())) {
+        contents.write(staged::write);
+        staged.publish(binding.parent(), absolute.getFileName().toString());
+      }
+    } catch (UnsafePathAccessException exception) {
+      var refusal =
+          new AtomicMoveNotSupportedException(null, absolute.toString(), exception.getMessage());
+      refusal.initCause(exception);
+      throw refusal;
+    }
+    return absolute;
+  }
+
+  /** Supplies the ordinary files of a recipe, synchronously, to its private directory. */
+  @FunctionalInterface
+  public interface DirectoryContents {
+    /** Writes the tree's files before the directory is published. */
+    void write(DirectoryWriter writer) throws IOException;
+  }
+
+  /** Writes one newly created file at a relative path, creating its parents if needed. */
+  @FunctionalInterface
+  public interface DirectoryWriter {
+    /** Copies the supplied bytes while the caller owns the source stream. */
+    void write(String relativePath, InputStream input) throws IOException;
   }
 
   /** Opens a provider directory without following a reparse point on any component. */

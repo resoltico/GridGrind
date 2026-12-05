@@ -23,7 +23,7 @@ def expected_identity(api, repo, version, source, run, attempt):
                      'runId':run,'runAttempt':attempt})
 
 
-def download_role(api, ident, identifier, expected_digest, role, output):
+def download_role(api, ident, identifier, expected_digest, role, output, *, expected_files=None):
     metadata = api.artifact(identifier)
     service = service_artifact(metadata, role_name(role,ident),ident)
     require(service['id'] == identifier, 'Artifact service returned another identifier')
@@ -31,7 +31,7 @@ def download_role(api, ident, identifier, expected_digest, role, output):
         require(service['digest'] == digest(expected_digest), 'Reviewed artifact service digest changed')
     archive = Path(output).with_suffix('.zip')
     api.download(identifier,archive,service['digest'])
-    extract_zip(archive,output,service['digest'])
+    extract_zip(archive,output,service['digest'],expected_files=expected_files)
     return service
 
 
