@@ -14,6 +14,7 @@ import urllib.request
 
 import portable_archive as archives
 import portable_macos as portable
+import qualify_macos_lifecycle as lifecycle
 from release_candidate import (Github, LINUX_STAGE, PORTABLE_RECEIPT, PORTABLE_SUITE, candidate,
                                canonical, inventory, load_delivery, portable_asset_names, read_json,
                                require, sha_bytes, sha_file, write_json)
@@ -44,13 +45,20 @@ def fetch(url, expected, limit, destination):
     return target
 
 
-def fetch_runtimes(work):
+def fetch_portable_runtime(work):
     pins = archives.VENDOR['runtime_pins'](archives.PINS_FILE)
     key = 'TEMURIN_MAC_ARM64'
     vendor = work / 'vendor'
     vendor.mkdir()
     for suffix, limit in (('', int(pins[key+'_BYTES'])), ('_METADATA', 1024**2), ('_CHECKSUM', 1024)):
         fetch(pins[key+suffix+'_URL'], pins[key+suffix+'_SHA256'], limit, vendor)
+    return vendor
+
+
+def fetch_runtimes(work):
+    pins = archives.VENDOR['runtime_pins'](archives.PINS_FILE)
+    key = 'TEMURIN_MAC_ARM64'
+    vendor = fetch_portable_runtime(work)
     jdk = fetch(pins[key+'_JDK_URL'], pins[key+'_JDK_SHA256'], 256 * 1024**2, vendor)
     metadata_file = fetch(pins[key+'_JDK_METADATA_URL'], pins[key+'_JDK_METADATA_SHA256'], 1024**2, vendor)
     metadata = read_json(metadata_file)
@@ -64,6 +72,15 @@ def fetch_runtimes(work):
     home = jdk_root / ('jdk-'+pins['TEMURIN_VERSION']) / 'Contents/Home'
     require((home/'bin/java').is_file(), 'Expected pinned reference JDK layout')
     return vendor, home
+
+
+def qualify_lifecycle(products, receipt_sha, work, evidence):
+    previous = work / 'published-macos'
+    previous.mkdir()
+    base = f'https://github.com/resoltico/GridGrind/releases/download/v{lifecycle.PREVIOUS_VERSION}'
+    for name, (size, expected) in lifecycle.PREVIOUS_ASSETS.items():
+        fetch(f'{base}/{name}', expected, size, previous)
+    lifecycle.qualify(products, receipt_sha, previous, evidence / 'lifecycle')
 
 
 def bind(delivery, stage, products, proof, service):
@@ -83,6 +100,9 @@ def bind(delivery, stage, products, proof, service):
             and re.search(r'^ProductVersion:\s*15\.', platform_identity['os'], re.M),
             'Portable evidence must qualify the exact assets on the macOS 15 baseline')
     require(b'requires native access' in (proof/'native-denial.stdout').read_bytes(), 'Missing native denial witness')
+    require((proof / 'lifecycle/lifecycle.json').is_file(), 'Missing exact installer lifecycle evidence')
+    lifecycle.verify_evidence(read_json(proof / 'lifecycle/lifecycle.json'), platform_receipt['package'],
+                              sha_file(products / 'portable-candidate.json')[7:])
     for name in portable_asset_names(version):
         require(not (assets/name).exists(), 'Linux stage already contains portable assets')
         shutil.copyfile(products/name, assets/name)
@@ -94,11 +114,12 @@ def bind(delivery, stage, products, proof, service):
                                            for p in sorted(assets.iterdir()) if p.name != 'SHA256SUMS'))
     (delivery/(LINUX_STAGE+'.json')).unlink()
     stage['role'] = 'delivery'
-    stage['checks']['suites'].append({'id':PORTABLE_SUITE, 'status':'PASS', 'tests':len(reference)+1+int(count[1]),
+    stage['checks']['suites'].append({'id':PORTABLE_SUITE, 'status':'PASS', 'tests':len(reference)+7+int(count[1]),
                                     'failures':0, 'errors':0, 'skipped':0,
                                     'evidence':[PORTABLE_RECEIPT, 'evidence/portable-macos/identity.json',
                                                 'evidence/portable-macos/installed.json', 'evidence/portable-macos/installer-controls.log',
-                                                'evidence/portable-macos/linux-stage-service.json']})
+                                                'evidence/portable-macos/linux-stage-service.json',
+                                                'evidence/portable-macos/lifecycle/lifecycle.json']})
     stage['checks']['negativeControls'].append('evidence/portable-macos/native-denial.stdout')
     stage['inventory'] = inventory(delivery)
     stage['inventorySha256'] = sha_bytes(canonical(stage['inventory']))
@@ -131,6 +152,7 @@ def verify_download(delivery, work):
     subprocess.run([sys.executable, '-B', 'scripts/qualify_portable_macos.py', '--candidate', products,
                     '--receipt-sha256', receipt_sha, '--jdk-home', jdk, '--evidence', work/'qualification'],
                    check=True, timeout=900)
+    qualify_lifecycle(products, receipt_sha, work, work / 'qualification')
     print('Exact downloaded delivery passed command-line installation with macOS assessments enabled.')
 
 
@@ -170,6 +192,7 @@ def main():
     proof = args.work/'qualification'
     subprocess.run([sys.executable, '-B', 'scripts/qualify_portable_macos.py', '--candidate', products,
                     '--receipt-sha256', receipt_sha, '--jdk-home', jdk, '--evidence', proof], check=True, timeout=900)
+    qualify_lifecycle(products, receipt_sha, args.work, proof)
     with (proof/'installer-controls.log').open('wb') as log:
         subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests',
                         '-p', 'test_portable_macos.py', '-v'], stdout=log, stderr=subprocess.STDOUT,

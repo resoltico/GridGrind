@@ -165,6 +165,18 @@ class CandidateContractTest(unittest.TestCase):
                 macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
             (proof/'identity.json').unlink()
             c.write_json(proof/'identity.json', {'os':'ProductVersion: 15.7', 'candidate':receipt})
+            with self.assertRaisesRegex(ValueError, 'Missing exact installer lifecycle evidence'):
+                macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
+            lifecycle = macos.lifecycle
+            (proof/'lifecycle').mkdir()
+            previous = {'version':lifecycle.PREVIOUS_VERSION, 'jarSha256':lifecycle.PREVIOUS_JAR,
+                        'selector':'previous-generation', 'selectorInode':10}
+            upgraded = {'version':receipt['package']['version'], 'jarSha256':receipt['package']['jarSha256'],
+                        'selector':'new-generation', 'selectorInode':11}
+            c.write_json(proof/'lifecycle/lifecycle.json', {'previousAssets':lifecycle.PREVIOUS_ASSETS,
+                'candidateReceiptSha256':c.sha_file(products/'portable-candidate.json')[7:],
+                'observations':{'previous':previous, 'upgraded':upgraded, 'reinstalled':upgraded,
+                                'downgraded':{**previous, 'selectorInode':12}}, 'removedWithoutArchives':True})
             macos.bind(root, stage, products, proof, {'id':7, 'digest':D})
             self.assertEqual('delivery', c.candidate(root)['role'])
             self.assertFalse((root/(c.LINUX_STAGE+'.json')).exists())

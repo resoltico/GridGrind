@@ -1,0 +1,67 @@
+name: Apple Silicon lifecycle rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos-lifecycle-rehearsal.yml'
+      - 'scripts/release_macos.py'
+      - 'scripts/*macos*.py'
+      - 'release/portable-macos/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos-lifecycle-rehearsal.yml'
+      - 'scripts/release_macos.py'
+      - 'scripts/*macos*.py'
+      - 'release/portable-macos/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jar:
+    name: Build the measured lifecycle JAR
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-temurin
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - run: |
+          ./gradlew :cli:shadowJar
+          mkdir -p "$RUNNER_TEMP/lifecycle-jar"
+          cp cli/build/libs/gridgrind.jar "$RUNNER_TEMP/lifecycle-jar/"
+          cd "$RUNNER_TEMP/lifecycle-jar"
+          sha256sum gridgrind.jar > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-lifecycle-jar
+          path: ${{ runner.temp }}/lifecycle-jar/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  lifecycle:
+    name: Rehearse published-to-current install and removal on macOS 15
+    needs: jar
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-lifecycle-jar
+          path: ${{ runner.temp }}/lifecycle-jar
+      - run: >-
+          python3 -B scripts/rehearse_macos_lifecycle.py --jar-stage "$RUNNER_TEMP/lifecycle-jar"
+          --work "$RUNNER_TEMP/macos-lifecycle"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-lifecycle-observations
+          path: ${{ runner.temp }}/macos-lifecycle/evidence/
+          if-no-files-found: ignore
+          retention-days: 7
