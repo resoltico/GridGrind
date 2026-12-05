@@ -16,10 +16,12 @@ from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_candidate as c
 import release_delivery as delivery
 import release_oci as oci
 import release_sources as sources
+from test_portable_macos_evidence import macos_comparison_fixture, macos_refusal_fixture
 
 IDENTITY = {'repository':'example/GridGrind','version':'0.78.0','sourceCommit':'1'*40,'epoch':1,
             'workflowId':2,'workflowPath':c.WORKFLOW_PATH,'workflowCommit':'1'*40,'runId':3,'runAttempt':4}
@@ -154,7 +156,7 @@ class CandidateContractTest(unittest.TestCase):
                 (root/'assets'/name).rename(products/name)
             (root/c.PORTABLE_RECEIPT).rename(products/'portable-candidate.json')
             proof = base/'proof'; proof.mkdir()
-            result = {str(i): 'matches' for i in range(17)}
+            result = macos_comparison_fixture(IDENTITY['version'])
             for name in ('full-jdk','installed','extracted'):
                 c.write_json(proof/(name+'.json'), result)
             receipt = c.read_json(products/'portable-candidate.json')
@@ -163,7 +165,8 @@ class CandidateContractTest(unittest.TestCase):
                         'linuxStage':linux_service, 'linuxManifestSha256':c.sha_file(root/(c.LINUX_STAGE+'.json')),
                         'jar':{'path':'gridgrind.jar', 'sha256':c.sha_file(root/'assets/gridgrind.jar')}}
             (proof/'installer-controls.log').write_text('test_journal_recovery_at_removal_boundaries ... ok\nRan 1 tests\nOK\n')
-            (proof/'native-denial.stdout').write_text('recipe directory publication requires native access')
+            c.write_json(proof/'native-denial.stdout', macos_refusal_fixture(
+                'recipe materialize', '--workspace', 'recipe directory publication requires native access'))
             c.write_json(proof/'identity.json', {'os':'ProductVersion: 26.0', 'candidate':receipt})
             with self.assertRaisesRegex(c.CandidateError, 'macOS 15 baseline'):
                 macos.bind(root, stage, products, proof, linux_service, retained)
