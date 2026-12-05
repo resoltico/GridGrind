@@ -36,7 +36,7 @@ def download(url, output, size, expected):
 
 def pack(package, output):
     with zipfile.ZipFile(output, 'x', allowZip64=False) as archive:
-        for item in (package, *sorted(package.rglob('*'))):
+        for item in (package, *sorted(package.rglob('*'), key=lambda path: path.relative_to(package).as_posix())):
             name = item.relative_to(package.parent).as_posix()
             if item.is_dir():
                 entry = zipfile.ZipInfo(name + '/')
