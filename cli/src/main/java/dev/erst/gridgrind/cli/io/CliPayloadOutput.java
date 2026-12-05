@@ -17,7 +17,7 @@ final class CliPayloadOutput {
       return;
     }
     outputStream.write(payload);
-    if (payload.length == 0 || payload[payload.length - 1] != '\n') {
+    if (needsTrailingNewline(payload)) {
       outputStream.write('\n');
     }
     outputStream.flush();
@@ -25,5 +25,9 @@ final class CliPayloadOutput {
     if (outputStream instanceof PrintStream console && console.checkError()) {
       throw new IOException("CLI output stream did not accept the payload.");
     }
+  }
+
+  static boolean needsTrailingNewline(byte[] payload) {
+    return payload.length == 0 || payload[payload.length - 1] != '\n';
   }
 }

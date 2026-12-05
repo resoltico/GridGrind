@@ -11,6 +11,8 @@ module dev.erst.gridgrind.engine {
   requires org.apache.santuario.xmlsec;
 
   exports dev.erst.gridgrind.engine.api;
+  exports dev.erst.gridgrind.engine.runtime to
+      dev.erst.gridgrind.cli;
 
   opens dev.erst.gridgrind.engine.security.spi to
       java.xml.crypto;
