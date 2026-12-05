@@ -22,12 +22,14 @@ TARGETS = {'windows-x64': ('amd64', 'x86_64'), 'windows-arm64': ('arm64', 'aarch
 MODULE = ROOT / 'release/portable-windows/archive'
 ROLE = 'windows-package-rehearsal'
 NOTICE_NAMES = ('LICENSE', 'ADDITIONAL_LICENSE_INFO', 'ASSEMBLY_EXCEPTION')
+SOURCE_PATCH = MODULE.parent / 'openjdk-source.patch'
 
 
 @dataclass(frozen=True)
 class RuntimeInput:
     root: Path
     source: str
+    source_patch_sha256: str
     inventory_sha256: str
 
 
@@ -61,8 +63,9 @@ def snapshot_file(source, destination, limit, expected=None):
 
 
 def snapshot_runtime(runtime, target, destination):
-    require(re.fullmatch(r'[0-9a-f]{40}', runtime.source) and SHA.fullmatch(runtime.inventory_sha256),
-            'Expected an independently trusted Windows runtime source and inventory digest')
+    require(re.fullmatch(r'[0-9a-f]{40}', runtime.source) and SHA.fullmatch(runtime.source_patch_sha256)
+            and SHA.fullmatch(runtime.inventory_sha256),
+            'Expected an independently trusted Windows runtime source, backport and inventory digest')
     require(not destination.resolve().is_relative_to(runtime.root.resolve()),
             'Keep Windows package staging outside the runtime input')
     pending = [runtime.root]
@@ -92,13 +95,17 @@ def snapshot_runtime(runtime, target, destination):
     require(rows.get('release') and 0 < rows['release'][0] <= 256 * 1024,
             'Missing or oversized Windows runtime release identity')
     release = VENDOR['release_properties']((destination / 'release').read_text(encoding='utf-8'))
-    require(release.get('SOURCE') == '.:git:' + runtime.source and release.get('OS_NAME') == 'Windows'
+    require(release.get('SOURCE') == f'.:git:{runtime.source}+' and release.get('OS_NAME') == 'Windows'
             and release.get('OS_ARCH') == TARGETS[target][1] and release.get('JAVA_RUNTIME_VERSION'),
             'Windows runtime does not identify the trusted source build and architecture')
+    patch = rows.get(SOURCE_PATCH.name)
+    require(patch and patch[1] == runtime.source_patch_sha256,
+            'Windows runtime is missing the exact corresponding-source backport')
     for notice in NOTICE_NAMES:
         entry = rows.get(f'legal/java.base/{notice}')
         require(entry and 0 < entry[0] <= 1024 * 1024, f'Missing or oversized Windows runtime notice: {notice}')
-    return {'sourceCommit': runtime.source, 'inventorySha256': measured, 'version': release['JAVA_RUNTIME_VERSION']}
+    return {'sourceCommit': runtime.source, 'sourcePatchSha256': runtime.source_patch_sha256,
+            'inventorySha256': measured, 'version': release['JAVA_RUNTIME_VERSION']}
 
 
 def go_tool():
@@ -234,9 +241,11 @@ def main():
         command.add_argument('--jar-sha256', required=True)
         command.add_argument('--runtime', type=Path, required=True, help='Private source-built OpenJDK JRE tree')
         command.add_argument('--runtime-source', required=True, help='Trusted exact OpenJDK source commit')
+        command.add_argument('--runtime-source-patch-sha256', required=True, help='Trusted SHA-256 of the corresponding-source backport')
         command.add_argument('--runtime-inventory-sha256', required=True, help='Independently trusted runtime inventory digest')
     args = parser.parse_args()
-    runtime = RuntimeInput(args.runtime, args.runtime_source, args.runtime_inventory_sha256)
+    runtime = RuntimeInput(args.runtime, args.runtime_source, args.runtime_source_patch_sha256,
+                           args.runtime_inventory_sha256)
     try:
         if args.command == 'build':
             facts = build(args.target, args.version, args.jar, args.jar_sha256, runtime, args.output)

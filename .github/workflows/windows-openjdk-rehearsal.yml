@@ -7,6 +7,8 @@ on:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
       - 'scripts/fixtures/OpenJdkModuleHashes.java'
+      - 'release/portable-windows/openjdk-source.patch'
+      - 'scripts/portable_windows.py'
       - 'release/portable-windows/archive/qualify_workbook.py'
   workflow_dispatch:
 
@@ -111,7 +113,7 @@ jobs:
           $source = (Get-Content -Raw (Join-Path $work 'expected-source')).Trim()
           $release = Get-Content -Raw (Join-Path $runtime 'release')
           if ($release -notmatch ('(?m)^SOURCE="' + [Regex]::Escape($source) + '"\s*$')) {
-            throw "The runtime release file does not record the pinned source commit."
+            throw "The runtime release file does not record the patched source identity."
           }
           $modules = & $java --list-modules
           if ($LASTEXITCODE -ne 0) { throw 'Java could not list its modules.' }
