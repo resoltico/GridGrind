@@ -56,8 +56,9 @@ With a native ARM64 Docker engine and the existing `ubuntu:26.04` image, run `sh
 The preparation workflow uploads the Linux delivery before making a small retained-JAR artifact. The small artifact records the Linux delivery's service ID, digest, and manifest hash. [The target role preflight](../scripts/release_targets.py) checks both downloaded roles and all five native roles against the protected-main source and job attempt. It checks the original launcher JARs, source and OCI evidence, and native package and installer witnesses. The preflight shares the bootstrap's POSIX package and installer verifier. Windows roles remain gated on strict ZIP validation and installer-to-archive binding.
 
 Each Linux preparation job authenticates that small artifact, builds the target package and helper,
-and uploads the exact bytes with its native installed-versus-direct workbook evidence. Linux lifecycle
-observations have their own artifact. The [Linux target preparer](../scripts/prepare_linux_target.py)
+and uploads the exact bytes with its native installed-versus-direct workbook evidence. The role also
+carries the raw Linux lifecycle and private-JVM denial observations, bound to those same bytes. The
+[Linux target preparer](../scripts/prepare_linux_target.py)
 also runs in checkout rehearsal mode. The macOS preparation job retains a separate role with the same
 package, helper and measured native observations used in its legacy delivery. Complete native acceptance
 remains necessary for the join.
@@ -105,7 +106,9 @@ builds the pinned OpenJDK 27.0.1.1 source with the [27u jlink backport](https://
 separately for x64 and ARM64. Each runner records the modified upstream revision and the patch
 SHA-256, preserves the patch and matching notices, and exercises the installer with the verified JRE
 and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner. The workflow
-records the selected Microsoft runtime DLL inputs and signature results.
+records the selected Microsoft runtime DLL inputs and signature results. The
+[CRT file check](../scripts/windows_redist_preflight.py) binds those native observations to the exact
+sealed Windows ZIP, including the SDK API-set files. The check reports file provenance only.
 Each architecture links the JRE a second time from the same built JMODs and checks that
 the module image SHA-256 agrees before packaging.
 Release qualification still requires repeatable toolchain inputs, corresponding-source materials,
