@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Qualify and seal the exact retained Linux delivery on native Apple Silicon."""
 import argparse
-import hashlib
 import os
 from pathlib import Path
 import platform
@@ -9,8 +8,6 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.parse
-import urllib.request
 
 import portable_archive as archives
 import portable_macos as portable
@@ -23,35 +20,13 @@ from release_pair import download_role
 from release_sources import git, source_projection, working_input_hashes
 
 
-class HttpsOnly(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, fp, code, message, headers, url):
-        require(urllib.parse.urlsplit(url).scheme == 'https', 'Vendor download redirects must use HTTPS')
-        return super().redirect_request(request, fp, code, message, headers, url)
-
-
-def fetch(url, expected, limit, destination):
-    parsed = urllib.parse.urlsplit(url)
-    require(parsed.scheme == 'https' and parsed.netloc == 'github.com', 'Expected a pinned vendor HTTPS asset')
-    target = destination / parsed.path.rsplit('/', 1)[-1]
-    sha = hashlib.sha256()
-    count = 0
-    with urllib.request.build_opener(HttpsOnly()).open(url, timeout=60) as response, target.open('xb') as output:
-        for block in iter(lambda: response.read(1024 * 1024), b''):
-            count += len(block)
-            require(count <= limit, 'Vendor asset exceeded its size bound')
-            output.write(block)
-            sha.update(block)
-    require(sha.hexdigest() == expected, 'Vendor asset differs from the committed pin')
-    return target
-
-
 def fetch_portable_runtime(work):
     pins = archives.VENDOR['runtime_pins'](archives.PINS_FILE)
     key = 'TEMURIN_MAC_ARM64'
     vendor = work / 'vendor'
     vendor.mkdir()
     for suffix, limit in (('', int(pins[key+'_BYTES'])), ('_METADATA', 1024**2), ('_CHECKSUM', 1024)):
-        fetch(pins[key+suffix+'_URL'], pins[key+suffix+'_SHA256'], limit, vendor)
+        archives.fetch_pinned_asset(pins[key+suffix+'_URL'], pins[key+suffix+'_SHA256'], limit, vendor)
     return vendor
 
 
@@ -59,8 +34,8 @@ def fetch_runtimes(work):
     pins = archives.VENDOR['runtime_pins'](archives.PINS_FILE)
     key = 'TEMURIN_MAC_ARM64'
     vendor = fetch_portable_runtime(work)
-    jdk = fetch(pins[key+'_JDK_URL'], pins[key+'_JDK_SHA256'], 256 * 1024**2, vendor)
-    metadata_file = fetch(pins[key+'_JDK_METADATA_URL'], pins[key+'_JDK_METADATA_SHA256'], 1024**2, vendor)
+    jdk = archives.fetch_pinned_asset(pins[key+'_JDK_URL'], pins[key+'_JDK_SHA256'], 256 * 1024**2, vendor)
+    metadata_file = archives.fetch_pinned_asset(pins[key+'_JDK_METADATA_URL'], pins[key+'_JDK_METADATA_SHA256'], 1024**2, vendor)
     metadata = read_json(metadata_file)
     require(metadata.get('os') == 'mac' and metadata.get('arch') == 'aarch64'
             and metadata.get('binary_type') == 'jdk', 'Reference JDK platform differs')
@@ -79,7 +54,7 @@ def qualify_lifecycle(products, receipt_sha, work, evidence):
     previous.mkdir()
     base = f'https://github.com/resoltico/GridGrind/releases/download/v{lifecycle.PREVIOUS_VERSION}'
     for name, (size, expected) in lifecycle.PREVIOUS_ASSETS.items():
-        fetch(f'{base}/{name}', expected, size, previous)
+        archives.fetch_pinned_asset(f'{base}/{name}', expected, size, previous)
     lifecycle.qualify(products, receipt_sha, previous, evidence / 'lifecycle')
 
 

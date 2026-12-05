@@ -11,6 +11,7 @@ import runpy
 import stat
 import tarfile
 import zipfile
+from urllib import parse as urlparse, request
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS_FILE = ROOT / 'release/container-runtime.properties'
@@ -20,6 +21,28 @@ SHA = re.compile(r'[a-f0-9]{64}')
 COMPONENT = re.compile(r'[A-Za-z0-9_+.-]+')
 MAX_MEMBERS = 4096
 MAX_BYTES = 1024**3
+
+
+class HttpsOnly(request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, url):
+        require(urlparse.urlsplit(url).scheme == 'https', 'Download redirects must use HTTPS')
+        return super().redirect_request(request, fp, code, message, headers, url)
+
+
+def fetch_pinned_asset(url, expected, limit, destination):
+    parsed = urlparse.urlsplit(url)
+    require(parsed.scheme == 'https' and parsed.netloc == 'github.com', 'Expected a pinned GitHub HTTPS asset')
+    target = destination / parsed.path.rsplit('/', 1)[-1]
+    sha = hashlib.sha256()
+    count = 0
+    with request.build_opener(HttpsOnly()).open(url, timeout=60) as response, target.open('xb') as output:
+        for block in iter(lambda: response.read(1024 * 1024), b''):
+            count += len(block)
+            require(count <= limit, 'Asset exceeded its size bound')
+            output.write(block)
+            sha.update(block)
+    require(sha.hexdigest() == expected, 'Asset differs from the committed pin')
+    return target
 
 
 def require(condition, message):

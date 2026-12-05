@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import subprocess
 
-from portable_archive import MAX_BYTES, ROOT
+from portable_archive import MAX_BYTES, ROOT, VERSION
 from portable_linux import TARGETS as LINUX_PACKAGES, verify_elf
 from portable_targets import TARGETS, asset_names
 from qualify_linux_workbooks import PLATFORMS, docker, text
@@ -20,17 +20,28 @@ def checked_asset(path, expected):
     return {'path': path.name, 'size': path.stat().st_size, 'sha256': expected}
 
 
+def rehearsal_input(args):
+    if args.stage is not None:
+        require(args.version is None, 'A retained JAR stage supplies its own release version')
+        staged = read_json(args.stage / 'retained-jar.json', 16384)
+        exact(staged, ('formatVersion', 'identity', 'jar', 'linuxStage', 'linuxManifestSha256'))
+        require(type(staged['formatVersion']) is int and staged['formatVersion'] == 2,
+                'Unsupported retained JAR stage format')
+        ident = identity(staged['identity'])
+        reference(staged['linuxStage'])
+        digest(staged['linuxManifestSha256'])
+        jar = verify_asset(staged['jar'], args.stage, 'gridgrind.jar')
+        require(staged['jar']['sha256'] == digest(args.jar_sha256), 'Retained JAR differs from the trusted digest')
+        return jar, ident['version'], {key: staged[key] for key in ('identity', 'linuxStage', 'linuxManifestSha256', 'jar')}
+    require(args.version is not None and len(args.version) <= 64 and VERSION.fullmatch(args.version),
+            'A checkout rehearsal needs its measured JAR version')
+    return args.jar, args.version, {'checkoutRehearsal': True, 'version': args.version,
+                                    'jar': checked_asset(args.jar, args.jar_sha256)}
+
+
 def run(args):
-    staged = read_json(args.stage / 'retained-jar.json', 16384)
-    exact(staged, ('formatVersion', 'identity', 'jar', 'linuxStage', 'linuxManifestSha256'))
-    require(type(staged['formatVersion']) is int and staged['formatVersion'] == 2,
-            'Unsupported retained JAR stage format')
-    ident = identity(staged['identity'])
-    reference(staged['linuxStage'])
-    digest(staged['linuxManifestSha256'])
-    jar = verify_asset(staged['jar'], args.stage, 'gridgrind.jar')
-    require(staged['jar']['sha256'] == digest(args.jar_sha256), 'Retained JAR differs from the trusted digest')
-    archive_name, helper_name = asset_names(ident['version'], args.target)
+    jar, version, measured_input = rehearsal_input(args)
+    archive_name, helper_name = asset_names(version, args.target)
     archive, helper = args.assets / archive_name, args.assets / helper_name
     archive_record = checked_asset(archive, args.archive_sha256)
     helper_record = checked_asset(helper, args.installer_sha256)
@@ -80,7 +91,7 @@ def run(args):
         try:
             result = docker('exec', '--user', '65534:65534', '--env', 'HOME=/native/home', '--env', 'LC_ALL=C.UTF-8',
                             container, 'sh', '/native/rehearse.sh', archive_name, helper_name,
-                            ident['version'], machine, args.jar_sha256[7:], check=False)
+                            version, machine, args.jar_sha256[7:], check=False)
         except subprocess.TimeoutExpired as error:
             (args.output / 'stdout.log').write_bytes(error.stdout or b'')
             (args.output / 'stderr.log').write_bytes(error.stderr or b'')
@@ -88,8 +99,7 @@ def run(args):
         (args.output / 'stdout.log').write_bytes(result.stdout)
         (args.output / 'stderr.log').write_bytes(result.stderr)
         write_json(args.output / 'linux-lifecycle-rehearsal.json', {
-            'identity': ident, 'linuxStage': staged['linuxStage'],
-            'linuxManifestSha256': staged['linuxManifestSha256'], 'jar': staged['jar'],
+            **measured_input,
             'target': args.target, 'host': host, 'libc': libc, 'image': image, 'network': 'none',
             'archive': archive_record, 'installer': helper_record, 'exit': result.returncode,
         })
@@ -101,7 +111,10 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', choices=PLATFORMS, required=True)
-    parser.add_argument('--stage', type=Path, required=True, help='Downloaded retained JAR role directory')
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--stage', type=Path, help='Downloaded retained JAR role directory')
+    source.add_argument('--jar', type=Path, help='Measured checkout JAR. Does not provide a release identity.')
+    parser.add_argument('--version', help='Version for a checkout rehearsal')
     parser.add_argument('--assets', type=Path, required=True, help='Directory with the sealed Linux archive and helper')
     parser.add_argument('--jar-sha256', required=True, help='Trusted sha256: digest of the retained JAR')
     parser.add_argument('--archive-sha256', required=True, help='Trusted sha256: digest of the Linux archive')
