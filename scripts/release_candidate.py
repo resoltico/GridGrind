@@ -259,13 +259,17 @@ def independent_acceptance(value, expected_sha, pair_sha, jar_sha):
     return value
 
 
-def extract_zip(archive, output, expected_digest):
+def extract_zip(archive, output, expected_digest, *, expected_files=None):
     archive, output = Path(archive), Path(output)
     require(sha_file(archive) == digest(expected_digest) and archive.stat().st_size <= MAX_ARCHIVE, 'Service artifact transport digest mismatch')
     require(not output.exists(), 'Artifact extraction destination must be absent')
     with zipfile.ZipFile(archive) as z:
         entries = z.infolist(); names = []; total = 0
         require(0 < len(entries) <= MAX_FILES, 'Excessive or empty artifact archive')
+        if expected_files is not None:
+            require(len(entries) == len(expected_files)
+                    and {entry.orig_filename for entry in entries} == expected_files,
+                    'Service artifact ZIP members differ from declared role files')
         for entry in entries:
             name = relative(entry.filename.rstrip('/')); names.append(name)
             mode = (entry.external_attr >> 16) & 0xffff

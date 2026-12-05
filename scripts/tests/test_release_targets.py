@@ -1,5 +1,6 @@
 """Simulate the artifact service while verifying its actual ZIP payload bytes."""
 
+from contextlib import redirect_stdout
 from pathlib import Path
 import copy
 import gzip
@@ -34,11 +35,16 @@ require_complete_target = join.target_receipt
 
 class ArtifactService:
     require_jobs = Github.require_jobs
+    validate_run = Github.validate_run
 
     def __init__(self):
         self.payload = {}
         self.names = {}
         self.downloaded = []
+        self.branch = {'protected': True, 'commit': {'sha': '1' * 40}}
+        self.workflow = {'id': 2, 'path': '.github/workflows/release.yml'}
+        self.run = {'workflow_id': 2, 'event': 'workflow_dispatch', 'head_branch': 'main',
+                    'head_sha': '1' * 40, 'run_attempt': 4, 'status': 'in_progress'}
         self.jobs = [
             {'name': name, 'run_id': 3, 'run_attempt': 4, 'head_sha': '1' * 40,
              'status': 'completed', 'conclusion': 'success'}
@@ -47,12 +53,16 @@ class ArtifactService:
 
     def get(self, endpoint):
         if endpoint == '/branches/main':
-            return {'protected': True, 'commit': {'sha': '1' * 40}}
-        return {'jobs': self.jobs}
-
-    def validate_run(self, ident, completed):
-        if ident != IDENTITY or completed:
-            raise AssertionError('unexpected run request')
+            return self.branch
+        if endpoint == '/actions/workflows/release.yml':
+            return self.workflow
+        if endpoint == '/git/commits/' + '1' * 40:
+            return {'sha': '1' * 40, 'committer': {'date': '1970-01-01T00:00:01Z'}}
+        if endpoint == '/actions/runs/3':
+            return self.run
+        if endpoint == '/actions/runs/3/attempts/4/jobs?per_page=100&page=1':
+            return {'jobs': self.jobs}
+        raise AssertionError(f'Unexpected service request: {endpoint}')
 
     def artifact(self, ident):
         path = self.payload[ident]
@@ -283,6 +293,99 @@ class JoinTest(unittest.TestCase):
     def verify(self, references=None):
         with tempfile.TemporaryDirectory(dir=self.work) as scratch:
             return join.verify_roles(self.api, IDENTITY, references or self.references, Path(scratch), self.work)
+
+    def fetch_jar(self, jar_ref=None, linux_ref=None):
+        return join.fetch_retained_jar(self.api, IDENTITY, jar_ref or self.references[join.JAR_ROLE],
+                                       linux_ref or self.references[join.LINUX_STAGE], self.work / 'native-jar')
+
+    def test_native_job_fetches_only_the_measured_small_role_while_run_is_in_progress(self):
+        self.api.jobs = self.api.jobs[:1]
+        jar_ref = self.references[join.JAR_ROLE]
+        linux_ref = self.references[join.LINUX_STAGE]
+        output = self.work / 'native-jar'
+        arguments = ['release_targets.py', 'fetch-jar', '--repo', IDENTITY['repository'], '--version', '0.80.0',
+                     '--source', IDENTITY['sourceCommit'], '--run-id', '3', '--attempt', '4',
+                     '--retained-id', str(jar_ref['id']), '--retained-digest', jar_ref['digest'][7:],
+                     '--linux-id', str(linux_ref['id']), '--linux-digest', linux_ref['digest'],
+                     '--output', str(output)]
+        stdout = io.StringIO()
+        with patch.object(join, 'Github', return_value=self.api), patch.object(sys, 'argv', arguments), \
+                patch.dict('os.environ', {'GH_TOKEN': 'fixture'}), redirect_stdout(stdout):
+            join.main()
+        self.assertEqual(self.api.downloaded, [jar_ref['id']])
+        self.assertEqual({path.name for path in output.iterdir()}, {'gridgrind.jar', 'retained-jar.json'})
+        self.assertEqual((output / 'gridgrind.jar').read_bytes(), JAR)
+        result = json.loads(stdout.getvalue())
+        self.assertEqual(result['stage'], jar_ref)
+        self.assertEqual(result['linuxStage'], linux_ref)
+        self.assertEqual(result['identity'], IDENTITY)
+        self.assertEqual(result['jar'], {'path': 'gridgrind.jar', 'size': len(JAR), 'sha256': JAR_SHA})
+
+    def test_native_fetch_rejects_wrong_authority_or_unsuccessful_current_producer(self):
+        for record, change in [(self.api.workflow, {'path': '.github/workflows/other.yml'}),
+                               (self.api.run, {'workflow_id': 17}), (self.api.run, {'run_attempt': 3}),
+                               (self.api.run, {'head_sha': '9' * 40}), (self.api.run, {'event': 'push'}),
+                               (self.api.branch, {'protected': False}),
+                               (self.api.branch, {'commit': {'sha': '8' * 40}}),
+                               (self.api.jobs[0], {'run_attempt': 3}),
+                               (self.api.jobs[0], {'conclusion': 'skipped'})]:
+            with self.subTest(change=change), patch.dict(record, change):
+                with self.assertRaises(CandidateError):
+                    self.fetch_jar()
+                self.assertEqual(self.api.downloaded, [])
+                self.assertFalse((self.work / 'native-jar').exists())
+
+    def test_native_fetch_refuses_other_service_roles_or_digests_before_download(self):
+        jar_ref = self.references[join.JAR_ROLE]
+        linux_ref = self.references[join.LINUX_STAGE]
+        wrong_digest = 'sha256:' + 'f' * 64
+        for jar, linux in [(jar_ref, jar_ref), (jar_ref, {**linux_ref, 'digest': wrong_digest}),
+                           ({**jar_ref, 'digest': wrong_digest}, linux_ref),
+                           (jar_ref, self.references[target_role('linux-arm64')])]:
+            with self.subTest(jar=jar, linux=linux), self.assertRaises(CandidateError):
+                self.fetch_jar(jar, linux)
+        self.assertEqual(self.api.downloaded, [])
+        self.assertFalse((self.work / 'native-jar').exists())
+
+    def test_native_fetch_requires_the_actual_transport_and_preserves_a_used_destination(self):
+        output = self.work / 'native-jar'
+        output.mkdir()
+        marker = output / 'caller.txt'
+        marker.write_text('keep')
+        with self.assertRaisesRegex(CandidateError, 'Choose a new retained JAR directory'):
+            self.fetch_jar()
+        self.assertEqual(marker.read_text(), 'keep')
+        self.assertEqual(self.api.downloaded, [])
+        marker.unlink()
+        output.rmdir()
+
+        def malformed_transport(_identifier, destination, _expected):
+            destination.write_bytes(b'wrong transport response')
+        with patch.object(self.api, 'download', malformed_transport), \
+                self.assertRaisesRegex(CandidateError, 'Service artifact transport digest mismatch'):
+            self.fetch_jar()
+        self.assertFalse(output.exists())
+
+    def test_native_fetch_refuses_resealed_wrong_payload_and_leaves_no_stage(self):
+        stage = self.folders[join.JAR_ROLE]
+        receipt = stage / 'retained-jar.json'
+        good = json.loads(receipt.read_text())
+        for changes, error in [({'identity': {**IDENTITY, 'runAttempt': 3}}, 'another source or attempt'),
+                               ({'linuxStage': {'id': 42, 'digest': 'sha256:' + 'd' * 64}}, 'different Linux delivery'),
+                               ({'linuxManifestSha256': 'unknown'}, 'Expected a typed sha256 digest'),
+                               ({'jar': {**good['jar'], 'sha256': 'sha256:' + 'e' * 64}}, 'Asset bytes differ')]:
+            with self.subTest(changes=changes):
+                self.write(receipt, {**good, **changes})
+                self.add_role(join.JAR_ROLE, stage, 8)
+                with self.assertRaisesRegex(CandidateError, error):
+                    self.fetch_jar()
+                self.assertFalse((self.work / 'native-jar').exists())
+        self.write(receipt, good)
+        (stage / 'extra').write_text('unexpected')
+        self.add_role(join.JAR_ROLE, stage, 8)
+        with self.assertRaisesRegex(CandidateError, 'ZIP members differ from declared role files'):
+            self.fetch_jar()
+        self.assertFalse((self.work / 'native-jar').exists())
 
     def test_exact_five_roles_require_downloaded_payloads_and_same_attempt_jobs(self):
         result = self.verify()

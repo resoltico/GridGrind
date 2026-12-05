@@ -72,6 +72,8 @@ jobs:
     outputs:
       linux-id: ${{ steps.linux.outputs.artifact-id }}
       linux-digest: ${{ steps.linux.outputs.artifact-digest }}
+      retained-id: ${{ steps.retained.outputs.artifact-id }}
+      retained-digest: ${{ steps.retained.outputs.artifact-digest }}
     steps:
       - name: Require a main dispatch
         shell: bash
@@ -148,6 +150,7 @@ jobs:
           python3 -B scripts/release_targets.py stage --linux-stage build/release-candidate
           --output build/release-retained-jar --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST"
       - name: Retain the application JAR for native targets
+        id: retained
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: retained-jar-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -189,11 +192,15 @@ jobs:
       - name: Qualify the retained JAR on Apple Silicon and seal the complete delivery
         env:
           GH_TOKEN: ${{ github.token }}
+          RETAINED_ID: ${{ needs.prepare.outputs.retained-id }}
+          RETAINED_DIGEST: ${{ needs.prepare.outputs.retained-digest }}
           LINUX_ID: ${{ needs.prepare.outputs.linux-id }}
           LINUX_DIGEST: ${{ needs.prepare.outputs.linux-digest }}
         run: >-
           python3 -B scripts/release_macos.py --version "$VERSION" --source "$SOURCE_COMMIT"
-          --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST" --work "$RUNNER_TEMP/portable-release"
+          --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST"
+          --retained-id "$RETAINED_ID" --retained-digest "$RETAINED_DIGEST"
+          --work "$RUNNER_TEMP/portable-release"
       - name: Retain the complete delivery candidate
         id: delivery
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
