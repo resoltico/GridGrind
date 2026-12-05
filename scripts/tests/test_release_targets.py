@@ -23,7 +23,7 @@ from prepare_linux_target import release_input
 from portable_archive import make_archive
 from portable_pair import verify_pair
 from portable_targets import TARGETS, asset_names, target_job, target_role
-from release_candidate import CandidateError, Github, canonical, inventory, platform_neutral_asset_names, role_name, sha_bytes, sha_file, source_asset_names
+from release_candidate import CandidateError, Github, REQUIRED_JOBS, canonical, inventory, platform_neutral_asset_names, role_name, sha_bytes, sha_file, source_asset_names
 from release_delivery import DETERMINISTIC_LANES, FUZZ_HARNESS, fuzz_seed_count
 from test_release_evidence import PASSING_MUTATIONS, PASSING_SUITE
 
@@ -82,6 +82,7 @@ class ArtifactService:
 class JoinTest(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.vendor_dir = self.work
         self.api = ArtifactService()
         self.references = {}
         self.folders = {}
@@ -241,7 +242,7 @@ class JoinTest(unittest.TestCase):
         self.assertEqual(jar.read_bytes(), JAR)
         self.assertEqual(jar_sha, JAR_SHA[7:])
         self.assertEqual(archive_sha, sha_file(archive)[7:])
-        self.assertEqual(vendor, self.work)
+        self.assertEqual(vendor, self.vendor_dir)
         self.pair_calls.append(target)
         if (sha_file(archive), sha_file(installer)) != self.expected_pairs[target]:
             raise CandidateError('Fixture package verifier refused the pair')
@@ -531,6 +532,72 @@ class JoinTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=self.work) as scratch:
             return join.verify_candidate(self.api, IDENTITY, refs, self.references[join.FIVE_TARGET_ROLE],
                                          Path(scratch), self.work)
+
+    def seal_service(self):
+        seal = {**IDENTITY, 'runId': 4, 'runAttempt': 2}
+        self.api.run.update(status='completed', conclusion='success')
+        producer_names = {row['name'] for row in self.api.jobs}
+        for name in REQUIRED_JOBS - producer_names:
+            self.api.jobs.append({**self.api.jobs[0], 'name': name})
+        seal_job = {**self.api.jobs[0], 'name': join.SEAL_JOB, 'run_id': 4, 'run_attempt': 2}
+        get = self.api.get
+
+        def dispatch(endpoint):
+            if endpoint == '/actions/runs/4':
+                return {**self.api.run, 'run_attempt': 2, 'status': 'in_progress'}
+            if endpoint == '/actions/runs/4/attempts/2/jobs?per_page=100&page=1':
+                return {'jobs': [seal_job]}
+            return get(endpoint)
+
+        self.enterContext(patch.object(self.api, 'get', dispatch))
+        def fake_vendors(destination):
+            self.vendor_dir = destination
+
+        self.enterContext(patch.object(join, 'fetch_posix_vendors', side_effect=fake_vendors))
+        return seal, seal_job
+
+    def test_seal_refuses_another_source_and_a_missing_windows_producer_before_downloading(self):
+        seal, _ = self.seal_service()
+        output = self.work / 'sealed'
+        wrong_commit = {**seal, 'sourceCommit': '5' * 40, 'workflowCommit': '5' * 40}
+        with self.assertRaisesRegex(CandidateError, 'separate protected-main dispatch'):
+            join.assemble_seal(self.api, IDENTITY, wrong_commit, self.work, output)
+        with self.assertRaisesRegex(CandidateError, 'separate protected-main dispatch'):
+            join.assemble_seal(self.api, IDENTITY, IDENTITY, self.work, output)
+        name = target_job('windows-x64')
+        self.api.jobs = [job for job in self.api.jobs if job['name'] != name]
+        with self.assertRaisesRegex(CandidateError, f'Required job is missing or ambiguous: {name}'):
+            join.assemble_seal(self.api, IDENTITY, seal, self.work, output)
+        self.assertEqual(self.api.downloaded, [])
+        self.assertFalse(output.exists())
+        join.fetch_posix_vendors.assert_not_called()
+
+    def test_independent_seal_binds_producer_and_seal_attempt_to_actual_role_downloads(self):
+        folder = self.candidate_fixture()
+        seal, job = self.seal_service()
+        self.api.downloaded.clear()
+        self.api.names[81] = role_name(join.FIVE_TARGET_ROLE, seal)
+        artifact = self.api.artifact
+
+        def seal_artifact(ident):
+            record = artifact(ident)
+            return {**record, 'workflow_run': {**record['workflow_run'], 'id': 4}} if ident == 81 else record
+
+        self.enterContext(patch.object(self.api, 'artifact', seal_artifact))
+        candidate = self.references[join.FIVE_TARGET_ROLE]
+        with tempfile.TemporaryDirectory(dir=self.work) as scratch:
+            result = join.check_seal(self.api, IDENTITY, seal, candidate, Path(scratch))
+        self.assertEqual(result['seal'], seal)
+        self.assertEqual(result['producer'], IDENTITY)
+        self.assertEqual(result['candidate'], candidate)
+        self.assertEqual(result['candidateSha256'], sha_file(folder / 'candidate.json'))
+        self.assertEqual(set(self.api.downloaded), {81, *(self.references[role]['id'] for role in join.FIVE_TARGET_ROLES)})
+        job['run_attempt'] -= 1
+        self.api.downloaded.clear()
+        with tempfile.TemporaryDirectory(dir=self.work) as scratch:
+            with self.assertRaisesRegex(CandidateError, 'another run, attempt or source'):
+                join.check_seal(self.api, IDENTITY, seal, candidate, Path(scratch))
+        self.assertEqual(self.api.downloaded, [])
 
     def test_candidate_requires_complete_targets_and_their_exact_assets(self):
         folder = self.candidate_fixture()

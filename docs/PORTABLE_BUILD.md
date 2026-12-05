@@ -75,6 +75,14 @@ For each invocation the runner records the live Java executable, JVM properties,
 
 Use `release_targets.py verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted Windows role producers, independent hosted QA, and a five-target publisher remain outstanding.
 
+For a complete five-target preparation, the `seal-native` operation of the release workflow takes
+the exact finished preparation run ID, attempt, version and protected-main commit. It assembles the
+candidate in a separate read-only run. A fresh job downloads that exact candidate and the producer
+roles and retains the `five-target-qa` receipt. The receipt binds the candidate service identity,
+candidate manifest digest and independently measured qualification digest to both runs. Missing target
+jobs, incomplete native qualification or a changed source fail before a candidate can be sealed.
+This operation creates Actions artifacts only. The five-target publisher remains a separate release step.
+
 ## Windows feasibility probes
 
 The [Windows ZIP verifier](../release/portable-windows/archive) checks a candidate ZIP against

@@ -29,8 +29,11 @@ JAR_ROLE = 'retained-jar'
 RETAINED_FILES = frozenset({'gridgrind.jar', 'retained-jar.json'})
 RECEIPT = 'qualification.json'
 FIVE_TARGET_ROLE = 'five-target-candidate'
+FIVE_TARGET_QA_ROLE = 'five-target-qa'
+SEAL_JOB = 'Assemble the five-target candidate'
 LINUX_CHECKSUMS = 'evidence/linux-stage-SHA256SUMS'
 POSIX_ROLES = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in SYSTEMS)}
+FIVE_TARGET_ROLES = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)}
 
 
 def stage_jar(source, output, linux_ref):
@@ -112,11 +115,15 @@ def target_receipt(payload, target, ident, stage, jar, jar_sha, vendor_dir):
                      + ', '.join(sorted(required_suites(target))))
 
 
-def require_preparation(api, ident, jobs=()):
+def require_protected_source(api, ident):
     api.validate_run(ident, False)
     branch = api.get('/branches/main')
     require(branch.get('protected') is True and branch.get('commit', {}).get('sha') == ident['sourceCommit'],
             'Protected main differs from the intended source')
+
+
+def require_preparation(api, ident, jobs=()):
+    require_protected_source(api, ident)
     api.require_jobs(ident, {'Prepare Linux delivery', *jobs})
 
 
@@ -223,7 +230,7 @@ def inspect_posix_roles(api, ident, work, vendor_dir=None):
 
 def verify_roles(api, ident, references, work, vendor_dir):
     identity(ident)
-    refs = distinct_references(references, {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)})
+    refs = distinct_references(references, FIVE_TARGET_ROLES)
     require_preparation(api, ident, {target_job(target) for target in TARGETS})
 
     def download(role):
@@ -312,13 +319,14 @@ def verify_neutral_artifacts(linux, delivery, jar_sha):
                 'Runtime OCI proof does not bind both tested platforms to the retained JAR')
 
 
-def verify_candidate(api, ident, references, candidate_reference, work, vendor_dir):
+def verify_candidate(api, ident, references, candidate_reference, work, vendor_dir, *, seal=None):
     identity(ident)
     candidate_ref = reference(candidate_reference)
     require(candidate_ref['id'] not in {reference(row)['id'] for row in references.values()},
             'Five-target candidate must have its own artifact service ID')
     candidate = work / FIVE_TARGET_ROLE
-    observed = download_role(api, ident, candidate_ref['id'], candidate_ref['digest'], FIVE_TARGET_ROLE, candidate)
+    observed = download_role(api, ident if seal is None else seal, candidate_ref['id'], candidate_ref['digest'],
+                             FIVE_TARGET_ROLE, candidate)
     require(observed == candidate_ref, 'Five-target candidate service identity differs')
     record = read_json(candidate / 'candidate.json', 64 * 1024)
     require(isinstance(record, dict) and record.get('role') == FIVE_TARGET_ROLE,
@@ -331,6 +339,36 @@ def verify_candidate(api, ident, references, candidate_reference, work, vendor_d
             'Five-target candidate differs from the verified native roles and Linux delivery')
     verify_joined_payload(candidate, actual, work)
     return {'candidate': candidate_ref, 'qualification': actual}
+
+
+def seal_inputs(api, producer, seal):
+    identity(producer)
+    identity(seal)
+    contextual = set(producer) - {'runId', 'runAttempt'}
+    require(producer['runId'] != seal['runId'] and all(producer[key] == seal[key] for key in contextual),
+            'The seal must be a separate protected-main dispatch of the same version and source')
+    api.validate_run(producer, True)
+    require_protected_source(api, seal)
+    api.require_jobs(producer, {target_job(target) for target in TARGETS})
+    return discover_roles(api, producer, FIVE_TARGET_ROLES)
+
+
+def assemble_seal(api, producer, seal, work, output):
+    refs = seal_inputs(api, producer, seal)
+    vendor_dir = work / 'vendor'
+    fetch_posix_vendors(vendor_dir)
+    return assemble_candidate(api, producer, refs, work, vendor_dir, output)
+
+
+def check_seal(api, producer, seal, candidate_reference, work):
+    refs = seal_inputs(api, producer, seal)
+    api.require_jobs(seal, {SEAL_JOB})
+    vendor_dir = work / 'vendor'
+    fetch_posix_vendors(vendor_dir)
+    verified = verify_candidate(api, producer, refs, candidate_reference, work, vendor_dir, seal=seal)
+    return {'formatVersion': 1, 'role': FIVE_TARGET_QA_ROLE, 'seal': seal, 'producer': producer,
+            'candidate': verified['candidate'], 'qualificationSha256': sha_bytes(canonical(verified['qualification'])),
+            'candidateSha256': sha_file(work / FIVE_TARGET_ROLE / 'candidate.json')}
 
 
 def joined_payload(qualification, work):
@@ -427,7 +465,12 @@ def main():
     fetch.add_argument('--output', required=True, type=Path)
     verify = commands.add_parser('verify', help='Download and validate every required platform role')
     posix = commands.add_parser('inspect-posix', help='Independently download and inspect the POSIX roles')
-    for consumer in (fetch, verify, posix):
+    assemble = commands.add_parser('assemble-seal', help='Assemble a five-target candidate from a finished producer run')
+    assemble.add_argument('--output', type=Path, required=True)
+    check = commands.add_parser('check-seal', help='Reacquire and independently verify the sealed candidate')
+    check.add_argument('--candidate-id', type=int, required=True)
+    check.add_argument('--candidate-digest', required=True)
+    for consumer in (fetch, verify, posix, assemble, check):
         consumer.add_argument('--repo', required=True)
         consumer.add_argument('--version', required=True)
         consumer.add_argument('--source', required=True)
@@ -453,7 +496,16 @@ def main():
             print(canonical(fetch_retained_jar(api, ident, jar_ref, linux_ref, args.output)).decode())
             return
         with tempfile.TemporaryDirectory(prefix='gridgrind-target-roles-') as scratch:
-            if args.operation == 'inspect-posix':
+            if args.operation in ('assemble-seal', 'check-seal'):
+                seal = expected_identity(api, args.repo, args.version, args.source,
+                                         int(os.environ['GITHUB_RUN_ID']), int(os.environ['GITHUB_RUN_ATTEMPT']))
+                if args.operation == 'assemble-seal':
+                    result = assemble_seal(api, ident, seal, Path(scratch), args.output)
+                else:
+                    candidate_ref = {'id': args.candidate_id,
+                                     'digest': 'sha256:' + args.candidate_digest.removeprefix('sha256:')}
+                    result = check_seal(api, ident, seal, candidate_ref, Path(scratch))
+            elif args.operation == 'inspect-posix':
                 result = inspect_posix_roles(api, ident, Path(scratch))
             elif args.assemble is not None:
                 result = assemble_candidate(api, ident, refs, Path(scratch), args.vendor_dir, args.assemble)
