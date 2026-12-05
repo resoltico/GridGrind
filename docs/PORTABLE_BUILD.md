@@ -105,7 +105,7 @@ The [source-built OpenJDK rehearsal](../.github/workflows/windows-openjdk-rehear
 builds the pinned OpenJDK 27.0.1.1 source with the [27u jlink backport](https://bugs.openjdk.org/browse/JDK-8394306)
 separately for x64 and ARM64. Each runner records the modified upstream revision and the patch
 SHA-256, preserves the patch and matching notices, and exercises the installer with the verified JRE
-and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner.
+and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner. A local native build can retain the tested ZIP and installer as a [desktop qualification kit](#windows-desktop-qualification-kit).
 The workflow verifies the configured Microsoft DLLs against the selected inputs and native signatures,
 then removes those files before staging. The packager rejects Microsoft runtime DLLs in the package
 input. Each architecture links the JRE a second time from the same built JMODs and checks that the
@@ -169,6 +169,34 @@ For named-module hosts, NTFS workbook file operations require native access for 
 Publication flushes the file through its write-capable handle. Directory durability remains unestablished.
 
 Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
+
+### Windows desktop qualification kit
+
+Build on a native Windows toolchain host using the pinned [OpenJDK recipe](../scripts/rehearse-windows-openjdk.sh)
+and the same retained GridGrind JAR for each architecture. Keep the clean desktop separate from
+the build host. From the repository root in PowerShell, set `$BuildRoot` to the recipe's
+`gridgrind-openjdk` directory, `$RetainedJar` to the absolute directory containing
+`gridgrind.jar` and its `SHA256SUMS`, and `$Kit` to a new absolute directory outside the
+checkout. Use a private local fixed NTFS scratch directory for `TEMP` and `TMP`.
+
+```powershell
+./scripts/stage-windows-openjdk-runtime.ps1 -BuildRoot $BuildRoot
+Push-Location release/portable-windows/archive
+try {
+    python -B qualify_workbook.py $RetainedJar --openjdk-build $BuildRoot --desktop-kit $Kit
+    if ($LASTEXITCODE -ne 0) { throw 'Windows desktop kit preparation failed.' }
+} finally {
+    Pop-Location
+}
+```
+
+Record the printed manifest digest through a separate trusted channel. The kit contains the tested
+ZIP, its matching sealed installer, their SHA-256 checksums, and `desktop-kit.json` with the exact
+packager commit, JAR and runtime digests. The manifest records pending desktop checks.
+Repeat for x64 and ARM64, and review the two manifest digests, commit, version, and JAR digest
+before putting the four assets on a private HTTPS test endpoint. Use the
+[acquisition rehearsal](../release/portable-windows/bootstrap/README.md#private-desktop-trial)
+to test both the PowerShell and browser routes with the same bytes.
 
 Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.
 

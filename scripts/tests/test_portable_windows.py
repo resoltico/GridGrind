@@ -213,11 +213,38 @@ class WindowsPackageTest(unittest.TestCase):
             self.assertEqual(self.transport.call_count, 2)
             self.assertEqual(self.builder.call_count, 4)
 
-        args = ['qualify_workbook.py', str(self.root), '--openjdk-build', str(self.root)]
+        kit = self.root / 'desktop-kit'
+        args = ['qualify_workbook.py', str(self.root), '--openjdk-build', str(self.root),
+                '--desktop-kit', str(kit)]
         with patch.object(sys, 'argv', args), patch('subprocess.check_output', return_value='arm64'), \
+                patch.dict(main.__globals__, {'packager_commit': lambda: self.commit}), \
                 patch('subprocess.run', side_effect=verify_suite) as suite, redirect_stdout(io.StringIO()):
             main()
         suite.assert_called_once()
+        manifest = json.loads((kit / 'desktop-kit.json').read_bytes())
+        self.assertEqual(manifest['packagerCommit'], self.commit)
+        self.assertEqual(manifest['desktopChecks'], 'pending')
+        self.assertEqual(manifest['nativeWorkbookChecks'], 'passed')
+        self.assertEqual(manifest['package']['jarSha256'], self.jar_sha)
+        archive, installer = manifest['package']['archive'], manifest['package']['installer']['name']
+        self.assertCountEqual([row.name for row in kit.iterdir()], [archive, installer, 'desktop-kit.json', 'SHA256SUMS'])
+        self.assertEqual(dict(reversed(line.split('  ')) for line in (kit / 'SHA256SUMS').read_text().splitlines()),
+                         {name: self.hash(kit / name) for name in (archive, installer)})
+
+    def test_desktop_kit_refuses_changed_bytes_and_never_replaces_existing_directory(self):
+        main = self.workbook_entrypoint()
+        retain = main.__globals__['retain_desktop_kit']
+        archive, installer, facts = self.build()
+        kit = self.root / 'kit'
+        installer.write_bytes(b'changed after the test')
+        with self.assertRaisesRegex(ValueError, 'length or SHA-256 differs'):
+            retain(kit, archive, installer, facts, self.commit)
+        self.assertFalse(kit.exists())
+        kit.mkdir()
+        (kit / 'owner').write_bytes(b'keep')
+        with self.assertRaises(FileExistsError):
+            retain(kit, archive, installer, facts, self.commit)
+        self.assertEqual((kit / 'owner').read_bytes(), b'keep')
 
     def test_workbook_rehearsal_preserves_the_liberica_route(self):
         main = self.workbook_entrypoint()
