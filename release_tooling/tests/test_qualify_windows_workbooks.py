@@ -1,11 +1,13 @@
 """Check that the Windows native qualification controls recognize their intended refusal."""
 
 import hashlib
+import io
 import json
 import subprocess
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,6 +17,7 @@ from release_tooling import qualify_windows_workbooks as qualification
 
 class WindowsQualificationControlsTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(redirect_stdout(io.StringIO()))
         self.scratch = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def test_workbook_requires_observed_pass_and_refuses_empty_or_skipped_runs(self):
