@@ -79,13 +79,13 @@ jobs:
           if ($volume.FileSystem -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') {
             throw 'The Windows system drive must be local fixed NTFS.'
           }
-          $probeRoot = Join-Path "$env:SystemDrive\" "gridgrind-probes-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $probeRoot = Join-Path "$env:SystemDrive\" "gridgrind-probes-$([Guid]::NewGuid().ToString('N'))"
           $account = [Security.Principal.WindowsIdentity]::GetCurrent()
           try {
             $sid = $account.User.Value
             $security = [Security.AccessControl.DirectorySecurity]::new()
             $security.SetSecurityDescriptorSddlForm("O:${sid}D:P(A;OICI;FA;;;${sid})(A;OICI;FA;;;SY)")
-            [IO.FileSystemAclExtensions]::CreateDirectory([IO.DirectoryInfo]::new($probeRoot), $security)
+            [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($probeRoot), $security)
           } finally {
             $account.Dispose()
           }
