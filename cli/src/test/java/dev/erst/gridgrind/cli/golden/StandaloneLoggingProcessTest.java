@@ -9,8 +9,11 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.status.StatusLogger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,6 +59,13 @@ class StandaloneLoggingProcessTest {
       String threshold = StandaloneLoggingPreflight.validate(loader);
       try (var logging =
           StandaloneLogging.open(loader, threshold, new CliDiagnosticChannel(bytes))) {
+        var context = (LoggerContext) LogManager.getContext(loader, false);
+        Map<String, String> properties =
+            context.getConfiguration().getComponent(Configuration.CONTEXT_PROPERTIES);
+        assertTrue(
+            "gridgrind-standalone".equals(properties.get("hostName")),
+            "standalone configuration must provide its fixed hostname before initialization");
+        assertEquals(0, bytes.size(), "provider startup diagnostics");
         StatusLogger.getLogger().warn("synthetic-private-status");
         LogManager.getLogger("org.apache.poi.qualification")
             .log(
