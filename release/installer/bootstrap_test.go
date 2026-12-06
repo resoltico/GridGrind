@@ -9,8 +9,17 @@ import (
 )
 
 func TestUninstallResumesEitherSideOfBootstrapPublication(t *testing.T) {
-	for _, phase := range []string{"before-scratch-publication", "after-scratch-publication"} {
-		t.Run(phase, func(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		inBin     bool
+		published bool
+	}{
+		{name: "parent/before-publication"},
+		{name: "parent/after-publication", published: true},
+		{name: "bin/before-publication", inBin: true},
+		{name: "bin/after-publication", inBin: true, published: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			parent, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
@@ -27,11 +36,11 @@ func TestUninstallResumesEitherSideOfBootstrapPublication(t *testing.T) {
 			}
 			s := &state{Schema: stateSchema, DataID: dataID, DataCreated: true,
 				Bin: l.bin, Installed: make(map[string]generation)}
-			if err := l.recordBootstrap(s); err != nil {
+			if _, err := l.recordBootstrapAt(s, test.inBin); err != nil {
 				t.Fatal(err)
 			}
-			staged := filepath.Join(parent, s.BootstrapTemp)
-			if phase == "after-scratch-publication" {
+			staged := l.bootstrapPath(s)
+			if test.published {
 				if err := publishPath(staged, l.scratch(), false); err != nil {
 					t.Fatal(err)
 				}
