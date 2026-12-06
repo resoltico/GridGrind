@@ -11,6 +11,7 @@ on:
       - 'release_tooling/**'
       - 'release/installer/**'
       - 'engine/**'
+      - 'scripts/verify-windows-runtime-signatures.ps1'
   push:
     branches: [main]
     paths:
@@ -21,6 +22,7 @@ on:
       - 'release_tooling/**'
       - 'release/installer/**'
       - 'engine/**'
+      - 'scripts/verify-windows-runtime-signatures.ps1'
   workflow_dispatch:
 
 permissions:

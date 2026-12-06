@@ -25,10 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows Server x64 installer rehearsal
+          - name: Windows Server x64 installer and Liberica qualification
             runner: windows-2025
             arch: amd64
-          - name: Windows 11 ARM64 installer rehearsal
+          - name: Windows 11 ARM64 installer and Liberica qualification
             runner: windows-11-arm
             arch: arm64
     steps:
@@ -68,7 +68,7 @@ jobs:
           if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_ARCH) {
             throw 'The Go toolchain must match the native Windows runner.'
           }
-      - name: Exercise the offline installer and filesystem primitives on local NTFS
+      - name: Verify native installer semantics, Liberica signatures, and workbook execution
         shell: pwsh
         env:
           GOPROXY: https://proxy.golang.org|direct
@@ -87,10 +87,20 @@ jobs:
             go -C release/installer test -count=1 -skip '^TestSealedWorkbook$' -v ./...
             $result = $LASTEXITCODE
             if ($result -eq 0) {
-              python -B -m release_tooling.qualify_windows_workbooks (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar')
+              python -B -m release_tooling.qualify_windows_workbooks `
+                (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar') `
+                --evidence (Join-Path $env:RUNNER_TEMP 'windows-runtime-evidence')
               $result = $LASTEXITCODE
             }
           } finally {
             Remove-Item -LiteralPath $probeRoot -Recurse -Force
           }
           exit $result
+      - name: Retain verified runtime source, SBOM, and qualification evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-runtime-evidence-${{ matrix.arch }}
+          path: ${{ runner.temp }}/windows-runtime-evidence/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

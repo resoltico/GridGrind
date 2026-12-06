@@ -58,22 +58,31 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_file(path, expected=None, size=None):
-    require(path.is_file() and not path.is_symlink(), f"Required regular input is missing: {path}")
-    require(
-        path.stat().st_size <= MAX_BYTES and (size is None or path.stat().st_size == size),
-        f"Unexpected input size: {path}",
+def regular_file(info):
+    return stat.S_ISREG(info.st_mode) and not (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
     )
+
+
+def check_file(path, expected=None, size=None):
+    info = path.lstat() if path.exists() or path.is_symlink() else None
+    require(info is not None and regular_file(info), f"Required regular input is missing: {path}")
+    require(info.st_size <= MAX_BYTES and (size is None or info.st_size == size), f"Unexpected input size: {path}")
     actual = digest(path)
     require(expected is None or actual == expected, f"SHA-256 differs: {path}")
     return actual
 
 
 def freeze_input(source, destination, expected, limit, exact_size=None):
-    require(source.is_file() and not source.is_symlink(), f"Required regular input is missing: {source}")
-    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as current:
+    before = source.lstat() if source.exists() or source.is_symlink() else None
+    require(before is not None and regular_file(before), f"Required regular input is missing: {source}")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(source, flags), "rb") as current:
         info = os.fstat(current.fileno())
-        require(stat.S_ISREG(info.st_mode) and info.st_size <= limit, f"Unexpected input size or type: {source}")
+        require(
+            regular_file(info) and os.path.samestat(before, info) and info.st_size <= limit,
+            f"Unexpected input size, type or object: {source}",
+        )
         remaining = limit + 1
         with destination.open("xb") as frozen:
             while remaining:

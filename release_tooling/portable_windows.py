@@ -1,27 +1,22 @@
 #!/usr/bin/env python3
-"""Build and independently verify Windows rehearsal packages from measured runtime inputs."""
+"""Build and independently verify Windows packages from pinned Liberica inputs."""
 
 import argparse
 import hashlib
-import json
 import os
-import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import zipfile
-from dataclasses import dataclass
 from pathlib import Path
 
-from release_tooling import prepare_container_sources as vendor_sources
+from release_tooling import liberica_inputs
 from release_tooling.installer_build import CRT_LINK, MODULE, compile_go, package_pins
 from release_tooling.installer_build import go_tool as go_tool
 from release_tooling.portable_archive import (
     MAX_BYTES,
-    MAX_MEMBERS,
-    ROOT,
     SHA,
     VERSION,
     encoded,
@@ -29,24 +24,10 @@ from release_tooling.portable_archive import (
     retained_legal,
 )
 from release_tooling.portable_targets import asset_names
+from release_tooling.windows_redist_preflight import check_archive, require_system_crt
 
-TARGETS = {"windows-x64": ("amd64", "x86_64"), "windows-arm64": ("arm64", "aarch64")}
+TARGETS = {"windows-x64": "amd64", "windows-arm64": "arm64"}
 ROLE = "windows-package-rehearsal"
-NOTICE_NAMES = ("LICENSE", "ADDITIONAL_LICENSE_INFO", "ASSEMBLY_EXCEPTION")
-SOURCE_PATCH = ROOT / "release/portable-windows/openjdk-source.patch"
-CRT_NAME = re.compile(
-    r"(?:api-ms-win-|ext-ms-win-|ucrt|msvcp|msvcr|vcruntime|vccorlib|concrt|vcomp|mfc|atl)[a-z0-9_-]*\.dll"
-)
-CRT_FLOOR = re.compile(r"14\.[0-9]{1,2}\.[0-9]{1,5}(?:\.[0-9]{1,5})?")
-
-
-@dataclass(frozen=True)
-class RuntimeInput:
-    root: Path
-    source: str
-    source_patch_sha256: str
-    inventory_sha256: str
-    crt_minimum: str
 
 
 def ordinary(info):
@@ -88,80 +69,8 @@ def snapshot_file(source, destination, limit, expected=None):
     return length, digest
 
 
-def snapshot_runtime(runtime, target, destination):
-    require(
-        re.fullmatch(r"[0-9a-f]{40}", runtime.source)
-        and SHA.fullmatch(runtime.source_patch_sha256)
-        and SHA.fullmatch(runtime.inventory_sha256),
-        "Expected an independently trusted Windows runtime source, backport and inventory digest",
-    )
-    require(
-        not destination.resolve().is_relative_to(runtime.root.resolve()),
-        "Keep Windows package staging outside the runtime input",
-    )
-    pending = [runtime.root]
-    rows = {}
-    total = 0
-    while pending:
-        source = pending.pop()
-        info = source.lstat()
-        relative = source.relative_to(runtime.root)
-        name = relative.as_posix()
-        output = destination / relative
-        require(ordinary(info) and len(rows) < MAX_MEMBERS, f"Invalid or excessive runtime entries: {name}")
-        if stat.S_ISDIR(info.st_mode):
-            output.mkdir()
-            rows[name] = None
-            with os.scandir(source) as children:
-                for child in children:
-                    require(len(rows) + len(pending) < MAX_MEMBERS, "Excessive Windows runtime entries")
-                    pending.append(Path(child.path))
-        else:
-            require(
-                not CRT_NAME.fullmatch(source.name.lower()),
-                f"Microsoft runtime DLL must come from the Windows system directory: {name}",
-            )
-            length, digest = snapshot_file(source, output, MAX_BYTES - total)
-            rows[name] = (length, digest)
-            total += length
-    # This is the inventory encoding measured by the source-build rehearsal.
-    measured = hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    require(measured == runtime.inventory_sha256, "Windows runtime inventory differs from the trusted measurement")
-    require(
-        rows.get("release") and 0 < rows["release"][0] <= 256 * 1024,
-        "Missing or oversized Windows runtime release identity",
-    )
-    release = vendor_sources.release_properties((destination / "release").read_text(encoding="utf-8"))
-    require(
-        release.get("SOURCE") == f".:git:{runtime.source}+"
-        and release.get("OS_NAME") == "Windows"
-        and release.get("OS_ARCH") == TARGETS[target][1]
-        and release.get("JAVA_RUNTIME_VERSION"),
-        "Windows runtime does not identify the trusted source build and architecture",
-    )
-    patch = rows.get(SOURCE_PATCH.name)
-    require(
-        patch and patch[1] == runtime.source_patch_sha256,
-        "Windows runtime is missing the exact corresponding-source backport",
-    )
-    for notice in NOTICE_NAMES:
-        entry = rows.get(f"legal/java.base/{notice}")
-        require(entry and 0 < entry[0] <= 1024 * 1024, f"Missing or oversized Windows runtime notice: {notice}")
-    require(
-        CRT_FLOOR.fullmatch(runtime.crt_minimum) and all(int(part) <= 65535 for part in runtime.crt_minimum.split(".")),
-        "Expected the Windows runtime’s selected Microsoft v14 toolset version",
-    )
-    return {
-        "crtMinimum": runtime.crt_minimum,
-        "sourceCommit": runtime.source,
-        "sourcePatchSha256": runtime.source_patch_sha256,
-        "inventorySha256": measured,
-        "version": release["JAVA_RUNTIME_VERSION"],
-    }
-
-
 def win_build(tool, target, output, source, *flags):
-    compile_go(tool, "windows", TARGETS[target][0], output, source, *flags)
+    compile_go(tool, "windows", TARGETS[target], output, source, *flags)
 
 
 def verify_transport(tool, archive, facts):
@@ -197,8 +106,10 @@ def verify_transport(tool, archive, facts):
 
 
 def pack(package, output):
+    entries = sorted(package.rglob("*"), key=lambda path: path.relative_to(package).as_posix())
+    require_system_crt(item.relative_to(package.parent).as_posix() for item in entries)
     with zipfile.ZipFile(output, "x", allowZip64=False) as archive:
-        for item in (package, *sorted(package.rglob("*"), key=lambda path: path.relative_to(package).as_posix())):
+        for item in (package, *entries):
             name = item.relative_to(package.parent).as_posix()
             if item.is_dir():
                 entry = zipfile.ZipInfo(name + "/")
@@ -214,16 +125,17 @@ def pack(package, output):
                     shutil.copyfileobj(source, destination)
 
 
-def package(tool, target, version, jar, jar_sha, runtime, work):
+def package(tool, target, version, jar, jar_sha, vendor_dir, work):
     image = work / ("gridgrind-" + version)
     (image / "bin").mkdir(parents=True)
     (image / "lib").mkdir()
     _, measured_jar = snapshot_file(jar, image / "lib/gridgrind.jar", MAX_BYTES, jar_sha)
     retained_legal(image / "lib/gridgrind.jar", version, image / "legal")
-    runtime_identity = snapshot_runtime(runtime, target, image / "runtime")
-    win_build(
-        tool, target, image / "bin/gridgrind.exe", "./cmd/gridgrind", "-ldflags", f"-X {CRT_LINK}={runtime.crt_minimum}"
-    )
+    vendor = work / "vendor"
+    vendor.mkdir()
+    runtime_identity = liberica_inputs.snapshot_runtime(target, vendor_dir, vendor, image / "runtime")
+    crt_floor = runtime_identity["crtMinimum"]
+    win_build(tool, target, image / "bin/gridgrind.exe", "./cmd/gridgrind", "-ldflags", f"-X {CRT_LINK}={crt_floor}")
     archive_name, _ = asset_names(version, target)
     archive = work / archive_name
     pack(image, archive)
@@ -266,28 +178,33 @@ def validate_request(target, version, jar_sha):
     )
 
 
-def build(target, version, jar, jar_sha, runtime, output):
+def build(target, version, jar, jar_sha, vendor_dir, output):
     validate_request(target, version, jar_sha)
     require(not os.path.lexists(output), "Choose a new Windows packaging rehearsal directory")
     with tempfile.TemporaryDirectory(prefix=".gridgrind-windows-", dir=output.parent) as scratch:
         work = Path(scratch)
         tool = go_tool()
-        archive, facts = package(tool, target, version, jar, jar_sha, runtime, work)
+        archive, facts = package(tool, target, version, jar, jar_sha, vendor_dir, work)
         verify_transport(tool, archive, facts)
         _, installer_name = asset_names(version, target)
         installer = work / installer_name
         installer_record = seal_installer(tool, target, facts, installer)
+        corresponding = work / "corresponding-source"
+        corresponding.mkdir()
+        for name in (facts["runtime"]["sourceName"], facts["runtime"]["sbomName"]):
+            (work / "vendor" / name).rename(corresponding / name)
         output.mkdir(mode=0o700)
         try:
             archive.rename(output / archive.name)
             installer.rename(output / installer.name)
+            corresponding.rename(output / corresponding.name)
         except OSError:
             shutil.rmtree(output)
             raise
     return {**facts, "installer": installer_record}
 
 
-def verify(target, version, archive, archive_sha, installer, jar, jar_sha, runtime, work):
+def verify(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work):
     validate_request(target, version, jar_sha)
     archive_name, installer_name = asset_names(version, target)
     require(
@@ -298,13 +215,14 @@ def verify(target, version, archive, archive_sha, installer, jar, jar_sha, runti
     inputs.mkdir()
     frozen = inputs / archive_name
     size, measured = snapshot_file(archive, frozen, MAX_BYTES, archive_sha)
+    check_archive(frozen)
     tool = go_tool()
     verify_transport(
         tool,
         frozen,
         {"target": target, "version": version, "archiveBytes": size, "archiveSha256": measured, "jarSha256": jar_sha},
     )
-    _, facts = package(tool, target, version, jar, jar_sha, runtime, work)
+    _, facts = package(tool, target, version, jar, jar_sha, vendor_dir, work)
     require(
         (facts["archiveBytes"], facts["archiveSha256"]) == (size, measured),
         "Windows archive differs from the package rebuilt from the trusted JAR and runtime",
@@ -328,26 +246,13 @@ def main():
         command.add_argument("--version", required=True)
         command.add_argument("--jar", type=Path, required=True)
         command.add_argument("--jar-sha256", required=True)
-        command.add_argument("--runtime", type=Path, required=True, help="Private source-built OpenJDK JRE tree")
-        command.add_argument("--runtime-source", required=True, help="Trusted exact OpenJDK source commit")
         command.add_argument(
-            "--runtime-source-patch-sha256", required=True, help="Trusted SHA-256 of the corresponding-source backport"
-        )
-        command.add_argument("--runtime-crt-minimum", required=True, help="Exact selected MSVC v14 toolset version")
-        command.add_argument(
-            "--runtime-inventory-sha256", required=True, help="Independently trusted runtime inventory digest"
+            "--vendor-dir", type=Path, required=True, help="Pinned Liberica JRE, source and SBOM files"
         )
     args = parser.parse_args()
-    runtime = RuntimeInput(
-        args.runtime,
-        args.runtime_source,
-        args.runtime_source_patch_sha256,
-        args.runtime_inventory_sha256,
-        args.runtime_crt_minimum,
-    )
     try:
         if args.command == "build":
-            facts = build(args.target, args.version, args.jar, args.jar_sha256, runtime, args.output)
+            facts = build(args.target, args.version, args.jar, args.jar_sha256, args.vendor_dir, args.output)
         else:
             with tempfile.TemporaryDirectory(prefix="gridgrind-verify-windows-") as scratch:
                 facts = verify(
@@ -358,7 +263,7 @@ def main():
                     args.installer,
                     args.jar,
                     args.jar_sha256,
-                    runtime,
+                    args.vendor_dir,
                     Path(scratch),
                 )
         sys.stdout.buffer.write(encoded(facts))

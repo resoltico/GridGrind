@@ -9,9 +9,7 @@ from release_tooling.portable_archive import MAX_BYTES, check_file, freeze_input
 from release_tooling.portable_targets import asset_names
 
 
-def verify_pair(
-    target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work, *, windows_runtime=None
-):
+def verify_pair(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work):
     archive_name, installer_name = asset_names(version, target)
     require(archive.name == archive_name and installer.name == installer_name, "Unexpected portable asset names")
     if target in linux.TARGETS:
@@ -36,11 +34,7 @@ def verify_pair(
         )
         return {**facts, "installer": produced}
     if target in windows.TARGETS:
-        require(
-            windows_runtime is not None,
-            "Windows package verification is gated without an independently trusted rehearsal runtime",
-        )
-        return windows.verify(target, version, archive, archive_sha, installer, jar, jar_sha, windows_runtime, work)
+        return windows.verify(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work)
     require(target == "macos-arm64", "Unsupported portable package target")
     macos.require_native_host()
     retained = freeze_input(jar, work / "retained.jar", jar_sha, MAX_BYTES)

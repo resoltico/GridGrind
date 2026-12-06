@@ -1,4 +1,4 @@
-"""Compare installed and direct workbook execution on a native Windows runner."""
+"""Qualify the pinned Windows runtime and sealed package on a native runner."""
 
 import argparse
 import hashlib
@@ -6,21 +6,19 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from urllib.parse import quote
 
+from release_tooling.liberica_inputs import fetch_inputs, runtime_assets
+from release_tooling.portable_archive import MAX_BYTES, ROOT
 from release_tooling.portable_pair import verify_pair
-from release_tooling.portable_windows import MAX_BYTES, MODULE, SOURCE_PATCH, RuntimeInput, build, pack, snapshot_file
+from release_tooling.portable_windows import MODULE, build, pack, snapshot_file
 
-LIBERICA_TAG = "27.0.1.1+5"
-VENDOR = {
-    "amd64": ("windows-x64", "amd64", 78935305, "5f7e20eb44677010fd05eb6d57f450454b4ae8fee9c1f7e61f0ecb1c60d1ad2d"),
-    "arm64": ("windows-arm64", "aarch64", 43812876, "6e575cd9191fb3b4257d10307a22f63b2aa54911fecb1d09ef5cba1270ba69ee"),
-}
+TARGETS = {"amd64": "windows-x64", "arm64": "windows-arm64"}
+SIGNATURE_SCRIPT = ROOT / "scripts/verify-windows-runtime-signatures.ps1"
 
 
 def sha256(path):
@@ -28,152 +26,133 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def download(url, output, size, expected):
-    subprocess.run(
-        [
-            "curl.exe",
-            "-q",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "-fLsS",
-            "--retry",
-            "2",
-            "--max-time",
-            "60",
-            "--max-filesize",
-            str(size),
-            "-o",
-            str(output),
-            url,
-        ],
-        check=True,
-        timeout=215,
-    )
-    if output.stat().st_size != size or sha256(output) != expected:
-        raise ValueError(f"Length or SHA-256 differs for {output.name}")
+def signature_command(runtime):
+    return [
+        "powershell.exe",
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        SIGNATURE_SCRIPT,
+        "-Runtime",
+        runtime,
+    ]
 
 
-def runtime_inventory(runtime):
-    pending = [runtime]
-    inventory = {}
-    while pending:
-        path = pending.pop()
-        info = path.lstat()
-        key = path.relative_to(runtime).as_posix()
-        if stat.S_ISLNK(info.st_mode) or (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-            raise ValueError(f"Unexpected runtime link or reparse point: {key}")
-        if stat.S_ISDIR(info.st_mode):
-            inventory[key] = None
-            pending.extend(path.iterdir())
-        elif stat.S_ISREG(info.st_mode):
-            inventory[key] = (info.st_size, sha256(path))
+def run_observed(command, **options):
+    observed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+    sys.stdout.buffer.write(observed.stdout)
+    sys.stdout.buffer.flush()
+    observed.check_returncode()
+    return observed.stdout
+
+
+def verify_signatures(runtime, unsigned_installer, scratch):
+    transcript = run_observed(signature_command(runtime), timeout=300)
+
+    unsigned = scratch / "unsigned-runtime-control"
+    unsigned.mkdir()
+    shutil.copyfile(unsigned_installer, unsigned / unsigned_installer.name)
+    rejected = subprocess.run(signature_command(unsigned), capture_output=True, text=True, timeout=60)
+    if rejected.returncode == 0 or "Authenticode status NotSigned" not in rejected.stderr:
+        raise ValueError(
+            f"Signature validation did not reject the unsigned control: {rejected.stdout}{rejected.stderr}"
+        )
+    print("Authenticode negative control rejected the unsigned installer.", flush=True)
+    return transcript
+
+
+def verify_microsoft_dll_refusal(target, vendor, package, output):
+    jre, _, _ = runtime_assets(target)
+    injected = package / "runtime/bin/vcruntime140.dll"
+    with zipfile.ZipFile(vendor / jre.name) as archive:
+        members = [entry for entry in archive.infolist() if entry.filename.casefold().endswith("/bin/vcruntime140.dll")]
+        if len(members) != 1 or members[0].is_dir():
+            raise ValueError("The vendor JRE does not identify one vcruntime140.dll for the packaging control")
+        with archive.open(members[0]) as source, injected.open("xb") as destination:
+            shutil.copyfileobj(source, destination)
+    try:
+        try:
+            pack(package, output)
+        except ValueError as error:
+            if "Microsoft runtime DLL" not in str(error) or "vcruntime140.dll" not in str(error):
+                raise
+            print(f"Packager negative control rejected the app-local DLL: {error}", flush=True)
+            return str(error)
         else:
-            raise ValueError(f"Unexpected runtime entry: {key}")
-    return inventory
+            raise ValueError("The Windows packager accepted the injected app-local vcruntime140.dll")
+    finally:
+        injected.unlink()
 
 
-def measure_openjdk_runtime(build_root):
-    source = build_root / "source"
-    runtime = build_root / "runtime"
-    expected = (build_root / "expected-source").read_text(encoding="ascii").strip()
-    source_revision = re.fullmatch(r"\.:git:([0-9a-f]{40})\+", expected)
-    if (
-        source_revision is None
-        or (source / ".src-rev").read_text(encoding="ascii").strip() != expected
-        or f'SOURCE="{expected}"' not in (runtime / "release").read_text(encoding="utf-8").splitlines()
-    ):
-        raise ValueError("The runner-local OpenJDK runtime must identify its verified source checkout")
-    for name in ("LICENSE", "ADDITIONAL_LICENSE_INFO", "ASSEMBLY_EXCEPTION"):
-        if (runtime / "legal" / "java.base" / name).read_bytes() != (source / name).read_bytes():
-            raise ValueError(f"The runtime notice differs from the verified OpenJDK source: {name}")
-    inventory = runtime_inventory(runtime)
-    inventory_sha = hashlib.sha256(json.dumps(inventory, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    patch_sha = sha256(SOURCE_PATCH)
-    print(
-        f"OpenJDK qualification runtime {expected}, source patch SHA-256 {patch_sha}, "
-        f"inventory SHA-256 {inventory_sha}",
-        flush=True,
-    )
-    crt_minimum = (build_root / "msvc-minimum").read_text(encoding="ascii").strip()
-    return RuntimeInput(runtime, source_revision.group(1), patch_sha, inventory_sha, crt_minimum)
+def retain_runtime_evidence(output, target, vendor, verified, signatures, workbook, crt_refusal):
+    output.mkdir()
+    try:
+        _, source, sbom = runtime_assets(target)
+        files = []
+        for asset in (source, sbom):
+            size, digest = snapshot_file(vendor / asset.name, output / asset.name, asset.bytes, asset.sha256)
+            if size != asset.bytes:
+                raise ValueError(f"The verified runtime evidence length changed: {asset.name}")
+            files.append({"name": asset.name, "bytes": size, "sha256": digest})
+        for name, transcript in (("authenticode.log", signatures), ("workbook.log", workbook)):
+            path = output / name
+            path.write_bytes(transcript)
+            files.append({"name": name, "bytes": len(transcript), "sha256": sha256(path)})
+        record = {
+            "formatVersion": 1,
+            "role": "windows-runtime-qualification",
+            "target": target,
+            "package": verified,
+            "unsignedImageControl": "NotSigned",
+            "microsoftDllRefusal": crt_refusal,
+            "files": files,
+        }
+        receipt = output / "runtime-qualification.json"
+        receipt.write_bytes((json.dumps(record, sort_keys=True, indent=2) + "\n").encode("utf-8"))
+    except Exception:
+        shutil.rmtree(output)
+        raise
+    print(f"Runtime qualification manifest SHA-256 {sha256(receipt)}", flush=True)
 
 
-def openjdk_package(root, build_root, target, version, jar, jar_sha):
-    runtime = measure_openjdk_runtime(build_root)
-    assets = root / "produced"
-    produced = build(target, version, jar, jar_sha, runtime, assets)
+def qualify_package(scratch, target, version, jar, jar_sha, evidence=None):
+    vendor = scratch / "vendor"
+    fetch_inputs(target, vendor)
+    assets = scratch / "produced"
+    produced = build(target, version, jar, jar_sha, vendor, assets)
     archive = assets / produced["archive"]
     installer = assets / produced["installer"]["name"]
-    rebuilt = root / "independently-verified"
+    rebuilt = scratch / "independently-verified"
     rebuilt.mkdir()
     verified = verify_pair(
-        target,
-        version,
-        archive,
-        produced["archiveSha256"],
-        installer,
-        jar,
-        jar_sha,
-        build_root,
-        rebuilt,
-        windows_runtime=runtime,
+        target, version, archive, produced["archiveSha256"], installer, jar, jar_sha, vendor, rebuilt
     )
     if produced != verified:
-        raise ValueError("Windows source-built ZIP and installer observations disagree after verification")
+        raise ValueError("Windows ZIP and installer observations disagree after verification")
+    package = rebuilt / f"gridgrind-{version}"
+
     print(
-        f"OpenJDK qualification sealed ZIP SHA-256 {verified['archiveSha256']}, "
+        f"{target} ZIP SHA-256 {verified['archiveSha256']}, "
         f"installer SHA-256 {verified['installer']['sha256']}, retained JAR SHA-256 {jar_sha}",
         flush=True,
     )
-    return installer, archive, rebuilt / f"gridgrind-{version}", verified
-
-
-def liberica_package(root, target, version, jar, jar_sha, vendor_arch, size, expected):
-    package = root / f"gridgrind-{version}"
-    (package / "bin").mkdir(parents=True)
-    (package / "lib").mkdir()
-    vendor_name = f"bellsoft-jre{LIBERICA_TAG}-windows-{vendor_arch}.zip"
-    vendor = root / vendor_name
-    download(
-        f"https://github.com/bell-sw/Liberica/releases/download/{quote(LIBERICA_TAG, safe='')}/"
-        f"{quote(vendor_name, safe='')}",
-        vendor,
-        size,
-        expected,
-    )
-    # The verified vendor archive is distinct from the ZIP consumed by the sealed installer.
-    with zipfile.ZipFile(vendor) as archive:
-        archive.extractall(root / "vendor")
-    (root / "vendor" / "jre-27.0.1.1").rename(package / "runtime")
-    shutil.copyfile(jar, package / "lib" / "gridgrind.jar")
-    subprocess.run(
-        ["go", "build", "-trimpath", "-o", str(package / "bin" / "gridgrind.exe"), "./cmd/gridgrind"],
-        check=True,
-        timeout=120,
+    signatures = verify_signatures(package / "runtime", installer, scratch)
+    workbook = run_observed(
+        ["go", "test", "-count=1", "-v", "-run", "^TestSealedWorkbook$", "."],
+        timeout=240,
         cwd=MODULE,
-    )
-    packaged = root / f"gridgrind-{version}-{target}.zip"
-    pack(package, packaged)
-    pins = json.dumps(
-        {
-            "target": target,
-            "version": version,
-            "bytes": packaged.stat().st_size,
-            "archiveSha256": sha256(packaged),
-            "jarSha256": jar_sha,
+        env={
+            **os.environ,
+            "GRIDGRIND_QUALIFIED_INSTALLER": str(installer),
+            "GRIDGRIND_QUALIFIED_ARCHIVE": str(archive),
+            "GRIDGRIND_QUALIFIED_PACKAGE": str(package),
         },
-        separators=(",", ":"),
     )
-    installer = root / "installer.exe"
-    subprocess.run(
-        ["go", "build", "-trimpath", "-ldflags", f"-X 'main.packagePins={pins}'", "-o", str(installer), "."],
-        check=True,
-        timeout=120,
-        cwd=MODULE,
-    )
-    return installer, packaged, package
+    crt_refusal = verify_microsoft_dll_refusal(target, vendor, package, scratch / "rejected.zip")
+    if evidence is not None:
+        retain_runtime_evidence(evidence, target, vendor, verified, signatures, workbook, crt_refusal)
+    return installer, archive, verified
 
 
 def packager_commit():
@@ -219,11 +198,13 @@ def retain_desktop_kit(output, archive, installer, verified, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("retained", type=Path)
-    parser.add_argument("--openjdk-build", type=Path, help="Use the verified JRE built on this runner")
-    parser.add_argument("--desktop-kit", type=Path, help="Retain the tested source-built pair in a new local directory")
+    parser.add_argument("--desktop-kit", type=Path, help="Retain the tested pair in a new local directory")
+    parser.add_argument("--evidence", type=Path, help="Retain the source archive, SBOM, and native qualification logs")
     args = parser.parse_args()
-    if args.desktop_kit is not None and (args.openjdk_build is None or os.path.lexists(args.desktop_kit)):
-        parser.error("Desktop kit requires --openjdk-build and a new local output directory")
+    if args.desktop_kit is not None and os.path.lexists(args.desktop_kit):
+        parser.error("Choose a new local output directory for --desktop-kit")
+    if args.evidence is not None and os.path.lexists(args.evidence):
+        parser.error("Choose a new local output directory for --evidence")
     revision = packager_commit() if args.desktop_kit is not None else None
     retained = args.retained
     jar = retained / "gridgrind.jar"
@@ -238,33 +219,15 @@ def main():
         ]
     if len(versions) != 1:
         raise ValueError("The retained JAR needs one implementation version")
-    version = versions[0]
-    arch = subprocess.check_output(["go", "env", "GOARCH"], text=True, cwd=MODULE).strip()
-    target, vendor_arch, size, expected = VENDOR[arch]
-    with tempfile.TemporaryDirectory(prefix="gridgrind-native-workbook-") as scratch:
-        root = Path(scratch)
-        if args.openjdk_build is not None:
-            installer, packaged, package, verified = openjdk_package(
-                root, args.openjdk_build, target, version, jar, jar_sha
-            )
-        else:
-            installer, packaged, package = liberica_package(
-                root, target, version, jar, jar_sha, vendor_arch, size, expected
-            )
-        subprocess.run(
-            ["go", "test", "-count=1", "-v", "-run", "^TestSealedWorkbook$", "."],
-            check=True,
-            timeout=120,
-            cwd=MODULE,
-            env={
-                **os.environ,
-                "GRIDGRIND_QUALIFIED_INSTALLER": str(installer),
-                "GRIDGRIND_QUALIFIED_ARCHIVE": str(packaged),
-                "GRIDGRIND_QUALIFIED_PACKAGE": str(package),
-            },
+    system, arch = subprocess.check_output(["go", "env", "GOOS", "GOARCH"], text=True, cwd=MODULE).splitlines()
+    if system != "windows" or arch not in TARGETS:
+        raise ValueError("Windows qualification requires native Go on x64 or ARM64")
+    with tempfile.TemporaryDirectory(prefix="gridgrind-native-workbook-") as directory:
+        installer, archive, verified = qualify_package(
+            Path(directory), TARGETS[arch], versions[0], jar, jar_sha, args.evidence
         )
         if args.desktop_kit is not None:
-            retain_desktop_kit(args.desktop_kit, packaged, installer, verified, revision)
+            retain_desktop_kit(args.desktop_kit, archive, installer, verified, revision)
 
 
 if __name__ == "__main__":

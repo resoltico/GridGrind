@@ -102,39 +102,11 @@ vendor source and desktop policy evidence. The hosted probe workflow checks the 
 Win32 primitives on Windows Server x64 and Windows 11 ARM64. Windows 11 x64 desktop policy
 still requires evidence from a clean licensed Windows 11 25H2 desktop workstation or VM.
 
-The [source-built OpenJDK rehearsal](../.github/workflows/windows-openjdk-rehearsal.yml)
-builds the pinned OpenJDK 27.0.1.1 source with the [27u jlink backport](https://bugs.openjdk.org/browse/JDK-8394306)
-separately for x64 and ARM64. Each runner records the modified upstream revision and the patch
-SHA-256, preserves the patch and matching notices, and exercises the installer with the verified JRE
-and retained JAR. The self-built JRE, Windows ZIP, and installer remain on the runner. A local native build can retain the tested ZIP and installer as a [desktop qualification kit](#windows-desktop-qualification-kit).
-The workflow verifies the configured Microsoft DLLs against the selected inputs and native signatures,
-then removes those files before staging. The packager rejects Microsoft runtime DLLs in the package
-input. Each architecture links the JRE a second time from the same built JMODs and checks that the
-module image SHA-256 agrees before packaging.
+GridGrind uses the BellSoft Liberica GA JRE for both Windows targets. The pinned Temurin release serves macOS, Linux and containers. That release has no GA Windows ARM64 JRE. Liberica provides signed native builds at the same OpenJDK update level and publishes their corresponding source. The [Temurin tracking issue](https://github.com/resoltico/GridGrind/issues/283) records when to revisit the vendor choice.
 
-The source-built installer and launcher require the native [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
-at or above the build's selected MSVC toolset version. Users or their administrators install that
-prerequisite separately. The installer checks the Windows system directory before staging, and
-the launcher checks it before starting Java. The installer can remove GridGrind offline even
-if the Microsoft runtime was removed. Windows releases still require matching corresponding source,
-toolchain provenance, and evidence covering the material carried in the final binaries.
+The Windows native rehearsal validates the vendor executables and DLLs with Authenticode on both architectures. Retain the [pinned standard corresponding-source archive](../release/windows-runtime.properties) and each runtime's SBOM alongside release evidence. The full source archive adds OpenJFX, which these JREs omit. The [distribution threat model](DISTRIBUTION_THREAT_MODEL.md) covers archive identity, acquisition and activation.
 
-To collect the Windows OpenJDK corresponding source locally, use the exact upstream `.tar.gz` from
-the [Windows build recipe](../scripts/rehearse-windows-openjdk.sh) at the GridGrind revision that built
-the runtime. Run this from the GridGrind checkout, substituting the recorded full commit and paths.
-
-```sh
-python3 -m release_tooling.windows_openjdk_sources --revision "$BUILD_COMMIT" \
-  --openjdk-archive "$OPENJDK_SOURCE_ARCHIVE" --output windows-openjdk-corresponding-source.tar
-```
-
-The bundle includes the unchanged upstream archive, exact patch, license notices, and committed
-build script and workflow. Its `provenance.json` records the build revision and patched runtime identity.
-After unpacking the bundle, run `sha256sum --check SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`.
-To reconstruct the modified source, unpack `openjdk-source.tar.gz` and run `git apply` from that source
-directory with the bundled
-`release/portable-windows/openjdk-source.patch`. The pinned recipe records the boot JDK downloads
-and native toolchain settings needed for the build.
+The packager strips app-local Microsoft VC++ and UCRT DLLs. Redistribution approval belongs to a separate maintainer decision. GridGrind checks the native [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) in the system directory before staging and when starting the active JVM. The minimum derives from the Microsoft DLL versions in the vendor JRE. Users or their administrators install the prerequisite separately. Offline uninstall works after the system runtime has been removed.
 
 A qualification build can also seal one offline archive into the native executable. Set the Go
 linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
@@ -168,30 +140,6 @@ Run `go test -count=1 -v` in [the Windows probe module](../release/installer) on
 
 ### Windows desktop qualification kit
 
-Build on a native Windows toolchain host using the pinned [OpenJDK recipe](../scripts/rehearse-windows-openjdk.sh)
-and the same retained GridGrind JAR for each architecture. Keep the clean desktop separate from
-the build host. From the repository root in PowerShell, set `$BuildRoot` to the recipe's
-`gridgrind-openjdk` directory, `$RetainedJar` to the absolute directory containing
-`gridgrind.jar` and its `SHA256SUMS`, and `$Kit` to a new absolute directory outside the
-checkout. Use a private local fixed NTFS scratch directory for `TEMP` and `TMP`.
+Use the [Windows workbook qualification driver](../release_tooling/qualify_windows_workbooks.py) with the same retained GridGrind JAR on native x64 and ARM64 build hosts. Supply the JAR directory containing `gridgrind.jar` and `SHA256SUMS`. To retain a kit, specify a new absolute directory outside the checkout with `--desktop-kit`.
 
-```powershell
-./scripts/stage-windows-openjdk-runtime.ps1 -BuildRoot $BuildRoot
-python -B -m release_tooling.qualify_windows_workbooks $RetainedJar --openjdk-build $BuildRoot --desktop-kit $Kit
-if ($LASTEXITCODE -ne 0) { throw 'Windows desktop kit preparation failed.' }
-```
-
-Record the printed manifest digest through a separate trusted channel. The kit contains the tested
-ZIP, its matching sealed installer, their SHA-256 checksums, and `desktop-kit.json` with the exact
-packager commit, JAR and runtime digests. The manifest records pending desktop checks.
-Repeat for x64 and ARM64, and review the two manifest digests, commit, version, and JAR digest
-before putting the four assets on a private HTTPS test endpoint. Use the
-[acquisition rehearsal](../release/portable-windows/bootstrap/README.md#private-desktop-trial)
-to test both the PowerShell and browser routes with the same bytes.
-
-Collect the following evidence separately on native Windows 11 25H2 x64 and ARM64 workstations before completing the port.
-
-- Record the OS build and machine and process architectures. With the default policy and a standard user account, exercise the interactive PowerShell and browser acquisition routes for the unsigned helper and launcher. On a clean client without the v14 prerequisite, verify refusal before any GridGrind install state. After provisioning the prerequisite, repeat installation, launch and offline removal. Check removal again after the prerequisite is taken away. Record exact package hashes, the Mark-of-the-Web from acquisition through execution, and any Smart App Control refusal. Check the managed restrictive-policy route separately.
-- On local NTFS, measure held-handle relative opens and stored-name binding, reparse and hardlink behavior, no-replace file and directory publication, and write-capable flushes. Test alternate data streams, case-sensitive directories and short-name aliases at the file authority boundary. Preserve collision, sharing refusal, interrupted cleanup and ambiguous result witnesses. Exercise strict ZIP validation and extraction on the two native workstations.
-- With the exact Java 27 runtime, exercise the installed launcher and retained JAR, the named module and an embedding application as separate entry points. Record effective native-access and final-field options, granted modules, denial outcomes, process and PE architecture, and workbook behavior. Verify both launcher variants preserve console arguments, I/O, exit status, cancellation and handle inheritance.
-- For the selected Windows runtime, tie each x64 and ARM64 image to its exact full source tree and matching build and redistribution materials. Record immutable revisions, archive hashes, toolchain and build configuration provenance, and notices for all included components.
+The kit records the exact package, sealed installer, checksums, and manifest. Record the manifest digest through a separate trusted channel. The [desktop qualification issue](https://github.com/resoltico/GridGrind/issues/280) defines the requirements for clean Windows workstations and the observations to retain.
