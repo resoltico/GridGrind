@@ -111,6 +111,45 @@ class WindowsQualificationControlsTest(unittest.TestCase):
                 qualification.verify_microsoft_dll_refusal("windows-arm64", vendor, package, output)
             self.assertFalse(injected.exists())
 
+    def test_desktop_kit_requires_matching_gated_release_input(self):
+        archive = self.scratch / "gridgrind-0.80.0-windows-arm64.zip"
+        installer = self.scratch / "install-gridgrind-windows-arm64.exe"
+        archive.write_bytes(b"fixture archive")
+        installer.write_bytes(b"fixture installer")
+        revision = "a" * 40
+        jar_sha = "b" * 64
+        received = {
+            "identity": {"version": "0.80.0", "sourceCommit": revision, "runId": 22, "runAttempt": 1},
+            "jar": {"sha256": "sha256:" + jar_sha},
+            "stage": {"id": 218, "digest": "sha256:" + "c" * 64},
+        }
+        verified = {
+            "version": "0.80.0",
+            "target": "windows-arm64",
+            "jarSha256": jar_sha,
+            "archiveBytes": archive.stat().st_size,
+            "archiveSha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "installer": {
+                "name": installer.name,
+                "bytes": installer.stat().st_size,
+                "sha256": hashlib.sha256(installer.read_bytes()).hexdigest(),
+            },
+        }
+        rejected = self.scratch / "rejected"
+        with patch.object(qualification, "packager_commit", return_value=revision):
+            for mismatch in ({"version": "0.0.0-dev"}, {"jarSha256": "d" * 64}, {"target": "macos-arm64"}):
+                with self.subTest(mismatch=mismatch):
+                    with self.assertRaisesRegex(ValueError, "differs from its retained release inputs"):
+                        qualification.retain_desktop_kit(rejected, archive, installer, verified | mismatch, received)
+                    self.assertFalse(rejected.exists())
+            output = self.scratch / "approved"
+            qualification.retain_desktop_kit(output, archive, installer, verified, received)
+        manifest = json.loads((output / "desktop-kit.json").read_bytes())
+        self.assertEqual(manifest["releaseIdentity"], received["identity"])
+        self.assertEqual(manifest["retainedJar"], received["stage"])
+        self.assertEqual((output / archive.name).read_bytes(), archive.read_bytes())
+        self.assertEqual((output / installer.name).read_bytes(), installer.read_bytes())
+
     def test_retains_verified_source_sbom_and_bound_transcripts(self):
         vendor = self.scratch / "vendor"
         vendor.mkdir()

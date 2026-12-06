@@ -146,6 +146,21 @@ class ContainerTest {
   }
 
   @Test
+  void versionIsQuietOfflineWithoutAResolvableHostname() throws Exception {
+    Path hosts = Files.writeString(workspace.resolve("offline-hosts"), "127.0.0.1 localhost\n");
+    var result =
+        docker.runWorkbook(
+            List.of(
+                "--network", "none",
+                "--hostname", "gridgrind-offline.invalid",
+                "--volume", hosts + ":/etc/hosts:ro"),
+            workspace,
+            "version");
+    assertTrue(DockerFixture.assertSuccess(result).contains(ProductInfo.version()));
+    assertEquals("", result.stderr());
+  }
+
+  @Test
   void actualImageConfigurationAndJvmUseTheSelectedPlatform() throws Exception {
     String selected = docker.inspectedPlatform();
     var running =

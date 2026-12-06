@@ -3,10 +3,12 @@ package dev.erst.gridgrind.cli.logging;
 import dev.erst.gridgrind.cli.io.CliDiagnosticChannel;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.concurrent.ConcurrentMap;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.Configurator;
 import org.apache.logging.log4j.core.config.DefaultConfiguration;
 import org.apache.logging.log4j.core.config.Property;
@@ -16,6 +18,8 @@ import org.apache.logging.log4j.status.StatusLogger;
 
 /** Explicit process-entrypoint policy; programmatic CLI and engine calls never install it. */
 public final class StandaloneLogging implements AutoCloseable {
+  private static final String STANDALONE_HOST_NAME = "gridgrind-standalone";
+
   private final NativeDiagnosticSink sink;
   private final StatusListener status;
   private final LoggerContext context;
@@ -39,6 +43,11 @@ public final class StandaloneLogging implements AutoCloseable {
     try {
       var configuration = new DefaultConfiguration();
       configuration.setName("GridGrindStandaloneCli");
+      // LoggerContext.setConfiguration resolves the local hostname when this entry is absent.
+      // The owned appender renders no layout, so it only needs a fixed value.
+      ConcurrentMap<String, String> contextProperties =
+          configuration.getComponent(Configuration.CONTEXT_PROPERTIES);
+      contextProperties.put("hostName", STANDALONE_HOST_NAME);
       var names = new HashSet<>(configuration.getAppenders().keySet());
       names.addAll(configuration.getRootLogger().getAppenders().keySet());
       for (String name : names) {
