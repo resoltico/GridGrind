@@ -54,11 +54,13 @@ func (l locations) transactionExtras(s *state) ([]object, error) {
 		default:
 			return nil, refuseScratch(path)
 		}
-		if s.Activating != "" && path == s.Switch.Temporary {
+		if path == s.Switch.Temporary {
 			if err := verifyScratchIdentity(path, s.Switch.Command.ID); err != nil {
 				return nil, err
 			}
-			continue
+			if s.Activating != "" {
+				continue
+			}
 		}
 		id, err := fileIdentity(path)
 		if err != nil {
