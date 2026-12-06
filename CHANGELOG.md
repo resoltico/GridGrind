@@ -12,8 +12,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Use `install --archive FILE` and `uninstall`. Pass absolute physical paths for `--data-dir` and `--bin-dir`. The installer reports linked components and the physical path to use.
 - Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
 - Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
-- Installers verify archives in private staging and switch the active version atomically. Retry an interrupted install to recover from incomplete recorded staging.
-- Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall removes empty data directories created by the installer and reports resumed cleanup separately.
+- Installers verify archives in private staging, refuse unowned files and switch the active version atomically. Retry an interrupted install to recover incomplete recorded staging.
+- Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
+- Uninstall removes empty data directories created by the installer. Shared bin directories are preserved.
 - Windows PATH edits preserve the existing registry type, unrelated entries and terminators. If an edit would lose information, installation can complete with manual PATH instructions.
 - macOS installers use a target-specific ad-hoc signature identifier. Download the executable over command-line HTTPS.
 - Windows qualification uses the signed Liberica GA JRE, retains its corresponding source and SBOM, and requires the system VC++ v14 runtime for installation and launch.
