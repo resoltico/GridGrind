@@ -282,6 +282,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  gated-windows:
+    name: Prepare gated Windows kits
+    needs: prepare
+    if: inputs.operation == 'prepare'
+    uses: ./.github/workflows/windows-native-rehearsal.yml
+    with:
+      source-commit: ${{ github.workflow_sha }}
+      jar-id: ${{ needs.prepare.outputs.retained-id }}
+      release-version: ${{ inputs.version }}
+      retained-digest: ${{ needs.prepare.outputs.retained-digest }}
+      linux-id: ${{ needs.prepare.outputs.linux-id }}
+      linux-digest: ${{ needs.prepare.outputs.linux-digest }}
+
   assemble:
     name: Assemble prepared delivery
     needs: [prepare, native]

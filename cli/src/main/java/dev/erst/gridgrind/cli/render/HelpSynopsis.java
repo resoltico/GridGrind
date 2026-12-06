@@ -19,6 +19,7 @@ final class HelpSynopsis {
             "gridgrind template request|grant [--response <path>] [--pretty]",
             "gridgrind help [overview|protocol|guidance] [--format text|structured]",
             "gridgrind version | license [--format text|structured]",
+            "As the first argument, --help or -h selects help and --version selects version.",
             "For stdin requests use --request - with --execution-root <directory>.",
             "Run and doctor also accept --temp-root and --secrets-provider paths."));
   }

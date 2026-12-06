@@ -119,6 +119,9 @@ together with the launcher.
 
 ## Update and remove
 
+Run the installer with `--help` or `-h` for usage, or with `--version` to print
+the embedded GridGrind version and target. Use each flag on its own.
+
 To update, run the matching installer for the desired version with its archive. Installation
 keeps the active and previous versions. On Windows, pruning reports older versions held open
 by a process and retries on a later operation. Reinstalling the same active archive reports
@@ -134,7 +137,9 @@ that same directory to uninstall. The installer remembers the bin directory.
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or
 `& $Installer uninstall` in Windows PowerShell. On Windows, removal also removes the `PATH`
-entry the installer added and preserves the other entries and registry value type.
+entry the installer added and preserves the other entries, registry value type and
+trailing terminators. If the installer cannot edit the current Windows user PATH without
+losing information, installation can complete with manual PATH instructions.
 Uninstall removes the empty data directory if the installer created it. Shared bin directories
 are kept. Windows also removes an empty, installer-created bin directory inside the data directory.
 

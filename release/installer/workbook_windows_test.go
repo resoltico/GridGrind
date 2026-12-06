@@ -58,6 +58,9 @@ func TestSealedWorkbook(t *testing.T) {
 	t.Run("interrupted-extraction", func(t *testing.T) {
 		verifyInterruptedWindowsExtraction(t, installer, archive)
 	})
+	t.Run("registry-path-representations", func(t *testing.T) {
+		verifySealedRegistryPath(t, installer, archive)
+	})
 	directory := privateWorkbookParent(t)
 	data, bin := filepath.Join(directory, "GridGrind data"), filepath.Join(directory, "public bin")
 	restore := func() ([]byte, error) {
@@ -77,7 +80,11 @@ func TestSealedWorkbook(t *testing.T) {
 	if !strings.Contains(string(output), "Command: "+launcher+"\n") {
 		t.Fatalf("the installer reported a different command path: %s", output)
 	}
-	generation := strings.TrimPrefix(filepath.Base(staged), "gridgrind-") + "-" + archiveDigest(t, archive)
+	version := strings.TrimPrefix(filepath.Base(staged), "gridgrind-")
+	t.Run("conventional-flags", func(t *testing.T) {
+		verifyConventionalWindowsFlags(t, installer, launcher, version)
+	})
+	generation := version + "-" + archiveDigest(t, archive)
 	workspace := t.TempDir()
 	request := filepath.Join(workspace, "request.json")
 	grant := filepath.Join(workspace, "grant.json")
@@ -163,6 +170,37 @@ func TestSealedWorkbook(t *testing.T) {
 	t.Run("marked-archive-provenance", func(t *testing.T) {
 		testSealedMarkedArchive(t, installer, archive, generation)
 	})
+}
+
+func verifyConventionalWindowsFlags(t *testing.T, installer, launcher, version string) {
+	t.Helper()
+	help, err := exec.Command(installer, "--help").Output()
+	if err != nil || string(help) != usage {
+		t.Fatalf("installer --help: %v\n%s", err, help)
+	}
+	shortHelp, err := exec.Command(installer, "-h").Output()
+	if err != nil || !bytes.Equal(shortHelp, help) {
+		t.Fatalf("installer -h: %v\n%s", err, shortHelp)
+	}
+	out, err := exec.Command(installer, "--version").Output()
+	if err != nil || string(out) != fmt.Sprintf("GridGrind %s installer for %s.\n", version, hostTarget()) {
+		t.Fatalf("installer --version: %v\n%s", err, out)
+	}
+	for _, flag := range []string{"-h", "--help", "--version"} {
+		command := "help"
+		if flag == "--version" {
+			command = "version"
+		}
+		expected, err := exec.Command(launcher, command, "--format", "structured").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		actual, err := exec.Command(launcher, flag, "--format", "structured").Output()
+		if err != nil || !bytes.Equal(expected, actual) {
+			t.Fatalf("installed %s: %v\n%s", flag, err, actual)
+		}
+		t.Logf("Installed %s matches %s.", flag, command)
+	}
 }
 
 func observeUnicodeRequest(t *testing.T, launcher, workspace, request, grant string, asciiResult []byte) {

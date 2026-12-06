@@ -288,9 +288,9 @@ func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
 		base registryPath
 	}{
 		{name: "unset"},
-		{name: "empty", base: registryPath{Exists: true, Kind: registry.SZ}},
-		{name: "ordinary", base: registryPath{Exists: true, Kind: registry.SZ, Value: `C:\Other;;C:\KEEP;`}},
-		{name: "expandable", base: registryPath{Exists: true, Kind: registry.EXPAND_SZ, Value: `%USERPROFILE%\日本語;;C:\Keep;`}},
+		{name: "empty", base: registryPath{Exists: true, Kind: registry.SZ, TrailingNULs: 1}},
+		{name: "ordinary", base: registryPath{Exists: true, Kind: registry.SZ, TrailingNULs: 1, Value: `C:\Other;;C:\KEEP;`}},
+		{name: "expandable", base: registryPath{Exists: true, Kind: registry.EXPAND_SZ, TrailingNULs: 1, Value: `%USERPROFILE%\日本語;;C:\Keep;`}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			unset := registryPath{}
@@ -301,6 +301,7 @@ func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
 			withBin.Exists = true
 			if withBin.Kind == 0 {
 				withBin.Kind = registry.SZ
+				withBin.TrailingNULs = 1
 			}
 			if withBin.Value != "" {
 				withBin.Value += ";"
@@ -406,5 +407,47 @@ func TestWindowsPathRemovalLeavesDuplicateCandidates(t *testing.T) {
 	expected.Value = s.Path.Before.Value + `;C:\Other;;`
 	if observed, err := l.pathAfterRemoval(s, edited); err != nil || observed != expected {
 		t.Fatalf("edited PATH changed beyond its owned entry: %#v, %v", observed, err)
+	}
+}
+
+func TestWindowsPathFallbackPreservesPendingReceipt(t *testing.T) {
+	l := locations{data: t.TempDir(), bin: t.TempDir()}
+	s, err := l.begin(false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := registryPath{Exists: true, Kind: registry.EXPAND_SZ, Value: `%USERPROFILE%\Tools`, TrailingNULs: 2}
+	after := before
+	after.Value += ";" + l.bin
+	pending := pathChange{Before: before, After: after}
+	s.Path = &pending
+	if err := l.save(s); err != nil {
+		t.Fatal(err)
+	}
+
+	// Model a previously applied edit followed by an unrelated PATH addition,
+	// with only the pending receipt saved before the installer was interrupted.
+	current := after
+	const unrelated = `;C:\NewTools`
+	current.Value += unrelated
+	var output bytes.Buffer
+	if err := l.leavePathUnchanged(s, &output, errors.New("the Windows user PATH changed during installation")); err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := l.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recorded.Path == nil || *recorded.Path != pending || recorded.PathApplied {
+		t.Fatalf("recovery altered the pending edit receipt: %+v", recorded.Path)
+	}
+	if !strings.Contains(output.String(), "could not confirm a previous Windows user PATH edit") {
+		t.Fatalf("missing guidance about the pending edit: %q", output.String())
+	}
+	want := before
+	want.Value += unrelated
+	restored, err := l.pathAfterRemoval(recorded, current)
+	if err != nil || restored != want {
+		t.Fatalf("removing the pending edit produced %#v, %v; want %#v", restored, err, want)
 	}
 }

@@ -85,19 +85,42 @@ class CliArgumentsTest {
   }
 
   @ParameterizedTest
+  @ValueSource(strings = {"--help", "-h"})
+  void conventionalPrimaryHelpSelectsTheSameInvocation(String token) {
+    assertEquals(
+        CliArguments.parseInvocation(new String[] {"help", "protocol", "--format", "structured"}),
+        CliArguments.parseInvocation(new String[] {token, "protocol", "--format", "structured"}));
+  }
+
+  @Test
+  void conventionalPrimaryVersionSelectsTheSameInvocation() {
+    assertEquals(
+        CliArguments.parseInvocation(new String[] {"version", "--format", "structured"}),
+        CliArguments.parseInvocation(new String[] {"--version", "--format", "structured"}));
+  }
+
+  @ParameterizedTest
   @ValueSource(
-      strings = {
-        "--help",
-        "-h",
-        "--version",
-        "--doctor-request",
-        "--print-recipe",
-        "--print-protocol-catalog"
-      })
-  void rejectsRetiredPrimaryFlagsRatherThanTranslatingThem(String token) {
+      strings = {"-V", "-v", "--doctor-request", "--print-recipe", "--print-protocol-catalog"})
+  void rejectsUnsupportedPrimaryFlags(String token) {
     var failure =
         assertThrows(CliArgumentsException.class, () -> CliArguments.parse(new String[] {token}));
     assertTrue(failure.getMessage().startsWith("Unknown command: "));
+  }
+
+  @Test
+  void refusesHelpAfterAnotherCommandAndUnknownHelpTopics() {
+    assertEquals(
+        "Unknown option: --help",
+        assertThrows(
+                CliArgumentsException.class,
+                () -> CliArguments.parse(new String[] {"run", "--help"}))
+            .getMessage());
+    assertEquals(
+        "help topic must be overview, protocol, or guidance",
+        assertThrows(
+                CliArgumentsException.class, () -> CliArguments.parse(new String[] {"help", "run"}))
+            .getMessage());
   }
 
   @Test

@@ -43,7 +43,7 @@ func readRegistryPath(key registry.Key) (registryPath, error) {
 	if kind != registry.SZ && kind != registry.EXPAND_SZ {
 		return registryPath{}, fmt.Errorf("the Windows user PATH uses unsupported registry type %d", kind)
 	}
-	if length < 2 || length%2 != 0 || length > maxUTF16Bytes {
+	if length%2 != 0 || length > maxUTF16Bytes {
 		return registryPath{}, errors.New("the Windows user PATH has invalid registry data")
 	}
 	data := make([]byte, length)
@@ -58,12 +58,16 @@ func readRegistryPath(key registry.Key) (registryPath, error) {
 	for index := range units {
 		units[index] = binary.LittleEndian.Uint16(data[index*2:])
 	}
-	value := windows.UTF16ToString(units)
+	end := len(units)
+	for end > 0 && units[end-1] == 0 {
+		end--
+	}
+	value := windows.UTF16ToString(units[:end])
 	roundTrip, err := windows.UTF16FromString(value)
-	if err != nil || !utf8.ValidString(value) || !slices.Equal(roundTrip, units) {
+	if err != nil || !utf8.ValidString(value) || !slices.Equal(roundTrip[:len(roundTrip)-1], units[:end]) {
 		return registryPath{}, errors.New("the Windows user PATH has invalid registry data")
 	}
-	return registryPath{Exists: true, Kind: kind, Value: value}, nil
+	return registryPath{Exists: true, Kind: kind, Value: value, TrailingNULs: len(units) - end}, nil
 }
 
 func writeUserPath(previous, next registryPath) error {
@@ -83,12 +87,6 @@ func writeUserPath(previous, next registryPath) error {
 }
 
 func writeRegistryPath(key registry.Key, previous, next registryPath) error {
-	if next.Exists {
-		encoded, err := windows.UTF16FromString(next.Value)
-		if err != nil || !utf8.ValidString(next.Value) || len(encoded) > maxPathUTF16 {
-			return errors.New("the Windows user PATH cannot be represented in the registry")
-		}
-	}
 	current, err := readRegistryPath(key)
 	if err != nil {
 		return err
@@ -96,19 +94,49 @@ func writeRegistryPath(key registry.Key, previous, next registryPath) error {
 	if current != previous {
 		return errors.New("the Windows user PATH changed before it could be updated")
 	}
-	switch {
-	case !next.Exists:
+	if !next.Exists {
 		if previous.Exists {
 			return key.DeleteValue("Path")
 		}
 		return nil
-	case next.Kind == registry.SZ:
-		return key.SetStringValue("Path", next.Value)
-	case next.Kind == registry.EXPAND_SZ:
-		return key.SetExpandStringValue("Path", next.Value)
-	default:
+	}
+	if next.Kind != registry.SZ && next.Kind != registry.EXPAND_SZ {
 		return fmt.Errorf("the Windows user PATH uses unsupported registry type %d", next.Kind)
 	}
+	encoded, err := windows.UTF16FromString(next.Value)
+	if err != nil || !utf8.ValidString(next.Value) {
+		return errors.New("the Windows user PATH cannot be represented in the registry")
+	}
+	units := encoded[:len(encoded)-1]
+	if next.TrailingNULs < 0 || next.TrailingNULs > maxPathUTF16-len(units) {
+		return errors.New("the Windows user PATH cannot be represented in the registry")
+	}
+	data := make([]byte, 2*(len(units)+next.TrailingNULs))
+	for i, unit := range units {
+		binary.LittleEndian.PutUint16(data[2*i:], unit)
+	}
+	return setRawRegistryPath(key, next.Kind, data)
+}
+
+// RegSetValueExW can add a terminator to a string. The native call writes
+// an exact byte count so an edit and its removal preserve the stored style.
+func setRawRegistryPath(key registry.Key, kind uint32, data []byte) error {
+	proc := windows.NewLazySystemDLL("ntdll.dll").NewProc("NtSetValueKey")
+	if err := proc.Find(); err != nil {
+		return err
+	}
+	name, err := windows.NewNTUnicodeString("Path")
+	if err != nil {
+		return err
+	}
+	result, _, _ := proc.Call(uintptr(key), uintptr(unsafe.Pointer(name)), 0, uintptr(kind),
+		uintptr(unsafe.Pointer(unsafe.SliceData(data))), uintptr(len(data)))
+	runtime.KeepAlive(name)
+	runtime.KeepAlive(data)
+	if status := windows.NTStatus(result); status != 0 {
+		return windowsError(status)
+	}
+	return nil
 }
 
 func notifyUserPath() {

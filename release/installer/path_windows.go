@@ -2,22 +2,26 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/windows/registry"
 )
 
-func (l locations) registerPath(s *state) error {
+func (l locations) registerPath(s *state, output io.Writer) error {
 	if s.PathApplied {
 		return nil
 	}
+	if strings.ContainsAny(l.bin, ";%") {
+		return l.leavePathUnchanged(s, output, fmt.Errorf("the command directory cannot be represented in Windows PATH"))
+	}
 	current, err := readUserPath()
 	if err != nil {
-		return err
+		return l.leavePathUnchanged(s, output, err)
 	}
-	if s.Path == nil {
-		if strings.ContainsAny(l.bin, ";%") {
-			return fmt.Errorf("command directory cannot be represented in Windows PATH")
-		}
+	createdReceipt := s.Path == nil
+	if createdReceipt {
 		for _, entry := range strings.Split(current.Value, ";") {
 			if strings.EqualFold(filepath.Clean(entry), l.bin) {
 				return nil
@@ -26,7 +30,8 @@ func (l locations) registerPath(s *state) error {
 		next := current
 		next.Exists = true
 		if !current.Exists {
-			next.Kind = 1 // REG_SZ
+			next.Kind = registry.SZ
+			next.TrailingNULs = 1
 		}
 		if current.Value == "" {
 			next.Value = l.bin
@@ -40,15 +45,33 @@ func (l locations) registerPath(s *state) error {
 	}
 	if current != s.Path.After {
 		if current != s.Path.Before {
-			return fmt.Errorf("user PATH changed on Windows while installing GridGrind")
+			return l.leavePathUnchanged(s, output, fmt.Errorf("the Windows user PATH changed during installation"))
 		}
 		if err := writeUserPath(current, s.Path.After); err != nil {
-			return err
+			// A receipt carried into recovery may represent an earlier successful edit.
+			if createdReceipt {
+				s.Path = nil
+				if saveErr := l.save(s); saveErr != nil {
+					return saveErr
+				}
+			}
+			return l.leavePathUnchanged(s, output, err)
 		}
 	}
 	notifyUserPath()
 	s.PathApplied = true
 	return l.save(s)
+}
+
+func (l locations) leavePathUnchanged(s *state, output io.Writer, reason error) error {
+	if s.Path != nil {
+		fmt.Fprintf(output, "GridGrind could not confirm a previous Windows user PATH edit: %v. Check whether %q is present before adding it manually, or run %q directly.\n",
+			reason, l.bin, l.command())
+		return nil
+	}
+	fmt.Fprintf(output, "GridGrind did not update the Windows user PATH: %v. Add %q to your user PATH manually or run %q directly.\n",
+		reason, l.bin, l.command())
+	return nil
 }
 
 func (l locations) pathAfterRemoval(s *state, current registryPath) (registryPath, error) {

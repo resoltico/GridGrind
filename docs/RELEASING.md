@@ -39,8 +39,9 @@ manifests, JAR bytes, legal material and corresponding source.
 
 The preparation run retains the common assets and a small measured JAR artifact. Each native
 producer verifies the JAR artifact, the linked common delivery and the attempt before packaging.
-The target table selects the macOS and Linux roles. Its Windows rows are gated on clean desktop
-qualification. A separate job joins the exact successful roles, and an independent job
+The target table selects the macOS and Linux publication roles. Preparation also builds the
+gated Windows kits from the retained release JAR and version and uploads them separately for
+clean desktop qualification. A separate job joins the exact successful publication roles, and an independent job
 reacquires and verifies the sealed delivery and role evidence within the same dispatch.
 [Target table](../release_tooling/portable_targets.py) · [Windows desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
 
