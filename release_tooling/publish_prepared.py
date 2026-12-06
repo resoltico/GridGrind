@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish only an exact independently reviewed immutable CI artifact pair.
+"""Publish exactly one independently verified prepared delivery.
 
 No compiler/build invocation exists here. Stable releases are never replaced;
 API mutations are not retried after ambiguous failures. Regctl's qualified
@@ -7,6 +7,7 @@ subject metadata may protect older graphs: five semver roots is not a storage bo
 """
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -16,15 +17,17 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from release_tooling import verify_container_release
+from release_tooling import github_release, verify_container_release
+from release_tooling.portable_targets import asset_names, bootstrap_asset_names, validate_publication_targets
+from release_tooling.release_artifacts import download_prepared, expected_identity
 from release_tooling.release_candidate import (
+    MAX_ARCHIVE,
     CandidateError,
     Github,
     canonical,
     digest,
     independent_acceptance,
     platform_neutral_asset_names,
-    portable_asset_names,
     read_json,
     require,
     sha_file,
@@ -33,14 +36,13 @@ from release_tooling.release_candidate import (
 )
 from release_tooling.release_confirmation import confirm, diagnostic, redact, tool_write
 from release_tooling.release_oci import Ghcr, check_sbom, command, inspect, promote, source_payload, unpack
-from release_tooling.release_pair import download_pair, expected_identity
 from release_tooling.release_sources import source_projection, tracked, verify_archive, working_input_hashes
 
 
 class PublicationProgress:
     """One bounded current-state receipt, including an ambiguous active phase."""
 
-    def __init__(self, pair, ident, jar_sha, inspections):
+    def __init__(self, pair, ident, jar_sha, inspections, targets):
         self.path = Path("build/publication-receipt.json")
         require(not self.path.exists(), "Publication state receipt already exists")
         self.value = {
@@ -50,6 +52,7 @@ class PublicationProgress:
             "sourceCommit": ident["sourceCommit"],
             "version": ident["version"],
             "jarSha256": jar_sha,
+            "targets": list(targets),
             "expectedRoots": {k: v["graph"]["root"]["digest"] for k, v in inspections.items()},
             "activePhase": None,
             "completedPhases": [],
@@ -81,13 +84,17 @@ class PublicationProgress:
         self.save()
 
 
-def guard_main(api, ident):
+def guard_workflow(workflow_commit):
     require(
-        os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
-        and os.environ["GITHUB_REF"] == "refs/heads/main"
-        and os.environ["RELEASE_WORKFLOW_COMMIT"] == ident["workflowCommit"],
+        os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and os.environ.get("GITHUB_REF") == "refs/heads/main"
+        and os.environ.get("RELEASE_WORKFLOW_COMMIT") == workflow_commit,
         "Publication controls must be the reviewed main workflow",
     )
+
+
+def guard_main(api, ident):
+    guard_workflow(ident["workflowCommit"])
     branch = api.get("/branches/main")
     require(
         branch.get("protected") is True and branch.get("commit", {}).get("sha") == ident["sourceCommit"],
@@ -100,50 +107,57 @@ def source_files(delivery, version):
     return [assets / name for name in source_asset_names(version)]
 
 
-def assets_for(delivery, version):
+def portable_release_assets(version, targets):
+    return {*bootstrap_asset_names(targets), *(name for target in targets for name in asset_names(version, target))}
+
+
+def assets_for(delivery, version, targets, candidate_sha):
     assets = delivery / "assets"
-    names = platform_neutral_asset_names(version) | set(portable_asset_names(version))
+    names = platform_neutral_asset_names(version) | portable_release_assets(version, targets)
     require({p.name for p in assets.iterdir()} == names, "Release asset set differs from declared delivery contract")
     paths = sorted(assets.iterdir())
-    expected = "".join(sha_file(p)[7:] + "  " + p.name + "\n" for p in paths if p.name != "SHA256SUMS")
+    measured = github_release.local_assets(paths)
+    expected = "".join(asset.digest[7:] + "  " + asset.name + "\n" for asset in measured if asset.name != "SHA256SUMS")
     require(
         (assets / "SHA256SUMS").read_text() == expected,
         "Release checksums do not describe the same retained asset bytes",
     )
-    return paths
+    candidate = delivery / "candidate.json"
+    require(sha_file(candidate) == digest(candidate_sha), "Prepared candidate manifest changed before publication")
+    reviewed = {row["path"]: row for row in read_json(candidate)["inventory"] if row["path"].startswith("assets/")}
+    actual = {
+        f"assets/{asset.name}": {"path": f"assets/{asset.name}", "size": asset.size, "sha256": asset.digest}
+        for asset in measured
+    }
+    require(actual == reviewed, "Release asset bytes differ from the sealed candidate inventory")
+    return measured
 
 
-def public_assets(repository, version, paths):
-    # These anonymous GETs hash full response bytes; a HEAD or future tag archive is insufficient.
-    from release_tooling.release_candidate import MAX_ARCHIVE
-
+def public_assets(repository, version, assets):
+    # Anonymous GETs hash full response bytes; HEAD cannot establish exact content.
     class HttpsOnly(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, request, fp, code, message, headers, url):
             require(urllib.parse.urlsplit(url).scheme == "https", "Public asset redirect must remain HTTPS")
             return super().redirect_request(request, fp, code, message, headers, url)
 
     opener = urllib.request.build_opener(HttpsOnly())
-    import hashlib
-
-    for path in paths:
-        url = "https://github.com/" + repository + "/releases/download/v" + version + "/" + path.name
+    for asset in assets:
+        url = "https://github.com/" + repository + "/releases/download/v" + version + "/" + asset.name
         size = 0
-        h = hashlib.sha256()
+        checksum = hashlib.sha256()
         with opener.open(url, timeout=60) as response:
             for block in iter(lambda: response.read(1024 * 1024), b""):
                 size += len(block)
-                require(size <= MAX_ARCHIVE and size <= path.stat().st_size, "Oversized anonymous release asset")
-                h.update(block)
+                require(size <= MAX_ARCHIVE and size <= asset.size, "Oversized anonymous release asset")
+                checksum.update(block)
         require(
-            size == path.stat().st_size and "sha256:" + h.hexdigest() == sha_file(path),
+            size == asset.size and "sha256:" + checksum.hexdigest() == asset.digest,
             "Anonymous release asset differs from reviewed bytes",
         )
 
 
 def anonymous_graph(repository, expected, output):
     # Read every reviewed graph blob anonymously, including actual layer bytes.
-    import hashlib
-
     registry = verify_container_release.Registry(repository)
     output = Path(output)
     require(not output.exists(), "Anonymous verification destination must be absent")
@@ -170,31 +184,27 @@ def anonymous_source_image(repository, expected, output, files):
     source_payload(anonymous_graph(repository, expected, output), expected, files)
 
 
+def matching_tag(publication):
+    try:
+        publication.validate_tag()
+    except github_release.ApiError as error:
+        if error.status != 404:
+            raise
+        return False
+    return True
+
+
 def ensure_tag(api, publication, ident, recorder=None):
     guard_main(api, ident)
-    try:
-        api.get("/git/ref/tags/v" + ident["version"])
-    except api.legacy.ApiError as error:
-        require(error.status == 404, "Version tag preflight failed")
-
-        def observed():
-            try:
-                publication.validate_tag()
-            except api.legacy.ApiError as failure:
-                if failure.status == 404:
-                    return None
-                raise
-            return ident["sourceCommit"]
-
+    if not matching_tag(publication):
         confirm(
             "version-tag-create",
             lambda: api.mutate(
                 "POST", "/git/refs", {"ref": "refs/tags/v" + ident["version"], "sha": ident["sourceCommit"]}
             ),
-            observed,
+            lambda: ident["sourceCommit"] if matching_tag(publication) else None,
             recorder,
         )
-    publication.validate_tag()
 
 
 def point_latest(client, repository, runtime_root, remote, public, recorder=None):
@@ -227,13 +237,18 @@ def point_latest(client, repository, runtime_root, remote, public, recorder=None
 
 
 def publish(args):
+    guard_workflow(args.source)
     repo = os.environ["GITHUB_REPOSITORY"]
     api = Github(repo, os.environ["GH_TOKEN"])
     ident = expected_identity(api, repo, args.version, args.source, args.run_id, args.attempt)
     guard_main(api, ident)
-    record, manifest = download_pair(
-        api, ident, args.delivery_id, args.delivery_digest, args.qa_id, args.qa_digest, args.download
+    record, manifest = download_prepared(
+        api, ident, args.candidate_id, args.candidate_digest, args.qa_id, args.qa_digest, args.download
     )
+    try:
+        targets = validate_publication_targets(record["targets"])
+    except ValueError as error:
+        raise CandidateError(f"Invalid publication targets: {error}") from error
     require(
         record["pair"]["candidateSha256"] == digest(args.candidate_sha)
         and record["pair"]["receiptSha256"] == digest(args.receipt_sha)
@@ -257,7 +272,7 @@ def publish(args):
         object_pairs_hook=pairs,
         parse_constant=lambda _: (_ for _ in ()).throw(CandidateError("Nonfinite acknowledgement")),
     )
-    independent_acceptance(ack, args.acceptance_sha, record["pairSha256"], jar_sha)
+    independent_acceptance(ack, args.acceptance_sha, record["pairSha256"], jar_sha, targets)
     write_json(args.download / "independent-acceptance.json", ack)
     # Current controls and all declared commit inputs must still match, never artifact-supplied executable code.
     require(
@@ -269,7 +284,9 @@ def publish(args):
         working_input_hashes(args.source, projection) == manifest["inputHashes"],
         "Current source/control projection differs from prepared inputs",
     )
-    files = assets_for(delivery, args.version)
+    assets = assets_for(delivery, args.version, targets, record["pair"]["candidateSha256"])
+    anonymous_names = set(source_asset_names(args.version)) | portable_release_assets(args.version, targets)
+    anonymous_assets = [asset for asset in assets if asset.name in anonymous_names]
     verify_archive(
         delivery / "assets" / ("gridgrind-" + args.version + "-sources.tar.gz"), args.source, args.version, projection
     )
@@ -289,10 +306,16 @@ def publish(args):
     components = read_json(delivery / "evidence/runtime-components.json")
     check_sbom(inspections["runtime"], components["components"])
     source_payload(layouts["source"], inspections["source"], source_files(delivery, args.version))
-    notes = (delivery / "release-notes.md").read_text()
-    legacy = api.legacy
-    publication = legacy.Publication(api.api, repo, args.version, args.source, notes, legacy.local_assets(files))
-    existing = publication.release()
+    notes_file = delivery / "release-notes.md"
+    require(notes_file.stat().st_size <= 1024 * 1024, "Release notes exceed the size bound")
+    notes = notes_file.read_text(encoding="utf-8")
+    require(notes.strip(), "Release notes must not be empty")
+    publication = github_release.Publication(api.api, repo, args.version, args.source, notes, assets)
+    existing = publication.preflight()
+    if existing is None:
+        matching_tag(publication)
+    else:
+        publication.validate_tag()
     repository = repo.split("/")[0].lower() + "/gridgrind"
     # These reads occur before ANY mutation, including Git tag creation.
     remote = Ghcr(repository, os.environ["GITHUB_ACTOR"], os.environ["GH_TOKEN"])
@@ -301,7 +324,7 @@ def publish(args):
             remote.tag(tag) in (None, inspections[role]["graph"]["root"]["digest"]),
             "Different registry version graph already exists",
         )
-    progress = PublicationProgress(record["pairSha256"], ident, jar_sha, inspections)
+    progress = PublicationProgress(record["pairSha256"], ident, jar_sha, inspections, targets)
     publication.recorder = progress.observation
     if existing is not None and not existing["draft"] and not existing["prerelease"]:
         progress.start("read-only-stable-postflight")
@@ -318,14 +341,7 @@ def publish(args):
         require(
             remote.tag("latest") == inspections["runtime"]["graph"]["root"]["digest"], "Stable latest index differs"
         )
-        public_assets(
-            repo,
-            args.version,
-            [
-                *source_files(delivery, args.version),
-                *(delivery / "assets" / name for name in portable_asset_names(args.version)),
-            ],
-        )
+        public_assets(repo, args.version, anonymous_assets)
         anonymous_source_image(
             repository,
             inspections["source"],
@@ -361,14 +377,7 @@ def publish(args):
     publication.run("expose")
     progress.complete()
     progress.start("anonymous-release-assets")
-    public_assets(
-        repo,
-        args.version,
-        [
-            *source_files(delivery, args.version),
-            *(delivery / "assets" / name for name in portable_asset_names(args.version)),
-        ],
-    )
+    public_assets(repo, args.version, anonymous_assets)
     progress.complete()
     guard_main(api, ident)
     progress.start("source-index-copy")
@@ -456,7 +465,7 @@ def main():
     for name in (
         "version",
         "source",
-        "delivery-digest",
+        "candidate-digest",
         "candidate-sha",
         "qa-digest",
         "receipt-sha",
@@ -464,7 +473,7 @@ def main():
         "acceptance-sha",
     ):
         p.add_argument("--" + name, required=True)
-    for name in ("run-id", "attempt", "delivery-id", "qa-id"):
+    for name in ("run-id", "attempt", "candidate-id", "qa-id"):
         p.add_argument("--" + name, type=int, required=True)
     p.add_argument("--download", type=Path, required=True)
     p.add_argument("--client", type=Path, required=True)

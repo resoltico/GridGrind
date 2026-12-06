@@ -1,24 +1,21 @@
-#!/usr/bin/env python3
 """Stage verified release assets, expose sources as a prerelease, then finalize.
 
 The workflow must serialize publication and verify images before finalize. API
 mutations and uploads are never automatically retried after an ambiguous failure.
 """
 
-import argparse
 import hashlib
 import http.client
 import json
 import os
 import re
-import sys
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from release_tooling.release_confirmation import ReleaseFailure, confirm, diagnostic, tool_write
+from release_tooling.release_confirmation import ReleaseFailure, confirm, tool_write
 
 
 class PublicationError(ReleaseFailure):
@@ -102,8 +99,14 @@ class Asset:
 def local_assets(paths):
     result = []
     for value in paths:
-        path = Path(value).resolve()
-        if not path.is_file() or "#" in str(path) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", path.name):
+        supplied = Path(value)
+        path = supplied.resolve()
+        if (
+            supplied.is_symlink()
+            or not path.is_file()
+            or "#" in str(path)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", path.name)
+        ):
             raise PublicationError("Expected a regular asset with an unambiguous release filename")
         checksum = hashlib.sha256()
         size = 0
@@ -118,10 +121,12 @@ def local_assets(paths):
 
 
 def upload(repo, tag, assets):
+    if local_assets(asset.path for asset in assets) != assets:
+        raise PublicationError("Release asset bytes changed before upload")
     environment = dict(os.environ)
     environment["GH_HOST"] = "github.com"
     environment.pop("GH_DEBUG", None)
-    command = ["gh", "release", "upload", tag, "--repo", repo, "--clobber"]
+    command = ["gh", "release", "upload", tag, "--repo", repo]
     command.extend(str(asset.path) for asset in assets)
     tool_write(command, env=environment, capture_output=True, timeout=600)
 
@@ -138,6 +143,15 @@ def validate_release_identity(release):
     ):
         raise PublicationError("GitHub release identity or state is invalid")
     return release
+
+
+def asset_matches(asset, row):
+    return (
+        row.get("digest") == asset.digest
+        and type(row.get("size")) is int
+        and row["size"] == asset.size
+        and row.get("state") == "uploaded"
+    )
 
 
 class Publication:
@@ -238,13 +252,30 @@ class Publication:
         by_name = {row["name"]: row for row in remote}
         for asset in self.assets:
             row = by_name[asset.name]
-            if (
-                row.get("digest") != asset.digest
-                or type(row.get("size")) is not int
-                or row["size"] != asset.size
-                or row.get("state") != "uploaded"
-            ):
+            if not asset_matches(asset, row):
                 raise PublicationError("Release asset digest, size or upload state mismatch: " + asset.name)
+
+    def missing_draft_assets(self, release):
+        if release.get("target_commitish") != self.commit:
+            raise PublicationError("Draft target differs from the verified commit")
+        expected = {asset.name: asset for asset in self.assets}
+        rows = self.remote_assets(release)
+        names = {row["name"] for row in rows}
+        if len(names) != len(rows) or names - expected.keys():
+            raise PublicationError("Draft has unexpected assets; review them before resuming")
+        for row in rows:
+            if not asset_matches(expected[row["name"]], row):
+                raise PublicationError("Draft asset differs from reviewed bytes or upload state: " + row["name"])
+        return tuple(asset for asset in self.assets if asset.name not in names)
+
+    def preflight(self):
+        release = self.release()
+        if release is not None:
+            if release["draft"]:
+                self.missing_draft_assets(release)
+            else:
+                self.verify(release, "prerelease" if release["prerelease"] else "stable")
+        return release
 
     def require_draft(self, identifier):
         current = self.release()
@@ -330,12 +361,7 @@ class Publication:
                     self.recorder,
                 )
             current = self.require_draft(release["id"])
-            before = self.remote_assets(current)
-            names = [row.get("name") for row in before]
-            if len(set(names)) != len(names) or set(names) - {asset.name for asset in self.assets}:
-                raise PublicationError("Draft has unexpected assets; review them before resuming")
-            self.require_draft(release["id"])
-            # This update deliberately replaces the exact preflight draft metadata.
+            self.missing_draft_assets(current)
             confirm(
                 "release-draft-update",
                 lambda: self.api.request(
@@ -344,37 +370,20 @@ class Publication:
                 lambda: self.observe_release(release["id"], "draft", current, assets=False),
                 self.recorder,
             )
-            self.require_draft(release["id"])
+            current = self.require_draft(release["id"])
+            missing = self.missing_draft_assets(current)
 
             def uploaded():
                 observed = self.observe_release(release["id"], "draft", assets=False)
-                if observed is None:
-                    return None
-                rows = self.remote_assets(observed)
-                by_name = {row["name"]: row for row in rows}
-                if len(by_name) != len(rows) or set(by_name) - {asset.name for asset in self.assets}:
-                    raise PublicationError("Draft has unexpected or duplicate assets")
-                expected = {asset.name: asset for asset in self.assets}
-                prior = {row["name"]: row for row in before}
-                pending = len(rows) != len(expected)
-                for name, row in by_name.items():
-                    asset = expected[name]
-                    if type(row.get("size")) is not int or (row.get("digest"), row.get("size"), row.get("state")) != (
-                        asset.digest,
-                        asset.size,
-                        "uploaded",
-                    ):
-                        if row != prior.get(name):
-                            raise PublicationError("Draft asset differs from both reviewed bytes and exact prior state")
-                        pending = True
-                return None if pending else observed
+                return None if observed is None or self.missing_draft_assets(observed) else observed
 
-            confirm(
-                "release-assets-upload",
-                lambda: self.uploader(self.repo, self.tag, self.assets),
-                uploaded,
-                self.recorder,
-            )
+            if missing:
+                confirm(
+                    "release-assets-upload",
+                    lambda: self.uploader(self.repo, self.tag, missing),
+                    uploaded,
+                    self.recorder,
+                )
         elif stage == "expose":
             if release is None:
                 raise PublicationError("Cannot expose an absent release")
@@ -411,46 +420,3 @@ class Publication:
             confirm("github-latest-readback", lambda: None, latest, self.recorder)
         else:
             raise PublicationError("Unknown publication stage")
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("prepare", "expose", "finalize"))
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--notes", required=True)
-    parser.add_argument("--asset", action="append", required=True)
-    args = parser.parse_args(argv)
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo):
-        raise PublicationError("Expected GitHub owner/repository")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
-        raise PublicationError("Expected release version X.Y.Z")
-    if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
-        raise PublicationError("Expected the verified commit SHA")
-    notes_path = Path(args.notes)
-    if notes_path.stat().st_size > 1024 * 1024:
-        raise PublicationError("Release notes exceed the size bound")
-    notes = notes_path.read_text(encoding="utf-8")
-    if not notes.strip():
-        raise PublicationError("Release notes must not be empty")
-    assets = local_assets(args.asset)
-    token = os.environ.get("GH_TOKEN")
-    if not token:
-        raise PublicationError("GH_TOKEN is required")
-    publication = Publication(Github(args.repo, token), args.repo, args.version, args.commit, notes, assets)
-    try:
-        publication.run(args.stage)
-    finally:
-        for observation in publication.observations:
-            print(json.dumps(observation, sort_keys=True), file=sys.stderr)
-    print("Release publication stage verified: " + args.stage)
-    return 0
-
-
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (ReleaseFailure, OSError, UnicodeError) as error:
-        print("Release publication stopped: " + str(diagnostic(error)), file=sys.stderr)
-        sys.exit(1)

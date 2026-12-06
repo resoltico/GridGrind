@@ -23,10 +23,9 @@ from release_tooling.portable_archive import (
     require,
     retained_legal,
 )
-from release_tooling.portable_targets import asset_names
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for
 from release_tooling.windows_redist_preflight import check_archive, require_system_crt
 
-TARGETS = {"windows-x64": "amd64", "windows-arm64": "arm64"}
 ROLE = "windows-package-rehearsal"
 
 
@@ -70,7 +69,8 @@ def snapshot_file(source, destination, limit, expected=None):
 
 
 def win_build(tool, target, output, source, *flags):
-    compile_go(tool, "windows", TARGETS[target], output, source, *flags)
+    cell = TARGETS[target]
+    compile_go(tool, cell.goos, cell.goarch, output, source, *flags)
 
 
 def verify_transport(tool, archive, facts):
@@ -173,7 +173,10 @@ def seal_installer(tool, target, facts, output):
 
 def validate_request(target, version, jar_sha):
     require(
-        target in TARGETS and len(version) <= 64 and VERSION.fullmatch(version) and SHA.fullmatch(jar_sha),
+        target in targets_for("windows")
+        and len(version) <= 64
+        and VERSION.fullmatch(version)
+        and SHA.fullmatch(jar_sha),
         "Expected a supported Windows target, canonical version and trusted lowercase JAR digest",
     )
 
@@ -242,7 +245,7 @@ def main():
     check.add_argument("--archive-sha256", required=True)
     check.add_argument("--installer", type=Path, required=True)
     for command in (produce, check):
-        command.add_argument("--target", choices=TARGETS, required=True)
+        command.add_argument("--target", choices=targets_for("windows"), required=True)
         command.add_argument("--version", required=True)
         command.add_argument("--jar", type=Path, required=True)
         command.add_argument("--jar-sha256", required=True)

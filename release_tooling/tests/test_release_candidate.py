@@ -47,7 +47,6 @@ def checks():
         "devcontainer",
         "delivery-content",
         "oci-source-sbom",
-        c.PORTABLE_SUITE,
     )
     return {
         "formatVersion": 1,
@@ -73,32 +72,13 @@ def fixture(root):
         p = root / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(name)
-    archive, installer = c.portable_asset_names(IDENTITY["version"])
     assets = root / "assets"
     assets.mkdir()
-    for name in ("gridgrind.jar", archive, installer):
-        (assets / name).write_text(name)
-    c.write_json(
-        root / c.PORTABLE_RECEIPT,
-        {
-            "archive": archive,
-            "installer": installer,
-            "installerSha256": c.sha_file(assets / installer)[7:],
-            "runtime": {},
-            "package": {
-                "schema": "gridgrind-portable-macos-arm64-1",
-                "version": IDENTITY["version"],
-                "archiveBytes": (assets / archive).stat().st_size,
-                "archiveSha256": c.sha_file(assets / archive)[7:],
-                "jarSha256": c.sha_file(assets / "gridgrind.jar")[7:],
-                "manifestSha256": D[7:],
-            },
-        },
-    )
+    (assets / "gridgrind.jar").write_text("retained JAR")
     rows = c.inventory(root)
     value = {
         "formatVersion": 1,
-        "role": "delivery",
+        "role": c.LINUX_STAGE,
         "identity": copy.deepcopy(IDENTITY),
         "inventory": rows,
         "inventorySha256": c.sha_bytes(c.canonical(rows)),
@@ -106,7 +86,7 @@ def fixture(root):
         "oci": {name: {"path": "oci/" + name + ".tar", "root": D, "graphSha256": D} for name in ("runtime", "source")},
         "checks": checks(),
     }
-    c.write_json(root / "candidate.json", value)
+    c.write_json(root / (c.LINUX_STAGE + ".json"), value)
     return value
 
 
@@ -125,16 +105,16 @@ class CandidateContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             value = fixture(root)
-            self.assertEqual(value, c.candidate(root))
+            self.assertEqual(value, c.load_delivery(root))
             (root / "evidence/pass.txt").write_text("changed")
             with self.assertRaisesRegex(c.CandidateError, "Payload"):
-                c.candidate(root)
+                c.load_delivery(root)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             fixture(root)
             (root / "extra").write_text("unlisted")
             with self.assertRaisesRegex(c.CandidateError, "Payload"):
-                c.candidate(root)
+                c.load_delivery(root)
 
     def test_payload_symlink_and_hardlink_are_not_file_aliases(self):
         for kind in ("symlink", "hardlink"):
@@ -146,40 +126,7 @@ class CandidateContractTest(unittest.TestCase):
                 else:
                     os.link(root / "evidence/pass.txt", root / "alias")
                 with self.assertRaises(c.CandidateError):
-                    c.candidate(root)
-
-    def test_resealed_inventory_cannot_substitute_portable_bytes_or_omit_assets(self):
-        for change in ("remove installer", "substitute archive", "substitute retained JAR"):
-            with self.subTest(change=change), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                value = fixture(root)
-                archive, installer = c.portable_asset_names(IDENTITY["version"])
-                if change == "remove installer":
-                    (root / "assets" / installer).unlink()
-                elif change == "substitute archive":
-                    path = root / "assets" / archive
-                    path.write_bytes(b"x" * path.stat().st_size)
-                else:
-                    (root / "assets/gridgrind.jar").write_text("different JAR")
-                rows = c.inventory(root, ("candidate.json",))
-                value.update(inventory=rows, inventorySha256=c.sha_bytes(c.canonical(rows)))
-                (root / "candidate.json").unlink()
-                c.write_json(root / "candidate.json", value)
-                with self.assertRaisesRegex(c.CandidateError, "Portable "):
-                    c.candidate(root)
-
-    def test_linux_stage_is_inspectable_but_cannot_be_a_delivery(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            value = fixture(root)
-            (root / "candidate.json").unlink()
-            value["role"] = c.LINUX_STAGE
-            value["checks"]["suites"].pop()
-            c.write_json(root / (c.LINUX_STAGE + ".json"), value)
-            self.assertEqual(value, c.load_delivery(root, c.LINUX_STAGE))
-            (root / (c.LINUX_STAGE + ".json")).rename(root / "candidate.json")
-            with self.assertRaisesRegex(c.CandidateError, "Wrong candidate role/version"):
-                c.candidate(root)
+                    c.load_delivery(root)
 
     def test_native_stage_copies_only_the_verified_retained_jar(self):
         from release_tooling.release_targets import stage_jar
@@ -188,11 +135,7 @@ class CandidateContractTest(unittest.TestCase):
             base = Path(temp)
             linux = base / "linux"
             linux.mkdir()
-            value = fixture(linux)
-            (linux / "candidate.json").unlink()
-            value["role"] = c.LINUX_STAGE
-            value["checks"]["suites"].pop()
-            c.write_json(linux / (c.LINUX_STAGE + ".json"), value)
+            fixture(linux)
             output = base / "native"
             service = {"id": 42, "digest": D}
             stage_jar(linux, output, service)
@@ -208,29 +151,40 @@ class CandidateContractTest(unittest.TestCase):
                 stage_jar(linux, base / "unverified", service)
             self.assertFalse((base / "unverified").exists())
 
-    def test_portable_seal_binds_evidence_and_extends_linux_payload(self):
+    def test_macos_role_binds_native_evidence_and_exact_assets(self):
         from release_tooling import release_macos as macos
+        from release_tooling.portable_targets import asset_names
 
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             root = base / "delivery"
             root.mkdir()
             stage = fixture(root)
-            (root / "candidate.json").unlink()
-            stage["role"] = c.LINUX_STAGE
-            stage["checks"]["suites"].pop()
-            c.write_json(root / (c.LINUX_STAGE + ".json"), stage)
             products = base / "products"
             products.mkdir()
-            for name in c.portable_asset_names(IDENTITY["version"]):
-                (root / "assets" / name).rename(products / name)
-            (root / c.PORTABLE_RECEIPT).rename(products / "portable-candidate.json")
+            archive, installer = asset_names(IDENTITY["version"], "macos-arm64")
+            (products / archive).write_text("portable archive")
+            (products / installer).write_text("portable installer")
+            receipt = {
+                "archive": archive,
+                "installer": installer,
+                "installerSha256": c.sha_file(products / installer)[7:],
+                "runtime": {},
+                "package": {
+                    "schema": "gridgrind-portable-macos-arm64-1",
+                    "version": IDENTITY["version"],
+                    "archiveBytes": (products / archive).stat().st_size,
+                    "archiveSha256": c.sha_file(products / archive)[7:],
+                    "jarSha256": c.sha_file(root / "assets/gridgrind.jar")[7:],
+                    "manifestSha256": D[7:],
+                },
+            }
+            c.write_json(products / "portable-candidate.json", receipt)
             proof = base / "proof"
             proof.mkdir()
             result = macos_comparison_fixture(IDENTITY["version"])
             for name in ("full-jdk", "installed", "extracted"):
                 c.write_json(proof / (name + ".json"), result)
-            receipt = c.read_json(products / "portable-candidate.json")
             linux_service = {"id": 7, "digest": D}
             retained = {
                 "identity": stage["identity"],
@@ -254,10 +208,6 @@ class CandidateContractTest(unittest.TestCase):
                     "recipe materialize", "--workspace", "recipe directory publication requires native access"
                 ),
             )
-            c.write_json(proof / "identity.json", {"os": "ProductVersion: 26.0", "candidate": receipt})
-            with self.assertRaisesRegex(c.CandidateError, "macOS 15 baseline"):
-                macos.bind(root, stage, products, proof, linux_service, retained)
-            (proof / "identity.json").unlink()
             host = {
                 "system": "macOS",
                 "release": "15.7",
@@ -268,8 +218,6 @@ class CandidateContractTest(unittest.TestCase):
                 "native": True,
             }
             c.write_json(proof / "identity.json", {"os": "ProductVersion: 15.7", "candidate": receipt, "host": host})
-            with self.assertRaisesRegex(ValueError, "Missing exact installer lifecycle evidence"):
-                macos.bind(root, stage, products, proof, linux_service, retained)
             lifecycle = macos.lifecycle
             (proof / "lifecycle").mkdir()
             previous = {
@@ -302,11 +250,6 @@ class CandidateContractTest(unittest.TestCase):
                     "removalMessages": ["GridGrind was removed.", "GridGrind is not installed."],
                 },
             )
-            macos.bind(root, stage, products, proof, linux_service, retained)
-            self.assertEqual("delivery", c.candidate(root)["role"])
-            self.assertEqual(retained, c.read_json(root / "evidence/portable-macos/retained-jar-service.json"))
-            self.assertFalse((root / (c.LINUX_STAGE + ".json")).exists())
-            self.assertIn("install-gridgrind-macos-arm64\n", (root / "assets/SHA256SUMS").read_text())
             output = base / "macos-role"
             macos.retain_native_role(output, products, proof, retained)
             qualification = c.read_json(output / "qualification.json")
@@ -403,20 +346,22 @@ class CandidateContractTest(unittest.TestCase):
 
     def test_ack_binds_exact_pair_jar_status_and_evidence_digest(self):
         pair = c.sha_bytes(b"pair")
+        targets = ("macos-arm64",)
         ack = {
-            "formatVersion": 1,
+            "formatVersion": 2,
             "role": "independent-acceptance",
             "pairSha256": pair,
             "jarSha256": D,
             "status": "PASS",
             "evidenceSha256": D,
+            "nativeSuites": {"macos-arm64": ["A1", "A10", "A2", "A3", "A4", "A5", "A6", "A7", "A9"]},
         }
-        c.independent_acceptance(ack, c.sha_bytes(c.canonical(ack)), pair, D)
+        c.independent_acceptance(ack, c.sha_bytes(c.canonical(ack)), pair, D, targets)
         for key, value in [("pairSha256", Q), ("jarSha256", Q), ("status", "FAIL"), ("evidenceSha256", "not-a-digest")]:
             bad = copy.deepcopy(ack)
             bad[key] = value
             with self.subTest(key=key), self.assertRaises(c.CandidateError):
-                c.independent_acceptance(bad, c.sha_bytes(c.canonical(bad)), pair, D)
+                c.independent_acceptance(bad, c.sha_bytes(c.canonical(bad)), pair, D, targets)
 
 
 class ArtifactZipTest(unittest.TestCase):
@@ -727,8 +672,6 @@ class BeginSourcePreflightTest(unittest.TestCase):
             status = 404
 
         api = mock.Mock()
-        api.legacy.ApiError = MissingTag
-        api.legacy.Publication.return_value.release.return_value = None
 
         def get(path):
             if path == "/branches/main":
@@ -766,10 +709,13 @@ class BeginSourcePreflightTest(unittest.TestCase):
                 with (
                     mock.patch.dict(os.environ, env),
                     mock.patch.object(delivery, "Github", return_value=api),
+                    mock.patch.object(delivery.github_release, "ApiError", MissingTag),
+                    mock.patch.object(delivery.github_release, "Publication") as publication,
                     mock.patch.object(delivery, "git", side_effect=git),
                     mock.patch.object(delivery, "source_projection", return_value=projection),
                     mock.patch.object(delivery, "working_input_hashes") as inputs,
                 ):
+                    publication.return_value.release.return_value = None
                     if exported:
                         delivery.begin("0.78.0", "1" * 40)
                         inputs.assert_called_once_with("1" * 40, projection)
@@ -935,12 +881,13 @@ class PublisherBoundaryTest(unittest.TestCase):
             jar = c.sha_bytes(b"jar")
             pair = c.sha_bytes(b"pair")
             ack = {
-                "formatVersion": 1,
+                "formatVersion": 2,
                 "role": "independent-acceptance",
                 "pairSha256": pair,
                 "jarSha256": jar,
                 "status": "FAIL",
                 "evidenceSha256": D,
+                "nativeSuites": {},
             }
             api = mock.Mock()
             api.get.return_value = {"protected": True, "commit": {"sha": "1" * 40}}
@@ -949,8 +896,8 @@ class PublisherBoundaryTest(unittest.TestCase):
                 source="1" * 40,
                 run_id=3,
                 attempt=4,
-                delivery_id=7,
-                delivery_digest=D,
+                candidate_id=7,
+                candidate_digest=D,
                 qa_id=8,
                 qa_digest=Q,
                 download=root,
@@ -967,12 +914,16 @@ class PublisherBoundaryTest(unittest.TestCase):
                 "RELEASE_WORKFLOW_COMMIT": "1" * 40,
                 "INDEPENDENT_ACCEPTANCE": json.dumps(ack),
             }
-            record = {"pair": {"candidateSha256": D, "receiptSha256": Q}, "pairSha256": pair}
+            record = {
+                "pair": {"candidateSha256": D, "receiptSha256": Q},
+                "pairSha256": pair,
+                "targets": ("macos-arm64", "linux-x64", "linux-arm64"),
+            }
             with (
                 mock.patch.dict(os.environ, env),
                 mock.patch.object(pub, "Github", return_value=api),
                 mock.patch.object(pub, "expected_identity", return_value=IDENTITY),
-                mock.patch.object(pub, "download_pair", return_value=(record, {})),
+                mock.patch.object(pub, "download_prepared", return_value=(record, {})),
             ):
                 with self.assertRaises(c.CandidateError):
                     pub.publish(args)
@@ -987,7 +938,7 @@ class PublisherBoundaryTest(unittest.TestCase):
             try:
                 os.chdir(temp)
                 roots = {r: {"graph": {"root": {"digest": D}}} for r in ("runtime", "source")}
-                state = pub.PublicationProgress(Q, IDENTITY, D, roots)
+                state = pub.PublicationProgress(Q, IDENTITY, D, roots, ("macos-arm64", "linux-x64", "linux-arm64"))
                 state.start("release-expose")
                 state.complete()
                 state.start("source-index-copy")

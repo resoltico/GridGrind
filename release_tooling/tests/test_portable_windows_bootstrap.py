@@ -119,6 +119,15 @@ class PortableWindowsBootstrapTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate release checksum"):
             bootstrap.render(self.version, self.assets, trusted)
 
+    def test_supplied_release_subset_only_renders_verified_targets(self):
+        absent_archive, absent_helper = asset_names(self.version, "windows-arm64")
+        for missing in (absent_archive, absent_helper):
+            (self.assets / missing).unlink()
+        script = bootstrap.render(self.version, self.assets, self.inventory(), targets=("windows-x64",))
+        self.assertIn("'windows-x64' = @{", script)
+        self.assertNotIn("'windows-arm64' = @{", script)
+        self.assertIn("has no Windows package for", script)
+
     def test_needs_both_architectures(self):
         _, helper = asset_names(self.version, "windows-x64")
         (self.assets / helper).unlink()

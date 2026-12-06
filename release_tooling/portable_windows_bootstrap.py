@@ -9,12 +9,11 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from release_tooling.portable_archive import MAX_BYTES, ROOT, SHA, VERSION, freeze_input, require
-from release_tooling.portable_targets import asset_names
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for, validate_target_selection
 
 MAX_HELPER = 16 * 1024**2
 MAX_CHECKSUMS = 16 * 1024
 TEMPLATE = ROOT / "release/portable-windows/bootstrap/install.ps1"
-MACHINES = {"windows-x64": 0x8664, "windows-arm64": 0xAA64}
 CHECKSUM_LINE = re.compile(r"([a-f0-9]{64})  ([A-Za-z0-9_.+\-]+)")
 
 
@@ -46,9 +45,10 @@ def executable_machine(path):
         return int.from_bytes(header[4:6], "little")
 
 
-def verified_assets(version, assets, work, checksums):
+def verified_assets(version, assets, work, checksums, targets):
     result = {}
-    for target, machine in MACHINES.items():
+    for target in targets:
+        machine = TARGETS[target].pe_machine
         archive, helper = asset_names(version, target)
         require(archive in checksums and helper in checksums, f"Missing release assets for {target}")
         result[target] = {}
@@ -65,14 +65,17 @@ def verified_assets(version, assets, work, checksums):
     return result
 
 
-def render(version, assets, inventory_digest, *, paste=False, uninstall=False, rehearsal_url=None):
+def render(version, assets, inventory_digest, *, paste=False, uninstall=False, rehearsal_url=None, targets=None):
     require(SHA.fullmatch(inventory_digest), "Expected the trusted lowercase SHA-256 of SHA256SUMS")
     validate_version(version)
+    selected = _windows_targets(targets)
     with tempfile.TemporaryDirectory(prefix="gridgrind-windows-bootstrap-") as scratch:
         work = Path(scratch)
         checksums = checksum_inventory(assets / "SHA256SUMS", work, inventory_digest)
-        verified = verified_assets(version, assets, work, checksums)
-    return format_bootstrap(version, verified, paste=paste, uninstall=uninstall, rehearsal_url=rehearsal_url)
+        verified = verified_assets(version, assets, work, checksums, selected)
+    return format_bootstrap(
+        version, verified, paste=paste, uninstall=uninstall, rehearsal_url=rehearsal_url, targets=selected
+    )
 
 
 def validate_version(version):
@@ -91,15 +94,21 @@ def rehearsal_base(value):
     return value.rstrip("/")
 
 
-def format_bootstrap(version, verified, *, paste=False, uninstall=False, rehearsal_url=None):
+def _windows_targets(targets):
+    family = targets_for("windows")
+    return family if targets is None else validate_target_selection(targets, family)
+
+
+def format_bootstrap(version, verified, *, paste=False, uninstall=False, rehearsal_url=None, targets=None):
     validate_version(version)
     require(paste or not uninstall, "Specify uninstall mode only for the pasted block")
-    require(set(verified) == set(MACHINES), "Incomplete Windows target inventory")
+    selected = _windows_targets(targets)
+    require(selected and set(verified) == set(selected), "Incomplete Windows target inventory")
     base = "https://github.com/resoltico/GridGrind/releases/download/" + quote("v" + version, safe="")
     if rehearsal_url is not None:
         base = rehearsal_base(rehearsal_url)
     lines = ["$releasePins = @{"]
-    for target in MACHINES:
+    for target in selected:
         records = verified[target]
         archive, helper = asset_names(version, target)
         require(set(records) == {"Helper", "Archive"}, f"Incomplete Windows asset inventory for {target}")

@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -19,14 +20,15 @@ from unittest.mock import patch
 from test_release_evidence import PASSING_MUTATIONS, PASSING_SUITE
 
 from release_tooling import portable_linux_lifecycle_evidence as linux_lifecycle
+from release_tooling import portable_windows
 from release_tooling import release_oci as oci
 from release_tooling import release_targets as join
 from release_tooling.portable_archive import make_archive
 from release_tooling.portable_pair import verify_pair
-from release_tooling.portable_targets import TARGETS, asset_names, target_job, target_role
+from release_tooling.portable_targets import TARGETS, asset_names, target_job, target_role, targets_for
 from release_tooling.prepare_linux_target import release_input
+from release_tooling.release_artifacts import download_prepared
 from release_tooling.release_candidate import (
-    REQUIRED_JOBS,
     CandidateError,
     Github,
     canonical,
@@ -635,11 +637,12 @@ class JoinTest(unittest.TestCase):
         output.mkdir()
         report = join.inspect_posix_roles(self.api, IDENTITY, output, self.work)
         self.assertEqual(report["role"], "native-posix-preflight")
-        self.assertEqual(set(report["targets"]), set(join.SYSTEMS))
+        self.assertEqual(set(report["targets"]), set(targets_for("darwin", "linux")))
         self.assertEqual(report["jarSha256"], JAR_SHA)
-        self.assertEqual(self.pair_calls, list(join.SYSTEMS))
+        self.assertEqual(self.pair_calls, list(targets_for("darwin", "linux")))
         self.assertEqual(
-            self.api.downloaded, [8, *(self.references[target_role(target)]["id"] for target in join.SYSTEMS)]
+            self.api.downloaded,
+            [8, *(self.references[target_role(target)]["id"] for target in targets_for("darwin", "linux"))],
         )
         self.assertNotIn(self.references[join.LINUX_STAGE]["id"], self.api.downloaded)
 
@@ -715,98 +718,183 @@ class JoinTest(unittest.TestCase):
         with self.assertRaisesRegex(CandidateError, "Unexpected or missing target payload"):
             self.verify()
 
-    def test_windows_with_passing_receipt_still_requires_package_verifier(self):
+    def test_passing_windows_receipt_cannot_bypass_package_verifier(self):
         def verify_until_windows(*args):
             if args[0].startswith("windows-"):
                 return verify_pair(*args)
             return self.verify_fixture_pair(*args)
 
         self.verifier.side_effect = verify_until_windows
-        with self.assertRaisesRegex(ValueError, "Windows package verification is gated"):
-            self.verify()
+        verify_transport = portable_windows.verify_transport
+        run = subprocess.run
+
+        def captured_transport(*args):
+            def capture(*command, **kwargs):
+                return run(*command, stderr=subprocess.PIPE, **kwargs)
+
+            with patch.object(subprocess, "run", capture):
+                return verify_transport(*args)
+
+        with patch.object(portable_windows, "verify_transport", captured_transport):
+            with self.assertRaises(subprocess.CalledProcessError) as refused:
+                self.verify()
+        self.assertIn("verify", refused.exception.cmd)
+        self.assertIn(b"unsupported ZIP central directory envelope", refused.exception.stderr)
 
     def candidate_fixture(self):
         folder = self.work / "release"
         with tempfile.TemporaryDirectory(dir=self.work) as scratch:
             join.assemble_candidate(self.api, IDENTITY, self.references, Path(scratch), self.work, folder)
-        self.add_role(join.FIVE_TARGET_ROLE, folder, 81)
+        self.add_role(join.PREPARED_ROLE, folder, 81)
         return folder
 
+    def rebind_candidate_inventory(self, folder):
+        candidate = folder / "candidate.json"
+        record = json.loads(candidate.read_bytes())
+        payload = inventory(folder, ("candidate.json",))
+        self.write(candidate, {**record, "inventory": payload, "inventorySha256": sha_bytes(canonical(payload))})
+        self.add_role(join.PREPARED_ROLE, folder, 81)
+
     def verify_candidate(self):
-        refs = {role: row for role, row in self.references.items() if role != join.FIVE_TARGET_ROLE}
+        refs = {role: row for role, row in self.references.items() if role != join.PREPARED_ROLE}
         with tempfile.TemporaryDirectory(dir=self.work) as scratch:
             return join.verify_candidate(
-                self.api, IDENTITY, refs, self.references[join.FIVE_TARGET_ROLE], Path(scratch), self.work
+                self.api, IDENTITY, refs, self.references[join.PREPARED_ROLE], Path(scratch), self.work
             )
 
-    def seal_service(self):
-        seal = {**IDENTITY, "runId": 4, "runAttempt": 2}
-        self.api.run.update(status="completed", conclusion="success")
-        producer_names = {row["name"] for row in self.api.jobs}
-        for name in REQUIRED_JOBS - producer_names:
-            self.api.jobs.append({**self.api.jobs[0], "name": name})
-        seal_job = {**self.api.jobs[0], "name": join.SEAL_JOB, "run_id": 4, "run_attempt": 2}
-        get = self.api.get
-
-        def dispatch(endpoint):
-            if endpoint == "/actions/runs/4":
-                return {**self.api.run, "run_attempt": 2, "status": "in_progress"}
-            if endpoint == "/actions/runs/4/attempts/2/jobs?per_page=100&page=1":
-                return {"jobs": [seal_job]}
-            return get(endpoint)
-
-        self.enterContext(patch.object(self.api, "get", dispatch))
-
-        def fake_vendors(destination):
+    def test_prepare_seals_only_the_currently_ungated_roles_and_rechecks_the_exact_artifact(self):
+        def fetch_fixtures(destination, targets):
+            self.assertEqual(list(targets), ["macos-arm64", "linux-x64", "linux-arm64"])
             self.vendor_dir = destination
 
-        self.enterContext(patch.object(join, "fetch_posix_vendors", side_effect=fake_vendors))
-        return seal, seal_job
+        output = self.work / "prepared"
+        with (
+            tempfile.TemporaryDirectory(dir=self.work) as assembly,
+            tempfile.TemporaryDirectory(dir=self.work) as verification,
+            patch.object(join, "fetch_vendors", side_effect=fetch_fixtures),
+        ):
+            record = join.assemble_prepared(self.api, IDENTITY, Path(assembly), output)
+            self.assertEqual(list(record["qualification"]["targets"]), ["macos-arm64", "linux-x64", "linux-arm64"])
+            self.assertFalse(any(path.name.endswith(".exe") for path in (output / "assets").iterdir()))
+            self.assertTrue((output / "assets/install.sh").is_file())
+            self.assertFalse((output / "assets/install.ps1").exists())
+            self.assertNotIn(self.references[target_role("windows-arm64")]["id"], self.api.downloaded)
+            self.add_role(join.PREPARED_ROLE, output, 81)
+            self.api.jobs.append({**self.api.jobs[0], "name": join.ASSEMBLE_JOB})
+            receipt = join.check_prepared(self.api, IDENTITY, self.references[join.PREPARED_ROLE], Path(verification))
+        self.assertEqual(receipt["candidate"], self.references[join.PREPARED_ROLE])
+        self.assertEqual(receipt["candidateSha256"], sha_file(output / "candidate.json"))
+        self.assertEqual(receipt["inventorySha256"], record["inventorySha256"])
 
-    def test_seal_refuses_another_source_and_a_missing_windows_producer_before_downloading(self):
-        seal, _ = self.seal_service()
-        output = self.work / "sealed"
-        wrong_commit = {**seal, "sourceCommit": "5" * 40, "workflowCommit": "5" * 40}
-        with self.assertRaisesRegex(CandidateError, "separate protected-main dispatch"):
-            join.assemble_seal(self.api, IDENTITY, wrong_commit, self.work, output)
-        with self.assertRaisesRegex(CandidateError, "separate protected-main dispatch"):
-            join.assemble_seal(self.api, IDENTITY, IDENTITY, self.work, output)
-        name = target_job("windows-x64")
-        self.api.jobs = [job for job in self.api.jobs if job["name"] != name]
-        with self.assertRaisesRegex(CandidateError, f"Required job is missing or ambiguous: {name}"):
-            join.assemble_seal(self.api, IDENTITY, seal, self.work, output)
+    def complete_preparation_run(self):
+        names = {row["name"] for row in self.api.jobs}
+        completion = {"Assemble prepared delivery", "Independently verify prepared delivery"}
+        self.api.jobs.extend({**self.api.jobs[0], "name": name} for name in completion - names)
+        self.api.run.update(status="completed", conclusion="success")
+
+    def test_successful_three_target_preparation_binds_exact_sealed_candidate_and_qa(self):
+        def fetch_fixtures(destination, _targets):
+            self.vendor_dir = destination
+
+        candidate = self.work / "prepared"
+        staging = self.work / "assembly"
+        verification = self.work / "verification"
+        staging.mkdir()
+        verification.mkdir()
+        with patch.object(join, "fetch_vendors", side_effect=fetch_fixtures):
+            join.assemble_prepared(self.api, IDENTITY, staging, candidate)
+            self.add_role(join.PREPARED_ROLE, candidate, 81)
+            self.api.jobs.append({**self.api.jobs[0], "name": join.ASSEMBLE_JOB})
+            receipt = join.check_prepared(self.api, IDENTITY, self.references[join.PREPARED_ROLE], verification)
+        qa = self.work / "qa-artifact"
+        qa.mkdir()
+        self.write(qa / "artifact-qa.json", receipt)
+        self.add_role(join.PREPARED_QA_ROLE, qa, 82)
+        self.complete_preparation_run()
+
+        def download(output):
+            return download_prepared(
+                self.api,
+                IDENTITY,
+                81,
+                self.references[join.PREPARED_ROLE]["digest"],
+                82,
+                self.references[join.PREPARED_QA_ROLE]["digest"],
+                output,
+            )
+
+        reviewed, manifest = download(self.work / "publisher")
+        self.assertEqual(reviewed["targets"], ("macos-arm64", "linux-x64", "linux-arm64"))
+        self.assertEqual(manifest["identity"], IDENTITY)
+        self.assertEqual(reviewed["pair"]["candidateSha256"], sha_file(candidate / "candidate.json"))
+        self.assertEqual(reviewed["pair"]["receiptSha256"], sha_file(qa / "artifact-qa.json"))
+
+        self.write(qa / "artifact-qa.json", {**receipt, "candidateSha256": "sha256:" + "a" * 64})
+        self.add_role(join.PREPARED_QA_ROLE, qa, 82)
+        with self.assertRaisesRegex(CandidateError, "Independent QA binds different prepared bytes"):
+            download(self.work / "wrong-qa")
+        self.assertFalse((self.work / "wrong-qa/prepared-review.json").exists())
+
+        manifest = candidate / (join.LINUX_STAGE + ".json")
+        manifest.write_bytes(manifest.read_bytes() + bytes([10]))
+        self.rebind_candidate_inventory(candidate)
+        updated = json.loads((candidate / "candidate.json").read_bytes())
+        self.write(
+            qa / "artifact-qa.json",
+            {
+                **receipt,
+                "candidate": self.references[join.PREPARED_ROLE],
+                "candidateSha256": sha_file(candidate / "candidate.json"),
+                "inventorySha256": updated["inventorySha256"],
+            },
+        )
+        self.add_role(join.PREPARED_QA_ROLE, qa, 82)
+        with self.assertRaisesRegex(CandidateError, "Linux stage manifest changed"):
+            download(self.work / "wrong-manifest")
+        self.assertFalse((self.work / "wrong-manifest/prepared-review.json").exists())
+
+    def test_synthetic_five_target_candidate_is_rejected_by_publication_gate(self):
+        self.candidate_fixture()
+        self.complete_preparation_run()
+        self.api.downloaded.clear()
+        with self.assertRaisesRegex(ValueError, "release targets"):
+            download_prepared(
+                self.api,
+                IDENTITY,
+                81,
+                self.references[join.PREPARED_ROLE]["digest"],
+                82,
+                "sha256:" + "a" * 64,
+                self.work / "gated",
+            )
+        self.assertEqual(self.api.downloaded, [81])
+
+    def test_prepare_refuses_moved_main_before_artifact_reads(self):
+        self.api.branch["commit"]["sha"] = "9" * 40
+        output = self.work / "unexpected-assembly"
+        with patch.object(join, "fetch_vendors") as fetch, self.assertRaisesRegex(CandidateError, "Protected main"):
+            join.assemble_prepared(self.api, IDENTITY, self.work, output)
+        fetch.assert_not_called()
         self.assertEqual(self.api.downloaded, [])
         self.assertFalse(output.exists())
-        join.fetch_posix_vendors.assert_not_called()
 
-    def test_independent_seal_binds_producer_and_seal_attempt_to_actual_role_downloads(self):
-        folder = self.candidate_fixture()
-        seal, job = self.seal_service()
-        self.api.downloaded.clear()
-        self.api.names[81] = role_name(join.FIVE_TARGET_ROLE, seal)
-        artifact = self.api.artifact
-
-        def seal_artifact(ident):
-            record = artifact(ident)
-            return {**record, "workflow_run": {**record["workflow_run"], "id": 4}} if ident == 81 else record
-
-        self.enterContext(patch.object(self.api, "artifact", seal_artifact))
-        candidate = self.references[join.FIVE_TARGET_ROLE]
-        with tempfile.TemporaryDirectory(dir=self.work) as scratch:
-            result = join.check_seal(self.api, IDENTITY, seal, candidate, Path(scratch))
-        self.assertEqual(result["seal"], seal)
-        self.assertEqual(result["producer"], IDENTITY)
-        self.assertEqual(result["candidate"], candidate)
-        self.assertEqual(result["candidateSha256"], sha_file(folder / "candidate.json"))
-        self.assertEqual(
-            set(self.api.downloaded), {81, *(self.references[role]["id"] for role in join.FIVE_TARGET_ROLES)}
-        )
-        job["run_attempt"] -= 1
-        self.api.downloaded.clear()
-        with tempfile.TemporaryDirectory(dir=self.work) as scratch:
-            with self.assertRaisesRegex(CandidateError, "another run, attempt or source"):
-                join.check_seal(self.api, IDENTITY, seal, candidate, Path(scratch))
-        self.assertEqual(self.api.downloaded, [])
+    def test_publication_requires_full_independent_native_acceptance_for_each_selected_target(self):
+        targets = ("macos-arm64", "linux-x64", "linux-arm64")
+        proof_sha = "sha256:" + "f" * 64
+        result = {
+            "formatVersion": 2,
+            "role": "independent-acceptance",
+            "pairSha256": proof_sha,
+            "jarSha256": JAR_SHA,
+            "status": "PASS",
+            "evidenceSha256": proof_sha,
+            "nativeSuites": {target: ["A1", "A10", "A2", "A3", "A4", "A5", "A6", "A7", "A9"] for target in targets},
+        }
+        check = join.independent_acceptance
+        check(result, sha_bytes(canonical(result)), proof_sha, JAR_SHA, targets)
+        result["nativeSuites"]["linux-arm64"].remove("A9")
+        with self.assertRaisesRegex(CandidateError, "native acceptance"):
+            check(result, sha_bytes(canonical(result)), proof_sha, JAR_SHA, targets)
 
     def test_candidate_requires_complete_targets_and_their_exact_assets(self):
         folder = self.candidate_fixture()
@@ -821,12 +909,12 @@ class JoinTest(unittest.TestCase):
                 path = folder / "assets" / name
                 before = path.read_bytes()
                 path.write_bytes(bytes([before[0] ^ 1]) + before[1:])
-                self.add_role(join.FIVE_TARGET_ROLE, folder, 81)
+                self.rebind_candidate_inventory(folder)
                 with self.assertRaisesRegex(CandidateError, "Joined candidate bytes differ"):
                     self.verify_candidate()
                 path.write_bytes(before)
         (folder / "assets/install.sh").write_text("#!/bin/sh\nexit 0\n")
-        self.add_role(join.FIVE_TARGET_ROLE, folder, 81)
+        self.rebind_candidate_inventory(folder)
         with self.assertRaisesRegex(CandidateError, "Joined candidate bytes differ: assets/install.sh"):
             self.verify_candidate()
 
@@ -886,24 +974,24 @@ class JoinTest(unittest.TestCase):
                 )
         self.verify_candidate()
         bootstrap.write_text(rendered + "\n# different bytes\n")
-        self.add_role(join.FIVE_TARGET_ROLE, candidate, 81)
+        self.rebind_candidate_inventory(candidate)
         with self.assertRaisesRegex(CandidateError, "Joined candidate bytes differ: assets/install.ps1"):
             self.verify_candidate()
 
     def test_candidate_rejects_old_seal_and_wrong_service_role(self):
         folder = self.candidate_fixture()
-        self.api.names[81] = role_name(join.FIVE_TARGET_ROLE, {**IDENTITY, "runAttempt": 3})
+        self.api.names[81] = role_name(join.PREPARED_ROLE, {**IDENTITY, "runAttempt": 3})
         with self.assertRaisesRegex(CandidateError, "Wrong role, attempt"):
             self.verify_candidate()
-        self.api.names[81] = role_name(join.FIVE_TARGET_ROLE, IDENTITY)
+        self.api.names[81] = role_name(join.PREPARED_ROLE, IDENTITY)
         artifact = self.api.artifact
         self.api.artifact = lambda ident: {**artifact(ident), "id": 82} if ident == 81 else artifact(ident)
         with self.assertRaisesRegex(CandidateError, "another identifier"):
             self.verify_candidate()
         self.api.artifact = artifact
         self.write(folder / "candidate.json", {"formatVersion": 1, "role": "delivery", "identity": IDENTITY})
-        self.add_role(join.FIVE_TARGET_ROLE, folder, 81)
-        with self.assertRaisesRegex(CandidateError, "distinct five-target candidate role"):
+        self.add_role(join.PREPARED_ROLE, folder, 81)
+        with self.assertRaisesRegex(CandidateError, "Unsupported prepared delivery format"):
             self.verify_candidate()
 
     def test_candidate_cannot_substitute_or_drop_platform_neutral_files(self):
@@ -913,12 +1001,12 @@ class JoinTest(unittest.TestCase):
                 path = candidate / name
                 before = path.read_bytes()
                 path.write_bytes(bytes([before[0] ^ 1]) + before[1:])
-                self.add_role(join.FIVE_TARGET_ROLE, candidate, 81)
+                self.rebind_candidate_inventory(candidate)
                 with self.assertRaisesRegex(CandidateError, "Joined candidate bytes differ"):
                     self.verify_candidate()
                 path.write_bytes(before)
         (candidate / "oci/source.oci.tar").unlink()
-        self.add_role(join.FIVE_TARGET_ROLE, candidate, 81)
+        self.rebind_candidate_inventory(candidate)
         with self.assertRaisesRegex(CandidateError, "Missing or unexpected files in the joined Linux delivery"):
             self.verify_candidate()
 

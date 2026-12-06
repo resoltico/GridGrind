@@ -6,10 +6,9 @@ import subprocess
 from pathlib import Path
 
 from release_tooling.portable_archive import MAX_BYTES, ROOT, VERSION
-from release_tooling.portable_linux import TARGETS as LINUX_PACKAGES
 from release_tooling.portable_linux import verify_elf
-from release_tooling.portable_targets import TARGETS, asset_names
-from release_tooling.qualify_linux_workbooks import PLATFORMS, docker, text
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for
+from release_tooling.qualify_linux_workbooks import docker, text
 from release_tooling.release_candidate import (
     digest,
     exact,
@@ -69,9 +68,10 @@ def run(args):
     archive_record = checked_asset(archive, args.archive_sha256)
     helper_record = checked_asset(helper, args.installer_sha256)
 
-    platform, machine = PLATFORMS[args.target]
-    machine_name = TARGETS[args.target].machine
-    verify_elf(helper, LINUX_PACKAGES[args.target][3])
+    cell = TARGETS[args.target]
+    platform, machine = f"linux/{cell.goarch}", cell.uname_machine
+    machine_name = cell.machine
+    verify_elf(helper, cell.elf_machine)
     require(
         text("info", "--format", "{{.Architecture}}") == machine,
         "This rehearsal requires a matching native Docker host",
@@ -190,7 +190,7 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", choices=PLATFORMS, required=True)
+    parser.add_argument("--target", choices=targets_for("linux"), required=True)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--stage", type=Path, help="Downloaded retained JAR role directory")
     source.add_argument("--jar", type=Path, help="Measured checkout JAR. Does not provide a release identity.")

@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from release_tooling import github_release
 from release_tooling import publish_prepared as publisher
 from release_tooling import release_candidate as candidate
 from release_tooling.release_confirmation import (
@@ -129,8 +130,7 @@ class ConfirmationTest(unittest.TestCase):
                 with self.subTest(kind=kind, fault=fault), http_fixture(kind, fault) as (state, base):
                     api = candidate.Github("synthetic/repo", "synthetic-token")
                     api.api.base = base
-                    legacy = api.legacy
-                    asset = legacy.Asset(
+                    asset = github_release.Asset(
                         Path("/synthetic.bin"), "synthetic.bin", 1, "sha256:" + hashlib.sha256(b"x").hexdigest()
                     )
 
@@ -138,7 +138,7 @@ class ConfirmationTest(unittest.TestCase):
                         state["assets"] = [{"name": asset.name, "size": 1, "digest": asset.digest, "state": "uploaded"}]
 
                     records = []
-                    pub = legacy.Publication(
+                    pub = github_release.Publication(
                         api.api, "synthetic/repo", "1.2.3", COMMIT, "Synthetic notes.", (asset,), upload, records.append
                     )
                     if kind == "tag":
@@ -160,7 +160,7 @@ class ConfirmationTest(unittest.TestCase):
                 api = candidate.Github("synthetic/repo", "synthetic-token")
                 api.api.base = base
                 uploader = mock.Mock()
-                pub = api.legacy.Publication(
+                pub = github_release.Publication(
                     api.api, "synthetic/repo", "1.2.3", COMMIT, "Synthetic notes.", (), uploader
                 )
                 with self.assertRaises(ReleaseFailure):
@@ -272,9 +272,8 @@ class ConfirmationTest(unittest.TestCase):
                 self.assertEqual("confirmed" if succeeds else "refused", records[0]["observations"][1]["result"])
 
     def test_http_status_request_id_and_unknown_failure_diagnostics_are_distinct(self):
-        legacy = candidate.release_publication
         for status in (403, 422, 503):
-            error = legacy.ApiError(status, "POST", "REQ:123")
+            error = github_release.ApiError(status, "POST", "REQ:123")
             details = diagnostic(error)
             self.assertEqual(status, details["httpStatus"])
             self.assertEqual("REQ:123", details["requestId"])

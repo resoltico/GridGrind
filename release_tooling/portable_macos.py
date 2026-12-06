@@ -20,7 +20,6 @@ from release_tooling import prepare_container_sources as vendor_sources
 from release_tooling.installer_build import compile_installer, launcher_bytes
 from release_tooling.portable_archive import (
     MAX_BYTES,
-    PINS_FILE,
     SHA,
     VERSION,
     check_file,
@@ -33,21 +32,24 @@ from release_tooling.portable_archive import (
     require,
     retained_legal,
 )
+from release_tooling.portable_targets import TARGETS, asset_names, installer_name
 
 SCHEMA = "gridgrind-portable-macos-arm64-1"
-INSTALLER = "install-gridgrind-macos-arm64"
+TARGET = "macos-arm64"
+INSTALLER = installer_name(TARGET)
 RECEIPT = "portable-candidate.json"
 
 
 def vendor_inputs(directory, destination):
-    pins = vendor_sources.runtime_pins(PINS_FILE)
+    cell = TARGETS[TARGET]
+    pins = vendor_sources.runtime_pins(cell.runtime_pins)
     version = pins["TEMURIN_VERSION"]
-    filename = f"OpenJDK27U-jre_aarch64_mac_hotspot_{version.replace('+', '_')}.tar.gz"
+    filename = f"OpenJDK27U-jre_{cell.vendor_arch}_mac_hotspot_{version.replace('+', '_')}.tar.gz"
     url = (
         "https://github.com/adoptium/temurin27-binaries/releases/download/"
         f"{quote('jdk-' + version, safe='')}/{filename}"
     )
-    prefix = "TEMURIN_MAC_ARM64_"
+    prefix = cell.runtime_pin_prefix
     inputs = destination / "vendor-inputs"
     inputs.mkdir()
     size = int(pins[prefix + "BYTES"])
@@ -65,7 +67,9 @@ def vendor_inputs(directory, destination):
     require(checksum == [pins[prefix + "SHA256"].encode(), filename.encode()], "Vendor checksum disagrees")
     metadata = json.loads((inputs / (filename + ".json")).read_bytes())
     require(
-        metadata.get("os") == "mac" and metadata.get("arch") == "aarch64" and metadata.get("binary_type") == "jre",
+        metadata.get("os") == "mac"
+        and metadata.get("arch") == cell.vendor_arch
+        and metadata.get("binary_type") == "jre",
         "Vendor metadata has the wrong platform or image type",
     )
     vendor_sources.verify_vendor_build_metadata(metadata, pins, pins[prefix + "SHA256"])
@@ -77,7 +81,7 @@ def vendor_inputs(directory, destination):
         "IMPLEMENTOR_VERSION": "Temurin-" + version,
         "JAVA_RUNTIME_VERSION": version,
         "OS_NAME": "Darwin",
-        "OS_ARCH": "aarch64",
+        "OS_ARCH": cell.java_arch,
         "IMAGE_TYPE": "JRE",
         "BUILD_SOURCE": "git:" + pins["TEMURIN_BUILD_COMMIT"],
     }
@@ -158,7 +162,7 @@ def verify_image(archive, destination, root, manifest):
 
 def installer_and_receipt(archive, image, version, jar_sha, runtime, output):
     facts = package_facts(archive, image, version, jar_sha)
-    compile_installer("macos-arm64", facts, output)
+    compile_installer(TARGET, facts, output)
     return {
         "package": facts,
         "archive": archive.name,
@@ -171,7 +175,7 @@ def installer_and_receipt(archive, image, version, jar_sha, runtime, output):
 def require_native_host():
     require(
         platform.system() == "Darwin"
-        and platform.machine() == "arm64"
+        and platform.machine() == TARGETS[TARGET].uname_machine
         and subprocess.check_output(["/usr/sbin/sysctl", "-n", "sysctl.proc_translated"]).strip() == b"0",
         "Portable candidates require native Apple Silicon macOS",
     )
@@ -193,7 +197,7 @@ def candidate(args):
         require(receipt_path.stat().st_size <= 16 * 1024, "Invalid candidate receipt size")
         confirmed = json.loads(receipt_path.read_bytes())
         require(
-            confirmed["archive"] == f"gridgrind-{args.version}-macos-arm64.tar.gz"
+            confirmed["archive"] == asset_names(args.version, TARGET)[0]
             and confirmed["installer"] == INSTALLER
             and confirmed["package"]["jarSha256"] == args.jar_sha256,
             "Candidate receipt differs from the requested version and retained JAR",
@@ -207,7 +211,7 @@ def candidate(args):
     else:
         require(args.receipt_sha256 is None, "A candidate has no receipt until it has been built")
     root = "gridgrind-" + args.version
-    archive_name = root + "-macos-arm64.tar.gz"
+    archive_name, _ = asset_names(args.version, TARGET)
     if args.action == "build":
         require(not os.path.lexists(args.output), "Choose a new candidate output directory")
     args.output = args.output.resolve()

@@ -26,7 +26,7 @@ CORRESPONDING_INPUTS = RUNTIME_INPUTS + (
     "release_tooling/stage_container.py",
     "release_tooling/prepare_container_sources.py",
     "release_tooling/release_candidate.py",
-    "release_tooling/release_publication.py",
+    "release_tooling/github_release.py",
     "release_tooling/release_confirmation.py",
     "pyproject.toml",
 )

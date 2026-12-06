@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from release_tooling import github_release
 from release_tooling.release_candidate import (
     LINUX_STAGE,
     CandidateError,
@@ -122,16 +123,15 @@ def begin(version, source):
         }
     )
     api.validate_run(value, False)
-    legacy = api.legacy
     try:
         api.get("/git/ref/tags/v" + version)
-    except legacy.ApiError as error:
+    except github_release.ApiError as error:
         require(error.status == 404, "Tag preflight failed")
     else:
         raise CandidateError(
             "Preparation requires an untagged version; inspect/resume an existing reviewed publication"
         )
-    publication = legacy.Publication(api.api, repo, version, source, "", ())
+    publication = github_release.Publication(api.api, repo, version, source, "", ())
     require(
         publication.release() is None, "Existing release/draft must be inspected instead of preparing another candidate"
     )
@@ -1024,7 +1024,6 @@ def seal():
             "suites": suites,
             "negativeControls": ["evidence/control-tests.log", "evidence/oci-negative-controls.json"],
         },
-        role=LINUX_STAGE,
     )
     verify_retained_execution(DELIVERY, checks)
     require(
@@ -1057,7 +1056,7 @@ def seal():
             "checks": checks,
         },
     )
-    load_delivery(DELIVERY, LINUX_STAGE)
+    load_delivery(DELIVERY)
 
 
 ACTIVE_PHASE = None

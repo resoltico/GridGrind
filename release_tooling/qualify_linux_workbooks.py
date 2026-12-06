@@ -17,7 +17,7 @@ from release_tooling.native_acceptance import (
     verify_linux_jvm_denials,
 )
 from release_tooling.portable_archive import ROOT, VERSION
-from release_tooling.portable_targets import TARGETS, asset_names
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for
 from release_tooling.portable_workbook_evidence import (
     COMPARISON,
     COMPARISON_VERSION,
@@ -44,8 +44,6 @@ from release_tooling.portable_workbook_evidence import (
 )
 from release_tooling.release_candidate import COMMIT, digest, identity, read_json, require, sha_file, write_json
 from release_tooling.release_targets import RECEIPT, reference, verify_asset, verify_host
-
-PLATFORMS = {"linux-arm64": ("linux/arm64", "aarch64"), "linux-x64": ("linux/amd64", "x86_64")}
 
 
 def docker(*args, check=True):
@@ -151,8 +149,9 @@ def run(args):
     jar_sha = digest(args.jar_sha256)
     require(sha_file(args.jar) == jar_sha, "Reference JAR differs from the trusted retained bytes")
     archive, helper = asset_names(version, target)
-    platform, machine = PLATFORMS[target]
-    machine_name = TARGETS[target].machine
+    cell = TARGETS[target]
+    platform, machine = f"linux/{cell.goarch}", cell.uname_machine
+    machine_name = cell.machine
     require(
         text("info", "--format", "{{.Architecture}}") == machine, "This runner requires a matching native Docker host"
     )
@@ -442,7 +441,7 @@ def main():
     parser.add_argument("--installer-sha256")
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--jar-sha256", required=True)
-    parser.add_argument("--target", required=True, choices=PLATFORMS)
+    parser.add_argument("--target", required=True, choices=targets_for("linux"))
     parser.add_argument(
         "--image", required=True, help="Local Ubuntu 26.04 fixture image with fonts and the test compiler"
     )

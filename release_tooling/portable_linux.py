@@ -16,7 +16,6 @@ from release_tooling import prepare_container_sources as vendor_sources
 from release_tooling.installer_build import compile_installer, launcher_bytes
 from release_tooling.portable_archive import (
     MAX_BYTES,
-    PINS_FILE,
     SHA,
     VERSION,
     digest,
@@ -28,11 +27,8 @@ from release_tooling.portable_archive import (
     require,
     retained_legal,
 )
+from release_tooling.portable_targets import TARGETS, targets_for
 
-TARGETS = {
-    "linux-x64": ("TEMURIN_LINUX_AMD64_", "x64", "x86_64", 62, "amd64"),
-    "linux-arm64": ("TEMURIN_LINUX_ARM64_", "aarch64", "aarch64", 183, "arm64"),
-}
 SCHEMA = "gridgrind-portable-linux-1"
 
 
@@ -48,8 +44,10 @@ def verify_elf(path, machine):
 
 
 def vendor_inputs(target, directory, work):
-    prefix, publisher_arch, java_arch, machine, _ = TARGETS[target]
-    pins = vendor_sources.runtime_pins(PINS_FILE)
+    cell = TARGETS[target]
+    prefix = cell.runtime_pin_prefix
+    publisher_arch = cell.vendor_arch
+    pins = vendor_sources.runtime_pins(cell.runtime_pins)
     version = pins["TEMURIN_VERSION"]
     name = f"OpenJDK27U-jre_{publisher_arch}_linux_hotspot_{version.replace('+', '_')}.tar.gz"
     base = "https://github.com/adoptium/temurin27-binaries/releases/download/" + quote("jdk-" + version, safe="")
@@ -84,7 +82,7 @@ def vendor_inputs(target, directory, work):
         "IMPLEMENTOR_VERSION": "Temurin-" + version,
         "JAVA_RUNTIME_VERSION": version,
         "OS_NAME": "Linux",
-        "OS_ARCH": java_arch,
+        "OS_ARCH": cell.java_arch,
         "LIBC": "gnu",
         "IMAGE_TYPE": "JRE",
         "BUILD_SOURCE": "git:" + pins["TEMURIN_BUILD_COMMIT"],
@@ -97,7 +95,7 @@ def vendor_inputs(target, directory, work):
         "Java runtime does not match the approved platform and source/build tuple",
     )
     for path in ("bin/java", "lib/libjli.so", "lib/server/libjvm.so"):
-        verify_elf(runtime / path, machine)
+        verify_elf(runtime / path, cell.elf_machine)
     require(
         (runtime / "NOTICE").is_file() and (runtime / "legal/java.base/LICENSE").is_file(),
         "Missing vendor legal material",
@@ -190,7 +188,7 @@ def package(args, work):
 def build_installer(target, facts, output):
     name = f"install-gridgrind-{target}"
     require(output.name == name and not os.path.lexists(output), f"Choose a new installer path named {name}")
-    machine = TARGETS[target][3]
+    machine = TARGETS[target].elf_machine
     with tempfile.TemporaryDirectory(prefix=".gridgrind-helper-", dir=output.parent) as scratch:
         candidate = Path(scratch) / name
         compile_installer(target, facts, candidate)
@@ -202,7 +200,7 @@ def build_installer(target, facts, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "verify", "installer"))
-    parser.add_argument("--target", choices=TARGETS, required=True)
+    parser.add_argument("--target", choices=targets_for("linux"), required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--jar-sha256", required=True)

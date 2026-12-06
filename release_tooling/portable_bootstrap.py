@@ -11,25 +11,21 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
-from release_tooling import portable_linux as linux
 from release_tooling import portable_macos as macos
 from release_tooling.portable_archive import MAX_BYTES, ROOT, SHA, VERSION, freeze_input, require
 from release_tooling.portable_pair import verify_pair
-from release_tooling.portable_targets import asset_names
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for, validate_target_selection
 from release_tooling.release_candidate import read_json
 
 TEMPLATE = ROOT / "release/portable-posix/install.sh"
-SYSTEMS = {
-    "macos-arm64": ("Darwin:arm64", "mac"),
-    "linux-x64": ("Linux:x86_64", "linux"),
-    "linux-arm64": ("Linux:aarch64", "linux"),
-}
 MAX_HELPER = 16 * 1024**2
 MAX_RECEIPT = 16 * 1024
 
 
 def verify_target(assets, target, version, jar, jar_sha256, vendor_dir, work):
-    platform = SYSTEMS[target][1]
+    cell = TARGETS[target]
+    require(cell.goos in {"darwin", "linux"}, f"Unsupported POSIX bootstrap target {target}")
+    platform = "mac" if cell.goos == "darwin" else "linux"
     package, helper = asset_names(version, target)
     receipt_name = macos.RECEIPT if platform == "mac" else target + ".json"
     receipt_path = freeze_input(assets / receipt_name, work / receipt_name, None, MAX_RECEIPT)
@@ -81,14 +77,18 @@ def verify_target(assets, target, version, jar, jar_sha256, vendor_dir, work):
     return values
 
 
-def format_bootstrap(version, verified):
-    require(set(verified) == set(SYSTEMS), "Incomplete POSIX target inventory")
+def format_bootstrap(version, verified, *, targets=None):
+    family = targets_for("darwin", "linux")
+    selected = family if targets is None else validate_target_selection(targets, family)
+    require(selected and set(verified) == set(selected), "Incomplete POSIX target inventory")
     base = "https://github.com/resoltico/GridGrind/releases/download/" + quote("v" + version, safe="")
     branches = []
-    for target, (system, _) in SYSTEMS.items():
+    for target in selected:
+        cell = TARGETS[target]
+        system = "Darwin" if cell.goos == "darwin" else "Linux"
         values = verified[target]
         assignments = "\n".join(f"        {key}={shlex.quote(value)}" for key, value in values.items())
-        branches.append(f"    {system})\n{assignments} ;;")
+        branches.append(f"    {system}:{cell.uname_machine})\n{assignments} ;;")
     text = TEMPLATE.read_text()
     require(text.count("# TARGETS") == text.count("# RELEASE URL") == 1, "Invalid bootstrap template")
     return text.replace("# TARGETS", "\n".join(branches)).replace("# RELEASE URL", "base=" + shlex.quote(base))
@@ -97,14 +97,11 @@ def format_bootstrap(version, verified):
 def render(version, assets, jar, jar_sha256, vendor_dir):
     require(len(version) <= 64 and VERSION.fullmatch(version), "Expected a canonical release version")
     require(SHA.fullmatch(jar_sha256), "Expected a trusted retained JAR SHA-256")
-    require(
-        set(SYSTEMS) == {*linux.TARGETS, "macos-arm64"}, "The bootstrap POSIX targets differ from the package targets"
-    )
     verified = {}
     with tempfile.TemporaryDirectory(prefix="gridgrind-bootstrap-") as scratch:
         scratch = Path(scratch)
         retained = freeze_input(jar, scratch / "gridgrind.jar", jar_sha256, MAX_BYTES)
-        for target in SYSTEMS:
+        for target in targets_for("darwin", "linux"):
             work = scratch / target
             work.mkdir()
             verified[target] = verify_target(assets, target, version, retained, jar_sha256, vendor_dir, work)

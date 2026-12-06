@@ -8,7 +8,7 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
-from release_tooling import release_publication as publication
+from release_tooling import github_release as publication
 
 COMMIT = "1" * 40
 NOTES = "Reviewed release summary.\n"
@@ -35,7 +35,7 @@ def remote_asset():
 class Api:
     def __init__(self, current=None, assets=None):
         self.current = current
-        self.assets = [remote_asset()] if assets is None else assets
+        self.assets = ([remote_asset()] if current is not None else []) if assets is None else assets
         self.mutations = []
         self.sha = COMMIT
         self.lookup_error = None
@@ -85,7 +85,7 @@ class PublicationTest(unittest.TestCase):
         self.uploads = []
 
         def upload(repo, tag, assets):
-            self.assertTrue(api.current["draft"], "Only draft assets may be overwritten")
+            self.assertTrue(api.current["draft"], "Only draft assets may be added")
             self.uploads.append((repo, tag))
             api.assets = [remote_asset()]
 
@@ -99,12 +99,12 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual("false", api.current["make_latest"])
         self.assertEqual([("owner/GridGrind", "v0.77.0")], self.uploads)
 
-    def test_prepare_resumes_draft_and_replaces_only_draft_assets(self):
-        api = Api(release(body="outdated"), [{"name": ASSET.name}])
+    def test_prepare_resumes_matching_draft_without_reuploading_assets(self):
+        api = Api(release(body="outdated"), [remote_asset()])
         self.helper(api).run("prepare")
         self.assertEqual(NOTES, api.current["body"])
         self.assertTrue(api.current["draft"])
-        self.assertEqual(1, len(self.uploads))
+        self.assertEqual([], self.uploads)
 
     def test_tag_404_finds_existing_listed_draft_and_does_not_create_again(self):
         current = release(body="")
@@ -277,6 +277,22 @@ class PublicationTest(unittest.TestCase):
             self.assertEqual(DIGEST, assets[0].digest)
             self.assertEqual(3, assets[0].size)
 
+    def test_cli_upload_preserves_existing_names_and_refuses_changed_local_bytes(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "gridgrind.jar"
+            path.write_bytes(b"abc")
+            assets = publication.local_assets((path,))
+            with mock.patch.object(publication, "tool_write") as transfer:
+                publication.upload("synthetic/GridGrind", "v0.77.0", assets)
+                self.assertEqual(
+                    ["gh", "release", "upload", "v0.77.0", "--repo", "synthetic/GridGrind", str(path.resolve())],
+                    transfer.call_args.args[0],
+                )
+                path.write_bytes(b"changed")
+                with self.assertRaisesRegex(publication.PublicationError, "asset bytes changed"):
+                    publication.upload("synthetic/GridGrind", "v0.77.0", assets)
+                transfer.assert_called_once()
+
     def test_http_retries_get_only_never_ambiguous_mutations(self):
         for method, expected_calls in (("GET", 3), ("POST", 1), ("PATCH", 1)):
             api = publication.Github("owner/GridGrind", "fixture-token")
@@ -288,6 +304,40 @@ class PublicationTest(unittest.TestCase):
             with mock.patch.object(publication.time, "sleep"), self.assertRaises(publication.ApiError):
                 api.request(method, "/releases", None if method == "GET" else {})
             self.assertEqual(expected_calls, api.opener.open.call_count)
+
+    def test_mismatched_draft_asset_is_never_overwritten(self):
+        for changed in (
+            {**remote_asset(), "digest": "sha256:" + "f" * 64},
+            {**remote_asset(), "size": ASSET.size + 1},
+            {**remote_asset(), "state": "starter"},
+        ):
+            with self.subTest(asset=changed):
+                api = Api(release(), [changed])
+                with self.assertRaisesRegex(publication.PublicationError, "asset differs"):
+                    self.helper(api).run("prepare")
+                self.assertEqual([], api.mutations)
+                self.assertEqual([], self.uploads)
+                self.assertEqual([changed], api.assets)
+
+    def test_matching_partial_draft_uploads_only_missing_names(self):
+        api = Api(release())
+        missing = publication.Asset(
+            Path("/fixture/install-gridgrind-linux-x64"), "install-gridgrind-linux-x64", 0, DIGEST
+        )
+        uploaded = []
+
+        def upload(_repo, _tag, assets):
+            uploaded.extend(assets)
+            for asset in assets:
+                if asset == missing:
+                    api.assets.append(
+                        {"name": asset.name, "size": asset.size, "digest": asset.digest, "state": "uploaded"}
+                    )
+
+        helper = publication.Publication(api, "owner/GridGrind", "0.77.0", COMMIT, NOTES, (ASSET, missing), upload)
+        helper.run("prepare")
+        self.assertEqual([missing], uploaded)
+        self.assertEqual(remote_asset(), api.assets[0])
 
     def test_unexpected_draft_assets_require_review(self):
         api = Api(release(), [{"name": "unexpected.zip"}])

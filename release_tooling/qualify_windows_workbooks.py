@@ -15,9 +15,10 @@ from pathlib import Path
 from release_tooling.liberica_inputs import fetch_inputs, runtime_assets
 from release_tooling.portable_archive import MAX_BYTES, ROOT
 from release_tooling.portable_pair import verify_pair
+from release_tooling.portable_targets import TARGETS, targets_for
 from release_tooling.portable_windows import MODULE, build, pack, snapshot_file
 
-TARGETS = {"amd64": "windows-x64", "arm64": "windows-arm64"}
+WINDOWS_TARGET_BY_GOARCH = {TARGETS[name].goarch: name for name in targets_for("windows")}
 SIGNATURE_SCRIPT = ROOT / "scripts/verify-windows-runtime-signatures.ps1"
 
 
@@ -220,11 +221,11 @@ def main():
     if len(versions) != 1:
         raise ValueError("The retained JAR needs one implementation version")
     system, arch = subprocess.check_output(["go", "env", "GOOS", "GOARCH"], text=True, cwd=MODULE).splitlines()
-    if system != "windows" or arch not in TARGETS:
+    if system != "windows" or arch not in WINDOWS_TARGET_BY_GOARCH:
         raise ValueError("Windows qualification requires native Go on x64 or ARM64")
     with tempfile.TemporaryDirectory(prefix="gridgrind-native-workbook-") as directory:
         installer, archive, verified = qualify_package(
-            Path(directory), TARGETS[arch], versions[0], jar, jar_sha, args.evidence
+            Path(directory), WINDOWS_TARGET_BY_GOARCH[arch], versions[0], jar, jar_sha, args.evidence
         )
         if args.desktop_kit is not None:
             retain_desktop_kit(args.desktop_kit, archive, installer, verified, revision)

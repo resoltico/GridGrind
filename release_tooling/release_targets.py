@@ -10,16 +10,27 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from release_tooling import liberica_inputs
 from release_tooling import portable_macos_evidence as macos_evidence
 from release_tooling import portable_windows_bootstrap as windows_bootstrap
 from release_tooling import prepare_container_sources as vendor_sources
 from release_tooling.native_acceptance import verify_linux_jvm_denials
-from release_tooling.portable_archive import MAX_BYTES, PINS_FILE, fetch_pinned_asset
-from release_tooling.portable_bootstrap import SYSTEMS, format_bootstrap
+from release_tooling.portable_archive import MAX_BYTES, fetch_pinned_asset
+from release_tooling.portable_bootstrap import format_bootstrap
 from release_tooling.portable_linux_lifecycle_evidence import verify_linux_lifecycle
 from release_tooling.portable_pair import verify_pair
-from release_tooling.portable_targets import TARGETS, asset_names, target_job, target_role
+from release_tooling.portable_targets import (
+    TARGETS,
+    asset_names,
+    publishable_targets,
+    target_job,
+    target_role,
+    targets_for,
+    validate_publication_targets,
+    validate_target_selection,
+)
 from release_tooling.portable_workbook_evidence import verify_workbooks
+from release_tooling.release_artifacts import download_role, expected_identity
 from release_tooling.release_candidate import (
     LINUX_STAGE,
     Github,
@@ -38,26 +49,35 @@ from release_tooling.release_candidate import (
     sha_bytes,
     sha_file,
     source_asset_names,
+    validate_inventory,
     write_json,
+)
+from release_tooling.release_candidate import (
+    independent_acceptance as independent_acceptance,
 )
 from release_tooling.release_delivery import verify_launcher_archives, verify_retained_execution
 from release_tooling.release_oci import inspect, runtime_jar_payload, source_payload, unpack
-from release_tooling.release_pair import download_role, expected_identity
 
 JAR_ROLE = "retained-jar"
 RETAINED_FILES = frozenset({"gridgrind.jar", "retained-jar.json"})
 RECEIPT = "qualification.json"
-FIVE_TARGET_ROLE = "five-target-candidate"
-FIVE_TARGET_QA_ROLE = "five-target-qa"
-SEAL_JOB = "Assemble the five-target candidate"
+PREPARED_ROLE = "prepared-delivery"
+PREPARED_QA_ROLE = "prepared-qa"
+ASSEMBLE_JOB = "Assemble prepared delivery"
+QA_JOB = "Independently verify prepared delivery"
 LINUX_CHECKSUMS = "evidence/linux-stage-SHA256SUMS"
-POSIX_ROLES = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in SYSTEMS)}
-FIVE_TARGET_ROLES = {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in TARGETS)}
+
+
+def producer_roles(targets):
+    return {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in targets)}
+
+
+POSIX_ROLES = producer_roles(targets_for("darwin", "linux"))
 
 
 def stage_jar(source, output, linux_ref):
     reference(linux_ref)
-    verified = load_delivery(source, LINUX_STAGE)
+    verified = load_delivery(source)
     retained = next((row for row in verified["inventory"] if row["path"] == "assets/gridgrind.jar"), None)
     require(retained is not None, "Verified Linux delivery has no retained JAR")
     row = {**retained, "path": "gridgrind.jar"}
@@ -254,6 +274,22 @@ def fetch_retained_jar(api, ident, jar_ref, linux_ref, output):
     }
 
 
+def read_release_input(record_path, stage_path):
+    record = read_json(record_path, 16 * 1024)
+    exact(record, ("identity", "stage", "linuxStage", "linuxManifestSha256", "jar"))
+    ident = identity(record["identity"])
+    stage = reference(record["stage"])
+    linux = reference(record["linuxStage"])
+    retained, jar = verify_retained_jar(stage_path, ident, linux)
+    require(
+        stage["id"] != linux["id"]
+        and canonical(retained["jar"]) == canonical(record["jar"])
+        and retained["linuxManifestSha256"] == record["linuxManifestSha256"],
+        "The producer record differs from the downloaded retained JAR stage",
+    )
+    return jar, record
+
+
 def distinct_references(references, roles):
     exact(references, roles)
     refs = {role: reference(row) for role, row in references.items()}
@@ -279,26 +315,31 @@ def discover_roles(api, ident, roles):
     raise ValueError("Artifact pagination exceeds bound")
 
 
-def fetch_posix_vendors(output):
+def fetch_vendors(output, targets):
     output.mkdir(mode=0o700)
-    pins = vendor_sources.runtime_pins(PINS_FILE)
-    for prefix in ("TEMURIN_MAC_ARM64_", "TEMURIN_LINUX_AMD64_", "TEMURIN_LINUX_ARM64_"):
+    for target in targets:
+        cell = TARGETS[target]
+        if cell.runtime_vendor == "liberica":
+            liberica_inputs.fetch_inputs(target, output)
+            continue
+        pins = vendor_sources.runtime_pins(cell.runtime_pins)
+        prefix = cell.runtime_pin_prefix
         for kind, limit in (("", int(pins[prefix + "BYTES"])), ("METADATA_", 1024**2), ("CHECKSUM_", 1024)):
             fetch_pinned_asset(pins[prefix + kind + "URL"], pins[prefix + kind + "SHA256"], limit, output)
 
 
 def inspect_posix_roles(api, ident, work, vendor_dir=None):
     identity(ident)
-    require_preparation(api, ident, {target_job(target) for target in SYSTEMS})
+    require_preparation(api, ident, {target_job(target) for target in targets_for("darwin", "linux")})
     refs = discover_roles(api, ident, POSIX_ROLES)
     fetched = fetch_retained_jar(api, ident, refs[JAR_ROLE], refs[LINUX_STAGE], work / JAR_ROLE)
     jar = work / JAR_ROLE / "gridgrind.jar"
     jar_sha = fetched["jar"]["sha256"]
     if vendor_dir is None:
         vendor_dir = work / "vendor"
-        fetch_posix_vendors(vendor_dir)
+        fetch_vendors(vendor_dir, targets_for("darwin", "linux"))
     reports = {}
-    for target in SYSTEMS:
+    for target in targets_for("darwin", "linux"):
         role = target_role(target)
         payload = download_exact_role(api, ident, role, refs[role], work / role)
         reports[target] = {
@@ -315,10 +356,11 @@ def inspect_posix_roles(api, ident, work, vendor_dir=None):
     }
 
 
-def verify_roles(api, ident, references, work, vendor_dir):
+def verify_roles(api, ident, references, work, vendor_dir, *, targets=None, rehearsal=False):
     identity(ident)
-    refs = distinct_references(references, FIVE_TARGET_ROLES)
-    require_preparation(api, ident, {target_job(target) for target in TARGETS})
+    targets = tuple(TARGETS) if targets is None else targets
+    refs = distinct_references(references, producer_roles(targets))
+    require_preparation(api, ident, {target_job(target) for target in targets})
 
     def download(role):
         return download_exact_role(api, ident, role, refs[role], work / role)
@@ -328,9 +370,10 @@ def verify_roles(api, ident, references, work, vendor_dir):
     linux = download(LINUX_STAGE)
     neutral = verify_neutral_delivery(linux, ident, retained, jar_sha)
     bound = {}
-    for target in TARGETS:
+    measure = inspect_target if rehearsal else target_receipt
+    for target in targets:
         role = target_role(target)
-        checked = target_receipt(download(role), target, ident, refs[JAR_ROLE], jar, jar_sha, vendor_dir)
+        checked = measure(download(role), target, ident, refs[JAR_ROLE], jar, jar_sha, vendor_dir)
         bound[target] = {"service": refs[role], **checked}
     return {"identity": ident, "stage": refs[JAR_ROLE], "jarSha256": jar_sha, "linux": neutral, "targets": bound}
 
@@ -349,7 +392,7 @@ def verify_neutral_delivery(linux, ident, retained, jar_sha):
         manifest_sha == digest(retained["linuxManifestSha256"]),
         "Linux delivery manifest differs from the retained JAR stage",
     )
-    delivery = load_delivery(linux, LINUX_STAGE)
+    delivery = load_delivery(linux)
     require(canonical(delivery["identity"]) == canonical(ident), "Linux delivery belongs to another source or attempt")
     verify_neutral_artifacts(linux, delivery, jar_sha)
     verify_retained_execution(linux, delivery["checks"])
@@ -433,72 +476,82 @@ def verify_neutral_artifacts(linux, delivery, jar_sha):
         )
 
 
-def verify_candidate(api, ident, references, candidate_reference, work, vendor_dir, *, seal=None):
+def read_prepared(directory):
+    record = read_json(directory / "candidate.json", 8 * 1024**2)
+    require(
+        isinstance(record, dict)
+        and type(record.get("formatVersion")) is int
+        and record["formatVersion"] == 2
+        and record.get("role") == PREPARED_ROLE,
+        "Unsupported prepared delivery format",
+    )
+    exact(record, ("formatVersion", "role", "qualification", "inventory", "inventorySha256"))
+    qualification = record["qualification"]
+    exact(qualification, ("identity", "stage", "jarSha256", "linux", "targets"))
+    identity(qualification["identity"])
+    reference(qualification["stage"])
+    digest(qualification["jarSha256"])
+    require(
+        isinstance(qualification["targets"], dict) and validate_target_selection(qualification["targets"], TARGETS),
+        "Prepared delivery has no verified native targets",
+    )
+    validate_inventory(record["inventory"])
+    require(
+        inventory(directory, ("candidate.json",)) == record["inventory"]
+        and sha_bytes(canonical(record["inventory"])) == digest(record["inventorySha256"]),
+        "Prepared delivery inventory or bytes differ",
+    )
+    return record
+
+
+def verify_candidate(api, ident, references, candidate_reference, work, vendor_dir, *, targets=None, rehearsal=False):
     identity(ident)
     candidate_ref = reference(candidate_reference)
     require(
         candidate_ref["id"] not in {reference(row)["id"] for row in references.values()},
-        "Five-target candidate must have its own artifact service ID",
+        "Prepared candidate must have its own artifact service ID",
     )
-    candidate = work / FIVE_TARGET_ROLE
-    observed = download_role(
-        api, ident if seal is None else seal, candidate_ref["id"], candidate_ref["digest"], FIVE_TARGET_ROLE, candidate
-    )
-    require(observed == candidate_ref, "Five-target candidate service identity differs")
-    record = read_json(candidate / "candidate.json", 64 * 1024)
-    require(
-        isinstance(record, dict) and record.get("role") == FIVE_TARGET_ROLE,
-        "Expected the distinct five-target candidate role",
-    )
-    exact(record, ("formatVersion", "role", "qualification"))
-    require(
-        type(record["formatVersion"]) is int and record["formatVersion"] == 1,
-        "Unsupported five-target candidate format",
-    )
-    actual = verify_roles(api, ident, references, work, vendor_dir)
+    candidate = work / PREPARED_ROLE
+    observed = download_role(api, ident, candidate_ref["id"], candidate_ref["digest"], PREPARED_ROLE, candidate)
+    require(observed == candidate_ref, "Prepared candidate service identity differs")
+    record = read_prepared(candidate)
+    actual = verify_roles(api, ident, references, work, vendor_dir, targets=targets, rehearsal=rehearsal)
     require(
         canonical(record["qualification"]) == canonical(actual),
-        "Five-target candidate differs from the verified native roles and Linux delivery",
+        "Prepared candidate differs from the verified native roles and Linux delivery",
     )
     verify_joined_payload(candidate, actual, work)
-    return {"candidate": candidate_ref, "qualification": actual}
+    return {"candidate": candidate_ref, "qualification": actual, "inventorySha256": record["inventorySha256"]}
 
 
-def seal_inputs(api, producer, seal):
-    identity(producer)
-    identity(seal)
-    contextual = set(producer) - {"runId", "runAttempt"}
-    require(
-        producer["runId"] != seal["runId"] and all(producer[key] == seal[key] for key in contextual),
-        "The seal must be a separate protected-main dispatch of the same version and source",
+def prepare_inputs(api, ident, work, jobs=()):
+    targets = publishable_targets()
+    validate_publication_targets(targets)
+    require_preparation(api, ident, {*jobs, *(target_job(target) for target in targets)})
+    references = discover_roles(api, ident, producer_roles(targets))
+    vendor_dir = work / "vendor"
+    fetch_vendors(vendor_dir, targets)
+    return targets, references, vendor_dir
+
+
+def assemble_prepared(api, ident, work, output):
+    targets, references, vendor_dir = prepare_inputs(api, ident, work)
+    return assemble_candidate(api, ident, references, work, vendor_dir, output, targets=targets, rehearsal=True)
+
+
+def check_prepared(api, ident, candidate_reference, work):
+    targets, references, vendor_dir = prepare_inputs(api, ident, work, (ASSEMBLE_JOB,))
+    verified = verify_candidate(
+        api, ident, references, candidate_reference, work, vendor_dir, targets=targets, rehearsal=True
     )
-    api.validate_run(producer, True)
-    require_protected_source(api, seal)
-    api.require_jobs(producer, {target_job(target) for target in TARGETS})
-    return discover_roles(api, producer, FIVE_TARGET_ROLES)
-
-
-def assemble_seal(api, producer, seal, work, output):
-    refs = seal_inputs(api, producer, seal)
-    vendor_dir = work / "vendor"
-    fetch_posix_vendors(vendor_dir)
-    return assemble_candidate(api, producer, refs, work, vendor_dir, output)
-
-
-def check_seal(api, producer, seal, candidate_reference, work):
-    refs = seal_inputs(api, producer, seal)
-    api.require_jobs(seal, {SEAL_JOB})
-    vendor_dir = work / "vendor"
-    fetch_posix_vendors(vendor_dir)
-    verified = verify_candidate(api, producer, refs, candidate_reference, work, vendor_dir, seal=seal)
     return {
-        "formatVersion": 1,
-        "role": FIVE_TARGET_QA_ROLE,
-        "seal": seal,
-        "producer": producer,
+        "formatVersion": 2,
+        "role": PREPARED_QA_ROLE,
+        "identity": ident,
         "candidate": verified["candidate"],
         "qualificationSha256": sha_bytes(canonical(verified["qualification"])),
-        "candidateSha256": sha_file(work / FIVE_TARGET_ROLE / "candidate.json"),
+        "inventorySha256": verified["inventorySha256"],
+        "candidateSha256": sha_file(work / PREPARED_ROLE / "candidate.json"),
     }
 
 
@@ -525,10 +578,12 @@ def joined_payload(qualification, work):
             require(name not in rows, f"Native asset collides with existing delivery path: {name}")
             rows[name] = {**row, "path": name}
             additions[name] = work / target_role(target) / row["path"]
-    generated = {
-        "assets/install.sh": candidate_bootstrap(version, qualification["targets"]),
-        "assets/install.ps1": candidate_windows_bootstrap(version, qualification["targets"]),
-    }
+    selected = qualification["targets"]
+    generated = {}
+    if posix := tuple(target for target in targets_for("darwin", "linux") if target in selected):
+        generated["assets/install.sh"] = candidate_bootstrap(version, selected, targets=posix)
+    if windows := tuple(target for target in targets_for("windows") if target in selected):
+        generated["assets/install.ps1"] = candidate_windows_bootstrap(version, selected, targets=windows)
     for path, data in generated.items():
         require(path not in rows, f"Generated asset collides with existing delivery path: {path}")
         rows[path] = {"path": path, "size": len(data), "sha256": sha_bytes(data)}
@@ -546,12 +601,12 @@ def verify_joined_payload(candidate, qualification, work):
         require(actual[name] == expected[name], f"Joined candidate bytes differ: {name}")
 
 
-def assemble_candidate(api, ident, references, work, vendor_dir, output):
+def assemble_candidate(api, ident, references, work, vendor_dir, output, *, targets=None, rehearsal=False):
     require(
         not os.path.lexists(output) and not output.resolve().is_relative_to((work / LINUX_STAGE).resolve()),
         "Choose a new candidate directory outside the Linux delivery",
     )
-    qualification = verify_roles(api, ident, references, work, vendor_dir)
+    qualification = verify_roles(api, ident, references, work, vendor_dir, targets=targets, rehearsal=rehearsal)
     _, additions, generated = joined_payload(qualification, work)
     shutil.copytree(work / LINUX_STAGE, output)
     (output / "assets/SHA256SUMS").rename(output / LINUX_CHECKSUMS)
@@ -560,31 +615,41 @@ def assemble_candidate(api, ident, references, work, vendor_dir, output):
     for name, data in generated.items():
         (output / name).write_bytes(data)
     verify_joined_payload(output, qualification, work)
-    record = {"formatVersion": 1, "role": FIVE_TARGET_ROLE, "qualification": qualification}
+    rows = inventory(output)
+    record = {
+        "formatVersion": 2,
+        "role": PREPARED_ROLE,
+        "qualification": qualification,
+        "inventory": rows,
+        "inventorySha256": sha_bytes(canonical(rows)),
+    }
     write_json(output / "candidate.json", record)
     return record
 
 
-def candidate_bootstrap(version, targets):
+def candidate_bootstrap(version, records, *, targets=None):
+    targets = targets_for("darwin", "linux") if targets is None else targets
     verified = {}
-    for target, (_, platform) in SYSTEMS.items():
+    for target in targets:
+        platform = "mac" if TARGETS[target].goos == "darwin" else "linux"
         values = {"platform": platform}
         for role, name in [("archive", "package"), ("installer", "helper")]:
-            row = targets[target][role]
+            row = records[target][role]
             values.update({name: row["path"], name + "_size": str(row["size"]), name + "_sha": row["sha256"][7:]})
         verified[target] = values
-    return format_bootstrap(version, verified).encode()
+    return format_bootstrap(version, verified, targets=targets).encode()
 
 
-def candidate_windows_bootstrap(version, targets):
+def candidate_windows_bootstrap(version, records, *, targets=None):
+    targets = targets_for("windows") if targets is None else targets
     verified = {}
-    for target in windows_bootstrap.MACHINES:
-        record = targets[target]
+    for target in targets:
+        record = records[target]
         verified[target] = {}
         for name, role in (("Helper", "installer"), ("Archive", "archive")):
             entry = record[role]
             verified[target][name] = (entry["path"], entry["size"], digest(entry["sha256"])[7:])
-    return windows_bootstrap.format_bootstrap(version, verified).encode("ascii")
+    return windows_bootstrap.format_bootstrap(version, verified, targets=targets).encode("ascii")
 
 
 def main():
@@ -604,10 +669,10 @@ def main():
     verify = commands.add_parser("verify", help="Download and validate every required platform role")
     posix = commands.add_parser("inspect-posix", help="Independently download and inspect the POSIX roles")
     assemble = commands.add_parser(
-        "assemble-seal", help="Assemble a five-target candidate from a finished producer run"
+        "assemble-prepared", help="Seal verified native observations from the current preparation"
     )
     assemble.add_argument("--output", type=Path, required=True)
-    check = commands.add_parser("check-seal", help="Reacquire and independently verify the sealed candidate")
+    check = commands.add_parser("check-prepared", help="Reacquire and independently verify the sealed candidate")
     check.add_argument("--candidate-id", type=int, required=True)
     check.add_argument("--candidate-digest", required=True)
     for consumer in (fetch, verify, posix, assemble, check):
@@ -641,23 +706,23 @@ def main():
             print(canonical(fetch_retained_jar(api, ident, jar_ref, linux_ref, args.output)).decode())
             return
         with tempfile.TemporaryDirectory(prefix="gridgrind-target-roles-") as scratch:
-            if args.operation in ("assemble-seal", "check-seal"):
-                seal = expected_identity(
-                    api,
-                    args.repo,
-                    args.version,
-                    args.source,
-                    int(os.environ["GITHUB_RUN_ID"]),
-                    int(os.environ["GITHUB_RUN_ATTEMPT"]),
+            if args.operation in ("assemble-prepared", "check-prepared"):
+                require(
+                    os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                    and os.environ.get("GITHUB_REF") == "refs/heads/main"
+                    and os.environ.get("RELEASE_WORKFLOW_COMMIT") == ident["sourceCommit"]
+                    and os.environ.get("GITHUB_RUN_ID") == str(ident["runId"])
+                    and os.environ.get("GITHUB_RUN_ATTEMPT") == str(ident["runAttempt"]),
+                    "Prepared artifacts must be sealed by the current protected main workflow",
                 )
-                if args.operation == "assemble-seal":
-                    result = assemble_seal(api, ident, seal, Path(scratch), args.output)
+                if args.operation == "assemble-prepared":
+                    result = assemble_prepared(api, ident, Path(scratch), args.output)
                 else:
                     candidate_ref = {
                         "id": args.candidate_id,
                         "digest": "sha256:" + args.candidate_digest.removeprefix("sha256:"),
                     }
-                    result = check_seal(api, ident, seal, candidate_ref, Path(scratch))
+                    result = check_prepared(api, ident, candidate_ref, Path(scratch))
             elif args.operation == "inspect-posix":
                 result = inspect_posix_roles(api, ident, Path(scratch))
             elif args.assemble is not None:

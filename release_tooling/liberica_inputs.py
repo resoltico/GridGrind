@@ -15,18 +15,16 @@ from release_tooling.portable_archive import (
     COMPONENT,
     MAX_BYTES,
     MAX_MEMBERS,
-    ROOT,
     SHA,
     check_file,
     fetch_pinned_asset,
     freeze_input,
     require,
 )
+from release_tooling.portable_targets import TARGETS, targets_for
 from release_tooling.prepare_container_sources import release_properties, runtime_pins
 from release_tooling.windows_redist_preflight import CRT_NAME
 
-PINS_FILE = ROOT / "release/windows-runtime.properties"
-TARGETS = {"windows-x64": ("X64", "amd64", "x86_64"), "windows-arm64": ("ARM64", "aarch64", "aarch64")}
 VC_DLLS = {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"}
 DOS_DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", re.ASCII | re.IGNORECASE)
 
@@ -40,22 +38,22 @@ class Asset:
 
 
 def _assets(target):
-    require(target in TARGETS, f"No pinned Liberica runtime for {target}")
-    key, architecture, _ = TARGETS[target]
-    pins = runtime_pins(PINS_FILE)
+    require(target in targets_for("windows"), f"No pinned Liberica runtime for {target}")
+    cell = TARGETS[target]
+    pins = runtime_pins(cell.runtime_pins)
     version = pins["LIBERICA_VERSION"]
     require(re.fullmatch(r"[0-9]+(?:\.[0-9]+)*\+[0-9]+", version), "Malformed Liberica runtime version")
-    runtime_name = f"bellsoft-jre{version}-windows-{architecture}.zip"
+    runtime_name = f"bellsoft-jre{version}-windows-{cell.vendor_arch}.zip"
     requested = (
-        (f"LIBERICA_{key}", runtime_name),
-        ("LIBERICA_SOURCE", f"bellsoft-jdk{version}-src.tar.gz"),
-        (f"LIBERICA_{key}_SBOM", runtime_name + ".json"),
+        (cell.runtime_pin_prefix, runtime_name),
+        ("LIBERICA_SOURCE_", f"bellsoft-jdk{version}-src.tar.gz"),
+        (cell.runtime_pin_prefix + "SBOM_", runtime_name + ".json"),
     )
     assets = []
     for prefix, name in requested:
-        url = pins[prefix + "_URL"]
-        size = int(pins[prefix + "_BYTES"])
-        digest = pins[prefix + "_SHA256"]
+        url = pins[prefix + "URL"]
+        size = int(pins[prefix + "BYTES"])
+        digest = pins[prefix + "SHA256"]
         parsed = urlsplit(url)
         require(
             parsed.scheme == "https"
@@ -173,7 +171,7 @@ def _extract_runtime(path, version, target, destination):
     require(
         release.get("JAVA_RUNTIME_VERSION") == version
         and release.get("OS_NAME") == "Windows"
-        and release.get("OS_ARCH") == TARGETS[target][2]
+        and release.get("OS_ARCH") == TARGETS[target].java_arch
         and not any(name.startswith("javafx.") for name in release.get("MODULES", "").split()),
         "Liberica JRE does not identify the pinned standard Windows runtime",
     )

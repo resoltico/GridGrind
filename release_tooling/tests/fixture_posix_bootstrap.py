@@ -4,8 +4,8 @@ import argparse
 import hashlib
 from pathlib import Path
 
-from release_tooling.portable_bootstrap import SYSTEMS, format_bootstrap
-from release_tooling.portable_targets import asset_names
+from release_tooling.portable_bootstrap import format_bootstrap
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for
 
 
 def main():
@@ -14,7 +14,8 @@ def main():
     parser.add_argument("--arm64-assets", type=Path)
     args = parser.parse_args()
     verified = {}
-    for target, (_, platform) in SYSTEMS.items():
+    for target in targets_for("darwin", "linux"):
+        platform = "mac" if TARGETS[target].goos == "darwin" else "linux"
         archive, installer = asset_names(args.version, target)
         values = {"platform": platform}
         for role, name in (("helper", installer), ("package", archive)):

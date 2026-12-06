@@ -9,21 +9,16 @@ import zipfile
 from pathlib import Path
 
 from release_tooling import prepare_container_sources as vendor_sources
-from release_tooling.portable_archive import PINS_FILE, ROOT, fetch_pinned_asset
-from release_tooling.portable_linux import TARGETS
-from release_tooling.portable_targets import asset_names
+from release_tooling.portable_archive import ROOT, fetch_pinned_asset
+from release_tooling.portable_targets import TARGETS, asset_names, targets_for
 from release_tooling.release_candidate import (
     COMMIT,
-    canonical,
     digest,
-    exact,
-    identity,
-    read_json,
     require,
     sha_file,
     write_json,
 )
-from release_tooling.release_targets import reference, verify_retained_jar
+from release_tooling.release_targets import read_release_input
 
 
 def jar_version(jar):
@@ -38,19 +33,10 @@ def jar_version(jar):
 
 
 def release_input(args):
-    record = read_json(args.release_input, 16 * 1024)
-    exact(record, ("identity", "stage", "linuxStage", "linuxManifestSha256", "jar"))
-    ident = identity(record["identity"])
-    stage = reference(record["stage"])
-    retained, jar = verify_retained_jar(args.jar_stage, ident, reference(record["linuxStage"]))
-    require(
-        stage["id"] != record["linuxStage"]["id"]
-        and canonical(retained["jar"]) == canonical(record["jar"])
-        and retained["linuxManifestSha256"] == record["linuxManifestSha256"],
-        "The producer record differs from the downloaded retained JAR stage",
-    )
+    jar, record = read_release_input(args.release_input, args.jar_stage)
+    ident = record["identity"]
     require(jar_version(jar) == ident["version"], "The retained JAR has another release version")
-    return jar, retained["jar"]["sha256"], ident, stage
+    return jar, record["jar"]["sha256"], ident, record["stage"]
 
 
 def run(args):
@@ -82,8 +68,9 @@ def run(args):
     assets = args.work / "assets"
     vendor.mkdir()
     assets.mkdir()
-    pins = vendor_sources.runtime_pins(PINS_FILE)
-    prefix = TARGETS[args.target][0]
+    cell = TARGETS[args.target]
+    pins = vendor_sources.runtime_pins(cell.runtime_pins)
+    prefix = cell.runtime_pin_prefix
     for kind, size in (("", int(pins[prefix + "BYTES"])), ("METADATA_", 1024**2), ("CHECKSUM_", 1024)):
         fetch_pinned_asset(pins[prefix + kind + "URL"], pins[prefix + kind + "SHA256"], size, vendor)
     archive_name, helper_name = asset_names(version, args.target)
@@ -181,7 +168,7 @@ def main():
     mode.add_argument("--source-commit", help="Exact checkout of the rehearsal JAR-producing job")
     mode.add_argument("--release-input", type=Path, help="Authenticated release producer record from fetch-jar")
     parser.add_argument("--jar-sha256", help="Trusted measured JAR digest for a checkout rehearsal")
-    parser.add_argument("--target", choices=TARGETS, required=True)
+    parser.add_argument("--target", choices=targets_for("linux"), required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--workbook-image", help="Native compiler and font fixture")
     parser.add_argument("--work", type=Path, required=True)

@@ -6,7 +6,6 @@ An independent acknowledgement records the dispatcher's reviewed evidence;
 it does not claim that GitHub executed the independent review.
 """
 
-import argparse
 import hashlib
 import json
 import re
@@ -17,16 +16,20 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from release_tooling import release_publication
+from release_tooling import github_release
+from release_tooling.portable_targets import publishable_targets, target_job
 
 MAX_ARCHIVE = 16 * 1024**3
 MAX_EXPANDED = 32 * 1024**3
 MAX_FILES = 20000
 WORKFLOW_PATH = ".github/workflows/release.yml"
-REQUIRED_JOBS = {"Prepare Linux delivery", "Qualify Apple Silicon and seal delivery", "Bind candidate QA receipt"}
+REQUIRED_JOBS = {
+    "Prepare Linux delivery",
+    "Assemble prepared delivery",
+    "Independently verify prepared delivery",
+    *(target_job(target) for target in publishable_targets()),
+}
 LINUX_STAGE = "linux-stage"
-PORTABLE_SUITE = "portable-macos-arm64"
-PORTABLE_RECEIPT = "evidence/portable-candidate.json"
 SHA = re.compile(r"sha256:[0-9a-f]{64}\Z")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
@@ -174,10 +177,6 @@ def identity(value):
     return value
 
 
-def portable_asset_names(version):
-    return ("gridgrind-" + version + "-macos-arm64.tar.gz", "install-gridgrind-macos-arm64")
-
-
 def source_asset_names(version):
     return (
         "gridgrind-" + version + "-sources.tar.gz",
@@ -195,7 +194,7 @@ def platform_neutral_asset_names(version):
     }
 
 
-def validate_checks(value, *, role="delivery"):
+def validate_checks(value):
     exact(value, ("formatVersion", "status", "suites", "negativeControls"))
     require(
         type(value["formatVersion"]) is int and value["formatVersion"] == 1 and value["status"] == "PASS",
@@ -211,8 +210,6 @@ def validate_checks(value, *, role="delivery"):
         "delivery-content",
         "oci-source-sbom",
     }
-    if role == "delivery":
-        required.add(PORTABLE_SUITE)
     require(isinstance(value["suites"], list), "Missing executed suite records")
     names = []
     for row in value["suites"]:
@@ -237,18 +234,13 @@ def validate_checks(value, *, role="delivery"):
     return value
 
 
-def candidate(root):
-    return load_delivery(root, "delivery")
-
-
-def load_delivery(root, role):
-    require(role in {"delivery", LINUX_STAGE}, "Unknown delivery stage")
+def load_delivery(root):
     root = Path(root)
-    name = "candidate.json" if role == "delivery" else LINUX_STAGE + ".json"
+    name = LINUX_STAGE + ".json"
     value = read_json(root / name)
     exact(value, ("formatVersion", "role", "identity", "inventory", "inventorySha256", "inputHashes", "oci", "checks"))
     require(
-        type(value["formatVersion"]) is int and value["formatVersion"] == 1 and value["role"] == role,
+        type(value["formatVersion"]) is int and value["formatVersion"] == 1 and value["role"] == LINUX_STAGE,
         "Wrong candidate role/version",
     )
     identity(value["identity"])
@@ -265,51 +257,12 @@ def load_delivery(root, role):
         digest(row["root"])
         digest(row["graphSha256"])
         require(row["path"] in {r["path"] for r in value["inventory"]}, "OCI payload is not inventoried")
-    checks = validate_checks(value["checks"], role=role)
+    checks = validate_checks(value["checks"])
     names = {row["path"] for row in value["inventory"]}
     for row in checks["suites"]:
         require(set(row["evidence"]) <= names, "Suite evidence is absent")
     require(set(checks["negativeControls"]) <= names, "Negative control evidence is absent")
-    if role == "delivery":
-        verify_portable_payload(root, value["identity"]["version"], names)
     return value
-
-
-def verify_portable_payload(root, version, names):
-    archive, installer = portable_asset_names(version)
-    require(
-        {PORTABLE_RECEIPT, "assets/gridgrind.jar", "assets/" + archive, "assets/" + installer} <= names,
-        "Portable macOS assets or receipt are missing",
-    )
-    receipt = read_json(root / PORTABLE_RECEIPT, 16 * 1024)
-    exact(receipt, ("archive", "installer", "installerSha256", "package", "runtime"))
-    package = receipt["package"]
-    exact(package, ("schema", "version", "archiveBytes", "archiveSha256", "jarSha256", "manifestSha256"))
-    require(
-        receipt["archive"] == archive
-        and receipt["installer"] == installer
-        and package["version"] == version
-        and package["schema"] == "gridgrind-portable-macos-arm64-1",
-        "Portable receipt identifies another release",
-    )
-    digest("sha256:" + package["manifestSha256"])
-    assets = root / "assets"
-    require(
-        type(package["archiveBytes"]) is int
-        and package["archiveBytes"] > 0
-        and package["archiveBytes"] == (assets / archive).stat().st_size,
-        "Portable archive length differs",
-    )
-    for path, expected in (
-        (archive, package["archiveSha256"]),
-        (installer, receipt["installerSha256"]),
-        ("gridgrind.jar", package["jarSha256"]),
-    ):
-        require(
-            sha_file(assets / path) == digest("sha256:" + expected),
-            "Portable receipt binds different asset bytes: " + path,
-        )
-    return receipt
 
 
 def service_artifact(value, expected_name, expected_identity):
@@ -339,42 +292,6 @@ def role_name(role, value):
     return "%s-%s-%s-%s" % (role, value["version"], value["runId"], value["runAttempt"])
 
 
-def validate_receipt(root, delivery, delivery_service):
-    root = Path(root)
-    value = read_json(root / "artifact-qa.json")
-    exact(
-        value,
-        (
-            "formatVersion",
-            "role",
-            "identity",
-            "delivery",
-            "candidateSha256",
-            "inventorySha256",
-            "checks",
-            "transportVerified",
-        ),
-    )
-    require(
-        type(value["formatVersion"]) is int
-        and value["formatVersion"] == 1
-        and value["role"] == "artifact-qa"
-        and value["transportVerified"] is True,
-        "Invalid QA receipt",
-    )
-    require(
-        value["identity"] == delivery["identity"] and value["delivery"] == delivery_service,
-        "QA receipt service/run/attempt binding mismatch",
-    )
-    require(
-        value["inventorySha256"] == delivery["inventorySha256"] and value["checks"] == delivery["checks"],
-        "QA changed earlier completed checks",
-    )
-    require({p.name for p in root.iterdir()} == {"artifact-qa.json"}, "Unexpected QA role payload")
-    digest(value["candidateSha256"])
-    return value
-
-
 def reviewed_pair(ident, delivery_service, candidate_sha, qa_service, receipt_sha):
     identity(ident)
     require(delivery_service["id"] != qa_service["id"], "Delivery and QA must be distinct immutable artifacts")
@@ -392,20 +309,26 @@ def reviewed_pair(ident, delivery_service, candidate_sha, qa_service, receipt_sh
     }
 
 
-def independent_acceptance(value, expected_sha, pair_sha, jar_sha):
+def independent_acceptance(value, expected_sha, pair_sha, jar_sha, targets):
+    from release_tooling.release_targets import required_suites
+
     require(
         len(canonical(value)) <= 32768 and sha_bytes(canonical(value)) == digest(expected_sha),
         "Independent acknowledgement digest mismatch",
     )
-    exact(value, ("formatVersion", "role", "pairSha256", "jarSha256", "status", "evidenceSha256"))
+    exact(value, ("formatVersion", "role", "pairSha256", "jarSha256", "status", "evidenceSha256", "nativeSuites"))
     require(
         type(value["formatVersion"]) is int
-        and value["formatVersion"] == 1
+        and value["formatVersion"] == 2
         and value["role"] == "independent-acceptance"
         and value["pairSha256"] == pair_sha
         and value["jarSha256"] == jar_sha
         and value["status"] == "PASS",
         "Independent acknowledgement binds another pair/JAR or did not pass",
+    )
+    require(
+        value["nativeSuites"] == {target: sorted(required_suites(target)) for target in targets},
+        "Independent native acceptance must include every required suite for each selected target",
     )
     digest(value["evidenceSha256"])
     return value
@@ -473,8 +396,7 @@ class Github:
             and all(p not in (".", "..") for p in repo.split("/")),
             "Invalid GitHub repository",
         )
-        self.legacy = release_publication
-        self.api = self.legacy.Github(repo, token)
+        self.api = github_release.Github(repo, token)
 
     def get(self, path):
         return self.api.request("GET", path)
@@ -587,29 +509,3 @@ class Github:
                 job.get("status") == "completed" and job.get("conclusion") == "success",
                 "Required job did not succeed: " + name,
             )
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("command", choices=("pair",))
-    p.add_argument("--candidate", type=Path, required=True)
-    p.add_argument("--delivery-service", type=Path, required=True)
-    p.add_argument("--qa-service", type=Path, required=True)
-    p.add_argument("--qa-receipt", type=Path, required=True)
-    args = p.parse_args()
-    delivery = candidate(args.candidate)
-    pair = reviewed_pair(
-        delivery["identity"],
-        read_json(args.delivery_service),
-        sha_file(args.candidate / "candidate.json"),
-        read_json(args.qa_service),
-        sha_file(args.qa_receipt),
-    )
-    print(json.dumps({"pair": pair, "pairSha256": sha_bytes(canonical(pair))}, indent=2))
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except (CandidateError, OSError, ValueError, KeyError, zipfile.BadZipFile):
-        raise SystemExit("Release candidate validation failed; inspect retained inputs without mutation") from None

@@ -335,6 +335,7 @@ if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -l
 Initialize-GridGrindWindows
 $machines = [GridGrind.Bootstrap.Windows]::MachineIds()
 $target = Get-GridGrindTarget ($machines[1])
+if (!$releasePins.ContainsKey($target)) { throw "This GridGrind release has no Windows package for $target." }
 $pins = $releasePins[$target]
 $scratch = New-GridGrindScratch
 if (!$scratch) { return }

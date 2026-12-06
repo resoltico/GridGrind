@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 from release_tooling.portable_archive import ROOT, encoded, require
+from release_tooling.portable_targets import TARGETS
 
 MODULE = ROOT / "release/installer"
 LAUNCHER = ROOT / "release/portable-posix/gridgrind"
@@ -69,9 +70,13 @@ def compile_go(tool, system, arch, output, source, *flags):
 
 
 def compile_installer(target, facts, output):
-    system, arch = target.split("-")
-    if system == "macos":
-        system = "darwin"
-    if arch == "x64":
-        arch = "amd64"
-    compile_go(go_tool(), system, arch, output, ".", "-ldflags", f"-X 'main.packagePins={package_pins(target, facts)}'")
+    cell = TARGETS[target]
+    compile_go(
+        go_tool(),
+        cell.goos,
+        cell.goarch,
+        output,
+        ".",
+        "-ldflags",
+        f"-X 'main.packagePins={package_pins(target, facts)}'",
+    )

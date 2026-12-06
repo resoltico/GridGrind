@@ -6,14 +6,16 @@ from release_tooling import portable_linux as linux
 from release_tooling import portable_macos as macos
 from release_tooling import portable_windows as windows
 from release_tooling.portable_archive import MAX_BYTES, check_file, freeze_input, require, retained_legal
-from release_tooling.portable_targets import asset_names
+from release_tooling.portable_targets import TARGETS, asset_names
 
 
 def verify_pair(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work):
     archive_name, installer_name = asset_names(version, target)
     require(archive.name == archive_name and installer.name == installer_name, "Unexpected portable asset names")
-    if target in linux.TARGETS:
-        linux.verify_elf(installer, linux.TARGETS[target][3])
+    require(target in TARGETS, "Unsupported portable package target")
+    cell = TARGETS[target]
+    if cell.goos == "linux":
+        linux.verify_elf(installer, cell.elf_machine)
         facts = linux.package(
             argparse.Namespace(
                 action="verify",
@@ -33,9 +35,8 @@ def verify_pair(target, version, archive, archive_sha, installer, jar, jar_sha, 
             f"Installer differs from the independently verified {target} build for this archive",
         )
         return {**facts, "installer": produced}
-    if target in windows.TARGETS:
+    if cell.goos == "windows":
         return windows.verify(target, version, archive, archive_sha, installer, jar, jar_sha, vendor_dir, work)
-    require(target == "macos-arm64", "Unsupported portable package target")
     macos.require_native_host()
     retained = freeze_input(jar, work / "retained.jar", jar_sha, MAX_BYTES)
     frozen = freeze_input(archive, work / archive_name, archive_sha, MAX_BYTES)

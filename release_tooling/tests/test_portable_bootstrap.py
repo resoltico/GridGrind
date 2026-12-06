@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from release_tooling import portable_linux as linux
 from release_tooling.portable_archive import digest
-from release_tooling.portable_bootstrap import ROOT, SYSTEMS, format_bootstrap, verify_target
+from release_tooling.portable_bootstrap import ROOT, format_bootstrap, verify_target
 from release_tooling.portable_targets import asset_names
 
 QUICK = ROOT / "release/portable-posix/quick-install.sh"
@@ -111,7 +111,7 @@ exit "${FIXTURE_STATUS:-0}"
         assets = self.temp / "assets"
         assets.mkdir()
         verified = {}
-        for target, (_, platform) in SYSTEMS.items():
+        for target, platform in (("macos-arm64", "mac"), ("linux-x64", "linux"), ("linux-arm64", "linux")):
             package, name = asset_names("0.80.0", target)
             (assets / name).write_text(f'#!/bin/sh\n# {target}\nprintf "%s\\n" "$@" > "$MARKER"\n')
             (assets / package).write_bytes(f"verified fixture bytes for {target}".encode())
@@ -143,6 +143,19 @@ exit "${FIXTURE_STATUS:-0}"
         self.assertIn(b"SHA-256 differs", failed.stderr)
         self.assertFalse(self.marker.exists())
         self.assertFalse(list(self.downloads.iterdir()))
+
+    def test_bootstrap_refuses_an_unselected_native_target_without_downloading(self):
+        assets, verified = self.stage_assets()
+        target = "macos-arm64"
+        selected = {target: verified[target]}
+        with self.assertRaisesRegex(ValueError, "Incomplete POSIX target inventory"):
+            format_bootstrap("0.80.0", verified, targets=(target,))
+        script = format_bootstrap("0.80.0", selected, targets=(target,))
+        command = ["/bin/sh", "-c", script, "install.sh", "uninstall"]
+        result = subprocess.run(command, env={**self.env, "ASSETS": str(assets)}, capture_output=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"no installer", result.stderr)
+        self.assertFalse(self.requests.exists())
 
     def test_saved_bootstrap_forwards_locations_and_refuses_invalid_arguments_before_downloading(self):
         assets, verified = self.stage_assets()
@@ -184,7 +197,7 @@ exit "${FIXTURE_STATUS:-0}"
         jar_sha = digest(jar)
 
         def elf(target):
-            machine = linux.TARGETS[target][3]
+            machine = {"linux-x64": 62, "linux-arm64": 183}[target]
             return b"\x7fELF\x02\x01\x01" + bytes(11) + machine.to_bytes(2, "little")
 
         def vendor(target, directory, work):
@@ -201,7 +214,7 @@ exit "${FIXTURE_STATUS:-0}"
         receipts = {}
         self.enterContext(patch.object(linux, "vendor_inputs", vendor))
         self.enterContext(patch.object(linux, "build_installer", build))
-        for target in linux.TARGETS:
+        for target in ("linux-x64", "linux-arm64"):
             args = argparse.Namespace(
                 action="build",
                 target=target,
