@@ -46,3 +46,10 @@ reuse, schema validation and deterministic fuzz replay. The build-logic mutation
 bounded real PIT campaign and checks report generation. Full mutation and active fuzz campaigns
 remain explicit tasks. See [development](DEVELOPER.md) and the
 [dependency automation policy](DEPENDENCY_AUTOMATION_POLICY.md).
+
+The standalone CLI supplies a fixed hostname in Log4j Core's context properties before
+initialization. Log4j resolves the machine hostname when that property is absent. When
+upgrading Log4j, check the initializer's property lookup and run the offline startup
+regression.
+[Standalone logging configuration](../cli/src/main/java/dev/erst/gridgrind/cli/logging/StandaloneLogging.java) ·
+[Offline startup regression](../cli/src/test/java/dev/erst/gridgrind/cli/golden/ContainerTest.java)

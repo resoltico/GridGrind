@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -112,8 +113,16 @@ func run(args []string, output io.Writer) error {
 		return err
 	}
 	for _, flag := range []string{"--data-dir", "--bin-dir"} {
-		if path := flags[flag]; path != "" && !filepath.IsAbs(path) {
+		path := flags[flag]
+		if path == "" {
+			continue
+		}
+		if !filepath.IsAbs(path) {
 			return usageError(fmt.Sprintf("%s requires an absolute directory path: %q.", flag, path))
+		}
+		components := strings.FieldsFunc(path, func(r rune) bool { return r == filepath.Separator || r == '/' })
+		if slices.Contains(components, "..") {
+			return usageError(fmt.Sprintf("%s requires a physical directory path without parent components (..): %q.", flag, path))
 		}
 	}
 	var pins identity

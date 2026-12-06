@@ -21,7 +21,9 @@ Uninstall can remove an empty data directory created by the installer if its ide
 
 The recorded stage directory establishes ownership of its whole subtree while its identity matches the installation record and it lies inside the identity-matched scratch directory protected for the installing account. Scratch must be account-owned and deny writes by other accounts, including through POSIX mode bits and platform access controls. Recovery may discard an incomplete stage by anchoring every removal to handles opened from the verified scratch and stage directories. It never follows symbolic links or reparse points or crosses filesystem or volume boundaries.
 
-Entries outside the recorded stage require their own recorded identity. An unrecorded or replaced stage is preserved and reported. A completed stage keeps its generation inventory and follows the normal publication and removal rules.
+An unrecorded or replaced stage is preserved and reported. A completed stage keeps its generation inventory and follows the normal publication and removal rules.
+
+The installation record also identifies a separate, account-protected transaction workspace inside scratch. It contains temporary record writes and active selector candidates only. On retry, GridGrind checks the workspace identity and removes uncommitted temporary entries relative to checked directories. The committed record identifies the selector candidate needed to resume activation. A replaced workspace, unexpected contents or unrelated scratch entries cause refusal. Work created before its workspace or stage identity can be recorded may require manual recovery.
 
 ## Windows Mark-of-the-Web
 
