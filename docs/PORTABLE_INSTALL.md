@@ -127,8 +127,9 @@ version.
 
 Use `--data-dir DIR` and `--bin-dir DIR` on install to choose custom locations. Both flags
 require absolute physical paths that your account owns and other accounts cannot modify.
-If a component is a symbolic link or Windows reparse point, use its physical path. If you specified a custom data
-directory, pass that same directory to uninstall. The installer remembers the bin directory.
+Spell out the intended directory without parent components (`..`). If a component is a symbolic
+link or Windows reparse point, use its physical path. If you specified a custom data directory, pass
+that same directory to uninstall. The installer remembers the bin directory.
 
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or

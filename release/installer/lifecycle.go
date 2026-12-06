@@ -93,9 +93,9 @@ func (l locations) newPublic(generationPath string, mark []byte) ([]publication,
 func (l locations) newSelector(name string) (publication, error) {
 	destination := filepath.Join(l.data, installlayout.Active)
 	if runtime.GOOS == "windows" {
-		return l.stageCommand(l.scratch(), destination, []byte(name+"\n"), "", "", nil)
+		return l.stageCommand(l.transactionWork(), destination, []byte(name+"\n"), "", "", nil)
 	}
-	return l.stageCommand(l.scratch(), destination, nil, filepath.Join(installlayout.Generations, name), "", nil)
+	return l.stageCommand(l.transactionWork(), destination, nil, filepath.Join(installlayout.Generations, name), "", nil)
 }
 
 func (l locations) inspectRoot(s *state) error {
@@ -327,8 +327,15 @@ func (l locations) begin(dataCreated, binCreated bool) (*state, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := prepareDirectory(l.transactionWork(), true); err != nil {
+		return nil, err
+	}
+	workID, err := fileIdentity(l.transactionWork())
+	if err != nil {
+		return nil, err
+	}
 	s = &state{Schema: stateSchema, DataID: id, DataCreated: dataCreated,
-		ScratchID: scratchID, Bin: l.bin, Installed: make(map[string]generation)}
+		ScratchID: scratchID, TransactionWorkID: workID, Bin: l.bin, Installed: make(map[string]generation)}
 	if binCreated && l.privateBin() {
 		s.PrivateBinID, err = fileIdentity(l.bin)
 		if err != nil {
@@ -431,6 +438,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	if err := l.inspectRoot(s); err != nil {
+		return err
+	}
+	if err := l.recoverTransactionWork(s); err != nil {
 		return err
 	}
 	if err := l.recoverStage(s); err != nil {
