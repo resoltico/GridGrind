@@ -164,6 +164,41 @@ func TestInterruptedInstall(t *testing.T) {
 	requireVersion(t, l, "0.92.0")
 }
 
+func TestRetryActivatesGenerationPublishedBeforeActivationRecord(t *testing.T) {
+	for _, prior := range []string{"", "0.91.0"} {
+		t.Run("prior="+prior, func(t *testing.T) {
+			l := testLocations(t)
+			if prior == "" {
+				for _, path := range []string{l.data, l.bin} {
+					if err := prepareDirectory(path, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+			} else {
+				installFixture(t, l, makeFixture(t, prior, "original"))
+			}
+			record, err := l.begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := l.prepareGenerations(record); err != nil {
+				t.Fatal(err)
+			}
+			next := makeFixture(t, "0.92.0", "original")
+			if err := withVerifiedArchive(next.path, next.pins, func(file *os.File, mark []byte) error {
+				return l.stage(record, file, next.pins, mark)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if prior != "" {
+				requireVersion(t, l, prior)
+			}
+			installFixture(t, l, next)
+			requireVersion(t, l, "0.92.0")
+		})
+	}
+}
+
 func TestInterruptedRemoval(t *testing.T) {
 	l := testLocations(t)
 	installFixture(t, l, makeFixture(t, "0.91.0", "original"))

@@ -105,7 +105,7 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 	for _, recorded := range []bool{false, true} {
 		name := "unrecorded"
 		if recorded {
-			name = "recorded-incomplete"
+			name = "replacement"
 		}
 		t.Run(name, func(t *testing.T) {
 			l := testLocations(t)
@@ -127,6 +127,13 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 				record.Stage = object{filepath.Base(stage), id}
 				record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
 				if err := l.save(record); err != nil {
+					t.Fatal(err)
+				}
+				original := filepath.Join(filepath.Dir(l.data), "original-stage")
+				if err := os.Rename(stage, original); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(stage, 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -170,31 +177,56 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 	}
 }
 
-func TestRecoveryRemovesRecordedEmptyStage(t *testing.T) {
-	l := testLocations(t)
-	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
-	next := makeFixture(t, "0.92.0", "original")
-	record, err := l.read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := fileIdentity(stage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	record.Stage = object{filepath.Base(stage), id}
-	record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
-	if err := l.save(record); err != nil {
-		t.Fatal(err)
-	}
-
-	installFixture(t, l, next)
-	requireVersion(t, l, "0.92.0")
-	if _, err := os.Lstat(stage); !os.IsNotExist(err) {
-		t.Fatalf("recorded empty stage was not removed: %v", err)
+func TestRecoveryRemovesPartialStage(t *testing.T) {
+	for _, operation := range []string{"install", "uninstall"} {
+		t.Run(operation, func(t *testing.T) {
+			l := testLocations(t)
+			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+			next := makeFixture(t, "0.92.0", "original")
+			record, err := l.read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := fileIdentity(stage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record.Stage = object{filepath.Base(stage), id}
+			record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
+			if err := l.save(record); err != nil {
+				t.Fatal(err)
+			}
+			partial := filepath.Join(stage, "runtime", "lib")
+			if err := os.MkdirAll(partial, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(partial, "incomplete"), []byte("partial"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			outside := t.TempDir()
+			sentinel := filepath.Join(outside, "keep")
+			if err := os.WriteFile(sentinel, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, filepath.Join(partial, "link")); err != nil {
+				t.Fatal(err)
+			}
+			if operation == "install" {
+				installFixture(t, l, next)
+				requireVersion(t, l, "0.92.0")
+			} else if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(stage); !os.IsNotExist(err) {
+				t.Fatalf("recorded stage survived: %v", err)
+			}
+			if got, err := os.ReadFile(sentinel); err != nil || string(got) != "keep" {
+				t.Fatalf("recovery changed the symlink target: %q, %v", got, err)
+			}
+		})
 	}
 }

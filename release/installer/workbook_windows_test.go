@@ -55,6 +55,9 @@ func TestSealedWorkbook(t *testing.T) {
 	if installer == "" || archive == "" || staged == "" {
 		t.Fatal("qualification requires the sealed installer, ZIP and direct package")
 	}
+	t.Run("interrupted-extraction", func(t *testing.T) {
+		verifyInterruptedWindowsExtraction(t, installer, archive)
+	})
 	directory := privateWorkbookParent(t)
 	data, bin := filepath.Join(directory, "GridGrind data"), filepath.Join(directory, "public bin")
 	restore := func() ([]byte, error) {

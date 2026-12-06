@@ -292,7 +292,7 @@ func (l locations) inspectScratch(s *state) error {
 			if recorded, complete := s.Installed[s.StageTarget]; complete {
 				err = inspectTree(path, recorded.Entries, false)
 			} else {
-				err = checkEmptyStage(path, s.Stage.ID)
+				err = verifyScratchIdentity(path, s.Stage.ID)
 			}
 		case name == s.GenerationsTemp:
 			err = checkEmptyStage(path, s.GenerationsID)

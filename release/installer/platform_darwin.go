@@ -97,7 +97,7 @@ func checkDirectoryACL(data []byte) error {
 	return nil
 }
 
-func checkStickyChildMount(parent, child int) error {
+func checkSameMount(parent, child int) error {
 	var ancestor, descendant unix.Statfs_t
 	if err := unix.Fstatfs(parent, &ancestor); err != nil {
 		return err
@@ -106,7 +106,7 @@ func checkStickyChildMount(parent, child int) error {
 		return err
 	}
 	if ancestor.Fsid != descendant.Fsid {
-		return fmt.Errorf("a writable ancestor does not protect a mounted child")
+		return fmt.Errorf("the directory crosses a mount boundary")
 	}
 	return nil
 }

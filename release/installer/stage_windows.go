@@ -1,0 +1,107 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+func discardStage(scratch, scratchID string, stage object) error {
+	ancestors, err := openDirectoryAncestry(scratch, false, true)
+	defer func() {
+		for i := len(ancestors) - 1; i >= 0; i-- {
+			windows.CloseHandle(ancestors[i])
+		}
+	}()
+	if err != nil {
+		return err
+	}
+	parent := ancestors[len(ancestors)-1]
+	info, err := windowsFileInfo(parent)
+	if err != nil {
+		return err
+	}
+	if windowsIdentity(info) != scratchID {
+		return refuseScratch(scratch)
+	}
+	handle, err := openStageChild(parent, stage.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	path := filepath.Join(scratch, stage.Path)
+	if err != nil {
+		return &os.PathError{Op: "open recorded stage", Path: path, Err: err}
+	}
+	account, err := currentAccount()
+	if err != nil {
+		windows.CloseHandle(handle)
+		return err
+	}
+	if err := discardStageObject(handle, account, info.VolumeSerialNumber, path, stage.ID); err != nil {
+		return fmt.Errorf("discard incomplete stage %q: %w", path, err)
+	}
+	return nil
+}
+
+func openStageChild(parent windows.Handle, name string) (windows.Handle, error) {
+	if !filepath.IsLocal(name) || strings.ContainsAny(name, `/:\`) || strings.TrimRight(name, " .") != name {
+		return 0, fmt.Errorf("ambiguous stage entry name %q", name)
+	}
+	component, err := windows.NewNTUnicodeString(name)
+	if err != nil {
+		return 0, err
+	}
+	attributes := windows.OBJECT_ATTRIBUTES{RootDirectory: parent, ObjectName: component}
+	attributes.Length = uint32(unsafe.Sizeof(attributes))
+	var handle windows.Handle
+	err = windows.NtCreateFile(&handle, windows.SYNCHRONIZE|windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES|windows.FILE_READ_DATA|windows.DELETE,
+		&attributes, &windows.IO_STATUS_BLOCK{}, nil, windows.FILE_ATTRIBUTE_NORMAL, noDeleteShare,
+		windows.FILE_OPEN, windows.FILE_OPEN_REPARSE_POINT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	return handle, windowsError(err)
+}
+
+func discardStageObject(handle windows.Handle, account *windows.SID, volume uint32, path, recorded string) (err error) {
+	file := os.NewFile(uintptr(handle), path)
+	defer func() { err = errors.Join(err, file.Close()) }()
+	// Reparse points are refused by windowsFileInfo before any traversal.
+	info, err := windowsFileInfo(handle)
+	if err != nil {
+		return &os.PathError{Op: "inspect stage entry", Path: path, Err: err}
+	}
+	directory := info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0
+	if info.VolumeSerialNumber != volume {
+		return fmt.Errorf("stage entry %q crosses a volume boundary", path)
+	}
+	if recorded != "" && (!directory || windowsIdentity(info) != recorded) {
+		return refuseScratch(path)
+	}
+	if err := inspectRemovalStreams(handle, path, directory); err != nil {
+		return err
+	}
+	if directory {
+		if err := checkWindowsDirectory(handle, path, account, true); err != nil {
+			return err
+		}
+		names, err := file.Readdirnames(-1)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			childPath := filepath.Join(path, name)
+			child, err := openStageChild(handle, name)
+			if err != nil {
+				return &os.PathError{Op: "open stage entry", Path: childPath, Err: err}
+			}
+			if err := discardStageObject(child, account, volume, childPath, ""); err != nil {
+				return err
+			}
+		}
+	}
+	disposition := byte(1)
+	return windowsError(windows.NtSetInformationFile(handle, &windows.IO_STATUS_BLOCK{}, &disposition, 1, windows.FileDispositionInformation))
+}

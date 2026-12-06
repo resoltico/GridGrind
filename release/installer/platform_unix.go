@@ -89,7 +89,7 @@ func openProtectedDirectory(path string, create, requireOwner bool) (int, error)
 			return -1, fmt.Errorf("open directory %q: %w", next, err)
 		}
 		if info.Mode&0o022 != 0 {
-			if err := checkStickyChildMount(fd, child); err != nil {
+			if err := checkSameMount(fd, child); err != nil {
 				_ = unix.Close(child)
 				return -1, fmt.Errorf("check mount of directory %q: %w", next, err)
 			}

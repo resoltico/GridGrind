@@ -15,6 +15,12 @@ This contract covers release preparation and publication, acquisition, archive i
 
 Hostile same-account processes, abrupt power-loss durability, and bypass of enterprise or OS execution policy are outside scope. Constrained Language Mode may block the current PowerShell bootstrap's native interop. Qualify any replacement on managed desktops before declaring support. Unsigned or unnotarized binaries remain subject to OS execution policy. The qualified macOS acquisition route uses command-line HTTPS.
 
+## Interrupted archive staging
+
+The recorded stage directory establishes ownership of its whole subtree while its identity matches the installation record and it lies inside the identity-matched scratch directory protected for the installing account. Scratch must be account-owned and deny writes by other accounts, including through POSIX mode bits and platform access controls. Recovery may discard an incomplete stage by anchoring every removal to handles opened from the verified scratch and stage directories. It never follows symbolic links or reparse points or crosses filesystem or volume boundaries.
+
+Entries outside the recorded stage require their own recorded identity. An unrecorded or replaced stage is preserved and reported. A completed stage keeps its generation inventory and follows the normal publication and removal rules.
+
 ## Windows Mark-of-the-Web
 
 Use the same archive intake behaviour in production and qualification. Accept an archive with a Zone.Identifier after verifying its pinned bytes. The zone is provenance, independent of byte identity. Preserve the archive's bounded zone mark on extracted EXE, DLL and JAR files and on the published launcher. If a present mark cannot be read or preserved, refuse before publishing the affected files. Never strip an existing mark or lower provenance on a byte-identical reinstall. If provenance needs to be added to an existing installation, update it as a separate step from package activation. A bootstrap that acquires an installer must preserve its download provenance and use the ordinary Windows attachment and Shell policy path. Apply archive provenance before any staged execution. Installation checks and the launcher must surface OS policy denials without retrying through another execution path. Verify SmartScreen, Smart App Control and managed-policy outcomes in the separate desktop qualification.

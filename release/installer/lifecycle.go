@@ -173,11 +173,11 @@ func (l locations) recoverStage(s *state) error {
 				return err
 			}
 		}
-	} else if err := checkEmptyStage(stage, s.Stage.ID); err == nil {
-		if err := removeOwned(stage, s.Stage.ID); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+		// The stage record also identifies a published generation that has
+		// yet to be assigned an activation record.
+		return nil
+	}
+	if err := discardStage(l.scratch(), s.ScratchID, s.Stage); err != nil {
 		return err
 	}
 	s.Stage, s.StageTarget = object{}, ""
@@ -264,7 +264,7 @@ func (l locations) completeActivation(s *state) error {
 
 func (l locations) prune(s *state, output io.Writer) error {
 	for name, release := range s.Installed {
-		if name == s.Active || name == s.Previous {
+		if name == s.Active || name == s.Previous || name == s.StageTarget {
 			continue
 		}
 		err := checkGenerationIdle(l.generation(name))
@@ -437,7 +437,8 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 			return fmt.Errorf("different bytes already own GridGrind version %s", pins.Version)
 		}
 	}
-	if _, installed := s.Installed[name]; installed {
+	_, installed := s.Installed[name]
+	if installed && s.StageTarget != name {
 		if err := l.markInstalled(s, name, mark); err != nil {
 			return err
 		}
@@ -451,10 +452,13 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		}
 		return nil
 	}
-	if err := l.stage(s, file, pins, mark); err != nil {
+	if installed {
+		if err := l.markInstalled(s, name, mark); err != nil {
+			return err
+		}
+	} else if err := l.stage(s, file, pins, mark); err != nil {
 		return err
-	}
-	if len(s.Public) != 0 && len(mark) != 0 {
+	} else if len(s.Public) != 0 && len(mark) != 0 {
 		if err := applyArchiveMark(l.command(), mark); err != nil {
 			return err
 		}
@@ -464,6 +468,7 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	s.Activating, s.Switch = name, switcher
+	s.Stage, s.StageTarget = object{}, ""
 	if len(s.Public) == 0 {
 		s.Public, err = l.newPublic(l.generation(name), mark)
 		if err != nil {
@@ -498,5 +503,8 @@ func (l locations) markInstalled(s *state, name string, mark []byte) error {
 			}
 		}
 	}
-	return applyArchiveMark(l.command(), mark)
+	if len(s.Public) != 0 {
+		return applyArchiveMark(l.command(), mark)
+	}
+	return nil
 }
