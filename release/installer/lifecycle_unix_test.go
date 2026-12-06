@@ -160,8 +160,15 @@ func TestInterruptedInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireVersion(t, l, "0.91.0")
+	candidateRecord := filepath.Join(filepath.Dir(record.Switch.Temporary), ".record-interrupted")
+	if err := os.WriteFile(candidateRecord, []byte(`{"Schema":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	installFixture(t, l, next)
 	requireVersion(t, l, "0.92.0")
+	if _, err := os.Lstat(candidateRecord); !os.IsNotExist(err) {
+		t.Fatalf("interrupted state write survived recovery: %v", err)
+	}
 }
 
 func TestRetryActivatesGenerationPublishedBeforeActivationRecord(t *testing.T) {
@@ -211,6 +218,9 @@ func TestInterruptedRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := l.removePublic(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.transactionWork(), ".record-interrupted"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer

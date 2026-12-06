@@ -230,3 +230,26 @@ func TestRecoveryRemovesPartialStage(t *testing.T) {
 		})
 	}
 }
+
+func TestTransactionWorkRefusesUnexpectedContentsBeforeCleanup(t *testing.T) {
+	l := testLocations(t)
+	pkg := makeFixture(t, "0.91.0", "original")
+	installFixture(t, l, pkg)
+	dir := l.transactionWork()
+	for _, name := range []string{".record-interrupted", "caller-owned"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("preserve"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := runFixture(t, l, pkg)
+	if err == nil || !strings.Contains(err.Error(), "caller-owned") {
+		t.Fatalf("unexpected work was not refused: %v", err)
+	}
+	for _, name := range []string{".record-interrupted", "caller-owned"} {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != "preserve" {
+			t.Fatalf("work changed before refusal: %q, %v", got, err)
+		}
+	}
+	requireVersion(t, l, "0.91.0")
+}

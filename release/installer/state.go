@@ -52,24 +52,25 @@ type pathChange struct {
 }
 
 type state struct {
-	Schema          int
-	DataID          string
-	ScratchID       string
-	GenerationsID   string
-	GenerationsTemp string
-	ActiveID        string
-	Bin             string
-	Active          string
-	Previous        string
-	Activating      string
-	Switch          publication
-	Stage           object
-	StageTarget     string
-	Installed       map[string]generation
-	Public          []publication
-	Path            *pathChange
-	PathApplied     bool
-	Removing        bool
+	Schema            int
+	DataID            string
+	ScratchID         string
+	TransactionWorkID string
+	GenerationsID     string
+	GenerationsTemp   string
+	ActiveID          string
+	Bin               string
+	Active            string
+	Previous          string
+	Activating        string
+	Switch            publication
+	Stage             object
+	StageTarget       string
+	Installed         map[string]generation
+	Public            []publication
+	Path              *pathChange
+	PathApplied       bool
+	Removing          bool
 }
 
 func (l locations) command() string {
@@ -146,7 +147,7 @@ func (l locations) read() (*state, error) {
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
 	var s state
-	if err := decoder.Decode(&s); err != nil || s.Schema != 1 || s.Installed == nil || !filepath.IsAbs(s.Bin) {
+	if err := decoder.Decode(&s); err != nil || s.Schema != 1 || s.TransactionWorkID == "" || s.Installed == nil || !filepath.IsAbs(s.Bin) {
 		return nil, fmt.Errorf("unsupported or invalid installation state at %q", l.data)
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -198,7 +199,7 @@ func (l locations) read() (*state, error) {
 			return nil, fmt.Errorf("invalid GridGrind command publication")
 		}
 	}
-	if s.Switch.Command.ID != "" && !validPublication(s.Switch, filepath.Join(l.data, installlayout.Active), l.scratch()) {
+	if s.Switch.Command.ID != "" && !validPublication(s.Switch, filepath.Join(l.data, installlayout.Active), l.transactionWork()) {
 		return nil, fmt.Errorf("invalid GridGrind selector publication")
 	}
 	if s.Path != nil && runtime.GOOS != "windows" {
@@ -215,10 +216,10 @@ func validPublication(item publication, destination, temporaryDirectory string) 
 }
 
 func (l locations) save(s *state) error {
-	if err := l.checkScratch(s); err != nil {
+	if err := l.checkTransactionWork(s); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(l.scratch(), ".record-*")
+	file, err := os.CreateTemp(l.transactionWork(), ".record-*")
 	if err != nil {
 		return err
 	}
@@ -296,8 +297,8 @@ func (l locations) inspectScratch(s *state) error {
 			}
 		case name == s.GenerationsTemp:
 			err = checkEmptyStage(path, s.GenerationsID)
-		case path == s.Switch.Temporary:
-			err = verifyScratchIdentity(path, s.Switch.Command.ID)
+		case name == transactionWorkName:
+			continue
 		default:
 			return refuseScratch(path)
 		}
@@ -305,7 +306,8 @@ func (l locations) inspectScratch(s *state) error {
 			return err
 		}
 	}
-	return nil
+	_, err = l.transactionExtras(s)
+	return err
 }
 
 func validateInventory(entries []object) error {
