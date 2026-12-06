@@ -5,6 +5,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-06
+
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Use `install --archive FILE` and `uninstall`. Choose custom locations with `--data-dir` and `--bin-dir`. Download the macOS executable over command-line HTTPS.
 - Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
