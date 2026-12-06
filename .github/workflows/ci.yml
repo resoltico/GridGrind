@@ -28,13 +28,11 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
 
-      - name: Test native Linux installation and host-runnable Windows archive verification
-        run: |
-          go -C release/portable-linux/installer test -count=1 -v ./...
-          go -C release/portable-windows/archive test -count=1 -v ./...
+      - name: Test native Linux installation and host-runnable archive verification
+        run: go -C release/installer test -count=1 -v ./...
 
       - uses: ./.github/actions/setup-temurin
 
@@ -91,7 +89,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: matrix.language == 'go'
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - name: Install checksum-pinned lint tools
         shell: bash

@@ -4,7 +4,7 @@ The released Apple Silicon installer is documented in [Install GridGrind on Appl
 
 ## Linux packages
 
-Use the [release tooling Python version](../pyproject.toml) and the exact Go version in [the installer module](../release/portable-linux/installer/go.mod). Obtain the Java runtime archives, release metadata and publisher checksum files pinned in [container-runtime.properties](../release/container-runtime.properties). Retain the matching Temurin source and build archives, the Go toolchain source and its license, and the locked Go dependency source and license with release materials.
+Use the [release tooling Python version](../pyproject.toml) and the exact Go version in [the installer module](../release/installer/go.mod). Obtain the Java runtime archives, release metadata and publisher checksum files pinned in [container-runtime.properties](../release/container-runtime.properties). Retain the matching Temurin source and build archives, the Go toolchain source and its license, and the locked Go dependency source and license with release materials.
 
 Run the following from the repository root. Set `version` to the version inside the retained JAR, `jar` and `jar_sha` to the JAR path and trusted digest, and `vendor_dir` and `out` to existing private directories.
 
@@ -20,23 +20,21 @@ for target in linux-x64 linux-arm64; do
 done
 ```
 
-The installer builds from the checked archive and embeds its hash, length, version, inventory hash and JAR hash. Use the resulting JSON records to identify the exact bytes under test. An offline user needs the verified installer and matching archive for installation, and just the verified installer for removal.
+The installer builds from the checked archive and embeds its target, version, length, SHA-256 and retained JAR SHA-256. Use the resulting JSON records to identify the exact bytes under test. An offline user needs the verified installer and matching archive for installation, and just the verified installer for removal.
 
 ## Linux install and test
 
-Start with native Ubuntu 26.04, glibc and local ext4. Use physical directories with account ownership and no extended ACLs. Installation and generation publication use qualified local ext4. Archive intake and private verification may also use tmpfs under the standard root-owned, sticky `/tmp`, including a `noexec` mount. The installer creates missing default components under your home directory after checking it and the archive. For a custom location, choose an existing owned directory and supply the same `--install-dir` for install, update and removal. An explicit `TMPDIR` must pass the same intake checks.
-
-After verifying the saved installer and archive, run the matching helper. This example uses ARM64.
+Start with native Ubuntu 26.04 and glibc. The installer uses a private data directory under `$XDG_DATA_HOME/gridgrind` (default `$HOME/.local/share/gridgrind`) and a command link under `$XDG_BIN_HOME` (default `$HOME/.local/bin`). Use account-owned directories and a filesystem that supports the [installation safety checks](DISTRIBUTION_THREAT_MODEL.md). The installer prints shell setup when the command directory is missing from PATH.
 
 ```sh
-./install-gridgrind-linux-arm64 --archive "./gridgrind-$version-linux-arm64.tar.gz"
-"$HOME/.local/bin/gridgrind" version --format structured
-./install-gridgrind-linux-arm64 --uninstall
+./install-gridgrind-linux-arm64 install --archive "./gridgrind-$version-linux-arm64.tar.gz"
+"$HOME/.local/bin/gridgrind" version
+./install-gridgrind-linux-arm64 uninstall
 ```
 
-The helper prints the absolute command path. To use `gridgrind` by name, put the bin directory first on PATH in your shell. The launcher forwards the current working directory, arguments, streams and process status to the bundled Java executable. Java option environment variables have the same effect as they do with a direct Java invocation. Native recipe publication requires a UTF-8 locale such as `C.UTF-8`.
+For custom locations, pass `--data-dir DIR` and `--bin-dir DIR` when installing. Uninstall reads the recorded bin directory from the data directory. GridGrind retains the active and previous generation. Rerun an interrupted uninstall to complete recorded removal.
 
-Use the matching installer and archive to activate another version. All verified generations stay available until removal. Wait for running GridGrind jobs to finish before removal. If removal is interrupted after the journal is written, use `--uninstall` again in the same bin. If an installer was killed while holding its lock, check for ongoing activity before removing only the empty `.gridgrind-install.lock` with `rmdir`. Inspect any staging left by the interrupted operation.
+For the macOS binary, use command-line HTTPS acquisition. An unnotarized binary acquired through a browser is subject to Gatekeeper quarantine. The released v0.79.0 shell installer and its uninstall command use the [published release instructions](PORTABLE_MACOS.md).
 
 ## POSIX quick bootstrap
 
@@ -47,7 +45,7 @@ python3 -m release_tooling.portable_bootstrap --version "$version" --assets "$ou
     --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" > install.sh
 ```
 
-The [quick command](../release/portable-posix/quick-install.sh) is the shell body for the eventual published paste block. It requires curl 8.4.0 or later so the transfer can stop at its size limit even without a Content-Length header. The Linux bootstrap uses `findmnt` and `sha256sum` and downloads the executable helper into a private directory on the executable ext4 mount containing your home or explicit bin. It cleans that directory when it exits. For a local qualification, use an HTTPS fixture or explicitly authorized fixed-tag staging. The released `v0.79.0` assets use the saved macOS installer.
+The [quick command](../release/portable-posix/quick-install.sh) is the shell body for the eventual published paste block. It requires curl 8.4.0 or later so the transfer can stop at its size limit even without a Content-Length header. The Linux bootstrap uses `sha256sum` and a private executable directory under your home. macOS uses the system's private temporary directory. The bootstraps clean up their downloads when they exit. Use `install` or `uninstall` with the installer location options. For a local qualification, use an HTTPS fixture or explicitly authorized fixed-tag staging. The released `v0.79.0` assets use the saved macOS installer.
 
 With a native ARM64 Docker engine, set `image` to the fixture image pinned in the
 [native rehearsal workflow](../.github/workflows/posix-lifecycle-rehearsal.yml) and pull it. Run
@@ -89,12 +87,12 @@ This operation creates Actions artifacts only. The five-target publisher remains
 
 ## Windows feasibility probes
 
-The [Windows ZIP verifier](../release/portable-windows/archive) checks a candidate ZIP against
+The [Windows ZIP verifier](../release/installer) checks a candidate ZIP against
 its expected length, SHA-256, version, native target and retained JAR digest. Run it from that
 module with the pinned Go toolchain:
 
 ```text
-go run . -archive <zip-path> -bytes <zip-length> -sha256 <zip-sha256> -version <version> -target windows-x64 -jar-sha256 <jar-sha256>
+go run . verify --archive <zip-path> --bytes <zip-length> --sha256 <zip-sha256> --version <version> --target windows-x64 --jar-sha256 <jar-sha256>
 ```
 
 Use `windows-arm64` for ARM64. The verifier checks the GridGrind-produced ZIP layout, Windows
@@ -141,25 +139,20 @@ and native toolchain settings needed for the build.
 A qualification build can also seal one offline archive into the native executable. Set the Go
 linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
 `archiveSha256`, and `jarSha256` from the exact retained package. Run the resulting native
-executable with `install -archive ZIP`. It uses `%LOCALAPPDATA%\Programs\GridGrind\bin`.
-To select a custom location, add `-install-dir PARENT` and use an existing local NTFS directory
-owned by the current account and granting access only to that account, SYSTEM, or Administrators.
-The installer prints a stable `gridgrind.exe` path. Repeat the command with a matching sealed
-installer and ZIP to update, reinstall, or select an older version. The installer keeps verified
-generations and refuses different bytes claiming a version that is already installed.
+executable with `install --archive ZIP`. It keeps its data under `%LOCALAPPDATA%\Programs\GridGrind`
+and records the command under `bin` on the user PATH. Use `--data-dir DIR` and `--bin-dir DIR` to
+choose other account-owned locations. GridGrind retains the active and previous versions and
+refuses different bytes claiming an installed version. Files held open can postpone pruning.
 
-The source-built desktop qualification installer accepts the downloaded ZIP's existing
-`Zone.Identifier` stream and refuses other named streams. It preserves those exact bytes on
-the dispatcher and the extracted files. Hosted tests verify this through the sealed executable
-and verify removal. The [Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md)
-records the host policy result. Windows remains gated pending clean desktop checks.
+The installer accepts a pinned ZIP with a `Zone.Identifier` stream and preserves its provenance
+on executable payloads and the public launcher. Hosted tests check those marks and removal using
+the same binary. The [Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md)
+records the host policy result.
 
-Run the same tool with `uninstall` to remove the installation offline. Supply the same
-`-install-dir PARENT` for a custom installation. Stop
-GridGrind processes first. Uninstall verifies the owned inventory and leaves caller files in the
-parent and workspace alone. If removal is interrupted, run the same command again to resume.
-Unexpected entries, changes to owned bytes, alternate data streams, and files held open can cause a refusal. Desktop
-acquisition policy and the complete workbook qualification matrix remain release requirements.
+Run the same tool with `uninstall` to remove the installation offline. Supply `--data-dir DIR`
+for a custom data directory. Uninstall uses the recorded command directory, removes the PATH
+entry it added and preserves unrelated files. Run the same command again after interrupted removal.
+Unexpected entries or files held open can cause a refusal.
 
 Build the native console launcher from `./cmd/gridgrind` in the same Go module and place it at
 `bin/gridgrind.exe`. It runs the private `runtime/bin/java.exe` with `lib/gridgrind.jar` and
@@ -171,7 +164,7 @@ other reparse points, case-sensitive directories, short-name aliases, and altern
 For named-module hosts, NTFS workbook file operations require native access for the engine module.
 Publication flushes the file through its write-capable handle. Directory durability remains unestablished.
 
-Run `go test -count=1 -v` in [the Windows probe module](../release/windows-probes) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
+Run `go test -count=1 -v` in [the Windows probe module](../release/installer) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
 
 ### Windows desktop qualification kit
 

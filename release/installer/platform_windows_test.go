@@ -1,0 +1,324 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+	"gridgrind/installer/internal/installlayout"
+)
+
+func createWithACL(t *testing.T, path, acl string) {
+	t.Helper()
+	account, err := currentAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := account.String()
+	security, err := windows.SecurityDescriptorFromString("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)" + acl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attributes := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: security}
+	if err := windows.CreateDirectory(name, &attributes); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWindowsDirectoryAuthority(t *testing.T) {
+	root := t.TempDir()
+	data := filepath.Join(root, "safe", "data")
+	createWithACL(t, filepath.Dir(data), "")
+	if err := prepareDirectory(data, false); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("inspect absent directory: %v", err)
+	}
+	if err := prepareDirectory(data, true); err != nil {
+		t.Fatalf("create private directory: %v", err)
+	}
+	if err := prepareDirectory(data, false); err != nil {
+		t.Fatalf("verify created directory: %v", err)
+	}
+
+	untrusted := filepath.Join(root, "untrusted")
+	createWithACL(t, untrusted, "(A;OICI;FA;;;WD)")
+	if err := prepareDirectory(untrusted, false); err == nil {
+		t.Fatal("accepted a directory writable by Everyone")
+	}
+	if err := prepareDirectory(filepath.Join(untrusted, "data"), true); err == nil {
+		t.Fatal("accepted an ancestor that grants delete-child to Everyone")
+	}
+	if _, err := os.Stat(filepath.Join(untrusted, "data")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unsafe parent changed: %v", err)
+	}
+
+	inheritOnly := filepath.Join(root, "inherit-only")
+	createWithACL(t, inheritOnly, "(A;OICIIO;FA;;;WD)")
+	if err := prepareDirectory(inheritOnly, false); err == nil {
+		t.Fatal("accepted a bin directory that would give Everyone write access to new files")
+	}
+}
+
+func TestWindowsNoClobberAndSelectorReplace(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "pending")
+	active := filepath.Join(dir, "active")
+	for name, content := range map[string]string{source: "new", active: "old"} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := publishPath(source, active, false); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("occupied selector was not refused: %v", err)
+	}
+	handle, err := openWindowsObject(active, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := os.NewFile(uintptr(handle), active)
+	defer previous.Close()
+	if err := publishPath(source, active, true); err != nil {
+		t.Fatalf("replace selector while old reader is open: %v", err)
+	}
+	old, err := io.ReadAll(previous)
+	if err != nil || string(old) != "old" {
+		t.Fatalf("open reader saw %q: %v", old, err)
+	}
+	current, err := os.ReadFile(active)
+	if err != nil || string(current) != "new" {
+		t.Fatalf("new reader saw %q: %v", current, err)
+	}
+}
+
+func TestWindowsRemovalBindsIdentityAndPreservesForeignStreams(t *testing.T) {
+	root := t.TempDir()
+	name := filepath.Join(root, "recorded.exe")
+	if err := os.WriteFile(name, []byte("first"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := fileIdentity(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(name, filepath.Join(root, "original.exe")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte("replacement"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeOwned(name, first); err == nil {
+		t.Fatal("a replacement with the same name was removed")
+	}
+	current, err := fileIdentity(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignPath := name + ":caller-notes"
+	if err := os.WriteFile(foreignPath, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeOwned(name, current); err == nil {
+		t.Fatal("a file with an unowned data stream was removed")
+	}
+	if contents, err := os.ReadFile(foreignPath); err != nil || string(contents) != "keep" {
+		t.Fatalf("unowned stream contents = %q, err = %v", contents, err)
+	}
+	if err := os.Remove(foreignPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeOwned(name, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeOwned(name, current); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("second removal error = %v", err)
+	}
+}
+
+func TestWindowsGenerationInUse(t *testing.T) {
+	directory := t.TempDir()
+	handle, err := openWindowsObject(directory, windows.GENERIC_READ, noDeleteShare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := checkGenerationIdle(directory)
+	if err := windows.CloseHandle(handle); err != nil {
+		t.Fatal(err)
+	}
+	if !isInUse(busy) {
+		t.Fatalf("busy generation error = %v", busy)
+	}
+	if err := checkGenerationIdle(directory); err != nil {
+		t.Fatalf("released generation error = %v", err)
+	}
+}
+
+func TestWindowsArchiveProvenance(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "input.zip")
+	target := filepath.Join(dir, "staged.exe")
+	for _, name := range []string{source, target} {
+		if err := os.WriteFile(name, []byte("payload"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark := []byte("[ZoneTransfer]\r\nZoneId=3\r\n")
+	if err := os.WriteFile(source+zoneStream, mark, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source+":caller-notes", []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := openArchiveSource(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	received, err := readArchiveMark(archive)
+	if err != nil || !bytes.Equal(received, mark) {
+		t.Fatalf("archive zone = %q, err = %v", received, err)
+	}
+	for _, mark := range [][]byte{received, received, nil} {
+		if err := applyArchiveMark(target, mark); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := applyArchiveMark(target, []byte("[ZoneTransfer]\r\nZoneId=1\r\n")); err == nil {
+		t.Fatal("accepted weaker provenance")
+	}
+	if stored, err := os.ReadFile(target + zoneStream); err != nil || !bytes.Equal(stored, mark) {
+		t.Fatalf("stored zone = %q, err = %v", stored, err)
+	}
+}
+
+func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
+	name := "GridGrind-Path-Test-" + rand.Text()
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, name, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := errors.Join(key.Close(), registry.DeleteKey(registry.CURRENT_USER, name)); err != nil {
+			t.Error(err)
+		}
+	})
+	const bin = `C:\Users\Account\GridGrind\bin`
+	for _, test := range []struct {
+		name string
+		base registryPath
+	}{
+		{name: "unset"},
+		{name: "empty", base: registryPath{Exists: true, Kind: registry.SZ}},
+		{name: "ordinary", base: registryPath{Exists: true, Kind: registry.SZ, Value: `C:\Other;;C:\KEEP;`}},
+		{name: "expandable", base: registryPath{Exists: true, Kind: registry.EXPAND_SZ, Value: `%USERPROFILE%\日本語;;C:\Keep;`}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			unset := registryPath{}
+			if err := writeRegistryPath(key, unset, test.base); err != nil {
+				t.Fatal(err)
+			}
+			withBin := test.base
+			withBin.Exists = true
+			if withBin.Kind == 0 {
+				withBin.Kind = registry.SZ
+			}
+			if withBin.Value != "" {
+				withBin.Value += ";"
+			}
+			withBin.Value += bin
+			if err := writeRegistryPath(key, test.base, withBin); err != nil {
+				t.Fatal(err)
+			}
+			if observed, err := readRegistryPath(key); err != nil || observed != withBin {
+				t.Fatalf("updated PATH = %#v, err = %v", observed, err)
+			}
+			if err := writeRegistryPath(key, unset, test.base); err == nil || !strings.Contains(err.Error(), "changed") {
+				t.Fatalf("unexpected PATH update outcome: %v", err)
+			}
+			if err := writeRegistryPath(key, withBin, test.base); err != nil {
+				t.Fatal(err)
+			}
+			if observed, err := readRegistryPath(key); err != nil || observed != test.base {
+				t.Fatalf("restored PATH = %#v, err = %v", observed, err)
+			}
+			if err := writeRegistryPath(key, test.base, unset); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestWindowsPruneSkipsInUseGenerationAndRetries(t *testing.T) {
+	install := locations{data: t.TempDir()}
+	name := installlayout.Generation("1.2.3", strings.Repeat("a", 64))
+	directory := install.generation(name)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "payload")
+	if err := os.WriteFile(path, []byte("keep during use"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := inventory(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{Installed: map[string]generation{
+		name: {Pins: identity{Version: "1.2.3"}, Entries: entries},
+	}}
+	handle, err := openWindowsObject(directory, windows.GENERIC_READ, noDeleteShare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	busyErr := install.prune(s, &output)
+	if err := windows.CloseHandle(handle); err != nil {
+		t.Fatal(err)
+	}
+	if busyErr != nil || !strings.Contains(output.String(), "1.2.3 is in use") {
+		t.Fatalf("busy prune: %v, output: %s", busyErr, &output)
+	}
+	if len(s.Installed) != 1 {
+		t.Fatal("busy generation was dropped from the installation record")
+	}
+	if bytes, err := os.ReadFile(path); err != nil || string(bytes) != "keep during use" {
+		t.Fatalf("busy generation changed: %q, %v", bytes, err)
+	}
+	if err := install.prune(s, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(directory); len(s.Installed) != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("released generation survived prune: %v", err)
+	}
+}
+
+func TestWindowsPathRemovalLeavesDuplicateCandidates(t *testing.T) {
+	l := locations{bin: `C:\Tools\GridGrind\bin`}
+	s := &state{Path: &pathChange{
+		Before: registryPath{Exists: true, Kind: registry.EXPAND_SZ, Value: `%USERPROFILE%\bin;`},
+		After:  registryPath{Exists: true, Kind: registry.EXPAND_SZ, Value: `%USERPROFILE%\bin;;` + l.bin},
+	}}
+	duplicate := s.Path.After
+	duplicate.Value += ";" + l.bin
+	observed, err := l.pathAfterRemoval(s, duplicate)
+	if err == nil || observed != duplicate {
+		t.Fatalf("duplicate PATH candidates were modified: %#v, %v", observed, err)
+	}
+	edited := s.Path.After
+	edited.Value += `;C:\Other;;`
+	expected := edited
+	expected.Value = s.Path.Before.Value + `;C:\Other;;`
+	if observed, err := l.pathAfterRemoval(s, edited); err != nil || observed != expected {
+		t.Fatalf("edited PATH changed beyond its owned entry: %#v, %v", observed, err)
+	}
+}

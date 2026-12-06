@@ -115,7 +115,7 @@ class WindowsPackageTest(unittest.TestCase):
             self.assertEqual(package.read(root + "/legal/LICENSE"), b"GridGrind fixture LICENSE")
             launcher_flags = json.loads(package.read(root + "/bin/gridgrind.exe"))[-1]
         link_flags = json.loads(installer.read_bytes())[-1]
-        self.assertIn("-X main.qualifyMarkedArchives=yes", link_flags)
+        self.assertEqual(link_flags.count("-X "), 2)
         self.assertIn(f"-X {windows.CRT_LINK}=14.44.35230", link_flags)
         self.assertIn(f"-X {windows.CRT_LINK}=14.44.35230", launcher_flags)
         self.assertEqual(
@@ -228,7 +228,6 @@ class WindowsPackageTest(unittest.TestCase):
             direct = Path(env["GRIDGRIND_QUALIFIED_PACKAGE"])
             archive = Path(env["GRIDGRIND_QUALIFIED_ARCHIVE"])
             installer = Path(env["GRIDGRIND_QUALIFIED_INSTALLER"])
-            self.assertEqual(env["GRIDGRIND_QUALIFIED_MARKED"], "yes")
             self.assertEqual(direct.parent.name, "independently-verified")
             self.assertEqual(archive.parent.name, "produced")
             self.assertEqual(installer.parent, archive.parent)

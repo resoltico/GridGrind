@@ -89,8 +89,8 @@ class PortableWindowsBootstrapTest(unittest.TestCase):
 
     def test_paste_keeps_the_host_open_and_preserves_installer_status(self):
         script = bootstrap.render(self.version, self.assets, self.inventory(), paste=True, uninstall=True)
-        self.assertTrue(script.startswith("& {\nparam("))
-        self.assertTrue(script.endswith("} -Uninstall\n"))
+        self.assertTrue(script.startswith("& {\nfunction Initialize-GridGrindWindows"))
+        self.assertTrue(script.endswith("} uninstall\n"))
         self.assertIn("$global:LASTEXITCODE = $installerExit", script)
         self.assertNotIn("\nexit $installerExit", script)
         self.assertNotIn("ExecutionPolicy", script)

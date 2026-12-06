@@ -1,0 +1,299 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
+)
+
+const directoryFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+
+func defaultLocations() (data, bin string, err error) {
+	dataHome, binHome := os.Getenv("XDG_DATA_HOME"), os.Getenv("XDG_BIN_HOME")
+	if !filepath.IsAbs(dataHome) || !filepath.IsAbs(binHome) {
+		home, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return "", "", fmt.Errorf("GridGrind requires an absolute home directory")
+		}
+		if !filepath.IsAbs(dataHome) {
+			dataHome = filepath.Join(home, ".local", "share")
+		}
+		if !filepath.IsAbs(binHome) {
+			binHome = filepath.Join(home, ".local", "bin")
+		}
+	}
+	return filepath.Join(dataHome, "gridgrind"), filepath.Clean(binHome), nil
+}
+
+func inspectDirectory(fd int, name string, requireOwner bool) (unix.Stat_t, error) {
+	var info unix.Stat_t
+	if err := unix.Fstat(fd, &info); err != nil {
+		return info, err
+	}
+	uid := uint32(os.Getuid())
+	if info.Uid != uid && (requireOwner || info.Uid != 0) {
+		return info, fmt.Errorf("unsafe owner of directory %q", name)
+	}
+	if info.Mode&0o022 != 0 && (requireOwner || info.Mode&unix.S_ISVTX == 0) {
+		return info, fmt.Errorf("unsafe write permissions on directory %q", name)
+	}
+	if err := checkDirectoryAuthority(fd); err != nil {
+		return info, fmt.Errorf("check authority of directory %q: %w", name, err)
+	}
+	return info, nil
+}
+
+// Open each component from its checked parent. A writable sticky parent
+// protects an existing trusted child on that mount, including a child we
+// create with mkdirat and then verify in the same way as other components.
+func openProtectedDirectory(path string, create, requireOwner bool) (int, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !utf8.ValidString(path) ||
+		strings.ContainsFunc(path, unicode.IsControl) {
+		return -1, fmt.Errorf("choose an absolute, clean directory path: %q", path)
+	}
+	current := "/"
+	fd, err := unix.Open(current, directoryFlags, 0)
+	if err != nil {
+		return -1, err
+	}
+	defer func() {
+		if fd >= 0 {
+			_ = unix.Close(fd)
+		}
+	}()
+	info, err := inspectDirectory(fd, current, requireOwner && path == current)
+	if err != nil {
+		return -1, err
+	}
+	for component := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
+		if component == "" {
+			continue
+		}
+		next := filepath.Join(current, component)
+		child, err := unix.Openat(fd, component, directoryFlags, 0)
+		if create && errors.Is(err, unix.ENOENT) {
+			if err := unix.Mkdirat(fd, component, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
+				return -1, fmt.Errorf("create directory %q: %w", next, err)
+			}
+			child, err = unix.Openat(fd, component, directoryFlags, 0)
+		}
+		if err != nil {
+			return -1, fmt.Errorf("open directory %q: %w", next, err)
+		}
+		if info.Mode&0o022 != 0 {
+			if err := checkStickyChildMount(fd, child); err != nil {
+				_ = unix.Close(child)
+				return -1, fmt.Errorf("check mount of directory %q: %w", next, err)
+			}
+		}
+		_ = unix.Close(fd)
+		fd, current = child, next
+		info, err = inspectDirectory(fd, current, requireOwner && current == path)
+		if err != nil {
+			return -1, err
+		}
+	}
+	result := fd
+	fd = -1
+	return result, nil
+}
+
+func prepareDirectory(path string, create bool) error {
+	fd, err := openProtectedDirectory(path, create, true)
+	if err != nil {
+		return err
+	}
+	return unix.Close(fd)
+}
+
+func lockLocations(data, bin string) (func(), error) {
+	// Lock the data parent, which survives removal of the install root. The
+	// bin lock also serializes distinct data roots with the same command path.
+	dataParent := filepath.Dir(data)
+	dataFD, err := openProtectedDirectory(dataParent, false, false)
+	if err != nil {
+		return nil, err
+	}
+	binFD := -1
+	unlock := func() {
+		if binFD >= 0 {
+			_ = unix.Close(binFD)
+		}
+		_ = unix.Close(dataFD)
+	}
+	if bin != "" {
+		binFD, err = openProtectedDirectory(bin, false, true)
+		if err != nil {
+			unlock()
+			return nil, err
+		}
+		var left, right unix.Stat_t
+		if err := errors.Join(unix.Fstat(dataFD, &left), unix.Fstat(binFD, &right)); err != nil {
+			unlock()
+			return nil, err
+		}
+		if left.Dev == right.Dev && left.Ino == right.Ino {
+			_ = unix.Close(binFD)
+			binFD = -1
+		}
+	}
+
+	if err := unix.Flock(dataFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		unlock()
+		return nil, fmt.Errorf("lock installation parent %q: %w", dataParent, err)
+	}
+	if binFD >= 0 {
+		if err := unix.Flock(binFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			unlock()
+			return nil, fmt.Errorf("lock command directory %q: %w", bin, err)
+		}
+	}
+	return unlock, nil
+}
+
+func fileIdentity(path string) (string, error) {
+	parent, err := openProtectedDirectory(filepath.Dir(path), false, false)
+	if err != nil {
+		return "", err
+	}
+	defer unix.Close(parent)
+	return fileIdentityAt(parent, filepath.Base(path))
+}
+
+func encodeFileIdentity(uid uint32, mode uint16, ino uint64, birthSeconds, birthNanoseconds int64) (string, error) {
+	if uid != uint32(os.Getuid()) {
+		return "", fmt.Errorf("installation entry is owned by a different account")
+	}
+	switch mode & unix.S_IFMT {
+	case unix.S_IFREG, unix.S_IFDIR, unix.S_IFLNK:
+		return fmt.Sprintf("%d:%d:%d:%d", ino, birthSeconds, birthNanoseconds, mode&unix.S_IFMT), nil
+	default:
+		return "", fmt.Errorf("unsupported installation entry type")
+	}
+}
+
+func removeOwned(path, identity string) error {
+	parent, err := openProtectedDirectory(filepath.Dir(path), false, false)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(parent)
+	name := filepath.Base(path)
+	actual, err := fileIdentityAt(parent, name)
+	if err != nil {
+		return err
+	}
+	if actual != identity {
+		return fmt.Errorf("ownership record differs for %q", path)
+	}
+	err = unix.Unlinkat(parent, name, 0)
+	if errors.Is(err, unix.EISDIR) || errors.Is(err, unix.EPERM) {
+		err = unix.Unlinkat(parent, name, unix.AT_REMOVEDIR)
+	}
+	return err
+}
+
+func publishPath(source, target string, replace bool) error {
+	from, err := openProtectedDirectory(filepath.Dir(source), false, false)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(from)
+	to, err := openProtectedDirectory(filepath.Dir(target), false, false)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(to)
+	if replace {
+		return unix.Renameat(from, filepath.Base(source), to, filepath.Base(target))
+	}
+	return renameAbsent(from, filepath.Base(source), to, filepath.Base(target))
+}
+
+func checkCredentials() error {
+	if os.Geteuid() != os.Getuid() || os.Getegid() != os.Getgid() {
+		return fmt.Errorf("GridGrind requires a process without elevated effective credentials")
+	}
+	return nil
+}
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+}
+
+func fishQuote(value string) string {
+	return "'" + strings.NewReplacer("\\", "\\\\", "'", "\\'").Replace(value) + "'"
+}
+
+func pathHint(bin string) string {
+	shell := filepath.Base(os.Getenv("SHELL"))
+	target, err := os.Stat(bin)
+	for _, entry := range filepath.SplitList(os.Getenv("PATH")) {
+		if filepath.IsAbs(entry) {
+			if filepath.Clean(entry) == bin {
+				return ""
+			}
+			if other, statErr := os.Stat(entry); err == nil && statErr == nil && os.SameFile(other, target) {
+				return ""
+			}
+		}
+	}
+	if strings.ContainsRune(bin, os.PathListSeparator) {
+		command := filepath.Join(bin, "gridgrind")
+		if shell == "fish" {
+			return fmt.Sprintf("Run GridGrind by its absolute path.\n%s", fishQuote(command))
+		}
+		return fmt.Sprintf("Run GridGrind by its absolute path.\n%s", shellQuote(command))
+	}
+	profile := "~/.profile"
+	switch shell {
+	case "zsh":
+		profile = "~/.zprofile"
+	case "bash":
+		if home, err := os.UserHomeDir(); err == nil {
+			for _, name := range []string{".bash_profile", ".bash_login"} {
+				if info, err := os.Stat(filepath.Join(home, name)); err == nil && info.Mode().IsRegular() {
+					profile = "~/" + name
+					break
+				}
+			}
+		}
+	case "fish":
+		profile = "~/.config/fish/config.fish"
+		if config := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(config) {
+			profile = filepath.Join(config, "fish", "config.fish")
+		}
+		return fmt.Sprintf("Add this line to %s and open a new terminal.\nfish_add_path %s", profile, fishQuote(bin))
+	}
+	return fmt.Sprintf("Add this line to %s and open a new terminal.\nexport PATH=%s:\"$PATH\"", profile, shellQuote(bin))
+}
+
+func openArchiveSource(path string) (*os.File, error) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	var info unix.Stat_t
+	if err := unix.Fstat(fd, &info); err != nil {
+		_ = unix.Close(fd)
+		return nil, err
+	}
+	if info.Mode&unix.S_IFMT != unix.S_IFREG {
+		_ = unix.Close(fd)
+		return nil, fmt.Errorf("expected a regular archive file at %q", path)
+	}
+	return os.NewFile(uintptr(fd), path), nil
+}
+
+func readArchiveMark(*os.File) ([]byte, error) { return nil, nil }
+func applyArchiveMark(string, []byte) error    { return nil }
+func isInUse(error) bool                       { return false }
+func checkGenerationIdle(string) error         { return nil }

@@ -4,7 +4,7 @@ from release_tooling.release_candidate import canonical, digest, exact, read_jso
 
 FOLDER = "evidence/linux-lifecycle"
 RECORD = "linux-lifecycle-rehearsal.json"
-STEPS = ("install", "launch-and-streams", "identical-generation", "stale-lock-refusal", "offline-uninstall")
+STEPS = ("install", "launch-and-streams", "identical-generation", "legacy-layout-refusal", "offline-uninstall")
 PREFIX = b"GridGrind native lifecycle verified: "
 LOG_LIMIT = 1024 * 1024
 

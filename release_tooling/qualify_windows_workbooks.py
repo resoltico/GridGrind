@@ -260,7 +260,6 @@ def main():
                 **os.environ,
                 "GRIDGRIND_QUALIFIED_INSTALLER": str(installer),
                 "GRIDGRIND_QUALIFIED_ARCHIVE": str(packaged),
-                "GRIDGRIND_QUALIFIED_MARKED": "yes" if args.openjdk_build is not None else "",
                 "GRIDGRIND_QUALIFIED_PACKAGE": str(package),
             },
         )

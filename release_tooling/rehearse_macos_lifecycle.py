@@ -8,7 +8,12 @@ import zipfile
 from pathlib import Path
 
 from release_tooling.release_candidate import COMMIT, digest, require, sha_file
-from release_tooling.release_macos import fetch_runtimes, qualify_lifecycle, require_macos_baseline
+from release_tooling.release_macos import (
+    fetch_runtimes,
+    qualify_installer_controls,
+    qualify_lifecycle,
+    require_macos_baseline,
+)
 from release_tooling.release_sources import git
 
 
@@ -83,7 +88,8 @@ def main():
         timeout=900,
     )
     qualify_lifecycle(products, receipt_sha, args.work, evidence)
-    print("Passed the exact v0.79.0-to-candidate lifecycle on native macOS 15.")
+    qualify_installer_controls(evidence)
+    print("Passed published v0.79.0 refusal and the candidate lifecycle on native macOS 15.")
 
 
 if __name__ == "__main__":

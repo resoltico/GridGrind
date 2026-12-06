@@ -17,10 +17,10 @@ from pathlib import Path
 from urllib.parse import quote
 
 from release_tooling import prepare_container_sources as vendor_sources
+from release_tooling.installer_build import compile_installer, launcher_bytes
 from release_tooling.portable_archive import (
     MAX_BYTES,
     PINS_FILE,
-    ROOT,
     SHA,
     VERSION,
     check_file,
@@ -34,9 +34,8 @@ from release_tooling.portable_archive import (
     retained_legal,
 )
 
-PORTABLE = ROOT / "release/portable-macos"
 SCHEMA = "gridgrind-portable-macos-arm64-1"
-INSTALLER = "install-gridgrind-macos-arm64.sh"
+INSTALLER = "install-gridgrind-macos-arm64"
 RECEIPT = "portable-candidate.json"
 
 
@@ -125,19 +124,12 @@ def verify_signature(bundle):
 def expected_image(jre, jar, legal, version, jar_sha):
     records = {name: ["d", 0o755] for name in ("bin", "lib", "legal", "runtime")}
     records.update({"runtime/" + name: entry for name, entry in inventory(jre).items()})
-    files = {"bin/gridgrind": (PORTABLE / "gridgrind", 0o755), "lib/gridgrind.jar": (jar, 0o644)}
+    files = {"lib/gridgrind.jar": (jar, 0o644)}
     files.update({"legal/" + path.name: (path, 0o644) for path in legal.iterdir()})
     records.update({name: ["f", mode, source.stat().st_size, digest(source)] for name, (source, mode) in files.items()})
+    launcher = launcher_bytes("runtime/Contents/Home/bin/java")
+    records["bin/gridgrind"] = ["f", 0o755, len(launcher), hashlib.sha256(launcher).hexdigest()]
     return {"schema": SCHEMA, "version": version, "jarSha256": jar_sha, "entries": records}, files
-
-
-def script_bytes(archive):
-    text = (PORTABLE / "installer.pl").read_text()
-    marker = "# PACKAGE PINS"
-    require(text.count(marker) == 1, "Installer template has no unique pin location")
-    return text.replace(
-        marker, "my $pins = $json->decode(<<'PACKAGE_PINS');\n" + encoded(archive).decode() + "PACKAGE_PINS"
-    ).encode()
 
 
 def package_facts(archive, extracted, version, jar_sha):
@@ -164,14 +156,14 @@ def verify_image(archive, destination, root, manifest):
     return image
 
 
-def installer_and_receipt(archive, image, version, jar_sha, runtime):
+def installer_and_receipt(archive, image, version, jar_sha, runtime, output):
     facts = package_facts(archive, image, version, jar_sha)
-    installer = script_bytes(facts)
-    return installer, {
+    compile_installer("macos-arm64", facts, output)
+    return {
         "package": facts,
         "archive": archive.name,
         "installer": INSTALLER,
-        "installerSha256": hashlib.sha256(installer).hexdigest(),
+        "installerSha256": digest(output),
         "runtime": runtime,
     }
 
@@ -238,6 +230,9 @@ def candidate(args):
             for name, (source, mode) in files.items():
                 shutil.copyfile(source, image / name)
                 (image / name).chmod(mode)
+            launcher = image / "bin/gridgrind"
+            launcher.write_bytes(launcher_bytes("runtime/Contents/Home/bin/java"))
+            launcher.chmod(0o755)
             (image / "manifest").write_bytes(encoded(manifest))
             (image / "manifest").chmod(0o644)
             bundle = scratch / "candidate"
@@ -248,11 +243,11 @@ def candidate(args):
         transported = scratch / "transported"
         transported.mkdir()
         image = verify_image(archive, transported, root, manifest)
-        installer, receipt_record = installer_and_receipt(archive, image, args.version, jar_sha, runtime)
+        installer = scratch / INSTALLER
+        receipt_record = installer_and_receipt(archive, image, args.version, jar_sha, runtime, installer)
         receipt = encoded(receipt_record)
         if args.action == "build":
-            (bundle / INSTALLER).write_bytes(installer)
-            (bundle / INSTALLER).chmod(0o755)
+            installer.rename(bundle / INSTALLER)
             (bundle / RECEIPT).write_bytes(receipt)
             with tempfile.TemporaryDirectory(prefix=".gridgrind-output-", dir=args.output.parent) as output_stage:
                 staged = Path(output_stage) / "candidate"
@@ -261,8 +256,8 @@ def candidate(args):
                 staged.rename(args.output)
         else:
             require(
-                check_file(bundle / INSTALLER) == hashlib.sha256(installer).hexdigest(),
-                "Portable installer differs from the verified archive and maintained template",
+                check_file(bundle / INSTALLER) == digest(installer),
+                "Portable installer differs from the verified archive and installer build",
             )
             require(
                 check_file(bundle / RECEIPT) == hashlib.sha256(receipt).hexdigest(),

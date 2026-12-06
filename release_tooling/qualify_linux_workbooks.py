@@ -279,9 +279,14 @@ def run(args):
                 PROVIDER_CLASSES,
                 *inputs,
             )
-            guest(f"/native/assets/{helper}", "--archive", f"/native/assets/{archive}")
+            guest(f"/native/assets/{helper}", "install", "--archive", f"/native/assets/{archive}")
             launcher = "/native/home/.local/bin/gridgrind"
             root = str(PurePosixPath(text("exec", container, "readlink", "-f", launcher)).parents[1])
+            generation = version + "-" + assets["archive"]["sha256"][7:]
+            require(
+                root == f"/native/home/.local/share/gridgrind/generations/{generation}",
+                "The installed launcher resolved outside the expected package generation",
+            )
             installed_jar = text("exec", container, "sha256sum", root + "/lib/gridgrind.jar").split()[0]
             require("sha256:" + installed_jar == jar_sha, "Installed and direct JAR bytes differ")
             proof = {

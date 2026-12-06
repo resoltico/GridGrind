@@ -1,10 +1,3 @@
-param(
-    [switch]$Uninstall,
-    [switch]$Help,
-    [string]$Archive,
-    [string]$InstallDir
-)
-
 function Initialize-GridGrindWindows {
     if ('GridGrind.Bootstrap.Windows' -as [type]) { return }
     Add-Type -TypeDefinition @'
@@ -277,7 +270,7 @@ function Invoke-GridGrindHelper([string]$Path, [string[]]$Arguments) {
 }
 
 function Invoke-GridGrindAssetPlan($Pins, [string]$Scratch, [bool]$Remove, [string]$LocalArchive,
-        [string]$Bin, [ref]$InstallerExit) {
+        [string]$DataDirectory, [string]$BinDirectory, [ref]$InstallerExit) {
     foreach ($asset in @(Get-GridGrindAssetPlan -Pins $Pins -Remove $Remove -LocalArchive $LocalArchive)) {
         $downloaded = Join-Path $Scratch $asset.Name
         Get-GridGrindDownload -Uri $asset.Url -Path $downloaded -Length $asset.Bytes -Digest $asset.Sha256
@@ -288,10 +281,39 @@ function Invoke-GridGrindAssetPlan($Pins, [string]$Scratch, [bool]$Remove, [stri
         $installerArguments = @('uninstall')
     } else {
         if (!$LocalArchive) { $LocalArchive = Join-Path $Scratch $Pins.Archive.Name }
-        $installerArguments = @('install', '-archive', $LocalArchive)
+        $installerArguments = @('install', '--archive', $LocalArchive)
     }
-    if ($Bin) { $installerArguments += @('-install-dir', $Bin) }
+    if ($DataDirectory) { $installerArguments += @('--data-dir', $DataDirectory) }
+    if ($BinDirectory) { $installerArguments += @('--bin-dir', $BinDirectory) }
     $InstallerExit.Value = Invoke-GridGrindHelper -Path $helper -Arguments $installerArguments
+}
+
+function Get-GridGrindInvocation([string[]]$ArgumentList) {
+    $result = @{ Mode = 'install'; Archive = ''; DataDirectory = ''; BinDirectory = '' }
+    if ($ArgumentList.Length -eq 0) { return $result }
+    $mode = $ArgumentList[0]
+    if ($mode -ceq '--help' -and $ArgumentList.Length -eq 1) {
+        $result.Mode = 'help'
+        return $result
+    }
+    if ($mode -cnotin 'install', 'uninstall') { throw 'Specify install or uninstall.' }
+    $result.Mode = $mode
+    for ($index = 1; $index -lt $ArgumentList.Length; $index += 2) {
+        $option = $ArgumentList[$index]
+        $field = switch -CaseSensitive ($option) {
+            '--data-dir' { 'DataDirectory' }
+            '--bin-dir' { 'BinDirectory' }
+            '--archive' { 'Archive' }
+            default { throw "Unknown bootstrap option: $option" }
+        }
+        if ($mode -ceq 'uninstall' -and $field -eq 'Archive') { throw "Use $option with install." }
+        if ($result[$field]) { throw "Specify $option once." }
+        if ($index + 1 -ge $ArgumentList.Length) { throw "Pass a value for $option." }
+        $value = $ArgumentList[$index + 1]
+        if (!$value -or $value.StartsWith('--', [StringComparison]::Ordinal)) { throw "Pass a value for $option." }
+        $result[$field] = $value
+    }
+    return $result
 }
 
 # Dot-sourcing loads the same transport functions for qualification without fetching or executing.
@@ -299,15 +321,10 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
-if ($Help) {
-    'GridGrind installer [-Archive FILE | -Uninstall] [-InstallDir ABSOLUTE_DIR]'
+$invocation = Get-GridGrindInvocation -ArgumentList $args
+if ($invocation.Mode -eq 'help') {
+    'GridGrind bootstrap [install [--archive FILE] [--data-dir DIR] [--bin-dir DIR] | uninstall [--data-dir DIR] [--bin-dir DIR]]'
     return
-}
-if ($Uninstall -and $Archive) { throw 'Uninstall does not use a package archive.' }
-foreach ($path in @($Archive, $InstallDir)) {
-    if ($path -and ($path -notmatch '^[A-Za-z]:\\' -or $path.Contains('"'))) {
-        throw 'Pass an absolute drive-letter archive or installation path.'
-    }
 }
 if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -lt 1 -or
     [Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
@@ -319,17 +336,13 @@ Initialize-GridGrindWindows
 $machines = [GridGrind.Bootstrap.Windows]::MachineIds()
 $target = Get-GridGrindTarget ($machines[1])
 $pins = $releasePins[$target]
-$bin = ''
-if ($InstallDir) {
-    $bin = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
-    if ($bin -match '^[A-Za-z]:$') { throw 'Choose an installation directory below the drive root.' }
-}
 $scratch = New-GridGrindScratch
 if (!$scratch) { return }
 try {
     $installerExit = 0
-    Invoke-GridGrindAssetPlan -Pins $pins -Scratch $scratch -Remove $Uninstall.IsPresent `
-        -LocalArchive $Archive -Bin $bin -InstallerExit ([ref]$installerExit)
+    Invoke-GridGrindAssetPlan -Pins $pins -Scratch $scratch -Remove ($invocation.Mode -eq 'uninstall') `
+        -LocalArchive $invocation.Archive -DataDirectory $invocation.DataDirectory `
+        -BinDirectory $invocation.BinDirectory -InstallerExit ([ref]$installerExit)
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction Continue
 }

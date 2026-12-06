@@ -30,12 +30,14 @@ class BootstrapTest(unittest.TestCase):
         self.payload = self.temp / "payload"
         self.marker = self.temp / "marker"
         self.requests = self.temp / "requests"
+        self.transfer_paths = self.temp / "transfer-paths"
         self.env = {
             **os.environ,
             "PATH": f"{self.tools}:/usr/bin:/bin",
             "TMPDIR": str(self.downloads),
             "MARKER": str(self.marker),
             "REQUESTS": str(self.requests),
+            "TRANSFER_PATHS": str(self.transfer_paths),
             "PAYLOAD": str(self.payload),
             "HOME": str(self.downloads),
         }
@@ -47,6 +49,7 @@ if [ "$2" = --version ]; then
 fi
 while [ "$#" -gt 2 ]; do shift; done
 printf '%s\\n' "$2" >> "$REQUESTS"
+printf '%s\\n' "$1" >> "$TRANSFER_PATHS"
 if [ -n "${ASSETS:-}" ]; then
     cp "$ASSETS/${2##*/}" "$1" || exit
 else
@@ -61,7 +64,6 @@ exit "${FIXTURE_STATUS:-0}"
         for name, body in {
             "realpath": 'printf "%s\\n" "$3"',
             "stat": 'printf "%s 700\\n" "$(id -u)"',
-            "findmnt": "echo ext4 rw",
         }.items():
             tool = self.tools / name
             tool.write_text("#!/bin/sh\n" + body + "\n")
@@ -93,14 +95,17 @@ exit "${FIXTURE_STATUS:-0}"
         for index, (data, env) in enumerate(invalid):
             with self.subTest(case=index):
                 self.payload.write_text(data)
-                self.assertNotEqual(self.quick("--uninstall", **env).returncode, 0)
+                self.assertNotEqual(self.quick("uninstall", **env).returncode, 0)
                 self.assertFalse(self.marker.exists())
                 self.assertFalse(list(self.downloads.iterdir()))
         self.payload.write_text(prefix + END)
-        proc = self.quick("--uninstall", "--install-dir", "/some/bin path")
+        proc = self.quick("uninstall", "--data-dir", "/some/data path")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(self.marker.read_text(), "--uninstall\n--install-dir\n/some/bin path\n")
+        self.assertEqual(self.marker.read_text(), "uninstall\n--data-dir\n/some/data path\n")
         self.assertFalse(list(self.downloads.iterdir()))
+        for path in self.transfer_paths.read_text().splitlines():
+            self.assertTrue(path.startswith("/tmp/gridgrind-bootstrap."))
+            self.assertFalse(Path(path).exists())
 
     def stage_assets(self):
         assets = self.temp / "assets"
@@ -121,11 +126,11 @@ exit "${FIXTURE_STATUS:-0}"
         assets, verified = self.stage_assets()
         bootstrap = format_bootstrap("0.80.0", verified)
         self.assertNotIn("/latest/", bootstrap)
-        command = ["/bin/sh", "-c", bootstrap, "install.sh", "--uninstall"]
+        command = ["/bin/sh", "-c", bootstrap, "install.sh", "uninstall"]
         env = {**self.env, "ASSETS": str(assets)}
         result = subprocess.run(command, env=env, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.marker.read_text(), "--uninstall\n")
+        self.assertEqual(self.marker.read_text(), "uninstall\n")
         self.assertEqual(
             self.requests.read_text(),
             "https://github.com/resoltico/GridGrind/releases/download/v0.80.0/install-gridgrind-linux-arm64\n",
@@ -137,6 +142,35 @@ exit "${FIXTURE_STATUS:-0}"
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn(b"SHA-256 differs", failed.stderr)
         self.assertFalse(self.marker.exists())
+        self.assertFalse(list(self.downloads.iterdir()))
+
+    def test_saved_bootstrap_forwards_locations_and_refuses_invalid_arguments_before_downloading(self):
+        assets, verified = self.stage_assets()
+        bootstrap = format_bootstrap("0.80.0", verified)
+        command = ["/bin/sh", "-c", bootstrap, "install.sh"]
+        env = {**self.env, "ASSETS": str(assets)}
+        for args in (
+            ("--uninstall",),
+            ("uninstall", "--archive", "/tmp/input archive.tar.gz"),
+            ("install", "--data-dir", "/tmp/one", "--data-dir", "/tmp/two"),
+        ):
+            with self.subTest(args=args):
+                result = subprocess.run([*command, *args], env=env, capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertFalse(self.requests.exists())
+        arguments = (
+            "install",
+            "--archive",
+            "/tmp/input archive.tar.gz",
+            "--data-dir",
+            "/tmp/data dir",
+            "--bin-dir",
+            "/tmp/bin dir",
+        )
+        result = subprocess.run([*command, *arguments], env=env, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.marker.read_text(), "\n".join(arguments) + "\n")
+        self.assertEqual(len(self.requests.read_text().splitlines()), 1)
         self.assertFalse(list(self.downloads.iterdir()))
 
     def test_verifier_refuses_relabelled_archives_and_helpers(self):

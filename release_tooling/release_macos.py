@@ -77,6 +77,17 @@ def qualify_lifecycle(products, receipt_sha, work, evidence):
     lifecycle.qualify(products, receipt_sha, previous, evidence / "lifecycle")
 
 
+def qualify_installer_controls(evidence):
+    with (evidence / "installer-controls.log").open("xb") as log:
+        subprocess.run(
+            ["go", "-C", "release/installer", "test", "-count=1", "-v", "./..."],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=True,
+            timeout=300,
+        )
+
+
 def bind(delivery, stage, products, proof, service, retained):
     version = stage["identity"]["version"]
     assets = delivery / "assets"
@@ -217,6 +228,7 @@ def verify_download(delivery, work):
         timeout=900,
     )
     qualify_lifecycle(products, receipt_sha, work, work / "qualification")
+    qualify_installer_controls(work / "qualification")
     print("Exact downloaded delivery passed command-line installation with macOS assessments enabled.")
 
 
@@ -310,29 +322,11 @@ def main():
         timeout=900,
     )
     qualify_lifecycle(products, receipt_sha, args.work, proof)
-    with (proof / "installer-controls.log").open("wb") as log:
-        subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                "-m",
-                "unittest",
-                "discover",
-                "-s",
-                "release_tooling/tests",
-                "-p",
-                "test_portable_macos.py",
-                "-v",
-            ],
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            check=True,
-            timeout=300,
-        )
+    qualify_installer_controls(proof)
     (proof / "acquisition.txt").write_text(
         "assessments enabled\n"
         "GitHub Actions HTTPS download, exact service ZIP digest verified.\n"
-        "Fresh macOS runner. The saved installer was tested with 0644 permissions.\n"
+        "Fresh macOS runner. The saved native installer was tested with 0700 permissions.\n"
         "Browser quarantine is outside this qualified acquisition route.\n"
     )
     require(

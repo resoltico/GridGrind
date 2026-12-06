@@ -9,7 +9,7 @@ on:
       - 'cli/**'
       - 'release/portable-windows/**'
       - 'release_tooling/**'
-      - 'release/windows-probes/**'
+      - 'release/installer/**'
       - 'engine/**'
   push:
     branches: [main]
@@ -19,7 +19,7 @@ on:
       - 'cli/**'
       - 'release/portable-windows/**'
       - 'release_tooling/**'
-      - 'release/windows-probes/**'
+      - 'release/installer/**'
       - 'engine/**'
   workflow_dispatch:
 

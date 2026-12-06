@@ -100,10 +100,10 @@ GO
         expect_diagnostic 'U1000' staticcheck "$scratch/staticcheck.go"
 
         require_gofmt release
+        GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 check_go_module release/installer
         for arch in amd64 arm64; do
-            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 check_go_module release/portable-linux/installer
-            GOOS=windows GOARCH="$arch" CGO_ENABLED=0 check_go_module release/portable-windows/archive
-            GOOS=windows GOARCH="$arch" CGO_ENABLED=0 check_go_module release/windows-probes
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 check_go_module release/installer
+            GOOS=windows GOARCH="$arch" CGO_ENABLED=0 check_go_module release/installer
         done
         ;;
     *) printf 'Unknown lint gate: %s\n' "$1" >&2; exit 2 ;;

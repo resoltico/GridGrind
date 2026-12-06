@@ -14,7 +14,7 @@ class Target:
 
 
 TARGETS = {
-    "macos-arm64": Target("macOS", r"15\.\d+(?:\.\d+)?", "arm64", "apfs", ".tar.gz", ".sh"),
+    "macos-arm64": Target("macOS", r"15\.\d+(?:\.\d+)?", "arm64", "apfs", ".tar.gz", ""),
     "linux-x64": Target("Ubuntu", r"26\.04(?:\.\d+)?", "x64", "ext4", ".tar.gz", ""),
     "linux-arm64": Target("Ubuntu", r"26\.04(?:\.\d+)?", "arm64", "ext4", ".tar.gz", ""),
     "windows-x64": Target("Windows 11", "25H2", "x64", "ntfs", ".zip", ".exe"),

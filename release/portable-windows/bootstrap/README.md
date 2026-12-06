@@ -11,9 +11,13 @@ python3 -m release_tooling.portable_windows_bootstrap --version "$version" --ass
 
 Add `--paste` to render an interactive Windows PowerShell 5.1 block that leaves the prompt
 open and retains the installer exit code in `$LASTEXITCODE`. Add `--paste --uninstall` to
-render the uninstall block. The saved script supports `-Uninstall`, `-Archive` for a verified
-local ZIP, and `-InstallDir`. Its online uninstall downloads only the matching installer.
-The saved script is subject to the host's script execution policy.
+render the uninstall block. The saved script accepts `install` and `uninstall`, with
+`--data-dir DIR` and `--bin-dir DIR` for custom locations. Install accepts `--archive FILE`
+to use a saved ZIP. Online uninstall downloads only the installer.
+
+The saved script follows the host's execution policy. The bootstrap uses `Add-Type` for
+native architecture detection and Windows attachment and Shell checks. Constrained Language
+Mode can block `Add-Type`. Managed desktops require separate qualification.
 
 The renderer binds all four Windows asset names to the fixed release tag and measures the
 bytes against the trusted inventory. It checks the helper's PE architecture. The release
@@ -45,8 +49,7 @@ credentials or query tokens.
 
 Add `--rehearsal-url "$private_https_directory" --paste` to the renderer command above. Verify
 its expected checksum-file digest from the reviewed local directory. The private URL changes the
-download origin. The exact length, SHA-256, attachment checks and ordinary Shell launch still use the
-same code. Exercise the saved script or the pasted block in stock Windows PowerShell, and separately
+download origin. The renderer uses the same length, SHA-256, attachment checks and Shell launch. Exercise the saved script or the pasted block in stock Windows PowerShell, and separately
 download the installer and ZIP through the browser from the same origin. On each route record the
 actual origin, marks, policy prompts, installer result, launcher result and uninstall result. A policy
 refusal is evidence for that host and policy.

@@ -240,7 +240,13 @@ class CandidateContractTest(unittest.TestCase):
                 "jar": {"path": "gridgrind.jar", "sha256": c.sha_file(root / "assets/gridgrind.jar")},
             }
             (proof / "installer-controls.log").write_text(
-                "test_journal_recovery_at_removal_boundaries ... ok\nRan 1 tests\nOK\n"
+                "--- PASS: TestInstallLifecycle (0.01s)\n"
+                "--- PASS: TestInterruptedInstall (0.01s)\n"
+                "--- PASS: TestInterruptedRemoval (0.01s)\n"
+                "--- PASS: TestRefusesOldLayout (0.01s)\n"
+                "--- PASS: TestRefusesForeignEntry (0.01s)\n"
+                "--- PASS: TestRefusesUnsafeDirectory (0.01s)\n"
+                "PASS\n"
             )
             c.write_json(
                 proof / "native-denial.stdout",
@@ -269,14 +275,14 @@ class CandidateContractTest(unittest.TestCase):
             previous = {
                 "version": lifecycle.PREVIOUS_VERSION,
                 "jarSha256": lifecycle.PREVIOUS_JAR,
-                "selector": "previous-generation",
-                "selectorInode": 10,
+                "generation": "previous-generation",
+                "activationInode": 10,
             }
             upgraded = {
                 "version": receipt["package"]["version"],
                 "jarSha256": receipt["package"]["jarSha256"],
-                "selector": "new-generation",
-                "selectorInode": 11,
+                "generation": "new-generation",
+                "activationInode": 11,
             }
             c.write_json(
                 proof / "lifecycle/lifecycle.json",
@@ -285,18 +291,22 @@ class CandidateContractTest(unittest.TestCase):
                     "candidateReceiptSha256": c.sha_file(products / "portable-candidate.json")[7:],
                     "observations": {
                         "previous": previous,
-                        "upgraded": upgraded,
+                        "after-refusal": previous,
+                        "installed": upgraded,
                         "reinstalled": upgraded,
-                        "downgraded": {**previous, "selectorInode": 12},
                     },
-                    "removedWithoutArchives": True,
+                    "legacyRefusals": {
+                        "install": "Unsupported /.local/bin/.gridgrind-install. Run v0.79.0 install-gridgrind-macos-arm64.sh --uninstall.",
+                        "uninstall": "Unsupported /.local/bin/.gridgrind-install. Run v0.79.0 install-gridgrind-macos-arm64.sh --uninstall.",
+                    },
+                    "removalMessages": ["GridGrind was removed.", "GridGrind is not installed."],
                 },
             )
             macos.bind(root, stage, products, proof, linux_service, retained)
             self.assertEqual("delivery", c.candidate(root)["role"])
             self.assertEqual(retained, c.read_json(root / "evidence/portable-macos/retained-jar-service.json"))
             self.assertFalse((root / (c.LINUX_STAGE + ".json")).exists())
-            self.assertIn("install-gridgrind-macos-arm64.sh", (root / "assets/SHA256SUMS").read_text())
+            self.assertIn("install-gridgrind-macos-arm64\n", (root / "assets/SHA256SUMS").read_text())
             output = base / "macos-role"
             macos.retain_native_role(output, products, proof, retained)
             qualification = c.read_json(output / "qualification.json")

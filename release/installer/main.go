@@ -1,0 +1,151 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"gridgrind/installer/internal/systemcrt"
+)
+
+// Set by the producer after freezing and verifying the package.
+var packagePins string
+
+const usage = `GridGrind installer
+  install --archive FILE [--data-dir DIR] [--bin-dir DIR]
+  uninstall [--data-dir DIR] [--bin-dir DIR]
+  --help
+`
+
+type usageError string
+
+func (e usageError) Error() string { return string(e) }
+
+func options(args []string, allowed ...string) (map[string]string, error) {
+	out := make(map[string]string)
+	for len(args) > 0 {
+		flag := args[0]
+		valid := false
+		for _, option := range allowed {
+			if flag == option {
+				valid = true
+				break
+			}
+		}
+		if !valid || len(args) < 2 || args[1] == "" || strings.HasPrefix(args[1], "--") || out[flag] != "" {
+			return nil, usageError(fmt.Sprintf("Invalid installer option %q. Run with --help.", flag))
+		}
+		out[flag] = args[1]
+		args = args[2:]
+	}
+	return out, nil
+}
+
+func verifyCommand(args []string, output io.Writer) error {
+	flags, err := options(args, "--archive", "--target", "--version", "--bytes", "--sha256", "--jar-sha256")
+	if err != nil {
+		return err
+	}
+	size, err := strconv.ParseInt(flags["--bytes"], 10, 64)
+	pins := identity{flags["--target"], flags["--version"], size, flags["--sha256"], flags["--jar-sha256"]}
+	if err != nil || flags["--archive"] == "" || !pins.valid() || pins.machine() == 0 {
+		return usageError("Verification requires the Windows archive and all five package pins.")
+	}
+	err = withVerifiedArchive(flags["--archive"], pins, func(file *os.File, _ []byte) error {
+		_, err := inspectArchive(file, pins.Bytes, "gridgrind-"+pins.Version, pins.JarSHA, pins.machine())
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(output, "Verified GridGrind %s package transport for %s.\n", pins.Version, pins.Target)
+	return err
+}
+
+func run(args []string, output io.Writer) error {
+	if len(args) == 1 && args[0] == "--help" {
+		_, err := io.WriteString(output, usage)
+		return err
+	}
+	if len(args) == 0 {
+		return usageError("Specify install or uninstall. Run with --help.")
+	}
+	if args[0] == "verify" {
+		return verifyCommand(args[1:], output)
+	}
+	install := args[0] == "install"
+	allowed := []string{"--data-dir", "--bin-dir"}
+	switch args[0] {
+	case "install":
+		allowed = append(allowed, "--archive")
+	case "uninstall":
+	default:
+		return usageError("Specify install or uninstall. Run with --help.")
+	}
+	flags, err := options(args[1:], allowed...)
+	if err != nil {
+		return err
+	}
+	var pins identity
+	if install {
+		if flags["--archive"] == "" {
+			return usageError("Install requires --archive FILE.")
+		}
+		if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() || pins.Target != hostTarget() {
+			return fmt.Errorf("installer has no sealed package identity for %s", hostTarget())
+		}
+	}
+	data, bin, err := defaultLocations()
+	if err != nil {
+		return err
+	}
+	if flags["--data-dir"] != "" {
+		data, err = filepath.Abs(flags["--data-dir"])
+		if err != nil {
+			return err
+		}
+		if runtime.GOOS == "windows" {
+			bin = filepath.Join(data, "bin")
+		}
+	}
+	if flags["--bin-dir"] != "" {
+		bin, err = filepath.Abs(flags["--bin-dir"])
+		if err != nil {
+			return err
+		}
+	}
+	locations := locations{data: data, bin: bin}
+	if err := locations.refuseOldState(); err != nil {
+		return err
+	}
+	if err := checkHost(); err != nil {
+		return err
+	}
+	if !install {
+		return uninstallRelease(locations, flags["--bin-dir"] != "", output)
+	}
+	if runtime.GOOS == "windows" {
+		if err := systemcrt.Check(); err != nil {
+			return err
+		}
+	}
+	return installRelease(locations, flags["--archive"], pins, output)
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		var badUsage usageError
+		if errors.As(err, &badUsage) {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		fmt.Fprintf(os.Stderr, "GridGrind operation refused: %v\n", err)
+		os.Exit(1)
+	}
+}

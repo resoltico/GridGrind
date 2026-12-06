@@ -127,7 +127,7 @@ def format_bootstrap(version, verified, *, paste=False, uninstall=False, rehears
             "$global:LASTEXITCODE = $installerExit\n"
             'if ($installerExit -ne 0) { throw "GridGrind installer returned exit code $installerExit." }'
         )
-        arguments = " -Uninstall" if uninstall else ""
+        arguments = " uninstall" if uninstall else ""
         body = bound.replace("# INSTALLER_EXIT", end)
         return f"& {{\n{body}}}{arguments}\n"
     return bound.replace("# INSTALLER_EXIT", "exit $installerExit")

@@ -51,9 +51,9 @@ def verify_pair(
     transported = work / "transported"
     transported.mkdir()
     image = macos.verify_image(frozen, transported, "gridgrind-" + version, manifest)
-    _, receipt = macos.installer_and_receipt(frozen, image, version, jar_sha, vendor)
+    receipt = macos.installer_and_receipt(frozen, image, version, jar_sha, vendor, work / "installer")
     require(
         check_file(installer) == receipt["installerSha256"],
-        "Portable installer differs from the verified archive and maintained template",
+        "Portable installer differs from the verified archive and installer build",
     )
     return receipt

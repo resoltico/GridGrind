@@ -13,10 +13,10 @@ from pathlib import Path
 from urllib.parse import quote
 
 from release_tooling import prepare_container_sources as vendor_sources
+from release_tooling.installer_build import compile_installer, launcher_bytes
 from release_tooling.portable_archive import (
     MAX_BYTES,
     PINS_FILE,
-    ROOT,
     SHA,
     VERSION,
     digest,
@@ -34,8 +34,6 @@ TARGETS = {
     "linux-arm64": ("TEMURIN_LINUX_ARM64_", "aarch64", "aarch64", 183, "arm64"),
 }
 SCHEMA = "gridgrind-portable-linux-1"
-LAUNCHER = ROOT / "release/portable-linux/gridgrind"
-INSTALLER = LAUNCHER.parent / "installer"
 
 
 def verify_elf(path, machine):
@@ -143,9 +141,11 @@ def package(args, work):
         directory.chmod(0o755)
     for notice in (image / "legal").iterdir():
         notice.chmod(0o644)
-    for source, target, mode in ((jar, "lib/gridgrind.jar", 0o644), (LAUNCHER, "bin/gridgrind", 0o755)):
-        shutil.copyfile(source, image / target)
-        (image / target).chmod(mode)
+    shutil.copyfile(jar, image / "lib/gridgrind.jar")
+    (image / "lib/gridgrind.jar").chmod(0o644)
+    launcher = image / "bin/gridgrind"
+    launcher.write_bytes(launcher_bytes("runtime/bin/java"))
+    launcher.chmod(0o755)
     manifest = {
         "schema": SCHEMA,
         "target": args.target,
@@ -188,52 +188,12 @@ def package(args, work):
 
 
 def build_installer(target, facts, output):
-    from base64 import urlsafe_b64encode
-
     name = f"install-gridgrind-{target}"
     require(output.name == name and not os.path.lexists(output), f"Choose a new installer path named {name}")
-    pins = dict(facts)
-    del pins["runtime"]
-    pin_flag = urlsafe_b64encode(encoded(pins)).decode("ascii").rstrip("=")
-    pinned_version = re.search(r"^go ([0-9.]+)$", (INSTALLER / "go.mod").read_text(), re.MULTILINE).group(1)
-    _, _, _, machine, goarch = TARGETS[target]
-    env = dict(
-        os.environ,
-        GOOS="linux",
-        GOARCH=goarch,
-        CGO_ENABLED="0",
-        GOAMD64="v1",
-        GOARM64="v8.0",
-        GOTOOLCHAIN="local",
-        GOWORK="off",
-        GOENV="off",
-        GOFLAGS="",
-        GOEXPERIMENT="",
-    )
-    go = shutil.which("go")
-    require(go is not None, f"Install Go {pinned_version} before building the Linux installer")
-    version = subprocess.check_output([go, "version"], env=env, text=True, timeout=30).split()
-    require(version[:3] == ["go", "version", f"go{pinned_version}"], f"Expected Go {pinned_version}")
+    machine = TARGETS[target][3]
     with tempfile.TemporaryDirectory(prefix=".gridgrind-helper-", dir=output.parent) as scratch:
-        candidate = Path(scratch).resolve() / name
-        subprocess.run(
-            [
-                go,
-                "build",
-                "-mod=readonly",
-                "-trimpath",
-                "-buildvcs=false",
-                "-ldflags",
-                f"-X main.packagePins={pin_flag}",
-                "-o",
-                candidate,
-                ".",
-            ],
-            cwd=INSTALLER,
-            env=env,
-            check=True,
-            timeout=180,
-        )
+        candidate = Path(scratch) / name
+        compile_installer(target, facts, candidate)
         verify_elf(candidate, machine)
         os.link(candidate, output)
     return {"name": name, "bytes": output.stat().st_size, "sha256": digest(output)}

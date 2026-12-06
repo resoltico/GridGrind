@@ -159,6 +159,16 @@ def verify_comparisons(reference, version):
     )
 
 
+CONTROL_TESTS = {
+    "TestInstallLifecycle",
+    "TestInterruptedInstall",
+    "TestInterruptedRemoval",
+    "TestRefusesOldLayout",
+    "TestRefusesForeignEntry",
+    "TestRefusesUnsafeDirectory",
+}
+
+
 def verify_observations(proof, packaging):
     receipt = read_json(packaging, 16 * 1024)
     reference, installed, extracted = (read_json(proof / name) for name in COMPARISONS)
@@ -167,9 +177,11 @@ def verify_observations(proof, packaging):
     )
     verify_comparisons(reference, receipt["package"]["version"])
     controls = (proof / "installer-controls.log").read_text()
-    count = re.search(r"Ran ([1-9][0-9]*) tests", controls)
+    passed = re.findall(r"^--- PASS: (Test\w+) \([^)]+\)$", controls, re.M)
     require(
-        count and re.search(r"\nOK\s*\Z", controls) and "test_journal_recovery_at_removal_boundaries" in controls,
+        CONTROL_TESTS.issubset(passed)
+        and re.search(r"^PASS$", controls, re.M)
+        and not re.search(r"^FAIL", controls, re.M),
         "Missing passing native installer controls",
     )
     observed = read_json(proof / "identity.json")
@@ -185,7 +197,7 @@ def verify_observations(proof, packaging):
     lifecycle_record = proof / "lifecycle/lifecycle.json"
     require(lifecycle_record.is_file(), "Missing exact installer lifecycle evidence")
     lifecycle.verify_evidence(read_json(lifecycle_record), receipt["package"], sha_file(packaging)[7:])
-    return observed, sorted(reference), int(count[1])
+    return observed, sorted(reference), len(passed)
 
 
 def verify_role(payload, proof, reconstructed):

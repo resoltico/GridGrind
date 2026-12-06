@@ -201,7 +201,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - name: Authenticate the release JAR and producer
         env:
@@ -222,7 +222,7 @@ jobs:
           GOPROXY: https://proxy.golang.org|direct
         run: |
           set -euo pipefail
-          go -C release/portable-linux/installer test -count=1 -v ./...
+          go -C release/installer test -count=1 -v ./...
           docker pull "$FIXTURE_IMAGE"
           docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
           python3 -B -m release_tooling.prepare_linux_target --jar-stage "$RUNNER_TEMP/verified-release-jar" \
@@ -258,6 +258,10 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/installer/go.mod
+          cache: false
       - name: Qualify the retained JAR on Apple Silicon and seal the complete delivery
         env:
           GH_TOKEN: ${{ github.token }}
@@ -313,6 +317,10 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/installer/go.mod
+          cache: false
       - name: Download and bind the exact delivery service artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -343,7 +351,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - name: Download and independently inspect the POSIX roles
         env:
@@ -375,7 +383,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - name: Seal exact successful native preparation roles
         env:
@@ -410,7 +418,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - name: Reacquire the sealed delivery and native producer roles
         env:

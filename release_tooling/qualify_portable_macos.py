@@ -336,21 +336,22 @@ def main():
         saved = received / installer.name
         saved_archive = received / archive.name
         shutil.copyfile(installer, saved)
-        saved.chmod(0o644)
+        saved.chmod(0o700)
         shutil.copyfile(archive, saved_archive)
         archives.check_file(saved, receipt["installerSha256"])
         archives.check_file(saved_archive, receipt["package"]["archiveSha256"])
         saved_mode = stat.S_IMODE(saved.stat().st_mode)
-        archives.require(saved_mode == 0o644, "Expected a detached saved script with ordinary file permissions")
+        archives.require(saved_mode == 0o700, "Expected a detached executable with account-only permissions")
         transported = archives.extract(saved_archive, scratch, "gridgrind-" + receipt["package"]["version"])
         portable.verify_signature(transported / "runtime")
         jar = transported / "lib/gridgrind.jar"
         archives.check_file(jar, receipt["package"]["jarSha256"])
         bin_dir = scratch / "command dir µ [$;()]"
         bin_dir.mkdir()
+        state = scratch / "GridGrind data"
         environment = {"HOME": str(scratch), "PATH": "/nonexistent", "JAVA_HOME": "/broken-host-java"}
         install = subprocess.run(
-            ["/bin/sh", saved, "--archive", saved_archive, "--install-dir", bin_dir],
+            [saved, "install", "--archive", saved_archive, "--data-dir", state, "--bin-dir", bin_dir],
             env=environment,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -360,11 +361,15 @@ def main():
         install.check_returncode()
         launcher = bin_dir / "gridgrind"
         installed = launcher.resolve().parents[1]
-        state = bin_dir / ".gridgrind-install"
-        before_inventory = archives.inventory(state)
-        before_selector = (launcher.lstat().st_ino, launcher.readlink())
+        expected = receipt["package"]["version"] + "-" + receipt["package"]["archiveSha256"]
+        archives.require(
+            installed == state / "generations" / expected, "The launcher resolved outside the verified generation"
+        )
+        before_inventory = archives.inventory(installed)
+        active = state / "active"
+        before_selector = [(link.lstat().st_ino, link.readlink()) for link in (launcher, active)]
         nested = subprocess.run(
-            ["/bin/sh", saved, "--archive", saved_archive, "--install-dir", installed / "lib"],
+            [saved, "install", "--archive", saved_archive, "--data-dir", installed / "lib" / "new data"],
             cwd=scratch,
             env=environment,
             capture_output=True,
@@ -373,9 +378,9 @@ def main():
         (evidence / "nested-install.log").write_bytes(nested.stdout + nested.stderr)
         archives.require(
             nested.returncode == 1
-            and b"reserved GridGrind directory" in nested.stderr
-            and archives.inventory(state) == before_inventory
-            and (launcher.lstat().st_ino, launcher.readlink()) == before_selector,
+            and not (installed / "lib" / "new data").exists()
+            and archives.inventory(installed) == before_inventory
+            and [(link.lstat().st_ino, link.readlink()) for link in (launcher, active)] == before_selector,
             "Nested installation refusal changed the outer inventory or selector",
         )
         java_home = installed / "runtime/Contents/Home"
@@ -408,7 +413,7 @@ def main():
                 "candidate": receipt,
                 "jdk": identity["JAVA_RUNTIME_VERSION"],
                 "savedInstallerMode": f"{saved_mode:04o}",
-                "installerShell": "/bin/sh",
+                "installerExecution": "native",
             },
         )
         for name in ("full-jdk", "installed", "extracted"):
@@ -469,7 +474,7 @@ def main():
         final_field_control(jdk, java_home, scratch, evidence, environment)
         saved_archive.unlink()
         removal = subprocess.run(
-            ["/bin/sh", saved, "--uninstall", "--install-dir", bin_dir],
+            [saved, "uninstall", "--data-dir", state],
             cwd=scratch,
             env=environment,
             stdout=subprocess.PIPE,
@@ -479,7 +484,10 @@ def main():
         (evidence / "removal.log").write_bytes(removal.stdout)
         removal.check_returncode()
         archives.require(
-            not list(bin_dir.iterdir()) and (scratch / "installed/stream.xlsx").is_file(),
+            removal.stdout == b"GridGrind was removed.\n"
+            and not list(bin_dir.iterdir())
+            and (not state.exists() or not list(state.iterdir()))
+            and (scratch / "installed/stream.xlsx").is_file(),
             "Offline removal changed caller-owned files or left owned state",
         )
         print(f"Passed {len(reference)} exact or run-local-normalized comparisons and both JVM denial controls.")

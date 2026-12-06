@@ -1,0 +1,236 @@
+//go:build darwin || linux
+
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gridgrind/installer/internal/installlayout"
+)
+
+type fixturePackage struct {
+	path string
+	pins identity
+}
+
+func makeFixture(t *testing.T, version, edition string) fixturePackage {
+	t.Helper()
+	var contents bytes.Buffer
+	compressed := gzip.NewWriter(&contents)
+	archive := tar.NewWriter(compressed)
+	root := "gridgrind-" + version
+	jar := "retained fixture JAR " + edition
+	writeItem := func(name string, mode int64, kind byte, body string) {
+		t.Helper()
+		if err := archive.WriteHeader(&tar.Header{Name: name, Typeflag: kind, Size: int64(len(body)), Mode: mode}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := archive.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeItem(root, 0755, tar.TypeDir, "")
+	writeItem(root+"/bin", 0755, tar.TypeDir, "")
+	template, err := os.ReadFile("../portable-posix/gridgrind")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeItem(root+"/bin/gridgrind", 0755, tar.TypeReg, strings.ReplaceAll(string(template), "@JAVA_PATH@", "runtime/bin/java"))
+	writeItem(root+"/lib", 0755, tar.TypeDir, "")
+	writeItem(root+"/lib/gridgrind.jar", 0644, tar.TypeReg, jar)
+	writeItem(root+"/runtime", 0755, tar.TypeDir, "")
+	writeItem(root+"/runtime/bin", 0755, tar.TypeDir, "")
+	java := fmt.Sprintf("#!/bin/sh\nif [ \"$#\" = 5 ]; then printf '%%s\\n' '{\"version\":\"%s\"}'; else printf '%%s\\n' 'GridGrind %s'; fi\n", version, version)
+	writeItem(root+"/runtime/bin/java", 0755, tar.TypeReg, java)
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := compressed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "archive.tar.gz")
+	if err := os.WriteFile(path, contents.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return fixturePackage{path, identity{
+		Target: hostTarget(), Version: version, Bytes: int64(contents.Len()),
+		ArchiveSHA: fmt.Sprintf("%x", sha256.Sum256(contents.Bytes())),
+		JarSHA:     fmt.Sprintf("%x", sha256.Sum256([]byte(jar))),
+	}}
+}
+
+func testLocations(t *testing.T) locations {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return locations{filepath.Join(root, "data"), filepath.Join(root, "bin")}
+}
+
+func runFixture(t *testing.T, l locations, fixture fixturePackage) (string, error) {
+	t.Helper()
+	pins, err := json.Marshal(fixture.pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := packagePins
+	packagePins = string(pins)
+	defer func() { packagePins = old }()
+	var output bytes.Buffer
+	err = run([]string{"install", "--archive", fixture.path, "--data-dir", l.data, "--bin-dir", l.bin}, &output)
+	return output.String(), err
+}
+
+func installFixture(t *testing.T, l locations, fixture fixturePackage) string {
+	t.Helper()
+	out, err := runFixture(t, l, fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func requireVersion(t *testing.T, l locations, version string) {
+	t.Helper()
+	out, err := exec.Command(l.command(), "version").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "GridGrind "+version {
+		t.Fatalf("run GridGrind: %v: %s", err, out)
+	}
+}
+
+func TestInstallLifecycle(t *testing.T) {
+	l := testLocations(t)
+	first := makeFixture(t, "0.91.0", "original")
+	installFixture(t, l, first)
+	requireVersion(t, l, "0.91.0")
+	if out := installFixture(t, l, first); !strings.Contains(out, "already installed") {
+		t.Fatal(out)
+	}
+	if _, err := runFixture(t, l, makeFixture(t, first.pins.Version, "different")); err == nil || !strings.Contains(err.Error(), "different bytes") {
+		t.Fatalf("version conflict: %v", err)
+	}
+	for _, version := range []string{"0.92.0", "0.93.0"} {
+		installFixture(t, l, makeFixture(t, version, "original"))
+		requireVersion(t, l, version)
+	}
+	entries, err := os.ReadDir(l.generation(""))
+	if err != nil || len(entries) != 2 || !strings.HasPrefix(entries[0].Name(), "0.92.0-") || !strings.HasPrefix(entries[1].Name(), "0.93.0-") {
+		t.Fatalf("retention: %v %v", entries, err)
+	}
+	for _, expected := range []string{"GridGrind was removed.\n", "GridGrind is not installed.\n"} {
+		var output bytes.Buffer
+		if err := run([]string{"uninstall", "--data-dir", l.data}, &output); err != nil || output.String() != expected {
+			t.Fatalf("uninstall: %v, %q", err, &output)
+		}
+	}
+}
+
+func TestInterruptedInstall(t *testing.T) {
+	l := testLocations(t)
+	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+	next := makeFixture(t, "0.92.0", "original")
+	record, err := l.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = withVerifiedArchive(next.path, next.pins, func(file *os.File, mark []byte) error {
+		return l.stage(record, file, next.pins, mark)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Activating = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
+	record.Switch, err = l.newSelector(record.Activating)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.save(record); err != nil {
+		t.Fatal(err)
+	}
+	requireVersion(t, l, "0.91.0")
+	installFixture(t, l, next)
+	requireVersion(t, l, "0.92.0")
+}
+
+func TestInterruptedRemoval(t *testing.T) {
+	l := testLocations(t)
+	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+	record, err := l.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Removing = true
+	if err := l.save(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.removePublic(record); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := run([]string{"uninstall", "--data-dir", l.data}, &output); err != nil || !strings.Contains(output.String(), "resumed and completed") {
+		t.Fatalf("%v %q", err, &output)
+	}
+}
+
+func TestRefusesOldLayout(t *testing.T) {
+	l := testLocations(t)
+	marker := filepath.Join(l.bin, ".gridgrind-install")
+	if err := os.MkdirAll(marker, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil || !strings.Contains(err.Error(), marker) {
+		t.Fatalf("old install state: %v", err)
+	}
+	var output bytes.Buffer
+	if err := run([]string{"uninstall", "--data-dir", l.data, "--bin-dir", l.bin}, &output); err == nil || !strings.Contains(err.Error(), marker) {
+		t.Fatalf("old uninstall state: %v", err)
+	}
+	if _, err := os.Lstat(l.data); !os.IsNotExist(err) {
+		t.Fatalf("installer touched data directory: %v", err)
+	}
+	if info, err := os.Stat(marker); err != nil || !info.IsDir() {
+		t.Fatalf("installer touched old state: %v", err)
+	}
+}
+
+func TestRefusesForeignEntry(t *testing.T) {
+	l := testLocations(t)
+	first := makeFixture(t, "0.91.0", "original")
+	installFixture(t, l, first)
+	foreign := filepath.Join(l.generation(installlayout.Generation(first.pins.Version, first.pins.ArchiveSHA)), "unowned")
+	if err := os.WriteFile(foreign, []byte("foreign"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := run([]string{"uninstall", "--data-dir", l.data}, &output); err == nil || !strings.Contains(err.Error(), "unowned") {
+		t.Fatalf("foreign removal: %v", err)
+	}
+	requireVersion(t, l, "0.91.0")
+	if bytes, err := os.ReadFile(foreign); err != nil || string(bytes) != "foreign" {
+		t.Fatalf("foreign file changed: %q, %v", bytes, err)
+	}
+}
+
+func TestRefusesUnsafeDirectory(t *testing.T) {
+	l := testLocations(t)
+	if err := os.Mkdir(l.data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(l.data, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil || !strings.Contains(err.Error(), "write permissions") {
+		t.Fatalf("unsafe directory: %v", err)
+	}
+}

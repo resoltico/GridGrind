@@ -49,7 +49,7 @@ class LinuxDeniedJvmTest(unittest.TestCase):
             "archive": {"path": archive.name, "size": archive.stat().st_size, "sha256": sha_file(archive)},
             "installer": {"path": "install-gridgrind-linux-arm64", "size": 100, "sha256": "sha256:" + "8" * 64},
         }
-        root = "/native/home/.local/bin/.gridgrind-install/generations/0.80.0-" + sha_file(archive)[7:]
+        root = "/native/home/.local/share/gridgrind/generations/0.80.0-" + sha_file(archive)[7:]
         self.runtime = root + "/runtime"
         comparison = self.payload / COMPARISON
         comparison.parent.mkdir(parents=True)

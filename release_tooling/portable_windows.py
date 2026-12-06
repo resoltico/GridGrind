@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from release_tooling import prepare_container_sources as vendor_sources
+from release_tooling.installer_build import CRT_LINK, MODULE, compile_go, package_pins
+from release_tooling.installer_build import go_tool as go_tool
 from release_tooling.portable_archive import (
     MAX_BYTES,
     MAX_MEMBERS,
@@ -29,15 +31,13 @@ from release_tooling.portable_archive import (
 from release_tooling.portable_targets import asset_names
 
 TARGETS = {"windows-x64": ("amd64", "x86_64"), "windows-arm64": ("arm64", "aarch64")}
-MODULE = ROOT / "release/portable-windows/archive"
 ROLE = "windows-package-rehearsal"
 NOTICE_NAMES = ("LICENSE", "ADDITIONAL_LICENSE_INFO", "ASSEMBLY_EXCEPTION")
-SOURCE_PATCH = MODULE.parent / "openjdk-source.patch"
+SOURCE_PATCH = ROOT / "release/portable-windows/openjdk-source.patch"
 CRT_NAME = re.compile(
     r"(?:api-ms-win-|ext-ms-win-|ucrt|msvcp|msvcr|vcruntime|vccorlib|concrt|vcomp|mfc|atl)[a-z0-9_-]*\.dll"
 )
 CRT_FLOOR = re.compile(r"14\.[0-9]{1,2}\.[0-9]{1,5}(?:\.[0-9]{1,5})?")
-CRT_LINK = "gridgrind/windows-archive/internal/systemcrt.minimum"
 
 
 @dataclass(frozen=True)
@@ -160,37 +160,8 @@ def snapshot_runtime(runtime, target, destination):
     }
 
 
-def go_tool():
-    go = shutil.which("go")
-    require(go is not None, "Install the pinned Go toolchain before building Windows packages")
-    pin = re.search(r"^go ([0-9.]+)$", (MODULE / "go.mod").read_text(), re.MULTILINE).group(1)
-    env = dict(
-        os.environ,
-        CGO_ENABLED="0",
-        GOAMD64="v1",
-        GOARM64="v8.0",
-        GOTOOLCHAIN="local",
-        GOWORK="off",
-        GOENV="off",
-        GOFLAGS="",
-        GOEXPERIMENT="",
-    )
-    for key in ("GOOS", "GOARCH"):
-        env.pop(key, None)
-    observed = subprocess.check_output([go, "version"], env=env, text=True, timeout=30).split()
-    require(observed[:3] == ["go", "version", f"go{pin}"], f"Expected Go {pin}")
-    return [go], env
-
-
 def win_build(tool, target, output, source, *flags):
-    go, env = tool
-    subprocess.run(
-        [*go, "build", "-mod=readonly", "-trimpath", "-buildvcs=false", *flags, "-o", output.resolve(), source],
-        cwd=MODULE,
-        env={**env, "GOOS": "windows", "GOARCH": TARGETS[target][0]},
-        check=True,
-        timeout=180,
-    )
+    compile_go(tool, "windows", TARGETS[target][0], output, source, *flags)
 
 
 def verify_transport(tool, archive, facts):
@@ -203,17 +174,18 @@ def verify_transport(tool, archive, facts):
             "-trimpath",
             "-buildvcs=false",
             ".",
-            "-archive",
+            "verify",
+            "--archive",
             archive.resolve(),
-            "-target",
+            "--target",
             facts["target"],
-            "-version",
+            "--version",
             facts["version"],
-            "-bytes",
+            "--bytes",
             str(facts["archiveBytes"]),
-            "-sha256",
+            "--sha256",
             facts["archiveSha256"],
-            "-jar-sha256",
+            "--jar-sha256",
             facts["jarSha256"],
         ],
         cwd=MODULE,
@@ -270,27 +242,14 @@ def package(tool, target, version, jar, jar_sha, runtime, work):
 
 
 def seal_installer(tool, target, facts, output):
-    pins = (
-        encoded(
-            {
-                "target": target,
-                "version": facts["version"],
-                "bytes": facts["archiveBytes"],
-                "archiveSha256": facts["archiveSha256"],
-                "jarSha256": facts["jarSha256"],
-            }
-        )
-        .decode("ascii")
-        .strip()
-    )
+    pins = package_pins(target, facts)
     win_build(
         tool,
         target,
         output,
         ".",
         "-ldflags",
-        f"-X {CRT_LINK}={facts['runtime']['crtMinimum']} -X main.qualifyMarkedArchives=yes "
-        f"-X 'main.packagePins={pins}'",
+        f"-X {CRT_LINK}={facts['runtime']['crtMinimum']} -X 'main.packagePins={pins}'",
     )
     with output.open("rb") as source:
         return {

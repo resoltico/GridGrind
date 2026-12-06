@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+fail() {
+    printf '%s\n' 'GridGrind could not resolve its portable launcher.' >&2
+    exit 1
+}
+
+case $0 in
+    /*) launcher=$0 ;;
+    *) launcher=$PWD/$0 ;;
+esac
+if [ -L "$launcher" ]; then
+    launcher=$(/usr/bin/readlink "$launcher") || fail
+    case $launcher in /*/active/bin/gridgrind) ;; *) fail ;; esac
+fi
+[ -f "$launcher" ] || fail
+home=$(CDPATH='' cd -P -- "${launcher%/*}/.." && pwd -P) || fail
+exec "$home/@JAVA_PATH@" -jar "$home/lib/gridgrind.jar" "$@"

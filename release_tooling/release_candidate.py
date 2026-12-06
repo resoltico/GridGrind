@@ -175,7 +175,7 @@ def identity(value):
 
 
 def portable_asset_names(version):
-    return ("gridgrind-" + version + "-macos-arm64.tar.gz", "install-gridgrind-macos-arm64.sh")
+    return ("gridgrind-" + version + "-macos-arm64.tar.gz", "install-gridgrind-macos-arm64")
 
 
 def source_asset_names(version):
