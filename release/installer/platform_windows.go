@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"gridgrind/installer/internal/launcherargs"
 )
 
 const (
@@ -405,4 +406,8 @@ func checkGenerationIdle(name string) error {
 		return err
 	}
 	return windows.CloseHandle(handle)
+}
+
+func checkStagedJava(generation string) error {
+	return launcherargs.Check(filepath.Join(generation, "lib", "gridgrind.jar"))
 }
