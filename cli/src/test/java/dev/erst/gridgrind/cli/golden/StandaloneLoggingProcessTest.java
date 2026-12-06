@@ -59,11 +59,12 @@ class StandaloneLoggingProcessTest {
       String threshold = StandaloneLoggingPreflight.validate(loader);
       try (var logging =
           StandaloneLogging.open(loader, threshold, new CliDiagnosticChannel(bytes))) {
-        var context = (LoggerContext) LogManager.getContext(loader, false);
         Map<String, String> properties =
-            context.getConfiguration().getComponent(Configuration.CONTEXT_PROPERTIES);
+            ((LoggerContext) LogManager.getContext(loader, false))
+                .getConfiguration()
+                .getComponent(Configuration.CONTEXT_PROPERTIES);
         assertTrue(
-            "gridgrind-standalone".equals(properties.get("hostName")),
+            properties.entrySet().contains(Map.entry("hostName", "gridgrind-standalone")),
             "standalone configuration must provide its fixed hostname before initialization");
         assertEquals(0, bytes.size(), "provider startup diagnostics");
         StatusLogger.getLogger().warn("synthetic-private-status");
