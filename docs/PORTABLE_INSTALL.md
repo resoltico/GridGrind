@@ -56,7 +56,8 @@ values. If the bin directory is missing from `PATH`, the installer prints the li
 Choose the startup file for how you start your shell.
 
 - For interactive non-login Bash, use `~/.bashrc`. For login Bash, use the first readable file
-  among `~/.bash_profile`, `~/.bash_login` and `~/.profile`, if it does not already load the line.
+  among `~/.bash_profile`, `~/.bash_login` and `~/.profile`. Create `~/.profile` if none exists.
+  Add the line only if the login file does not already load it.
 - For interactive zsh, including login terminals, use `~/.zshrc`. For non-interactive login
   zsh, use `~/.zprofile`. If you set `ZDOTDIR`, use the corresponding file in that directory.
 
