@@ -2,6 +2,7 @@ package dev.erst.gridgrind.core.problem;
 
 import dev.erst.gridgrind.core.metadata.Union;
 import dev.erst.gridgrind.core.metadata.Variant;
+import dev.erst.gridgrind.core.plan.Selector;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.HostArgument;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.JsonLocation;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestInput;
@@ -100,7 +101,7 @@ public sealed interface ProblemContext
 
   /** Common request-shape context for stages that need source and persistence families. */
   sealed interface RequestShapeContext extends ProblemContext
-      permits ValidateRequest, ResolveInputs, OpenWorkbook, ExecuteCalculation {
+      permits ValidateRequest, ValidateStep, ResolveInputs, OpenWorkbook, ExecuteCalculation {
     /** Returns the authored request shape active for the failure context. */
     RequestShape request();
 
@@ -136,6 +137,17 @@ public sealed interface ProblemContext
     public ValidateRequest withJson(JsonLocation location) {
       return new ValidateRequest(
           request, Optional.of(Objects.requireNonNull(location, "location must not be null")));
+    }
+  }
+
+  /** Identifies an authored step whose prerequisites were refused before execution. */
+  @Variant(id = "VALIDATE_STEP", summary = "Context for a step that was refused before execution.")
+  record ValidateStep(RequestShape request, StepReference step, Selector target)
+      implements RequestShapeContext {
+    public ValidateStep {
+      Objects.requireNonNull(request, "request must not be null");
+      Objects.requireNonNull(step, "step must not be null");
+      Objects.requireNonNull(target, "target must not be null");
     }
   }
 
