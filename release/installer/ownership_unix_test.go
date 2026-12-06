@@ -311,3 +311,22 @@ func TestInstallationRecordWritesCamelCase(t *testing.T) {
 		t.Fatalf("old schema must be refused: %v", err)
 	}
 }
+
+func TestUnsafeDataDirectoryDoesNotCreateCommandParents(t *testing.T) {
+	l := testLocations(t)
+	home := filepath.Join(filepath.Dir(l.data), "home")
+	l.bin = filepath.Join(home, ".local", "bin")
+	if err := os.Mkdir(l.data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(l.data, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil ||
+		!strings.Contains(err.Error(), "unsafe write permissions") {
+		t.Fatalf("unsafe installation should be refused: %v", err)
+	}
+	if _, err := os.Lstat(home); !os.IsNotExist(err) {
+		t.Fatalf("refusal created the command directory or its parents: %v", err)
+	}
+}
