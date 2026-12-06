@@ -65,8 +65,20 @@ func (l locations) finishBootstrap(s *state) error {
 	if s.BootstrapTemp == "" {
 		return nil
 	}
-	if err := l.inspectRoot(s); err != nil {
+	entries, err := os.ReadDir(l.data)
+	if err != nil {
 		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if name != stateName && name != scratchName && !(l.privateBin() && name == "bin" && entry.IsDir()) {
+			return fmt.Errorf("unexpected entry during GridGrind bootstrap: %q", name)
+		}
+	}
+	if s.PrivateBinID != "" {
+		if err := verifyInstallDirectory(l.bin, s.PrivateBinID); err != nil {
+			return err
+		}
 	}
 	staged := filepath.Join(filepath.Dir(l.data), s.BootstrapTemp)
 	path := l.scratch()
@@ -81,7 +93,7 @@ func (l locations) finishBootstrap(s *state) error {
 	if err := verifyScratchIdentity(path, s.ScratchID); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(path)
+	entries, err = os.ReadDir(path)
 	if err != nil {
 		return err
 	}

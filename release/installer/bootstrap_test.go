@@ -54,3 +54,33 @@ func TestUninstallResumesEitherSideOfBootstrapPublication(t *testing.T) {
 		})
 	}
 }
+
+func TestBootstrapRefusesForeignDataBeforePublishingScratch(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := locations{data: filepath.Join(parent, "data"), bin: filepath.Join(parent, "bin")}
+	for _, dir := range []string{l.data, l.bin} {
+		if err := prepareDirectory(dir, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := fileIdentity(l.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{Schema: stateSchema, DataID: id, Bin: l.bin, Installed: make(map[string]generation)}
+	if err := l.recordBootstrap(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.data, "active"), []byte("caller"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.finishBootstrap(s); err == nil {
+		t.Fatal("foreign content did not stop bootstrap")
+	}
+	if _, err := os.Lstat(l.scratch()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("scratch published before refusal: %v", err)
+	}
+}
