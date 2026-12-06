@@ -52,14 +52,17 @@ chmod u+x "./$installer" &&
 
 The installer puts the data under `${XDG_DATA_HOME:-$HOME/.local/share}/gridgrind` and creates
 the `gridgrind` symlink under `${XDG_BIN_HOME:-$HOME/.local/bin}`. The installer ignores relative
-values in the XDG variables and uses the corresponding default. If the bin directory is missing from `PATH`, the installer prints the line to add.
-Choose the startup file for how you start your shell.
+values in the XDG variables and uses the corresponding default. It prints a line to put its bin
+first when `PATH` cannot find `gridgrind` or finds a different executable first. Add that line
+after other `PATH` changes in the startup file for how you start your shell.
 
 - For interactive non-login Bash, use `~/.bashrc`. For login Bash, use the first readable file
   among `~/.bash_profile`, `~/.bash_login` and `~/.profile`. Create `~/.profile` if none exists.
   Add the line only if the login file does not already load it.
 - For interactive zsh, including login terminals, use `~/.zshrc`. For non-interactive login
   zsh, use `~/.zprofile`. If you set `ZDOTDIR`, use the corresponding file in that directory.
+- For fish, use `~/.config/fish/config.fish` or `fish/config.fish` under an absolute
+  `XDG_CONFIG_HOME`. The supplied line moves the bin to the front of `PATH`.
 
 Start a fresh shell in that mode and run `gridgrind version`. You can also use the absolute path
 printed by the installer. The installer leaves shell profiles alone. Native Linux qualification

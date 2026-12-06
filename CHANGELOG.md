@@ -28,7 +28,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Container builds use signed Ubuntu Snapshot indexes, can retrieve matching packages from the regular archive, and retry downloads before installation.
 - Release tooling runs as a Python package. CI checks Python, shell, PowerShell, Go and workflow source. Active fuzz runs report the selected harness.
 - After a first install is refused because the command path is occupied, retry with the same data directory and a different command directory.
-- POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
+- POSIX installers explain how to put GridGrind first on `PATH` when an earlier executable shadows it. See the [install guide](docs/PORTABLE_INSTALL.md) for shell profiles and UTF-8.
 - Standalone CLI startup works offline without a hostname lookup or the resulting logging error on stderr.
 - The CLI accepts `--help`, `-h` and `--version` as first arguments. The installer accepts those flags as sole arguments.
 - The [quick start](docs/QUICK_START.md) uses the installed `gridgrind` command and shows contributors how to run it from a checkout.
