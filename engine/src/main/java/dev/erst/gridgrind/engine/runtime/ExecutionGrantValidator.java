@@ -7,6 +7,7 @@ import dev.erst.gridgrind.core.plan.MutationStep;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.problem.ProblemContext;
+import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestShape;
 import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.semantics.OperationSemantics;
 import dev.erst.gridgrind.core.semantics.WorkbookOperationContracts;
@@ -156,18 +157,32 @@ final class ExecutionGrantValidator {
     var shape = ExecutionRequestPaths.requestShape(request);
     var steps = request.steps();
     for (int index = 0; index < steps.size(); index++) {
-      WorkbookStep step = steps.get(index);
-      OperationFact operation = operationFact(step);
-      var context =
-          new ProblemContext.ValidateStep(
-              shape, ExecutionStepContextFactory.referenceFor(index, step), step.target());
-      if (!grant.operationIds().contains(operation.id())) {
-        violations.add(
-            new ExecutionAuthorityDeniedException(
-                "host grant does not permit operation " + operation.id(), context));
-      }
-      requireTargetAuthority(step, operation, grant, context, violations);
+      requireStepAuthority(steps.get(index), index, shape, grant, violations);
     }
+  }
+
+  private static void requireStepAuthority(
+      WorkbookStep step,
+      int index,
+      RequestShape shape,
+      ExecutionGrant grant,
+      List<ExecutionAuthorityDeniedException> violations) {
+    OperationFact operation = operationFact(step);
+    boolean operationAllowed = grant.operationIds().contains(operation.id());
+    if (operationAllowed
+        && !(grant.targetAuthority()
+            instanceof ExecutionGrant.WorkbookTargetAuthority.SelectedSheets)) {
+      return;
+    }
+    var context =
+        new ProblemContext.ValidateStep(
+            shape, ExecutionStepContextFactory.referenceFor(index, step), step.target());
+    if (!operationAllowed) {
+      violations.add(
+          new ExecutionAuthorityDeniedException(
+              "host grant does not permit operation " + operation.id(), context));
+    }
+    requireTargetAuthority(step, operation, grant, context, violations);
   }
 
   private static void requireTargetAuthority(

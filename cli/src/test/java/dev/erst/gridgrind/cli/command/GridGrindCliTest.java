@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Execution and transport integration tests for GridGrindCli command-line invocation. */
 class GridGrindCliTest extends GridGrindCliTestSupport {
@@ -50,29 +52,28 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     }
   }
 
-  @Test
-  void conventionalPrimaryFlagsKeepCanonicalStructuredEnvelopes() throws IOException {
+  @ParameterizedTest
+  @CsvSource({"--help,help", "-h,help", "--version,version"})
+  void conventionalPrimaryFlagsKeepCanonicalStructuredEnvelopes(String flag, String canonical)
+      throws IOException {
     var json = tools.jackson.databind.json.JsonMapper.builder().build();
-    for (String token : List.of("--help", "-h", "--version")) {
-      String canonical = token.equals("--version") ? "version" : "help";
-      var expected = new ByteArrayOutputStream();
-      var observed = new ByteArrayOutputStream();
-      var cli = new GridGrindCli();
-      assertEquals(
-          0,
-          cli.run(
-              new String[] {canonical, "--format", "structured"},
-              InputStream.nullInputStream(),
-              expected));
-      assertEquals(
-          0,
-          cli.run(
-              new String[] {token, "--format", "structured"},
-              InputStream.nullInputStream(),
-              observed));
-      assertArrayEquals(expected.toByteArray(), observed.toByteArray());
-      assertEquals(canonical, json.readTree(observed.toByteArray()).path("command").asString());
-    }
+    var expected = new ByteArrayOutputStream();
+    var observed = new ByteArrayOutputStream();
+    var cli = new GridGrindCli();
+    assertEquals(
+        0,
+        cli.run(
+            new String[] {canonical, "--format", "structured"},
+            InputStream.nullInputStream(),
+            expected));
+    assertEquals(
+        0,
+        cli.run(
+            new String[] {flag, "--format", "structured"},
+            InputStream.nullInputStream(),
+            observed));
+    assertArrayEquals(expected.toByteArray(), observed.toByteArray());
+    assertEquals(canonical, json.readTree(observed.toByteArray()).path("command").asString());
   }
 
   @Test

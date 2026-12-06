@@ -1,9 +1,9 @@
 package dev.erst.gridgrind.cli.command;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /** Concrete host command names shared by parsing and pre-execution diagnostics. */
 enum CommandName {
@@ -14,24 +14,32 @@ enum CommandName {
   RECIPE,
   TEMPLATE,
   HELP("--help", "-h"),
-  VERSION("--version"),
+  VERSION("--version", null),
   LICENSE;
 
-  private final List<String> conventionalTokens;
+  private final @Nullable String longFlag;
+  private final @Nullable String shortFlag;
 
-  CommandName(String... conventionalTokens) {
-    this.conventionalTokens = List.of(conventionalTokens);
+  CommandName() {
+    this(null, null);
+  }
+
+  CommandName(@Nullable String longFlag, @Nullable String shortFlag) {
+    this.longFlag = longFlag;
+    this.shortFlag = shortFlag;
   }
 
   String token() {
     return name().toLowerCase(Locale.ROOT);
   }
 
+  private boolean accepts(@Nullable String token) {
+    return token().equals(token)
+        || (token != null && (token.equals(longFlag) || token.equals(shortFlag)));
+  }
+
   static Optional<CommandName> forToken(String token) {
-    return Arrays.stream(values())
-        .filter(
-            command -> command.token().equals(token) || command.conventionalTokens.contains(token))
-        .findFirst();
+    return Arrays.stream(values()).filter(command -> command.accepts(token)).findFirst();
   }
 
   static String primary(String[] args) {

@@ -459,7 +459,7 @@ class RequestPreflightTest {
   }
 
   @Test
-  void distinguishesDeniedStepsOfTheSameOperation() {
+  void distinguishesDeniedStepsOfTheSameOperation() throws Exception {
     WorkbookPlan request =
         WorkbookPlan.standard(
             new WorkbookPlan.WorkbookSource.New(),
@@ -489,22 +489,33 @@ class RequestPreflightTest {
                 List.of(),
                 new dev.erst.gridgrind.core.grant.AcceptancePolicy.MinimumOnly()));
 
-    var denied = RequestPreflight.verify(request, bindings).problems();
+    List<GridGrindProblemDetail.Problem> denied;
+    try (AutoCloseable _ = bindings::closeRunResources) {
+      denied = RequestPreflight.verify(request, bindings).problems();
+    }
     assertEquals(
         List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.AUTHORITY_DENIED),
         denied.stream().map(GridGrindProblemDetail.Problem::code).toList());
-    for (int index = 0; index < denied.size(); index++) {
-      var context =
-          assertInstanceOf(ProblemContext.ValidateStep.class, denied.get(index).context());
-      assertEquals(index, context.step().stepIndex());
-      assertEquals(request.steps().get(index).stepId(), context.step().stepId());
-      assertEquals("SET_CELL", context.step().stepType());
-      assertEquals(request.steps().get(index).target(), context.target());
-    }
+    var contexts =
+        denied.stream()
+            .map(problem -> assertInstanceOf(ProblemContext.ValidateStep.class, problem.context()))
+            .toList();
+    assertEquals(
+        List.of(0, 1), contexts.stream().map(context -> context.step().stepIndex()).toList());
+    assertEquals(
+        List.of(new StepId("first"), new StepId("second")),
+        contexts.stream().map(context -> context.step().stepId()).toList());
+    assertEquals(
+        List.of("SET_CELL", "SET_CELL"),
+        contexts.stream().map(context -> context.step().stepType()).toList());
+    assertEquals(
+        request.steps().stream().map(dev.erst.gridgrind.core.plan.WorkbookStep::target).toList(),
+        contexts.stream().map(ProblemContext.ValidateStep::target).toList());
   }
 
   @Test
-  void reportsOperationAndHostAcceptanceAuthorityDenialsThroughOnePreflightResult() {
+  void reportsOperationAndHostAcceptanceAuthorityDenialsThroughOnePreflightResult()
+      throws Exception {
     WorkbookPlan request =
         WorkbookPlan.standard(
             new WorkbookPlan.WorkbookSource.New(),
@@ -533,7 +544,10 @@ class RequestPreflightTest {
                         new dev.erst.gridgrind.core.grant.AcceptancePolicy.Requirement
                             .PreserveOpaqueOoxmlParts(List.of("/customXml/item1.xml"))))));
 
-    RequestPreflight.Result result = RequestPreflight.verify(request, bindings);
+    RequestPreflight.Result result;
+    try (AutoCloseable _ = bindings::closeRunResources) {
+      result = RequestPreflight.verify(request, bindings);
+    }
 
     assertFalse(result.preparedRequest().isPresent());
     assertEquals(
