@@ -185,6 +185,9 @@ func (l locations) recoverStage(s *state) error {
 }
 
 func smoke(generation string, pins identity) error {
+	if err := checkStagedJava(generation); err != nil {
+		return err
+	}
 	launcher := installlayout.POSIXLauncher
 	if runtime.GOOS == "windows" {
 		launcher = installlayout.Launcher

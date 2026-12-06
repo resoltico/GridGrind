@@ -13,6 +13,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
 - Windows qualification uses the signed Liberica GA JRE, retains its corresponding source and SBOM, and requires the system VC++ v14 runtime for installation and launch.
 - Windows qualification accepts verified ZIPs with Mark-of-the-Web and preserves the mark on executable payloads. The launcher keeps its private JVM tied to its lifetime.
+- The Windows launcher refuses JAR paths and arguments that would change in ANSI code-page conversion.
 - Windows portable publication requires clean desktop evidence. Native Windows CLI workbooks can be read and saved atomically on qualified local NTFS.
 - On qualified local NTFS, the Windows CLI can publish response files and recipe workspaces without overwriting existing files, and use bounded file secrets.
 - Release preparation seals the approved native packages and common artifacts together. Independent QA verifies the sealed delivery before publication can proceed.
