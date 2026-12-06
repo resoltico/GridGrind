@@ -28,12 +28,13 @@ public final class CliArguments {
           Optional.empty(),
           false);
     }
-    String primary = args[0];
+    String commandToken = args[0];
     CommandName operation =
-        CommandName.forToken(primary)
+        CommandName.forToken(commandToken)
             .orElseThrow(() ->
                 new CliArgumentsException(
-                    primary, "Unknown command: " + primary + ". Use gridgrind help."));
+                    commandToken, "Unknown command: " + commandToken + ". Use gridgrind help."));
+    String primary = operation.token();
     Map<Option, String> values = new EnumMap<>(Option.class);
     List<String> operands = new ArrayList<>();
     boolean pretty = false;

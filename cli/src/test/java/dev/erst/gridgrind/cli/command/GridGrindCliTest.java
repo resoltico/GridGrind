@@ -76,6 +76,24 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     assertEquals(canonical, json.readTree(observed.toByteArray()).path("command").asString());
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "--version,version,extra",
+    "--version,version,--details",
+    "--help,help,extra",
+    "-h,help,extra"
+  })
+  void conventionalPrimaryFlagsKeepCanonicalRefusals(String flag, String canonical, String invalid)
+      throws IOException {
+    var expected = new ByteArrayOutputStream();
+    var observed = new ByteArrayOutputStream();
+    var cli = new GridGrindCli();
+    assertEquals(
+        2, cli.run(new String[] {canonical, invalid}, InputStream.nullInputStream(), expected));
+    assertEquals(2, cli.run(new String[] {flag, invalid}, InputStream.nullInputStream(), observed));
+    assertArrayEquals(expected.toByteArray(), observed.toByteArray());
+  }
+
   @Test
   void doctorWritesDeniedStepTargetInTheResponse(@org.junit.jupiter.api.io.TempDir Path workspace)
       throws IOException {
