@@ -19,7 +19,8 @@ func (l locations) recordBootstrap(s *state) error {
 		return parentErr
 	}
 	if _, binErr := l.recordBootstrapAt(s, true); binErr != nil {
-		return errors.Join(parentErr, binErr)
+		return fmt.Errorf("cannot prepare the first GridGrind installation record. Choose a writable child directory on the desired volume as --data-dir, with a writable data parent on that volume: %w",
+			errors.Join(parentErr, binErr))
 	}
 	return nil
 }

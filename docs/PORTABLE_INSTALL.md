@@ -140,8 +140,10 @@ that same directory to uninstall. The installer remembers the bin directory.
 
 For a first install, GridGrind prepares its ownership record in the data parent. If that parent
 is read-only or on another filesystem, it can use the protected command directory. At least one
-location must be writable and support atomic rename into the data directory. A hard stop before
-the first record can leave a private `.gridgrind-bootstrap-*` directory at the chosen location.
+location must be writable and support atomic rename into the data directory. If neither works,
+choose a writable child directory on the desired volume as `--data-dir`, with a writable data
+parent on that volume. A hard stop before the first record can leave a private
+`.gridgrind-bootstrap-*` directory at the chosen location.
 
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or

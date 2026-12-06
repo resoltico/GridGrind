@@ -11,6 +11,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Remove earlier 0.80.0 rehearsal installations with the installer from their own run. The current installer requires a newer installation record.
 - Update strict response readers for `VALIDATE_STEP`, which identifies the step, operation and target when run or doctor reports an operation or target authority denial.
 - Use `install --archive FILE` and `uninstall`. Pass absolute physical paths for `--data-dir` and `--bin-dir`. The installer reports linked components and the physical path to use.
+- If neither the data parent nor the bin directory can stage a first install on the data volume, use a writable child directory on that volume as `--data-dir`.
 - Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
 - Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
 - Installers verify archives in private staging, refuse unowned files and switch the active version atomically. Repeating install or uninstall recovers interrupted staging.
