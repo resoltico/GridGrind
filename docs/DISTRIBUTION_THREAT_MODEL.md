@@ -15,6 +15,8 @@ This contract covers release preparation and publication, acquisition, archive i
 
 Hostile same-account processes, abrupt power-loss durability, and bypass of enterprise or OS execution policy are outside scope. Constrained Language Mode may block the current PowerShell bootstrap's native interop. Qualify any replacement on managed desktops before declaring support. Unsigned or unnotarized binaries remain subject to OS execution policy. The qualified macOS acquisition route uses command-line HTTPS.
 
+Uninstall can remove an empty data directory created by the installer if its identity matches the record. The same rule applies to the private Windows bin directory inside that data directory. Shared bin directories and pre-existing directories are preserved.
+
 ## Interrupted archive staging
 
 The recorded stage directory establishes ownership of its whole subtree while its identity matches the installation record and it lies inside the identity-matched scratch directory protected for the installing account. Scratch must be account-owned and deny writes by other accounts, including through POSIX mode bits and platform access controls. Recovery may discard an incomplete stage by anchoring every removal to handles opened from the verified scratch and stage directories. It never follows symbolic links or reparse points or crosses filesystem or volume boundaries.

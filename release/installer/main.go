@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,7 +21,8 @@ var packagePins string
 const usage = `GridGrind installer
   install --archive FILE [--data-dir DIR] [--bin-dir DIR]
   uninstall [--data-dir DIR] [--bin-dir DIR]
-  --help
+  --help, -h
+  --version
 `
 
 type usageError string
@@ -68,10 +70,28 @@ func verifyCommand(args []string, output io.Writer) error {
 	return err
 }
 
+func sealedIdentity() (identity, error) {
+	var pins identity
+	if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() || pins.Target != hostTarget() {
+		return identity{}, fmt.Errorf("installer has no sealed package identity for %s", hostTarget())
+	}
+	return pins, nil
+}
+
 func run(args []string, output io.Writer) error {
-	if len(args) == 1 && args[0] == "--help" {
-		_, err := io.WriteString(output, usage)
-		return err
+	if len(args) == 1 {
+		switch args[0] {
+		case "--help", "-h":
+			_, err := io.WriteString(output, usage)
+			return err
+		case "--version":
+			pins, err := sealedIdentity()
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(output, "GridGrind %s installer for %s.\n", pins.Version, pins.Target)
+			return err
+		}
 	}
 	if len(args) == 0 {
 		return usageError("Specify install or uninstall. Run with --help.")
@@ -92,13 +112,27 @@ func run(args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+	for _, flag := range []string{"--data-dir", "--bin-dir"} {
+		path := flags[flag]
+		if path == "" {
+			continue
+		}
+		if !filepath.IsAbs(path) {
+			return usageError(fmt.Sprintf("%s requires an absolute directory path: %q.", flag, path))
+		}
+		components := strings.FieldsFunc(path, func(r rune) bool { return r == filepath.Separator || r == '/' })
+		if slices.Contains(components, "..") {
+			return usageError(fmt.Sprintf("%s requires a physical directory path without parent components (..): %q.", flag, path))
+		}
+	}
 	var pins identity
 	if install {
 		if flags["--archive"] == "" {
 			return usageError("Install requires --archive FILE.")
 		}
-		if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() || pins.Target != hostTarget() {
-			return fmt.Errorf("installer has no sealed package identity for %s", hostTarget())
+		pins, err = sealedIdentity()
+		if err != nil {
+			return err
 		}
 	}
 	data, bin, err := defaultLocations()
@@ -106,19 +140,13 @@ func run(args []string, output io.Writer) error {
 		return err
 	}
 	if flags["--data-dir"] != "" {
-		data, err = filepath.Abs(flags["--data-dir"])
-		if err != nil {
-			return err
-		}
+		data = filepath.Clean(flags["--data-dir"])
 		if runtime.GOOS == "windows" {
 			bin = filepath.Join(data, "bin")
 		}
 	}
 	if flags["--bin-dir"] != "" {
-		bin, err = filepath.Abs(flags["--bin-dir"])
-		if err != nil {
-			return err
-		}
+		bin = filepath.Clean(flags["--bin-dir"])
 	}
 	locations := locations{data: data, bin: bin}
 	if err := locations.refuseOldState(); err != nil {

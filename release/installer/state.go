@@ -16,6 +16,7 @@ import (
 )
 
 const (
+	stateSchema = 3
 	stateName   = "installation.json"
 	scratchName = ".installation-work"
 )
@@ -26,51 +27,65 @@ type locations struct {
 }
 
 type object struct {
-	Path string
-	ID   string
+	Path string `json:"path"`
+	ID   string `json:"id"`
 }
 
 type generation struct {
-	Pins    identity
-	Entries []object
+	Pins    identity `json:"pins"`
+	Entries []object `json:"entries"`
 }
 
 type publication struct {
-	Temporary string
-	Command   object
+	Temporary string `json:"temporary"`
+	Command   object `json:"command"`
 }
 
 type registryPath struct {
-	Exists bool
-	Kind   uint32
-	Value  string
+	Exists       bool   `json:"exists"`
+	Kind         uint32 `json:"kind"`
+	Value        string `json:"value"`
+	TrailingNULs int    `json:"trailingNuls"`
 }
 
 type pathChange struct {
-	Before registryPath
-	After  registryPath
+	Before registryPath `json:"before"`
+	After  registryPath `json:"after"`
 }
 
 type state struct {
-	Schema            int
-	DataID            string
-	ScratchID         string
-	TransactionWorkID string
-	GenerationsID     string
-	GenerationsTemp   string
-	ActiveID          string
-	Bin               string
-	Active            string
-	Previous          string
-	Activating        string
-	Switch            publication
-	Stage             object
-	StageTarget       string
-	Installed         map[string]generation
-	Public            []publication
-	Path              *pathChange
-	PathApplied       bool
-	Removing          bool
+	Schema            int                   `json:"schema"`
+	DataID            string                `json:"dataId"`
+	ScratchID         string                `json:"scratchId"`
+	TransactionWorkID string                `json:"transactionWorkId"`
+	GenerationsID     string                `json:"generationsId"`
+	GenerationsTemp   string                `json:"generationsTemp"`
+	ActiveID          string                `json:"activeId"`
+	Bin               string                `json:"bin"`
+	Active            string                `json:"active"`
+	Previous          string                `json:"previous"`
+	Activating        string                `json:"activating"`
+	Switch            publication           `json:"switch"`
+	Stage             object                `json:"stage"`
+	StageTarget       string                `json:"stageTarget"`
+	Installed         map[string]generation `json:"installed"`
+	Public            []publication         `json:"public"`
+	Path              *pathChange           `json:"path"`
+	PathApplied       bool                  `json:"pathApplied"`
+	Removing          bool                  `json:"removing"`
+	DataCreated       bool                  `json:"dataCreated"`
+	PrivateBinID      string                `json:"privateBinId"`
+}
+
+func (l locations) privateBin() bool {
+	return runtime.GOOS == "windows" && l.bin == filepath.Join(l.data, "bin")
+}
+
+func linkedDirectoryError(path string) error {
+	if physical, err := filepath.EvalSymlinks(path); err == nil && physical != path {
+		return fmt.Errorf("installation path component %q is a link to %q. Use the physical path %q for that component", path, physical, physical)
+	}
+	return fmt.Errorf("installation path component %q is a link. Use a physical path without links", path)
 }
 
 func (l locations) command() string {
@@ -121,9 +136,6 @@ func (l locations) validate() error {
 		(contained(l.data, l.bin) && (runtime.GOOS != "windows" || l.bin != filepath.Join(l.data, "bin"))) {
 		return fmt.Errorf("installation data and command directories overlap or are invalid")
 	}
-	if runtime.GOOS == "windows" && strings.ContainsAny(l.bin, ";%") {
-		return fmt.Errorf("command directory cannot be represented in Windows PATH")
-	}
 	for _, directory := range []string{l.data, l.bin} {
 		for parent := filepath.Dir(directory); parent != directory; parent = filepath.Dir(directory) {
 			if _, err := os.Lstat(filepath.Join(parent, stateName)); err == nil && (directory != l.bin || parent != l.data) {
@@ -147,7 +159,7 @@ func (l locations) read() (*state, error) {
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
 	var s state
-	if err := decoder.Decode(&s); err != nil || s.Schema != 1 || s.TransactionWorkID == "" || s.Installed == nil || !filepath.IsAbs(s.Bin) {
+	if err := decoder.Decode(&s); err != nil || s.Schema != stateSchema || s.TransactionWorkID == "" || s.Installed == nil || !filepath.IsAbs(s.Bin) {
 		return nil, fmt.Errorf("unsupported or invalid installation state at %q", l.data)
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -181,6 +193,9 @@ func (l locations) read() (*state, error) {
 	l.bin = s.Bin
 	if err := l.validate(); err != nil {
 		return nil, err
+	}
+	if s.PrivateBinID != "" && !l.privateBin() {
+		return nil, fmt.Errorf("invalid private command directory in the GridGrind installation record")
 	}
 	for _, name := range []string{s.Active, s.Previous, s.Activating} {
 		if _, ok := s.Installed[name]; name != "" && !ok {

@@ -43,6 +43,9 @@ func privateSecurity(account *windows.SID) (*windows.SECURITY_DESCRIPTOR, error)
 	return windows.SecurityDescriptorFromString("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)")
 }
 
+// Windows locks the installing account with a named mutex.
+func prepareInstallLockPaths(_, _ string) error { return nil }
+
 func lockLocations(_, _ string) (func(), error) {
 	account, err := currentAccount()
 	if err != nil {
@@ -79,26 +82,36 @@ func lockLocations(_, _ string) (func(), error) {
 }
 
 func prepareDirectory(name string, create bool) error {
-	volume := filepath.VolumeName(name)
-	if !utf8.ValidString(name) || strings.ContainsAny(name, "\r\n\x00") || !filepath.IsAbs(name) ||
-		filepath.Clean(name) != name || len(volume) != 2 || len(name) <= 3 {
-		return fmt.Errorf("use an absolute directory below a Windows drive root: %q", name)
-	}
-	disk, err := windows.UTF16PtrFromString(volume + `\`)
-	if err != nil {
-		return err
-	}
-	if windows.GetDriveType(disk) != windows.DRIVE_FIXED {
-		return fmt.Errorf("the GridGrind installation requires a local fixed drive: %q", name)
-	}
-	ancestors, err := openDirectoryAncestry(name, create, true)
-	for i := len(ancestors) - 1; i >= 0; i-- {
-		windows.CloseHandle(ancestors[i])
-	}
+	_, err := prepareDirectoryTracking(name, create)
 	return err
 }
 
-func openDirectoryAncestry(name string, create, accountOwnedLeaf bool) ([]windows.Handle, error) {
+func createInstallDirectory(name string) (bool, error) {
+	return prepareDirectoryTracking(name, true)
+}
+
+func prepareDirectoryTracking(name string, create bool) (bool, error) {
+	volume := filepath.VolumeName(name)
+	if !utf8.ValidString(name) || strings.ContainsAny(name, "\r\n\x00") || !filepath.IsAbs(name) ||
+		filepath.Clean(name) != name || len(volume) != 2 || len(name) <= 3 {
+		return false, fmt.Errorf("use an absolute directory below a Windows drive root: %q", name)
+	}
+	disk, err := windows.UTF16PtrFromString(volume + `\`)
+	if err != nil {
+		return false, err
+	}
+	if windows.GetDriveType(disk) != windows.DRIVE_FIXED {
+		return false, fmt.Errorf("the GridGrind installation requires a local fixed drive: %q", name)
+	}
+	var created bool
+	ancestors, err := openDirectoryAncestry(name, create, true, &created)
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		windows.CloseHandle(ancestors[i])
+	}
+	return created, err
+}
+
+func openDirectoryAncestry(name string, create, accountOwnedLeaf bool, created *bool) ([]windows.Handle, error) {
 	account, err := currentAccount()
 	if err != nil {
 		return nil, err
@@ -134,8 +147,21 @@ func openDirectoryAncestry(name string, create, accountOwnedLeaf bool) ([]window
 		child, err := openChildDirectory(parent, part, windows.FILE_OPEN, nil)
 		if errors.Is(err, os.ErrNotExist) && create {
 			child, err = openChildDirectory(parent, part, windows.FILE_CREATE, security)
+			if created != nil && i == len(parts)-1 {
+				*created = err == nil
+			}
+			if errors.Is(err, os.ErrExist) {
+				child, err = openChildDirectory(parent, part, windows.FILE_OPEN, nil)
+			}
 		}
 		if err != nil {
+			component, encodeErr := windows.UTF16PtrFromString(extendedWindowsPath(current))
+			if encodeErr == nil {
+				if attributes, attrErr := windows.GetFileAttributes(component); attrErr == nil &&
+					attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+					return handles, linkedDirectoryError(current)
+				}
+			}
 			return handles, &os.PathError{Op: "open installation directory", Path: current, Err: err}
 		}
 		handles = append(handles, child)
@@ -168,6 +194,9 @@ func checkWindowsDirectory(handle windows.Handle, name string, account *windows.
 
 func checkWindowsDirectoryAuthority(handle windows.Handle, name string, account *windows.SID, strictWrites, accountOwner bool) error {
 	info, err := windowsFileInfo(handle)
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return linkedDirectoryError(name)
+	}
 	if err != nil {
 		return err
 	}

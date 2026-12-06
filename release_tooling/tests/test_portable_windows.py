@@ -128,6 +128,23 @@ class WindowsPackageTest(unittest.TestCase):
             },
         )
 
+    def test_regular_members_use_reproducible_deflate_with_supported_headers(self):
+        archive, _, _ = self.build()
+        rebuilt, _, _ = self.build(output="rebuilt")
+        self.assertEqual(self.hash(archive), self.hash(rebuilt))
+        with zipfile.ZipFile(archive) as package:
+            regular = [member for member in package.infolist() if not member.is_dir()]
+            self.assertTrue(regular)
+            for member in regular:
+                with self.subTest(member=member.filename):
+                    self.assertEqual(member.compress_type, zipfile.ZIP_DEFLATED)
+                    self.assertEqual(member.extract_version, 20)
+                    self.assertEqual(member.flag_bits, 0)
+                    self.assertEqual(member.extra, b"")
+            self.assertTrue(
+                all(member.compress_type == zipfile.ZIP_STORED for member in package.infolist() if member.is_dir())
+            )
+
     def test_source_and_sbom_are_retained_by_name_and_hash(self):
         archive, _, facts = self.build()
         retained = archive.parent / "corresponding-source"

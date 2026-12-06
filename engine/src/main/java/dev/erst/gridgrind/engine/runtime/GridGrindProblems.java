@@ -230,6 +230,7 @@ public final class GridGrindProblems {
       case dev.erst.gridgrind.core.problem.ProblemContext.ParseArguments _ -> context;
       case dev.erst.gridgrind.core.problem.HostContext _ -> context;
       case dev.erst.gridgrind.core.problem.ProblemContext.ValidateRequest _ -> context;
+      case dev.erst.gridgrind.core.problem.ProblemContext.ValidateStep _ -> context;
       case dev.erst.gridgrind.core.problem.ProblemContext.ResolveInputs _ -> context;
       case dev.erst.gridgrind.core.problem.ProblemContext.OpenWorkbook open ->
           exception

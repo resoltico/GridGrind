@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -228,6 +229,105 @@ func TestRecoveryRemovesPartialStage(t *testing.T) {
 				t.Fatalf("recovery changed the symlink target: %q, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestUninstallRemovesOnlyInstallerCreatedDataDirectory(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(map[bool]string{false: "created", true: "preexisting"}[existing], func(t *testing.T) {
+			l := testLocations(t)
+			if existing {
+				if err := os.Mkdir(l.data, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+			if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			_, err := os.Lstat(l.data)
+			if existing && err != nil || !existing && !os.IsNotExist(err) {
+				t.Fatalf("data directory after removal (preexisting=%t): %v", existing, err)
+			}
+			if _, err := os.Stat(l.bin); err != nil {
+				t.Fatalf("shared bin must remain available: %v", err)
+			}
+		})
+	}
+}
+
+func TestLinkedDirectoryRefusalNamesPhysicalPath(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical := filepath.Join(root, "physical")
+	if err := os.Mkdir(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(physical, link); err != nil {
+		t.Fatal(err)
+	}
+	err = prepareDirectory(filepath.Join(link, "data"), true)
+	if err == nil || !strings.Contains(err.Error(), link) || !strings.Contains(err.Error(), physical) ||
+		!strings.Contains(err.Error(), "physical path") {
+		t.Fatalf("expected linked component and physical path: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(physical, "data")); !os.IsNotExist(err) {
+		t.Fatalf("installer wrote through a link: %v", err)
+	}
+}
+
+func TestInstallationRecordWritesCamelCase(t *testing.T) {
+	l := testLocations(t)
+	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+	raw, err := os.ReadFile(filepath.Join(l.data, stateName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(raw, &record); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"schema", "dataId", "pathApplied", "installed"} {
+		if _, ok := record[key]; !ok {
+			t.Errorf("missing %s in %s", key, raw)
+		}
+	}
+	var previous map[string]any
+	if err := json.Unmarshal(raw, &previous); err != nil {
+		t.Fatal(err)
+	}
+	previous["schema"] = 1
+	legacy, err := json.Marshal(previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.data, stateName), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.read(); err == nil || !strings.Contains(err.Error(), "unsupported or invalid installation state") {
+		t.Fatalf("old schema must be refused: %v", err)
+	}
+}
+
+func TestUnsafeDataDirectoryDoesNotCreateCommandParents(t *testing.T) {
+	l := testLocations(t)
+	home := filepath.Join(filepath.Dir(l.data), "home")
+	l.bin = filepath.Join(home, ".local", "bin")
+	if err := os.Mkdir(l.data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(l.data, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil ||
+		!strings.Contains(err.Error(), "unsafe write permissions") {
+		t.Fatalf("unsafe installation should be refused: %v", err)
+	}
+	if _, err := os.Lstat(home); !os.IsNotExist(err) {
+		t.Fatalf("refusal created the command directory or its parents: %v", err)
 	}
 }
 

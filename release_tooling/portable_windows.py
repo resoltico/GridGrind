@@ -118,6 +118,9 @@ def pack(package, output):
                 archive.writestr(entry, b"")
             else:
                 entry = zipfile.ZipInfo(name)
+                entry.compress_type = zipfile.ZIP_DEFLATED
+                # Python 3.12's streaming ZipFile.open takes the level from ZipInfo.
+                entry._compresslevel = 6
                 entry.create_system = 3
                 entry.external_attr = (stat.S_IFREG | 0o644) << 16
                 entry.file_size = item.stat().st_size

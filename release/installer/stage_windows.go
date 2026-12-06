@@ -12,7 +12,7 @@ import (
 )
 
 func discardStage(scratch, scratchID string, stage object) error {
-	ancestors, err := openDirectoryAncestry(scratch, false, true)
+	ancestors, err := openDirectoryAncestry(scratch, false, true, nil)
 	defer func() {
 		for i := len(ancestors) - 1; i >= 0; i-- {
 			windows.CloseHandle(ancestors[i])

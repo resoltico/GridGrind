@@ -80,3 +80,19 @@ def compile_installer(target, facts, output):
         "-ldflags",
         f"-X 'main.packagePins={package_pins(target, facts)}'",
     )
+    if cell.goos == "darwin":
+        # The Go internal linker hardcodes a.out as the ad-hoc signature identifier.
+        subprocess.run(
+            [
+                "/usr/bin/codesign",
+                "--force",
+                "--sign",
+                "-",
+                "--timestamp=none",
+                "--identifier",
+                f"install-gridgrind-{target}",
+                output.resolve(),
+            ],
+            check=True,
+            timeout=30,
+        )
