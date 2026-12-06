@@ -88,32 +88,30 @@ preparation evidence. A separate reviewer records the conditions, results and li
 required native suite on every selected target before signing off.
 [Native suite requirements](../release_tooling/release_targets.py)
 
-### Native acceptance checklist
+### Proposed POSIX native acceptance cases
 
-For each candidate, record the exact artifact digests, host conditions, commands, observed
-results and remaining gaps. Use the following checklist for macOS ARM64, Linux x64 and Linux
-ARM64. The evidence column describes the prepared 0.80.0 delivery at `fbb181966a51`.
+The [validator](../release_tooling/release_candidate.py) requires A1–A7, A9 and A10 for
+each selected POSIX target. The repository describes the workbook comparison as part of
+A9. The other IDs have no case definitions in the release tooling or guides. Review and
+approve the proposed mapping below before using it for an acknowledgement. Record each
+candidate's results separately, with the exact source, run and attempt, artifact digests,
+host conditions, commands, observed outcomes and gaps.
 
-| Required suite IDs | Evidence and gaps | What closes the gap |
+| Suite | Proposed cases on macOS ARM64, Linux x64 and Linux ARM64 | Governing contract and controls |
 | --- | --- | --- |
-| A1, A2, A3, A4, A5, A6, A7 and A10 | Each ID has an open evidence gap on all three targets. The repository declares the IDs, but the release tooling and guidance give no per-ID case definitions for them. Hosted installer checks and the independent field lifecycle checks below therefore have no documented assignment to these IDs. | Establish a reviewed case list for each ID. Run every case on each selected target against the sealed bytes and retain its observed result. |
-| A9 | Partial on all three targets. macOS ARM64 hosted checks compared installed, extracted and reference-JDK workbook execution. Linux x64 and Linux ARM64 hosted checks compared installed and direct workbook execution and exercised private-JVM denials. Independent macOS ARM64 and Docker Linux ARM64 checks also produced valid stream and event workbooks. There is no independent Linux x64 workbook result in this review, and the complete A9 case list and passing evidence remain open on every target. | Establish the complete workbook and runtime matrix, then verify every case independently for each target with the sealed JAR and respective launcher/runtime. For Linux x64, obtain a native independent execution record. |
+| A1 | Record OS release and build, native machine and process architecture, filesystem and account identity. Check them against the target's supported baseline and run the controls without elevated privileges. | [Target table](../release_tooling/portable_targets.py), [host validator](../release_tooling/release_targets.py) |
+| A2 | Independently match archive, helper, JAR and runtime inputs to the seal and vendor pins. Exercise the supported acquisition route. Refuse altered bytes, wrong lengths and mismatched archive/helper pairs before installation. Use the qualified command-line HTTPS route on macOS. | [Acquisition and intake rules](DISTRIBUTION_THREAT_MODEL.md#actors-and-trust-boundaries), [build and bootstrap controls](PORTABLE_BUILD.md) |
+| A3 | Install to default and quoted custom paths with account-owned roots. Check that the selected generation is complete, the command points to it and unrelated bin entries are preserved. Refuse an occupied command path, an unsafe ancestor and an unsupported prior layout before writes. | [Install layout](PORTABLE_INSTALL.md), [ownership rules](DISTRIBUTION_THREAT_MODEL.md#actors-and-trust-boundaries) |
+| A4 | Run the installed command by path and by name from the applicable fresh shell after applying its hint. Check version, argument and exit propagation, and the actual bundled JVM and retained JAR used. Confirm that the installer leaves shell profiles unchanged. | [Launch and PATH behavior](PORTABLE_INSTALL.md#macos-and-linux), [native runtime checks](PORTABLE_BUILD.md) |
+| A5 | Reinstall identical bytes, refuse different bytes for the same installed version and verify that the active command is unchanged in both cases. Install a third valid generation and check that only the active and previous generations are kept. | [Update and retention rules](PORTABLE_INSTALL.md#update-and-remove) |
+| A6 | Interrupt an update before activation and verify the prior command remains usable. Retry a recorded operation, preserve unproved staging files and refuse a replacement at a recorded path. Exercise two installers targeting the same state or command. | [Activation and recovery rules](DISTRIBUTION_THREAT_MODEL.md#actors-and-trust-boundaries), [native installer tests](../release/installer) |
+| A7 | Uninstall offline, then rerun the command and verify the absence message. Interrupt recorded removal and verify the resumed result. Check that uninstall removes only owned entries and leaves unrelated files untouched. | [Removal contract](PORTABLE_INSTALL.md#update-and-remove), [native lifecycle controls](PORTABLE_BUILD.md) |
+| A9 | Run the installed and direct workbook cases on each native target. Verify recipe materialization under UTF-8 and refusal under an incompatible filename encoding where applicable. Check streaming XLSX output and event-mode reads as separate cases. Record private-JVM paths, required native-access and final-field controls, and the workbook results. | [Workbook controls](../release_tooling/portable_workbook_evidence.py), [JVM controls](../release_tooling/native_acceptance.py), [CLI filename requirements](CLI.md) |
+| A10 | Reacquire the sealed delivery and QA receipt by exact artifact IDs and digests. Check that the independently tested archive, installer and JAR match the seal, verify the runtime and corresponding-source records and retain the evidence digest for the acknowledgement. | [Artifact verifier](../release_tooling/release_artifacts.py), [common input requirements](PORTABLE_BUILD.md#common-inputs) |
 
-- Match the installer and archive to the seal before running field controls. The 0.80.0
-  independent macOS ARM64 and Linux ARM64 checks exercised install, command launch,
-  identical reinstall, altered-archive refusal and removal.
-- On Linux ARM64, record the locale for recipe materialization. The stock offline fixture
-  rejected publication with no UTF-8 locale and passed with `LC_ALL=C.UTF-8`. Record results
-  and refusals separately from a suite sign-off.
-- Keep Windows out of the selected target set until clean desktop qualification. Both
-  hosted exact-main kits were verified by service digest and inner manifest, and their
-  manifests mark desktop checks pending.
-- After a source fix, obtain authorization for a fresh preparation of the new protected
-  main commit before using any candidate for publication.
-
-[0.80.0 preparation run](https://github.com/resoltico/GridGrind/actions/runs/47605905145) ·
-[Hosted Windows kits](https://github.com/resoltico/GridGrind/actions/runs/47605882418) ·
-[Windows desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
+Preserve Windows gating until [clean desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
+is complete. After a source fix, obtain authorization for a fresh preparation from the new
+protected main commit before using the candidate for publication.
 
 After all required checks pass, create `independent-acceptance.json` with these fields.
 
