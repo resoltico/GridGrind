@@ -136,6 +136,9 @@ func createInstallDirectory(path string) (bool, error) {
 }
 
 func prepareInstallLockPaths(data, bin string) error {
+	if err := prepareDirectory(data, false); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	parent, err := openProtectedDirectory(filepath.Dir(data), true, false)
 	if err != nil {
 		return err
