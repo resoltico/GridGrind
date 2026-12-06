@@ -18,6 +18,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"gridgrind/installer/internal/launcherargs"
 )
 
 func privateWorkbookParent(t *testing.T) string {
@@ -163,7 +164,7 @@ func TestSealedWorkbook(t *testing.T) {
 
 func observeUnicodeRequest(t *testing.T, launcher, workspace, request, grant string, asciiResult []byte) {
 	t.Helper()
-	codePage, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetACP").Call()
+	codePage := windows.GetACP()
 	const filename = "測試工作簿.json"
 	requestBytes, err := os.ReadFile(request)
 	if err != nil {
@@ -177,14 +178,17 @@ func observeUnicodeRequest(t *testing.T, launcher, workspace, request, grant str
 	var diagnostics bytes.Buffer
 	command.Stderr = &diagnostics
 	result, err := command.Output()
-	matches := err == nil && bytes.Equal(result, asciiResult)
-	t.Logf("Windows ANSI code page %d. CJK request outcome matches ASCII control: %t.", codePage, matches)
-	if !matches {
-		t.Logf("CJK request result: %v\n%s\n%s", err, result, &diagnostics)
-		if codePage == 65001 {
-			t.Error("the CJK request did not match the ASCII control with UTF-8 as the Windows ANSI code page")
-		}
+	if err == nil && bytes.Equal(result, asciiResult) {
+		t.Logf("Windows ANSI code page %d. CJK request outcome matches the ASCII control.", codePage)
+		return
 	}
+	var exit *exec.ExitError
+	if codePage != launcherargs.UTF8CodePage && errors.As(err, &exit) && exit.ExitCode() == 1 &&
+		len(result) == 0 && strings.TrimSpace(diagnostics.String()) == launcherargs.Refusal(codePage) {
+		t.Logf("Windows ANSI code page %d. GridGrind refused the CJK argument before launching Java.", codePage)
+		return
+	}
+	t.Fatalf("Unexpected CJK request result on Windows ANSI code page %d: %v\n%s\n%s", codePage, err, result, &diagnostics)
 }
 
 func qualifyResponseFiles(t *testing.T, launcher string) {

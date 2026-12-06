@@ -90,7 +90,7 @@ func (l locations) refuseOldState() error {
 		}
 	}
 	for _, directory := range paths {
-		for _, name := range []string{".gridgrind-install", ".gridgrind-install-removal", ".gridgrind-removal.json"} {
+		for _, name := range []string{".gridgrind-install.lock", ".gridgrind-install", ".gridgrind-install-removal", ".gridgrind-removal.json"} {
 			path := filepath.Join(directory, name)
 			if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 				continue
@@ -100,6 +100,9 @@ func (l locations) refuseOldState() error {
 			remedy := "Run the uninstall command from the installer that created it first."
 			if runtime.GOOS == "darwin" {
 				remedy = "Run install-gridgrind-macos-arm64.sh --uninstall from GridGrind v0.79.0 first. For a custom location also pass its --install-dir."
+				if name == ".gridgrind-install.lock" {
+					remedy = "If the v0.79.0 installer was interrupted, confirm it is no longer running and remove the empty lock directory with rmdir. " + remedy
+				}
 			}
 			return fmt.Errorf("unsupported GridGrind installation state at %q. %s", path, remedy)
 		}
