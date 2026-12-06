@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"unsafe"
@@ -130,7 +131,7 @@ func TestLinkedDirectoryRefusalNamesWindowsPhysicalPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := prepareDirectory(filepath.Join(linked, "data"), true)
-	if err == nil || !strings.Contains(err.Error(), linked) || !strings.Contains(err.Error(), physical) ||
+	if err == nil || !strings.Contains(err.Error(), strconv.Quote(linked)) || !strings.Contains(err.Error(), strconv.Quote(physical)) ||
 		!strings.Contains(err.Error(), "physical path") {
 		t.Fatalf("expected linked component and physical path: %v", err)
 	}
