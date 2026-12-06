@@ -9,6 +9,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Remove earlier 0.80.0 rehearsal installations with the installer from their own run. The current installer requires a newer installation record.
+- Update strict response readers for `VALIDATE_STEP`, which identifies the step, operation and target when run or doctor reports an operation or target authority denial.
 - Use `install --archive FILE` and `uninstall`. Pass absolute physical paths for `--data-dir` and `--bin-dir`. The installer reports linked components and the physical path to use.
 - Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
 - Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
@@ -30,7 +31,6 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
 - Standalone CLI startup works offline without a hostname lookup or the resulting logging error on stderr.
 - The CLI accepts `--help`, `-h` and `--version` as first arguments. The installer accepts those flags as sole arguments.
-- Doctor includes the step identity, operation and target when a host grant denies a step.
 - The [quick start](docs/QUICK_START.md) uses the installed `gridgrind` command and shows contributors how to run it from a checkout.
 
 ## [0.79.0] - 2026-12-03

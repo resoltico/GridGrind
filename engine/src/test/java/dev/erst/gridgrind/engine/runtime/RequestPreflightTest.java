@@ -551,10 +551,10 @@ class RequestPreflightTest {
 
     assertFalse(result.preparedRequest().isPresent());
     assertEquals(
-        List.of(GridGrindProblemCode.INVALID_REQUEST, GridGrindProblemCode.AUTHORITY_DENIED),
+        List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.INVALID_REQUEST),
         result.problems().stream().map(GridGrindProblemDetail.Problem::code).toList());
-    assertInstanceOf(ProblemContext.ValidateRequest.class, result.problems().get(0).context());
-    assertInstanceOf(ProblemContext.ValidateStep.class, result.problems().get(1).context());
+    assertInstanceOf(ProblemContext.ValidateStep.class, result.problems().get(0).context());
+    assertInstanceOf(ProblemContext.ValidateRequest.class, result.problems().get(1).context());
   }
 
   @Test

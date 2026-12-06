@@ -126,7 +126,8 @@ public final class DiagnosticOrder {
   private static int stepIndex(GridGrindProblemDetail.Problem problem) {
     return switch (problem.context()) {
       case ProblemContext.ExecuteStep executeStep -> executeStep.stepIndex();
-      case ProblemContext.ValidateStep validateStep -> validateStep.step().stepIndex();
+      // Grant denials retain request-level precedence. Their step describes the denied action.
+      case ProblemContext.ValidateStep _ -> -1;
       case RequestInputContext requestInputContext ->
           requestInputContext.jsonPath().map(DiagnosticOrder::stepIndexFromJsonPath).orElse(-1);
       case ProblemContext.ValidateRequest validateRequest ->

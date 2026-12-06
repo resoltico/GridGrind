@@ -28,13 +28,12 @@ A request path establishes its containing directory as the execution root. A req
 stdin uses --request - and requires an explicit --execution-root; that option cannot accompany
 a file request. Response files cannot overwrite request files. A run requires an explicit grant;
 the grant template is fail-closed and must be edited to authorize the intended paths, targets
-and publication. Doctor can perform static diagnosis without a grant. A step denied by
-a supplied grant reports `VALIDATE_STEP` with its step identity, operation and target.
-Supply a request
-file when the plan or grant needs a standard-input payload. A request document read from
-stdin consumes that invocation's only stdin channel. A plan that needs the channel for a
-payload is refused before the CLI reads the grant. Grant-only payload conflicts are checked
-after authority parsing.
+and publication. Doctor can perform static diagnosis without a grant. For an operation or target
+authority denial, `VALIDATE_STEP` identifies the authored step, operation and target in a run or
+doctor response. Supply a request file when the plan or grant needs a standard-input payload.
+A request document read from stdin consumes that invocation's only stdin channel. A plan that
+needs the channel for a payload is refused before the CLI reads the grant. Grant-only payload
+conflicts are checked after authority parsing.
 
 The grant filename is a host path to a regular file. Symlinks to regular files are supported.
 Relative `readableResources` FILE paths and
