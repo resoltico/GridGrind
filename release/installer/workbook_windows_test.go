@@ -58,6 +58,9 @@ func TestSealedWorkbook(t *testing.T) {
 	t.Run("interrupted-extraction", func(t *testing.T) {
 		verifyInterruptedWindowsExtraction(t, installer, archive)
 	})
+	t.Run("registry-path-representations", func(t *testing.T) {
+		verifySealedRegistryPath(t, installer, archive)
+	})
 	directory := privateWorkbookParent(t)
 	data, bin := filepath.Join(directory, "GridGrind data"), filepath.Join(directory, "public bin")
 	restore := func() ([]byte, error) {
