@@ -6,6 +6,7 @@ import dev.erst.gridgrind.core.plan.InspectionStep;
 import dev.erst.gridgrind.core.plan.MutationStep;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.plan.WorkbookStep;
+import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.semantics.OperationSemantics;
 import dev.erst.gridgrind.core.semantics.WorkbookOperationContracts;
@@ -28,7 +29,7 @@ final class ExecutionGrantValidator {
     List<ExecutionAuthorityDeniedException> violations = new ArrayList<>();
     requireSourceAuthority(request, grant, paths, violations);
     requireFormulaEnvironmentAuthority(request, grant, paths, violations);
-    requireOperationAuthority(request.steps(), grant, violations);
+    requireOperationAuthority(request, grant, violations);
     requirePublicationAuthority(request, grant, paths, violations);
     requireSecretAuthority(request, grant, violations);
     return List.copyOf(violations);
@@ -149,17 +150,23 @@ final class ExecutionGrantValidator {
   }
 
   private static void requireOperationAuthority(
-      List<WorkbookStep> steps,
+      WorkbookPlan request,
       ExecutionGrant grant,
       List<ExecutionAuthorityDeniedException> violations) {
-    for (WorkbookStep step : steps) {
+    var shape = ExecutionRequestPaths.requestShape(request);
+    var steps = request.steps();
+    for (int index = 0; index < steps.size(); index++) {
+      WorkbookStep step = steps.get(index);
       OperationFact operation = operationFact(step);
+      var context =
+          new ProblemContext.ValidateStep(
+              shape, ExecutionStepContextFactory.referenceFor(index, step), step.target());
       if (!grant.operationIds().contains(operation.id())) {
         violations.add(
             new ExecutionAuthorityDeniedException(
-                "host grant does not permit operation " + operation.id()));
+                "host grant does not permit operation " + operation.id(), context));
       }
-      requireTargetAuthority(step, operation, grant, violations);
+      requireTargetAuthority(step, operation, grant, context, violations);
     }
   }
 
@@ -167,6 +174,7 @@ final class ExecutionGrantValidator {
       WorkbookStep step,
       OperationFact operation,
       ExecutionGrant grant,
+      ProblemContext.ValidateStep context,
       List<ExecutionAuthorityDeniedException> violations) {
     if (!(grant.targetAuthority()
         instanceof ExecutionGrant.WorkbookTargetAuthority.SelectedSheets selectedSheets)) {
@@ -175,21 +183,23 @@ final class ExecutionGrantValidator {
     if (operation.semantics().footprint() == OperationEffectFootprint.CONSERVATIVE_WORKBOOK_WIDE) {
       violations.add(
           new ExecutionAuthorityDeniedException(
-              "host grant must provide workbook-wide authority for " + operation.id()));
+              "host grant must provide workbook-wide authority for " + operation.id(), context));
       return;
     }
     var exactSheets = ExecutionTargetScope.exactSheetNames(step.target());
     if (exactSheets.isEmpty()) {
       violations.add(
           new ExecutionAuthorityDeniedException(
-              "host grant requires an exactly resolved target footprint for " + operation.id()));
+              "host grant requires an exactly resolved target footprint for " + operation.id(),
+              context));
       return;
     }
     for (String sheetName : exactSheets.orElseThrow()) {
       if (!selectedSheets.sheetNames().contains(sheetName)) {
         violations.add(
             new ExecutionAuthorityDeniedException(
-                "host grant does not permit target sheet " + sheetName + " for " + operation.id()));
+                "host grant does not permit target sheet " + sheetName + " for " + operation.id(),
+                context));
       }
     }
   }

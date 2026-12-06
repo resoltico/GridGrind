@@ -8557,6 +8557,8 @@
       }, {
         "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.ProblemContext$ValidateRequest"
       }, {
+        "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.ProblemContext$ValidateStep"
+      }, {
         "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.ProblemContext$WriteResponse"
       } ]
     },
@@ -8771,6 +8773,26 @@
         }
       },
       "required" : [ "request", "type" ],
+      "type" : "object"
+    },
+    "dev.erst.gridgrind.core.problem.ProblemContext$ValidateStep" : {
+      "additionalProperties" : false,
+      "description" : "Context for a step that was refused before execution.",
+      "properties" : {
+        "request" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces$RequestShape"
+        },
+        "step" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces$StepReference"
+        },
+        "target" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.plan.Selector"
+        },
+        "type" : {
+          "const" : "VALIDATE_STEP"
+        }
+      },
+      "required" : [ "request", "step", "target", "type" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.problem.ProblemContext$WriteResponse" : {

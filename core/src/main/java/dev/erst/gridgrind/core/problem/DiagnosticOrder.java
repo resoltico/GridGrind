@@ -86,7 +86,8 @@ public final class DiagnosticOrder {
       case ProblemContext.ReadRequest _ -> PRE_EXECUTION_PHASE;
       case ProblemContext.ReadAuthority _ -> PRE_EXECUTION_PHASE;
       case ProblemContext.BindRequest _ -> REQUEST_BINDING_PHASE;
-      case ProblemContext.ValidateRequest _ -> STATIC_VALIDATION_PHASE;
+      case ProblemContext.ValidateRequest _, ProblemContext.ValidateStep _ ->
+          STATIC_VALIDATION_PHASE;
       case ProblemContext.ResolveInputs _ -> SOURCE_RESOLUTION_PHASE;
       case ProblemContext.OpenWorkbook _ -> SOURCE_RESOLUTION_PHASE;
       case ProblemContext.ExecuteCalculation.Preflight _ -> SOURCE_RESOLUTION_PHASE;
@@ -125,6 +126,7 @@ public final class DiagnosticOrder {
   private static int stepIndex(GridGrindProblemDetail.Problem problem) {
     return switch (problem.context()) {
       case ProblemContext.ExecuteStep executeStep -> executeStep.stepIndex();
+      case ProblemContext.ValidateStep validateStep -> validateStep.step().stepIndex();
       case RequestInputContext requestInputContext ->
           requestInputContext.jsonPath().map(DiagnosticOrder::stepIndexFromJsonPath).orElse(-1);
       case ProblemContext.ValidateRequest validateRequest ->

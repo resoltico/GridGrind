@@ -8,21 +8,29 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 ## [0.80.0] - 2026-12-06
 
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
-- Use `install --archive FILE` and `uninstall`. Choose custom locations with `--data-dir` and `--bin-dir`. Download the macOS executable over command-line HTTPS.
+- Remove earlier 0.80.0 rehearsal installations with the installer from their own run. The current installer requires a newer installation record.
+- Use `install --archive FILE` and `uninstall`. Pass absolute physical paths for `--data-dir` and `--bin-dir`. The installer reports linked components and the physical path to use.
 - Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
 - Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
-- Installers verify archives in private staging, refuse unowned files and switch the active version atomically.
-- Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
+- Installers verify archives in private staging and switch the active version atomically. Retry an interrupted install to recover from incomplete recorded staging.
+- Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall removes empty data directories created by the installer and reports resumed cleanup separately.
+- Windows PATH edits preserve the existing registry type, unrelated entries and terminators. If an edit would lose information, installation can complete with manual PATH instructions.
+- macOS installers use a target-specific ad-hoc signature identifier. Download the executable over command-line HTTPS.
 - Windows qualification uses the signed Liberica GA JRE, retains its corresponding source and SBOM, and requires the system VC++ v14 runtime for installation and launch.
 - Windows qualification accepts verified ZIPs with Mark-of-the-Web and preserves the mark on executable payloads. The launcher keeps its private JVM tied to its lifetime.
 - The Windows launcher refuses JAR paths and arguments that would change in ANSI code-page conversion.
-- Windows portable publication requires clean desktop evidence. Native Windows CLI workbooks can be read and saved atomically on qualified local NTFS.
+- Windows ZIPs use Deflate compression. Release preparation retains the versioned Windows desktop kits separately until clean desktop evidence permits Windows publication.
+- Native Windows CLI workbooks can be read and saved atomically on qualified local NTFS.
 - On qualified local NTFS, the Windows CLI can publish response files and recipe workspaces without overwriting existing files, and use bounded file secrets.
 - Release preparation seals the approved native packages and common artifacts together. Independent QA verifies the sealed delivery before publication can proceed.
 - Container builds use signed Ubuntu Snapshot indexes, can retrieve matching packages from the regular archive, and retry downloads before installation.
 - Release tooling runs as a Python package. CI checks Python, shell, PowerShell, Go and workflow source. Active fuzz runs report the selected harness.
 - After a first install is refused because the command path is occupied, retry with the same data directory and a different command directory.
 - POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
+- Standalone CLI startup works offline without a hostname lookup or the resulting logging error on stderr.
+- The CLI accepts `--help`, `-h` and `--version` as first arguments. The installer accepts those flags as sole arguments.
+- Doctor includes the step identity, operation and target when a host grant denies a step.
+- The [quick start](docs/QUICK_START.md) uses the installed `gridgrind` command and shows contributors how to run it from a checkout.
 
 ## [0.79.0] - 2026-12-03
 

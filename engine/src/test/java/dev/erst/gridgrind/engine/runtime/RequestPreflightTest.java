@@ -459,6 +459,51 @@ class RequestPreflightTest {
   }
 
   @Test
+  void distinguishesDeniedStepsOfTheSameOperation() {
+    WorkbookPlan request =
+        WorkbookPlan.standard(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            ExecutionPolicySpec.defaults(),
+            FormulaEnvironmentSpec.empty(),
+            List.of(
+                new MutationStep(
+                    new StepId("first"),
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
+                    new CellMutationAction.SetCell(new CellValueSpec.NumberValue(1.0d))),
+                new MutationStep(
+                    new StepId("second"),
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A2")),
+                    new CellMutationAction.SetCell(new CellValueSpec.NumberValue(1.0d)))));
+    ExecutionInputBindings bindings =
+        new ExecutionInputBindings(
+            temporaryDirectory,
+            temporaryDirectory.resolve("scratch"),
+            new dev.erst.gridgrind.core.grant.ExecutionGrant(
+                0,
+                List.of(),
+                List.of(),
+                new dev.erst.gridgrind.core.grant.ExecutionGrant.WorkbookTargetAuthority
+                    .WorkbookWide(),
+                new dev.erst.gridgrind.core.grant.ExecutionGrant.PublicationAuthority.None(),
+                List.of(),
+                new dev.erst.gridgrind.core.grant.AcceptancePolicy.MinimumOnly()));
+
+    var denied = RequestPreflight.verify(request, bindings).problems();
+    assertEquals(
+        List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.AUTHORITY_DENIED),
+        denied.stream().map(GridGrindProblemDetail.Problem::code).toList());
+    for (int index = 0; index < denied.size(); index++) {
+      var context =
+          assertInstanceOf(ProblemContext.ValidateStep.class, denied.get(index).context());
+      assertEquals(index, context.step().stepIndex());
+      assertEquals(request.steps().get(index).stepId(), context.step().stepId());
+      assertEquals("SET_CELL", context.step().stepType());
+      assertEquals(request.steps().get(index).target(), context.target());
+    }
+  }
+
+  @Test
   void reportsOperationAndHostAcceptanceAuthorityDenialsThroughOnePreflightResult() {
     WorkbookPlan request =
         WorkbookPlan.standard(
@@ -492,12 +537,10 @@ class RequestPreflightTest {
 
     assertFalse(result.preparedRequest().isPresent());
     assertEquals(
-        List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.INVALID_REQUEST),
+        List.of(GridGrindProblemCode.INVALID_REQUEST, GridGrindProblemCode.AUTHORITY_DENIED),
         result.problems().stream().map(GridGrindProblemDetail.Problem::code).toList());
-    assertTrue(
-        result.problems().stream()
-            .map(GridGrindProblemDetail.Problem::context)
-            .allMatch(ProblemContext.ValidateRequest.class::isInstance));
+    assertInstanceOf(ProblemContext.ValidateRequest.class, result.problems().get(0).context());
+    assertInstanceOf(ProblemContext.ValidateStep.class, result.problems().get(1).context());
   }
 
   @Test

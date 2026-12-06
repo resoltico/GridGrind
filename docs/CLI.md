@@ -1,7 +1,9 @@
 # Command-line interface
 
 GridGrind accepts an explicit command. Running it without arguments displays overview help.
-Only the commands and options below are accepted; command aliases are not supported.
+Only the commands and options below are accepted. As the first argument, `--help` and
+`-h` select `help`, and `--version` selects `version`. Each accepts the options and
+operands of its command.
 
     gridgrind run --request <path|-> --grant <path> [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <path>] [--pretty]
     gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <path>] [--pretty]

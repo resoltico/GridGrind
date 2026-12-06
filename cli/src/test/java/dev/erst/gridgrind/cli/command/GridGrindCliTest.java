@@ -51,6 +51,69 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
   }
 
   @Test
+  void conventionalPrimaryFlagsKeepCanonicalStructuredEnvelopes() throws IOException {
+    var json = tools.jackson.databind.json.JsonMapper.builder().build();
+    for (String token : List.of("--help", "-h", "--version")) {
+      String canonical = token.equals("--version") ? "version" : "help";
+      var expected = new ByteArrayOutputStream();
+      var observed = new ByteArrayOutputStream();
+      var cli = new GridGrindCli();
+      assertEquals(
+          0,
+          cli.run(
+              new String[] {canonical, "--format", "structured"},
+              InputStream.nullInputStream(),
+              expected));
+      assertEquals(
+          0,
+          cli.run(
+              new String[] {token, "--format", "structured"},
+              InputStream.nullInputStream(),
+              observed));
+      assertArrayEquals(expected.toByteArray(), observed.toByteArray());
+      assertEquals(canonical, json.readTree(observed.toByteArray()).path("command").asString());
+    }
+  }
+
+  @Test
+  void doctorWritesDeniedStepTargetInTheResponse(@org.junit.jupiter.api.io.TempDir Path workspace)
+      throws IOException {
+    Path request =
+        Files.writeString(
+            workspace.resolve("request.json"),
+            minimalRequestJson(
+                "{\"type\":\"NEW\"}",
+                "{\"type\":\"NONE\"}",
+                """
+                [{"stepId":"create-budget","target":{"type":"SHEET_BY_NAME","name":"Budget"},
+                  "action":{"type":"ENSURE_SHEET"}}]
+                """));
+    var stdout = new ByteArrayOutputStream();
+    assertEquals(
+        1,
+        new GridGrindCli()
+            .run(
+                new String[] {
+                  "doctor",
+                  "--request",
+                  request.toString(),
+                  "--grant",
+                  CliGrantFixtureSupport.noPublication(List.of()).toString()
+                },
+                InputStream.nullInputStream(),
+                stdout));
+    var report = GridGrindJson.readRequestDoctorReport(stdout.toByteArray());
+    var context =
+        assertInstanceOf(ProblemContext.ValidateStep.class, report.problems().getFirst().context());
+    assertEquals("create-budget", context.step().stepId().value());
+    assertEquals("ENSURE_SHEET", context.step().stepType());
+    assertEquals(
+        new dev.erst.gridgrind.core.plan.SheetSelector.ByName(
+            new dev.erst.gridgrind.core.vocabulary.SheetName("Budget")),
+        context.target());
+  }
+
+  @Test
   void readsJsonRequestFromStdinAndWritesJsonResponse() throws IOException {
     String request =
         requestJson(
