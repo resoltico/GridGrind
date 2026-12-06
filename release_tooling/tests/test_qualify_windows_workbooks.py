@@ -63,6 +63,24 @@ class WindowsQualificationControlsTest(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "did not reject the unsigned control"):
                             qualification.verify_signatures(self.scratch / "runtime", installer, trial)
 
+    def test_windows_powershell_rebuilds_its_module_search_path_for_both_checks(self):
+        installer = self.scratch / "installer.exe"
+        installer.write_bytes(b"fixture")
+        expected = {"PATH": r"C:\Windows\System32", "SYSTEMROOT": r"C:\Windows"}
+        inherited = {**expected, "pSmOdUlEpAtH": r"C:\Program Files\PowerShell\7\Modules"}
+        rejected = subprocess.CompletedProcess(["powershell.exe"], 1, "", "Authenticode status NotSigned")
+        with (
+            patch.dict(qualification.os.environ, inherited, clear=True),
+            patch.object(qualification, "run_observed", return_value=b"signature transcript") as observed,
+            patch.object(qualification.subprocess, "run", return_value=rejected) as control,
+        ):
+            parent = dict(qualification.os.environ)
+            qualification.verify_signatures(self.scratch / "runtime", installer, self.scratch)
+            for invocation in (observed, control):
+                self.assertEqual(invocation.call_args.args[0][0], "powershell.exe")
+                self.assertEqual(invocation.call_args.kwargs.get("env"), expected)
+            self.assertEqual(dict(qualification.os.environ), parent)
+
     def test_microsoft_dll_control_requires_packager_policy_refusal_and_cleans_up(self):
         vendor = self.scratch / "vendor"
         vendor.mkdir()
