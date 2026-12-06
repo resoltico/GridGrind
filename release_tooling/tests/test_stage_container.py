@@ -1,5 +1,8 @@
 """Refuse bad or missing image inputs before a builder can use them."""
 
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -10,6 +13,25 @@ from release_tooling.release_delivery import inspect_container_sources, verify_r
 
 
 class StagedApplicationTest(unittest.TestCase):
+    def test_corresponding_sources_can_run_the_container_tooling(self):
+        repository = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as working:
+            root = Path(working)
+            for name in stage.CORRESPONDING_INPUTS:
+                destination = root / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(repository / name, destination)
+            for module in ("stage_container", "prepare_container_sources"):
+                result = subprocess.run(
+                    [sys.executable, "-E", "-B", "-m", "release_tooling." + module, "--help"],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("usage:", result.stdout)
+
     def test_retained_input_and_recipe_are_sealed_before_use(self):
         repository = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as working:
