@@ -235,19 +235,46 @@ func (l locations) scratch() string {
 	return filepath.Join(l.data, scratchName)
 }
 
-func (l locations) checkScratch(s *state) error {
-	id, err := fileIdentity(l.scratch())
+func refuseScratch(path string) error {
+	return fmt.Errorf("cannot verify GridGrind work at %q. Move it outside the GridGrind data directory, then retry", path)
+}
+
+func verifyScratchIdentity(path, expected string) error {
+	id, err := fileIdentity(path)
 	if err != nil {
 		return err
 	}
-	if id != s.ScratchID {
-		return fmt.Errorf("the GridGrind installation work directory was replaced")
+	if id != expected {
+		return refuseScratch(path)
 	}
 	return nil
 }
 
-func (l locations) clearScratch(s *state, keep string) error {
+func (l locations) checkScratch(s *state) error {
+	return verifyScratchIdentity(l.scratch(), s.ScratchID)
+}
+
+func checkEmptyStage(path, identity string) error {
+	if err := verifyScratchIdentity(path, identity); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return refuseScratch(path)
+	}
+	return nil
+}
+
+// Validate pending objects against their identities in the saved state.
+// A name or an inventory observed after interruption cannot prove creation.
+func (l locations) inspectScratch(s *state) error {
 	if err := l.checkScratch(s); err != nil {
+		if s.Removing && errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		return err
 	}
 	entries, err := os.ReadDir(l.scratch())
@@ -257,28 +284,22 @@ func (l locations) clearScratch(s *state, keep string) error {
 	for _, entry := range entries {
 		name := entry.Name()
 		path := filepath.Join(l.scratch(), name)
-		if path == keep || name == s.Stage.Path || name == s.GenerationsTemp {
-			continue
-		}
 		switch {
-		case strings.HasPrefix(name, ".stage-") && entry.IsDir():
-			owned, err := inventory(path)
-			if err != nil {
-				return err
+		case name == s.Stage.Path:
+			if recorded, complete := s.Installed[s.StageTarget]; complete {
+				err = inspectTree(path, recorded.Entries, false)
+			} else {
+				err = checkEmptyStage(path, s.Stage.ID)
 			}
-			if err := deleteTree(path, owned); err != nil {
-				return err
-			}
-		case strings.HasPrefix(name, ".record-"), strings.HasPrefix(name, ".gridgrind-publish-"):
-			id, err := fileIdentity(path)
-			if err != nil {
-				return err
-			}
-			if err := removeOwned(path, id); err != nil {
-				return err
-			}
+		case name == s.GenerationsTemp:
+			err = checkEmptyStage(path, s.GenerationsID)
+		case path == s.Switch.Temporary:
+			err = verifyScratchIdentity(path, s.Switch.Command.ID)
 		default:
-			return fmt.Errorf("unexpected entry in GridGrind work directory: %q", path)
+			return refuseScratch(path)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil

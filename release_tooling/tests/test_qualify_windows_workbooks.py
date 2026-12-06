@@ -17,6 +17,21 @@ class WindowsQualificationControlsTest(unittest.TestCase):
     def setUp(self):
         self.scratch = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
+    def test_workbook_requires_observed_pass_and_refuses_empty_or_skipped_runs(self):
+        ran = b"=== RUN   TestSealedWorkbook\r\n"
+        passed = b"--- PASS: TestSealedWorkbook (12.31s)\r\n"
+        qualification.require_workbook_pass(ran + passed + b"PASS\r\n")
+        for transcript in (
+            b"testing: warning: no tests to run\nPASS\n",
+            ran + b"--- SKIP: TestSealedWorkbook (0.00s)\nPASS\n",
+            ran + passed + b"    --- SKIP: TestSealedWorkbook/marked-archive-provenance (0.00s)\nPASS\n",
+            ran + b"--- PASS: TestSealedWorkbookDifferent (0.00s)\nPASS\n",
+            passed + b"PASS\n",
+        ):
+            with self.subTest(transcript=transcript):
+                with self.assertRaisesRegex(ValueError, "must run and pass TestSealedWorkbook without skips"):
+                    qualification.require_workbook_pass(transcript)
+
     def test_signature_control_requires_the_unsigned_diagnostic(self):
         installer = self.scratch / "installer.exe"
         installer.write_bytes(b"fixture")

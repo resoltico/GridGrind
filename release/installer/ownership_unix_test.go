@@ -94,3 +94,101 @@ func TestInterruptedRemovalRefusesForeignEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
+	for _, recorded := range []bool{false, true} {
+		name := "unrecorded"
+		if recorded {
+			name = "recorded-incomplete"
+		}
+		t.Run(name, func(t *testing.T) {
+			l := testLocations(t)
+			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+			next := makeFixture(t, "0.92.0", "original")
+			stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if recorded {
+				record, err := l.read()
+				if err != nil {
+					t.Fatal(err)
+				}
+				id, err := fileIdentity(stage)
+				if err != nil {
+					t.Fatal(err)
+				}
+				record.Stage = object{filepath.Base(stage), id}
+				record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
+				if err := l.save(record); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const keep = "caller-owned sentinel"
+			sentinel := filepath.Join(stage, "caller-owned")
+			if err := os.WriteFile(sentinel, []byte(keep), 0600); err != nil {
+				t.Fatal(err)
+			}
+			record := filepath.Join(l.data, stateName)
+			before, err := os.ReadFile(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkRefusal := func(operation string, err error) {
+				t.Helper()
+				if err == nil || !strings.Contains(err.Error(), stage) || !strings.Contains(err.Error(), "Move it outside") {
+					t.Fatalf("%s did not name the preserved work and the remedy: %v", operation, err)
+				}
+				if got, err := os.ReadFile(sentinel); err != nil || string(got) != keep {
+					t.Fatalf("%s changed the caller-owned file: %q, %v", operation, got, err)
+				}
+				if got, err := os.ReadFile(record); err != nil || string(got) != string(before) {
+					t.Fatalf("%s changed the installation record on refusal: %v", operation, err)
+				}
+				requireVersion(t, l, "0.91.0")
+			}
+			_, err = runFixture(t, l, next)
+			checkRefusal("install", err)
+			checkRefusal("uninstall", run([]string{"uninstall", "--data-dir", l.data}, io.Discard))
+
+			kept := filepath.Join(filepath.Dir(l.data), "saved-work")
+			if err := os.Rename(stage, kept); err != nil {
+				t.Fatal(err)
+			}
+			installFixture(t, l, next)
+			requireVersion(t, l, "0.92.0")
+			if got, err := os.ReadFile(filepath.Join(kept, filepath.Base(sentinel))); err != nil || string(got) != keep {
+				t.Fatalf("retry changed the saved caller-owned file: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestRecoveryRemovesRecordedEmptyStage(t *testing.T) {
+	l := testLocations(t)
+	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+	next := makeFixture(t, "0.92.0", "original")
+	record, err := l.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := fileIdentity(stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Stage = object{filepath.Base(stage), id}
+	record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
+	if err := l.save(record); err != nil {
+		t.Fatal(err)
+	}
+
+	installFixture(t, l, next)
+	requireVersion(t, l, "0.92.0")
+	if _, err := os.Lstat(stage); !os.IsNotExist(err) {
+		t.Fatalf("recorded empty stage was not removed: %v", err)
+	}
+}
