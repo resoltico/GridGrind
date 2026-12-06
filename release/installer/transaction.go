@@ -42,12 +42,39 @@ func (l locations) transactionExtras(s *state) ([]object, error) {
 	}
 	var extras []object
 	for _, entry := range entries {
-		path := filepath.Join(work, entry.Name())
+		name := entry.Name()
+		path := filepath.Join(work, name)
+		switch name {
+		case s.Stage.Path:
+			var err error
+			if complete, ok := s.Installed[s.StageTarget]; ok {
+				err = inspectTree(path, complete.Entries, false)
+			} else {
+				err = verifyScratchIdentity(path, s.Stage.ID)
+			}
+			if err != nil {
+				return nil, err
+			}
+			continue
+		case s.GenerationsTemp:
+			if err := checkEmptyStage(path, s.GenerationsID); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		info, err := entry.Info()
 		if err != nil {
 			return nil, err
 		}
 		switch {
+		case provisionalStageName(name) && info.IsDir():
+			children, err := os.ReadDir(path)
+			if err != nil {
+				return nil, err
+			}
+			if len(children) != 0 {
+				return nil, refuseScratch(path)
+			}
 		case strings.HasPrefix(entry.Name(), ".record-") && info.Mode().IsRegular():
 		case strings.HasPrefix(entry.Name(), ".gridgrind-publish-") &&
 			(info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode()&os.ModeSymlink != 0):
@@ -82,4 +109,13 @@ func (l locations) recoverTransactionWork(s *state) error {
 		}
 	}
 	return nil
+}
+
+// MkdirTemp appends a decimal suffix. A provisional directory is empty
+// because extraction starts only after its identity has been recorded.
+func provisionalStageName(name string) bool {
+	suffix, ok := strings.CutPrefix(name, ".stage-")
+	return ok && suffix != "" && strings.IndexFunc(suffix, func(r rune) bool {
+		return r < '0' || r > '9'
+	}) == -1
 }

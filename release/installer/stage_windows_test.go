@@ -105,7 +105,7 @@ func TestStageInterruptFixture(t *testing.T) {
 }
 
 func stageHasEntries(data string) bool {
-	stages, _ := filepath.Glob(filepath.Join(data, scratchName, ".stage-*"))
+	stages, _ := filepath.Glob(filepath.Join(data, scratchName, transactionWorkName, ".stage-*"))
 	for _, stage := range stages {
 		if entries, err := os.ReadDir(stage); err == nil && len(entries) > 0 {
 			return true

@@ -1,0 +1,56 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestUninstallResumesEitherSideOfBootstrapPublication(t *testing.T) {
+	for _, phase := range []string{"before-scratch-publication", "after-scratch-publication"} {
+		t.Run(phase, func(t *testing.T) {
+			parent, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := locations{data: filepath.Join(parent, "data"), bin: filepath.Join(parent, "bin")}
+			for _, dir := range []string{l.data, l.bin} {
+				if err := prepareDirectory(dir, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dataID, err := fileIdentity(l.data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := &state{Schema: stateSchema, DataID: dataID, DataCreated: true,
+				Bin: l.bin, Installed: make(map[string]generation)}
+			if err := l.recordBootstrap(s); err != nil {
+				t.Fatal(err)
+			}
+			staged := filepath.Join(parent, s.BootstrapTemp)
+			if phase == "after-scratch-publication" {
+				if err := publishPath(staged, l.scratch(), false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var result bytes.Buffer
+			if err := uninstallRelease(l, true, &result); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{staged, l.data} {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("interrupted bootstrap survived uninstall at %q: %v", path, err)
+				}
+			}
+			if _, err := os.Stat(l.bin); err != nil {
+				t.Fatalf("existing shared bin directory changed: %v", err)
+			}
+			if result.String() != "GridGrind was removed.\n" {
+				t.Fatalf("unexpected result: %q", &result)
+			}
+		})
+	}
+}

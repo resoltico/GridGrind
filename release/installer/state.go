@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	stateSchema = 3
+	stateSchema = 4
 	stateName   = "installation.json"
 	scratchName = ".installation-work"
 )
@@ -58,6 +58,7 @@ type state struct {
 	DataID            string                `json:"dataId"`
 	ScratchID         string                `json:"scratchId"`
 	TransactionWorkID string                `json:"transactionWorkId"`
+	BootstrapTemp     string                `json:"bootstrapTemp"`
 	GenerationsID     string                `json:"generationsId"`
 	GenerationsTemp   string                `json:"generationsTemp"`
 	ActiveID          string                `json:"activeId"`
@@ -180,10 +181,20 @@ func (l locations) read() (*state, error) {
 			return nil, err
 		}
 	}
+	if s.BootstrapTemp != "" && (!filepath.IsLocal(s.BootstrapTemp) || filepath.Base(s.BootstrapTemp) != s.BootstrapTemp ||
+		!strings.HasPrefix(s.BootstrapTemp, bootstrapPrefix) || s.GenerationsID != "" || s.GenerationsTemp != "" ||
+		s.Stage.Path != "" || len(s.Installed) != 0 || s.Removing || len(s.Public) != 0 ||
+		s.Path != nil || s.PathApplied || s.ActiveID != "" || s.Switch != (publication{})) {
+		return nil, fmt.Errorf("invalid GridGrind bootstrap record")
+	}
 	for _, name := range []string{s.Active, s.Previous, s.Activating, s.StageTarget} {
 		if name != "" && !installlayout.ValidGeneration(name) {
 			return nil, fmt.Errorf("unknown GridGrind generation name %q", name)
 		}
+	}
+	if (s.Stage.Path == "") != (s.Stage.ID == "") || (s.Stage.Path == "") != (s.StageTarget == "") ||
+		s.GenerationsTemp != "" && (s.GenerationsID == "" || s.GenerationsTemp == s.Stage.Path) {
+		return nil, fmt.Errorf("incomplete GridGrind stage record")
 	}
 	for _, name := range []string{s.Stage.Path, s.GenerationsTemp} {
 		if name != "" && (filepath.Base(name) != name || !strings.HasPrefix(name, ".stage-")) {
@@ -234,7 +245,11 @@ func (l locations) save(s *state) error {
 	if err := l.checkTransactionWork(s); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(l.transactionWork(), ".record-*")
+	return l.writeState(s, l.transactionWork(), true)
+}
+
+func (l locations) writeState(s *state, work string, replace bool) error {
+	file, err := os.CreateTemp(work, ".record-*")
 	if err != nil {
 		return err
 	}
@@ -247,7 +262,7 @@ func (l locations) save(s *state) error {
 	if err != nil {
 		return err
 	}
-	return publishPath(name, filepath.Join(l.data, stateName), true)
+	return publishPath(name, filepath.Join(l.data, stateName), replace)
 }
 
 func (l locations) scratch() string {
@@ -301,24 +316,8 @@ func (l locations) inspectScratch(s *state) error {
 		return err
 	}
 	for _, entry := range entries {
-		name := entry.Name()
-		path := filepath.Join(l.scratch(), name)
-		switch {
-		case name == s.Stage.Path:
-			if recorded, complete := s.Installed[s.StageTarget]; complete {
-				err = inspectTree(path, recorded.Entries, false)
-			} else {
-				err = verifyScratchIdentity(path, s.Stage.ID)
-			}
-		case name == s.GenerationsTemp:
-			err = checkEmptyStage(path, s.GenerationsID)
-		case name == transactionWorkName:
-			continue
-		default:
-			return refuseScratch(path)
-		}
-		if err != nil {
-			return err
+		if entry.Name() != transactionWorkName {
+			return refuseScratch(filepath.Join(l.scratch(), entry.Name()))
 		}
 	}
 	_, err = l.transactionExtras(s)

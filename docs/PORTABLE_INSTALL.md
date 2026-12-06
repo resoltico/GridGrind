@@ -134,6 +134,10 @@ Spell out the intended directory without parent components (`..`). If a componen
 link or Windows reparse point, use its physical path. If you specified a custom data directory, pass
 that same directory to uninstall. The installer remembers the bin directory.
 
+The first install requires a writable data parent on the same filesystem as the data directory.
+A hard stop before the first record can leave a private `.gridgrind-bootstrap-*` directory beside
+the data directory.
+
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or
 `& $Installer uninstall` in Windows PowerShell. On Windows, removal also removes the `PATH`
