@@ -20,7 +20,8 @@ func (l locations) registerPath(s *state, output io.Writer) error {
 	if err != nil {
 		return l.leavePathUnchanged(s, output, err)
 	}
-	if s.Path == nil {
+	createdReceipt := s.Path == nil
+	if createdReceipt {
 		for _, entry := range strings.Split(current.Value, ";") {
 			if strings.EqualFold(filepath.Clean(entry), l.bin) {
 				return nil
@@ -47,6 +48,13 @@ func (l locations) registerPath(s *state, output io.Writer) error {
 			return l.leavePathUnchanged(s, output, fmt.Errorf("the Windows user PATH changed during installation"))
 		}
 		if err := writeUserPath(current, s.Path.After); err != nil {
+			// A receipt carried into recovery may represent an earlier successful edit.
+			if createdReceipt {
+				s.Path = nil
+				if saveErr := l.save(s); saveErr != nil {
+					return saveErr
+				}
+			}
 			return l.leavePathUnchanged(s, output, err)
 		}
 	}
@@ -57,10 +65,9 @@ func (l locations) registerPath(s *state, output io.Writer) error {
 
 func (l locations) leavePathUnchanged(s *state, output io.Writer, reason error) error {
 	if s.Path != nil {
-		s.Path = nil
-		if err := l.save(s); err != nil {
-			return err
-		}
+		fmt.Fprintf(output, "GridGrind could not confirm a previous Windows user PATH edit: %v. Check whether %q is present before adding it manually, or run %q directly.\n",
+			reason, l.bin, l.command())
+		return nil
 	}
 	fmt.Fprintf(output, "GridGrind did not update the Windows user PATH: %v. Add %q to your user PATH manually or run %q directly.\n",
 		reason, l.bin, l.command())
