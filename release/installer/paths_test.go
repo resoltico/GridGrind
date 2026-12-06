@@ -56,7 +56,7 @@ func TestRemovalPreflightVerifiesPrivateBinIdentity(t *testing.T) {
 		l.bin = filepath.Join(l.data, "bin")
 	}
 	recordedBin := filepath.Join(root, "recorded-bin")
-	for _, path := range []string{l.data, l.scratch(), l.bin, recordedBin} {
+	for _, path := range []string{l.data, l.scratch(), l.transactionWork(), l.bin, recordedBin} {
 		if err := prepareDirectory(path, true); err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,11 @@ func TestRemovalPreflightVerifiesPrivateBinIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &state{ScratchID: scratchID, PrivateBinID: binID}
+	workID, err := fileIdentity(l.transactionWork())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{ScratchID: scratchID, TransactionWorkID: workID, PrivateBinID: binID}
 	if err := l.removalPreflight(s); err == nil || !strings.Contains(err.Error(), "directory has changed") {
 		t.Fatalf("expected preflight to refuse a different directory: %v", err)
 	}
