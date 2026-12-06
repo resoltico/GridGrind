@@ -47,9 +47,8 @@ func verifyInterruptedWindowsExtraction(t *testing.T, installer, archive string)
 			if err != nil {
 				t.Fatalf("uninstall recovered GridGrind: %v\n%s", err, output)
 			}
-			entries, err := os.ReadDir(data)
-			if err != nil || len(entries) != 0 {
-				t.Fatalf("data after uninstall: %v (%v)", entries, err)
+			if _, err := os.Stat(data); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("installer-created data directory after uninstall: %v", err)
 			}
 		})
 	}

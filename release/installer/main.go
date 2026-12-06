@@ -92,6 +92,11 @@ func run(args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+	for _, flag := range []string{"--data-dir", "--bin-dir"} {
+		if path := flags[flag]; path != "" && !filepath.IsAbs(path) {
+			return usageError(fmt.Sprintf("%s requires an absolute directory path: %q.", flag, path))
+		}
+	}
 	var pins identity
 	if install {
 		if flags["--archive"] == "" {
@@ -106,19 +111,13 @@ func run(args []string, output io.Writer) error {
 		return err
 	}
 	if flags["--data-dir"] != "" {
-		data, err = filepath.Abs(flags["--data-dir"])
-		if err != nil {
-			return err
-		}
+		data = filepath.Clean(flags["--data-dir"])
 		if runtime.GOOS == "windows" {
 			bin = filepath.Join(data, "bin")
 		}
 	}
 	if flags["--bin-dir"] != "" {
-		bin, err = filepath.Abs(flags["--bin-dir"])
-		if err != nil {
-			return err
-		}
+		bin = filepath.Clean(flags["--bin-dir"])
 	}
 	locations := locations{data: data, bin: bin}
 	if err := locations.refuseOldState(); err != nil {

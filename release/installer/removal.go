@@ -137,6 +137,11 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 			return err
 		}
 	}
+	if s.PrivateBinID != "" {
+		if err := removeEmptyInstallDirectory(l.bin, s.PrivateBinID); err != nil {
+			return err
+		}
+	}
 	if err := removeOwned(l.scratch(), s.ScratchID); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -148,10 +153,33 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	if err := removeOwned(record, id); err != nil {
 		return err
 	}
+	if s.DataCreated {
+		if err := removeEmptyInstallDirectory(l.data, s.DataID); err != nil {
+			return err
+		}
+	}
 	if resumed {
 		fmt.Fprintln(output, "GridGrind removal resumed and completed.")
 	} else {
 		fmt.Fprintln(output, "GridGrind was removed.")
 	}
 	return nil
+}
+
+func removeEmptyInstallDirectory(path, recorded string) error {
+	id, err := fileIdentity(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if id != recorded {
+		return fmt.Errorf("the installed directory has changed at %q", path)
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil || len(entries) != 0 {
+		return err
+	}
+	return removeOwned(path, recorded)
 }

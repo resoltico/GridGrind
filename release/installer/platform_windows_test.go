@@ -120,6 +120,25 @@ func TestWindowsDirectoryAuthority(t *testing.T) {
 	}
 }
 
+func TestLinkedDirectoryRefusalNamesWindowsPhysicalPath(t *testing.T) {
+	parent := privateWorkbookParent(t)
+	physical, linked := filepath.Join(parent, "physical"), filepath.Join(parent, "linked")
+	if err := os.Mkdir(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(physical, linked); err != nil {
+		t.Fatal(err)
+	}
+	err := prepareDirectory(filepath.Join(linked, "data"), true)
+	if err == nil || !strings.Contains(err.Error(), linked) || !strings.Contains(err.Error(), physical) ||
+		!strings.Contains(err.Error(), "physical path") {
+		t.Fatalf("expected linked component and physical path: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(physical, "data")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("installer wrote through a link: %v", err)
+	}
+}
+
 func TestWindowsNoClobberAndSelectorReplace(t *testing.T) {
 	dir := t.TempDir()
 	source := filepath.Join(dir, "pending")
@@ -310,7 +329,7 @@ func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
 
 func TestWindowsPruneSkipsInUseGenerationAndRetries(t *testing.T) {
 	install := locations{data: t.TempDir(), bin: t.TempDir()}
-	s, err := install.begin()
+	s, err := install.begin(false, false)
 	if err != nil {
 		t.Fatalf("initialize installation: %v", err)
 	}

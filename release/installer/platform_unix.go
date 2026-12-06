@@ -55,6 +55,10 @@ func inspectDirectory(fd int, name string, requireOwner bool) (unix.Stat_t, erro
 // protects an existing trusted child on that mount, including a child we
 // create with mkdirat and then verify in the same way as other components.
 func openProtectedDirectory(path string, create, requireOwner bool) (int, error) {
+	return openProtectedDirectoryTracking(path, create, requireOwner, nil)
+}
+
+func openProtectedDirectoryTracking(path string, create, requireOwner bool, created *bool) (int, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !utf8.ValidString(path) ||
 		strings.ContainsFunc(path, unicode.IsControl) {
 		return -1, fmt.Errorf("choose an absolute, clean directory path: %q", path)
@@ -80,12 +84,20 @@ func openProtectedDirectory(path string, create, requireOwner bool) (int, error)
 		next := filepath.Join(current, component)
 		child, err := unix.Openat(fd, component, directoryFlags, 0)
 		if create && errors.Is(err, unix.ENOENT) {
-			if err := unix.Mkdirat(fd, component, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
-				return -1, fmt.Errorf("create directory %q: %w", next, err)
+			mkdirErr := unix.Mkdirat(fd, component, 0o700)
+			if mkdirErr != nil && !errors.Is(mkdirErr, unix.EEXIST) {
+				return -1, fmt.Errorf("create directory %q: %w", next, mkdirErr)
+			}
+			if created != nil && next == path {
+				*created = mkdirErr == nil
 			}
 			child, err = unix.Openat(fd, component, directoryFlags, 0)
 		}
 		if err != nil {
+			var entry unix.Stat_t
+			if unix.Fstatat(fd, component, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil && entry.Mode&unix.S_IFMT == unix.S_IFLNK {
+				return -1, linkedDirectoryError(next)
+			}
 			return -1, fmt.Errorf("open directory %q: %w", next, err)
 		}
 		if info.Mode&0o022 != 0 {
@@ -112,6 +124,26 @@ func prepareDirectory(path string, create bool) error {
 		return err
 	}
 	return unix.Close(fd)
+}
+
+func createInstallDirectory(path string) (bool, error) {
+	var created bool
+	fd, err := openProtectedDirectoryTracking(path, true, true, &created)
+	if err != nil {
+		return false, err
+	}
+	return created, unix.Close(fd)
+}
+
+func prepareInstallLockPaths(data, bin string) error {
+	parent, err := openProtectedDirectory(filepath.Dir(data), true, false)
+	if err != nil {
+		return err
+	}
+	if err := unix.Close(parent); err != nil {
+		return err
+	}
+	return prepareDirectory(bin, true)
 }
 
 func lockLocations(data, bin string) (func(), error) {

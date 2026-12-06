@@ -51,8 +51,8 @@ chmod u+x "./$installer" &&
 ```
 
 The installer puts the data under `${XDG_DATA_HOME:-$HOME/.local/share}/gridgrind` and creates
-the `gridgrind` symlink under `${XDG_BIN_HOME:-$HOME/.local/bin}`. Use absolute XDG directory
-values. If the bin directory is missing from `PATH`, the installer prints the line to add.
+the `gridgrind` symlink under `${XDG_BIN_HOME:-$HOME/.local/bin}`. The installer ignores relative
+values in the XDG variables and uses the corresponding default. If the bin directory is missing from `PATH`, the installer prints the line to add.
 Choose the startup file for how you start your shell.
 
 - For interactive non-login Bash, use `~/.bashrc`. For login Bash, use the first readable file
@@ -125,14 +125,17 @@ by a process and retries on a later operation. Reinstalling the same active arch
 that GridGrind is already installed. An archive with different bytes cannot replace a recorded
 version.
 
-Use `--data-dir DIR` and `--bin-dir DIR` on install to choose custom locations. Use physical
-paths that your account owns and other accounts cannot modify. If you specified a custom data
+Use `--data-dir DIR` and `--bin-dir DIR` on install to choose custom locations. Both flags
+require absolute physical paths that your account owns and other accounts cannot modify.
+If a component is a symbolic link or Windows reparse point, use its physical path. If you specified a custom data
 directory, pass that same directory to uninstall. The installer remembers the bin directory.
 
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or
 `& $Installer uninstall` in Windows PowerShell. On Windows, removal also removes the `PATH`
 entry the installer added and preserves the other entries and registry value type.
+Uninstall removes the empty data directory if the installer created it. Shared bin directories
+are kept. Windows also removes an empty, installer-created bin directory inside the data directory.
 
 - `GridGrind was removed.` reports completed removal.
 - `GridGrind is not installed.` reports that no installation was found at the selected location.

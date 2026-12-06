@@ -16,7 +16,7 @@ func newFrozenArchive() (*os.File, error) {
 	}
 	// LocalAppData is ancestry for the private file we create, not an
 	// installation root. Windows may assign the profile directory to Administrators.
-	ancestors, err := openDirectoryAncestry(local, false, false)
+	ancestors, err := openDirectoryAncestry(local, false, false, nil)
 	defer func() {
 		for i := len(ancestors) - 1; i >= 0; i-- {
 			windows.CloseHandle(ancestors[i])

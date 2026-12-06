@@ -177,7 +177,7 @@ func TestRetryActivatesGenerationPublishedBeforeActivationRecord(t *testing.T) {
 			} else {
 				installFixture(t, l, makeFixture(t, prior, "original"))
 			}
-			record, err := l.begin()
+			record, err := l.begin(false, false)
 			if err != nil {
 				t.Fatal(err)
 			}

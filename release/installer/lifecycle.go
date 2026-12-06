@@ -295,7 +295,7 @@ func (l locations) refuseOccupiedCommand() error {
 	return nil
 }
 
-func (l locations) begin() (*state, error) {
+func (l locations) begin(dataCreated, binCreated bool) (*state, error) {
 	s, err := l.read()
 	if !errors.Is(err, os.ErrNotExist) {
 		return s, err
@@ -308,7 +308,7 @@ func (l locations) begin() (*state, error) {
 		if entry.Name() == scratchName {
 			return nil, refuseScratch(l.scratch())
 		}
-		if entry.IsDir() && runtime.GOOS == "windows" && l.bin == filepath.Join(l.data, "bin") && entry.Name() == "bin" {
+		if entry.IsDir() && l.privateBin() && entry.Name() == "bin" {
 			continue
 		}
 		return nil, fmt.Errorf("GridGrind data directory contains unowned entry %q", entry.Name())
@@ -327,7 +327,14 @@ func (l locations) begin() (*state, error) {
 	if err != nil {
 		return nil, err
 	}
-	s = &state{Schema: 1, DataID: id, ScratchID: scratchID, Bin: l.bin, Installed: make(map[string]generation)}
+	s = &state{Schema: stateSchema, DataID: id, DataCreated: dataCreated,
+		ScratchID: scratchID, Bin: l.bin, Installed: make(map[string]generation)}
+	if binCreated && l.privateBin() {
+		s.PrivateBinID, err = fileIdentity(l.bin)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := l.save(s); err != nil {
 		return nil, err
 	}
@@ -380,10 +387,20 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if err := l.validate(); err != nil {
 		return err
 	}
-	if err := prepareDirectory(l.data, true); err != nil {
+	if err := prepareInstallLockPaths(l.data, l.bin); err != nil {
 		return err
 	}
-	if err := prepareDirectory(l.bin, true); err != nil {
+	unlock, err := lockLocations(l.data, l.bin)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	dataCreated, err := createInstallDirectory(l.data)
+	if err != nil {
+		return err
+	}
+	binCreated, err := createInstallDirectory(l.bin)
+	if err != nil {
 		return err
 	}
 	dataInfo, err := os.Stat(l.data)
@@ -397,15 +414,10 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if os.SameFile(dataInfo, binInfo) {
 		return fmt.Errorf("installation data and command directories are the same directory")
 	}
-	unlock, err := lockLocations(l.data, l.bin)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	if err := l.refuseOldState(); err != nil {
 		return err
 	}
-	s, err := l.begin()
+	s, err := l.begin(dataCreated, binCreated)
 	if err != nil {
 		return err
 	}
