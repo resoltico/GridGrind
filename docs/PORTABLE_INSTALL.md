@@ -52,14 +52,18 @@ chmod u+x "./$installer" &&
 
 The installer puts the data under `${XDG_DATA_HOME:-$HOME/.local/share}/gridgrind` and creates
 the `gridgrind` symlink under `${XDG_BIN_HOME:-$HOME/.local/bin}`. The installer ignores relative
-values in the XDG variables and uses the corresponding default. If the bin directory is missing from `PATH`, the installer prints the line to add.
-Choose the startup file for how you start your shell.
+values in the XDG variables and uses the corresponding default. It prints a line to put its bin
+first when `PATH` cannot find `gridgrind` or finds a different executable first, including on a
+successful reinstall or retry. Add that line
+after other `PATH` changes in the startup file for how you start your shell.
 
 - For interactive non-login Bash, use `~/.bashrc`. For login Bash, use the first readable file
   among `~/.bash_profile`, `~/.bash_login` and `~/.profile`. Create `~/.profile` if none exists.
   Add the line only if the login file does not already load it.
 - For interactive zsh, including login terminals, use `~/.zshrc`. For non-interactive login
   zsh, use `~/.zprofile`. If you set `ZDOTDIR`, use the corresponding file in that directory.
+- For fish, use `~/.config/fish/config.fish` or `fish/config.fish` under an absolute
+  `XDG_CONFIG_HOME`. The supplied line moves the bin to the front of `PATH`.
 
 Start a fresh shell in that mode and run `gridgrind version`. You can also use the absolute path
 printed by the installer. The installer leaves shell profiles alone. Native Linux qualification
@@ -133,6 +137,13 @@ require absolute physical paths that your account owns and other accounts cannot
 Spell out the intended directory without parent components (`..`). If a component is a symbolic
 link or Windows reparse point, use its physical path. If you specified a custom data directory, pass
 that same directory to uninstall. The installer remembers the bin directory.
+
+For a first install, GridGrind prepares its ownership record in the data parent. If that parent
+is read-only or on another filesystem, it can use the protected command directory. At least one
+location must be writable and support atomic rename into the data directory. If neither works,
+choose a writable child directory on the desired volume as `--data-dir`, with a writable data
+parent on that volume. A hard stop before the first record can leave a private
+`.gridgrind-bootstrap-*` directory at the chosen location.
 
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or

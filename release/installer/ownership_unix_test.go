@@ -112,7 +112,11 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 			l := testLocations(t)
 			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
 			next := makeFixture(t, "0.92.0", "original")
-			stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+			parent := l.scratch()
+			if recorded {
+				parent = l.transactionWork()
+			}
+			stage, err := os.MkdirTemp(parent, ".stage-*")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -188,7 +192,7 @@ func TestRecoveryRemovesPartialStage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+			stage, err := os.MkdirTemp(l.transactionWork(), ".stage-*")
 			if err != nil {
 				t.Fatal(err)
 			}

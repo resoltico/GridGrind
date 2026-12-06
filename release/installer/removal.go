@@ -95,6 +95,9 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	if s.Bin != l.bin {
 		return fmt.Errorf("installed command directory changed during removal")
 	}
+	if err := l.finishBootstrap(s); err != nil {
+		return err
+	}
 	if err := l.removalPreflight(s); err != nil {
 		return err
 	}
@@ -141,7 +144,7 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 		}
 	}
 	if s.GenerationsTemp != "" {
-		if err := removeOwned(filepath.Join(l.scratch(), s.GenerationsTemp), s.GenerationsID); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := removeOwned(filepath.Join(l.transactionWork(), s.GenerationsTemp), s.GenerationsID); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}

@@ -377,6 +377,15 @@ type windowsRename struct {
 	name   [256]uint16
 }
 
+func bootstrapLocationUnavailable(err error) bool {
+	var status windows.NTStatus
+	if errors.As(err, &status) {
+		err = status.Errno()
+	}
+	return errors.Is(err, os.ErrPermission) || errors.Is(err, windows.ERROR_WRITE_PROTECT) ||
+		errors.Is(err, windows.ERROR_NOT_SAME_DEVICE)
+}
+
 func publishPath(source, target string, replace bool) error {
 	stage, err := openWindowsObject(source, windows.DELETE, noDeleteShare)
 	if err != nil {

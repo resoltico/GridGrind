@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
+	"gridgrind/installer/internal/installlayout"
 )
 
 const directoryFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
@@ -130,7 +132,7 @@ func createInstallDirectory(path string) (bool, error) {
 	var created bool
 	fd, err := openProtectedDirectoryTracking(path, true, true, &created)
 	if err != nil {
-		return false, err
+		return created, err
 	}
 	return created, unix.Close(fd)
 }
@@ -236,6 +238,10 @@ func removeOwned(path, identity string) error {
 	return err
 }
 
+func bootstrapLocationUnavailable(err error) bool {
+	return errors.Is(err, os.ErrPermission) || errors.Is(err, unix.EROFS) || errors.Is(err, unix.EXDEV)
+}
+
 func publishPath(source, target string, replace bool) error {
 	from, err := openProtectedDirectory(filepath.Dir(source), false, false)
 	if err != nil {
@@ -270,19 +276,16 @@ func fishQuote(value string) string {
 
 func pathHint(bin string) string {
 	shell := filepath.Base(os.Getenv("SHELL"))
-	target, err := os.Stat(bin)
-	for _, entry := range filepath.SplitList(os.Getenv("PATH")) {
-		if filepath.IsAbs(entry) {
-			if filepath.Clean(entry) == bin {
-				return ""
-			}
-			if other, statErr := os.Stat(entry); err == nil && statErr == nil && os.SameFile(other, target) {
-				return ""
-			}
+	// A matching directory later in PATH does not make its command reachable by name.
+	if launcher, err := exec.LookPath(installlayout.POSIXLauncher); err == nil && filepath.IsAbs(launcher) {
+		selected, selectedErr := os.Stat(filepath.Dir(launcher))
+		installed, installedErr := os.Stat(bin)
+		if selectedErr == nil && installedErr == nil && os.SameFile(selected, installed) {
+			return ""
 		}
 	}
 	if strings.ContainsRune(bin, os.PathListSeparator) {
-		command := filepath.Join(bin, "gridgrind")
+		command := filepath.Join(bin, installlayout.POSIXLauncher)
 		if shell == "fish" {
 			return fmt.Sprintf("Run GridGrind by its absolute path.\n%s", fishQuote(command))
 		}
@@ -309,7 +312,7 @@ func pathHint(bin string) string {
 		if config := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(config) {
 			profile = filepath.Join(config, "fish", "config.fish")
 		}
-		return fmt.Sprintf("Add this line to %s and open a new terminal.\nfish_add_path %s", profile, fishQuote(bin))
+		return fmt.Sprintf("Add this line to %s and open a new terminal.\nfish_add_path --path --prepend --move %s", profile, fishQuote(bin))
 	}
 	return fmt.Sprintf("%s\nexport PATH=%s:\"$PATH\"", instructions, shellQuote(bin))
 }

@@ -226,6 +226,44 @@ func TestUnixPathHintResolvesFromFreshShell(t *testing.T) {
 	}
 }
 
+func TestUnixPathHintPutsInstalledLauncherBeforeAnotherCommand(t *testing.T) {
+	root := physicalTempDir(t)
+	first := filepath.Join(root, "previous installation")
+	bin := filepath.Join(root, "GridGrind bin")
+	for _, dir := range []string{first, bin} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "gridgrind"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := first + ":" + bin + ":/usr/bin:/bin"
+	t.Setenv("HOME", root)
+	t.Setenv("SHELL", "/bin/bash")
+	t.Setenv("PATH", path)
+	resolve := func(script string) string {
+		t.Helper()
+		command := exec.Command("/bin/bash", "--noprofile", "--norc", "-c", script+"\ncommand -v gridgrind")
+		command.Env = []string{"HOME=" + root, "PATH=" + path}
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("resolve gridgrind: %q, %v", output, err)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	if got := resolve(""); got != filepath.Join(first, "gridgrind") {
+		t.Fatalf("shadowing fixture resolves %q", got)
+	}
+	_, line, ok := strings.Cut(pathHint(bin), "\n")
+	if !ok {
+		t.Fatal("missing PATH guidance for a shadowed installation")
+	}
+	if got, want := resolve(line), filepath.Join(bin, "gridgrind"); got != want {
+		t.Fatalf("PATH guidance resolves %q, want %q", got, want)
+	}
+}
+
 func TestUnixPathHints(t *testing.T) {
 	root := physicalTempDir(t)
 	bin := filepath.Join(root, "a b's")
@@ -250,7 +288,7 @@ func TestUnixPathHints(t *testing.T) {
 	t.Setenv("SHELL", "/usr/bin/fish")
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
 	if got := pathHint(bin); !strings.Contains(got, filepath.Join(root, "config", "fish", "config.fish")) ||
-		!strings.HasSuffix(got, "fish_add_path "+fishQuote(bin)) {
+		!strings.HasSuffix(got, "fish_add_path --path --prepend --move "+fishQuote(bin)) {
 		t.Fatalf("fish hint = %q", got)
 	}
 	if got := fishQuote(`a\b'c`); got != `'a\\b\'c'` {
@@ -259,8 +297,25 @@ func TestUnixPathHints(t *testing.T) {
 	if got := pathHint(filepath.Join(root, "dir:a")); !strings.Contains(got, "absolute path") {
 		t.Fatalf("path separator fallback = %q", got)
 	}
-	t.Setenv("PATH", "/usr/bin:"+bin)
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "gridgrind"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "linked bin")
+	if err := os.Symlink(bin, alias); err != nil {
+		t.Fatal(err)
+	}
+	first := filepath.Join(root, "earlier bin")
+	if err := os.Mkdir(first, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(first, "gridgrind"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", first+":"+alias)
 	if got := pathHint(bin); got != "" {
-		t.Fatalf("gave a hint for an existing PATH entry: %q", got)
+		t.Fatalf("gave a hint even though PATH resolves to the installed command: %q", got)
 	}
 }

@@ -159,7 +159,7 @@ func (l locations) recoverStage(s *state) error {
 	if s.Stage.Path == "" {
 		return nil
 	}
-	stage := filepath.Join(l.scratch(), s.Stage.Path)
+	stage := filepath.Join(l.transactionWork(), s.Stage.Path)
 	installed, complete := s.Installed[s.StageTarget]
 	if complete {
 		if err := inspectTree(l.generation(s.StageTarget), installed.Entries, false); err != nil {
@@ -177,7 +177,7 @@ func (l locations) recoverStage(s *state) error {
 		// yet to be assigned an activation record.
 		return nil
 	}
-	if err := discardStage(l.scratch(), s.ScratchID, s.Stage); err != nil {
+	if err := discardStage(l.transactionWork(), s.TransactionWorkID, s.Stage); err != nil {
 		return err
 	}
 	s.Stage, s.StageTarget = object{}, ""
@@ -210,7 +210,7 @@ func smoke(generation string, pins identity) error {
 }
 
 func (l locations) stage(s *state, file *os.File, pins identity, mark []byte) error {
-	stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+	stage, err := os.MkdirTemp(l.transactionWork(), ".stage-*")
 	if err != nil {
 		return err
 	}
@@ -320,29 +320,19 @@ func (l locations) begin(dataCreated, binCreated bool) (*state, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := prepareDirectory(l.scratch(), true); err != nil {
-		return nil, err
-	}
-	scratchID, err := fileIdentity(l.scratch())
-	if err != nil {
-		return nil, err
-	}
-	if err := prepareDirectory(l.transactionWork(), true); err != nil {
-		return nil, err
-	}
-	workID, err := fileIdentity(l.transactionWork())
-	if err != nil {
-		return nil, err
-	}
 	s = &state{Schema: stateSchema, DataID: id, DataCreated: dataCreated,
-		ScratchID: scratchID, TransactionWorkID: workID, Bin: l.bin, Installed: make(map[string]generation)}
+		Bin: l.bin, Installed: make(map[string]generation)}
+
 	if binCreated && l.privateBin() {
 		s.PrivateBinID, err = fileIdentity(l.bin)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if err := l.save(s); err != nil {
+	if err := l.recordBootstrap(s); err != nil {
+		return nil, err
+	}
+	if err := l.finishBootstrap(s); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -354,7 +344,7 @@ func (l locations) prepareGenerations(s *state) error {
 		if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("unowned GridGrind generations directory at %q", destination)
 		}
-		temporary, err := os.MkdirTemp(l.scratch(), ".stage-*")
+		temporary, err := os.MkdirTemp(l.transactionWork(), ".stage-*")
 		if err != nil {
 			return err
 		}
@@ -371,7 +361,7 @@ func (l locations) prepareGenerations(s *state) error {
 		return nil
 	}
 	prepared := publication{
-		Temporary: filepath.Join(l.scratch(), s.GenerationsTemp),
+		Temporary: filepath.Join(l.transactionWork(), s.GenerationsTemp),
 		Command:   object{Path: destination, ID: s.GenerationsID},
 	}
 	if err := prepared.apply(false); err != nil {
@@ -431,6 +421,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if s.Removing || s.Bin != l.bin {
 		return fmt.Errorf("finish removing the existing GridGrind installation before changing its command directory")
 	}
+	if err := l.finishBootstrap(s); err != nil {
+		return err
+	}
 	if err := l.inspectScratch(s); err != nil {
 		return err
 	}
@@ -471,9 +464,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 			return err
 		}
 		if name == s.Active {
-			fmt.Fprintf(output, "GridGrind is already installed.\nCommand: %s\n", l.command())
+			l.reportInstall(output, "GridGrind is already installed.")
 		} else {
-			fmt.Fprintf(output, "GridGrind version %s is already retained.\nCommand: %s\n", pins.Version, l.command())
+			l.reportInstall(output, fmt.Sprintf("GridGrind version %s is already retained.", pins.Version))
 		}
 		return nil
 	}
@@ -512,11 +505,15 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if err := l.prune(s, output); err != nil {
 		return err
 	}
-	fmt.Fprintf(output, "GridGrind is installed.\nCommand: %s\n", l.command())
+	l.reportInstall(output, "GridGrind is installed.")
+	return nil
+}
+
+func (l locations) reportInstall(output io.Writer, message string) {
+	fmt.Fprintf(output, "%s\nCommand: %s\n", message, l.command())
 	if hint := pathHint(l.bin); hint != "" {
 		fmt.Fprintln(output, hint)
 	}
-	return nil
 }
 
 func (l locations) markInstalled(s *state, name string, mark []byte) error {

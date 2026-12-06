@@ -156,6 +156,7 @@ func TestInterruptedInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	record.Stage, record.StageTarget = object{}, ""
 	if err := l.save(record); err != nil {
 		t.Fatal(err)
 	}
@@ -164,8 +165,16 @@ func TestInterruptedInstall(t *testing.T) {
 	if err := os.WriteFile(candidateRecord, []byte(`{"Schema":`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	installFixture(t, l, next)
+	t.Setenv("SHELL", "/bin/bash")
+	t.Setenv("PATH", "/usr/bin:/bin")
+	if out := installFixture(t, l, next); !strings.Contains(out, "export PATH=") {
+		t.Fatalf("missing PATH guidance after saved activation: %s", out)
+	}
 	requireVersion(t, l, "0.92.0")
+	t.Setenv("PATH", l.bin+":"+"/usr/bin:/bin")
+	if out := installFixture(t, l, next); strings.Contains(out, "export PATH=") {
+		t.Fatalf("unexpected guidance when the installed command is first: %s", out)
+	}
 	if _, err := os.Lstat(candidateRecord); !os.IsNotExist(err) {
 		t.Fatalf("interrupted state write survived recovery: %v", err)
 	}
@@ -289,5 +298,93 @@ func TestRefusesUnsafeDirectory(t *testing.T) {
 	}
 	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil || !strings.Contains(err.Error(), "write permissions") {
 		t.Fatalf("unsafe directory: %v", err)
+	}
+}
+
+func TestIdenticalReinstallGuidesShadowedCommand(t *testing.T) {
+	l := testLocations(t)
+	earlier := filepath.Join(filepath.Dir(l.bin), "earlier")
+	if err := os.Mkdir(earlier, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(earlier, "gridgrind"), []byte("#!/bin/sh\necho earlier\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", "/bin/bash")
+	t.Setenv("PATH", strings.Join([]string{earlier, l.bin, "/usr/bin", "/bin"}, ":"))
+	pkg := makeFixture(t, "0.91.0", "original")
+	installFixture(t, l, pkg)
+	if out := installFixture(t, l, pkg); !strings.Contains(out, "already installed") || !strings.Contains(out, "export PATH=") {
+		t.Fatalf("identical reinstall omitted PATH guidance: %s", out)
+	}
+}
+
+func TestInstallWithReadOnlyDataParent(t *testing.T) {
+	l := testLocations(t)
+	parent := filepath.Join(filepath.Dir(l.data), "read-only")
+	l.data = filepath.Join(parent, "data")
+	if err := os.MkdirAll(l.data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(parent, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+	requireVersion(t, l, "0.91.0")
+	if err := run([]string{"uninstall", "--data-dir", l.data}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(l.data)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("pre-existing data directory after uninstall: %v, %v", entries, err)
+	}
+}
+
+func TestBootstrapRecoveryUsesRecordedBinBelowReadOnlyDataParent(t *testing.T) {
+	l := testLocations(t)
+	parent := filepath.Join(filepath.Dir(l.data), "read-only")
+	l.data = filepath.Join(parent, "data")
+	for _, path := range []string{l.data, l.bin} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(parent, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(parent, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	id, err := fileIdentity(l.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{Schema: stateSchema, DataID: id, Bin: l.bin, Installed: make(map[string]generation)}
+	if err := l.recordBootstrap(s); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() != 0 && !s.BootstrapInBin {
+		t.Fatalf("read-only parent did not select the bin: %+v", s)
+	}
+	recorded, err := l.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := l.bootstrapPath(recorded)
+	if source != l.bootstrapPath(s) {
+		t.Fatalf("bootstrap source changed after loading the record: %q", source)
+	}
+	if err := run([]string{"uninstall", "--data-dir", l.data}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(source); !os.IsNotExist(err) {
+		t.Fatalf("staged workspace survived resumed uninstall: %v", err)
 	}
 }
