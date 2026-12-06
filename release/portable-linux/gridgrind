@@ -24,5 +24,5 @@ if [ -L "$launcher" ]; then
     [ ! -L "$launcher" ] || fail
 fi
 [ -f "$launcher" ] || fail
-home=$(CDPATH= cd -P -- "${launcher%/*}/.." && pwd -P) || fail
+home=$(CDPATH='' cd -P -- "${launcher%/*}/.." && pwd -P) || fail
 exec "$home/runtime/bin/java" -jar "$home/lib/gridgrind.jar" "$@"

@@ -53,7 +53,8 @@ class ContainerTest {
                       List.of(
                           "python3",
                           "-B",
-                          "scripts/stage_container.py",
+                          "-m",
+                          "release_tooling.stage_container",
                           "cli/build/libs/gridgrind.jar",
                           context.toString()),
                       GoldenLauncher.REPOSITORY,

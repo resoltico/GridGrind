@@ -5,7 +5,7 @@ installers, their ZIP packages, and `SHA256SUMS`. Obtain the checksum file's dig
 trusted candidate record. Run the renderer on a POSIX release host from the repository root.
 
 ```sh
-python3 scripts/portable_windows_bootstrap.py --version "$version" --assets "$assets" \
+python3 -m release_tooling.portable_windows_bootstrap --version "$version" --assets "$assets" \
   --checksums-sha256 "$checksum_digest" > install-gridgrind-windows.ps1
 ```
 

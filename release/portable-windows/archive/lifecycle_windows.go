@@ -229,7 +229,7 @@ func installPackageWithProvenance(directory string, pins identity, archive *zip.
 			return fmt.Errorf("different bytes already own Windows version %q", pins.Version)
 		}
 		if found && existing.Zone != mark {
-			return fmt.Errorf("Windows version %q is already bound to different zone provenance", pins.Version)
+			return fmt.Errorf("the installed Windows version %q is already bound to different zone provenance", pins.Version)
 		}
 		if snapshot.Launcher && snapshot.LauncherZone != mark {
 			return fmt.Errorf("the existing public launcher has different zone provenance")

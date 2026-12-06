@@ -150,6 +150,10 @@ function Get-GridGrindTarget([int]$Machine) {
 }
 
 function New-GridGrindScratch {
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([string])]
+    param()
+
     $base = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
     if ($base -notmatch '^[A-Za-z]:\\') {
         throw 'GridGrind requires LocalAppData on a local fixed NTFS drive.'
@@ -168,11 +172,13 @@ function New-GridGrindScratch {
     $security = [Security.AccessControl.DirectorySecurity]::new()
     $security.SetSecurityDescriptorSddlForm("O:${sid}D:P(A;OICI;FA;;;${sid})(A;OICI;FA;;;SY)")
     $scratch = [IO.Path]::Combine($base, 'GridGrind-download-' + [Guid]::NewGuid().ToString('N'))
-    [GridGrind.Bootstrap.Windows]::CreatePrivateDirectory($scratch, $security.GetSecurityDescriptorBinaryForm())
-    return $scratch
+    if ($PSCmdlet.ShouldProcess($scratch, 'Create private download directory')) {
+        [GridGrind.Bootstrap.Windows]::CreatePrivateDirectory($scratch, $security.GetSecurityDescriptorBinaryForm())
+        return $scratch
+    }
 }
 
-function Assert-GridGrindHttps([uri]$Uri) {
+function Assert-GridGrindDownloadUri([uri]$Uri) {
     if (!$Uri.IsAbsoluteUri -or $Uri.Scheme -ne 'https' -or $Uri.UserInfo -ne '') {
         throw 'The GridGrind download requires HTTPS without URL credentials.'
     }
@@ -209,7 +215,7 @@ function Save-GridGrindBody([IO.Stream]$Source, [string]$Path, [long]$Length, [D
 function Get-GridGrindDownload([uri]$Uri, [string]$Path, [long]$Length, [string]$Digest) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     for ($redirect = 0; $redirect -le 5; $redirect++) {
-        Assert-GridGrindHttps $Uri
+        Assert-GridGrindDownloadUri -Uri $Uri
         $request = [Net.HttpWebRequest][Net.WebRequest]::Create($Uri)
         $request.AllowAutoRedirect = $false
         $request.Timeout = 15000
@@ -232,9 +238,9 @@ function Get-GridGrindDownload([uri]$Uri, [string]$Path, [long]$Length, [string]
                 throw 'GridGrind download Content-Length differs.'
             }
             $source = $response.GetResponseStream()
-            try { Save-GridGrindBody $source $Path $Length $clock }
+            try { Save-GridGrindBody -Source $source -Path $Path -Length $Length -Clock $clock }
             finally { $source.Dispose() }
-            Assert-GridGrindDownload $Path $Length $Digest
+            Assert-GridGrindDownload -Path $Path -Length $Length -Digest $Digest
             return
         } finally { $response.Dispose() }
     }
@@ -253,10 +259,10 @@ function Complete-GridGrindAttachment($Asset, [string]$Path, [bool]$Executable) 
         throw 'Windows attachment policy requires an interactive decision.'
     }
     # Attachment Services may scan, change or remove the file before it returns.
-    Assert-GridGrindDownload $Path $Asset.Bytes $Asset.Sha256
+    Assert-GridGrindDownload -Path $Path -Length $Asset.Bytes -Digest $Asset.Sha256
 }
 
-function Join-GridGrindArguments([string[]]$Arguments) {
+function Join-GridGrindArgumentList([string[]]$Arguments) {
     $quoted = foreach ($argument in $Arguments) {
         if ($argument.Contains('"') -or $argument.Contains([char]0)) { throw 'Invalid installer argument.' }
         '"' + ($argument -replace '(\\+)$', '$1$1') + '"'
@@ -266,16 +272,16 @@ function Join-GridGrindArguments([string[]]$Arguments) {
 
 function Invoke-GridGrindHelper([string]$Path, [string[]]$Arguments) {
     # Keep the ordinary Shell zone checks on the same saved executable.
-    return [GridGrind.Bootstrap.Windows]::RunAttachment($Path, (Join-GridGrindArguments $Arguments),
+    return [GridGrind.Bootstrap.Windows]::RunAttachment($Path, (Join-GridGrindArgumentList -Arguments $Arguments),
         $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.Path)
 }
 
-function Invoke-GridGrindAssets($Pins, [string]$Scratch, [bool]$Remove, [string]$LocalArchive,
+function Invoke-GridGrindAssetPlan($Pins, [string]$Scratch, [bool]$Remove, [string]$LocalArchive,
         [string]$Bin, [ref]$InstallerExit) {
-    foreach ($asset in @(Get-GridGrindAssetPlan $Pins $Remove $LocalArchive)) {
+    foreach ($asset in @(Get-GridGrindAssetPlan -Pins $Pins -Remove $Remove -LocalArchive $LocalArchive)) {
         $downloaded = Join-Path $Scratch $asset.Name
-        Get-GridGrindDownload $asset.Url $downloaded $asset.Bytes $asset.Sha256
-        Complete-GridGrindAttachment $asset $downloaded ($asset.Name -eq $Pins.Helper.Name)
+        Get-GridGrindDownload -Uri $asset.Url -Path $downloaded -Length $asset.Bytes -Digest $asset.Sha256
+        Complete-GridGrindAttachment -Asset $asset -Path $downloaded -Executable ($asset.Name -eq $Pins.Helper.Name)
     }
     $helper = Join-Path $Scratch $Pins.Helper.Name
     if ($Remove) {
@@ -285,7 +291,7 @@ function Invoke-GridGrindAssets($Pins, [string]$Scratch, [bool]$Remove, [string]
         $installerArguments = @('install', '-archive', $LocalArchive)
     }
     if ($Bin) { $installerArguments += @('-install-dir', $Bin) }
-    $InstallerExit.Value = Invoke-GridGrindHelper $helper $installerArguments
+    $InstallerExit.Value = Invoke-GridGrindHelper -Path $helper -Arguments $installerArguments
 }
 
 # Dot-sourcing loads the same transport functions for qualification without fetching or executing.
@@ -319,9 +325,11 @@ if ($InstallDir) {
     if ($bin -match '^[A-Za-z]:$') { throw 'Choose an installation directory below the drive root.' }
 }
 $scratch = New-GridGrindScratch
+if (!$scratch) { return }
 try {
     $installerExit = 0
-    Invoke-GridGrindAssets $pins $scratch $Uninstall.IsPresent $Archive $bin ([ref]$installerExit)
+    Invoke-GridGrindAssetPlan -Pins $pins -Scratch $scratch -Remove $Uninstall.IsPresent `
+        -LocalArchive $Archive -Bin $bin -InstallerExit ([ref]$installerExit)
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction Continue
 }

@@ -92,9 +92,9 @@ jobs:
               $result = $LASTEXITCODE
             }
             if ($result -eq 0) {
-              Push-Location ../portable-windows/archive
+              Push-Location ../..
               try {
-                python qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar')
+                python -B -m release_tooling.qualify_windows_workbooks (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar')
                 $result = $LASTEXITCODE
               } finally {
                 Pop-Location

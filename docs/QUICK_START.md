@@ -55,7 +55,7 @@ files remain caller-owned:
 
     ./gradlew :cli:shadowJar
     stage="$(mktemp -d)"
-    material="$(python3 -B scripts/stage_container.py cli/build/libs/gridgrind.jar "$stage/runtime")"
+    material="$(python3 -B -m release_tooling.stage_container cli/build/libs/gridgrind.jar "$stage/runtime")"
     docker buildx build --load -t gridgrind-local \
       --build-arg "GRIDGRIND_VERSION=${material%% *}" \
       --build-arg "GRIDGRIND_JAR_SHA256=${material#* }" "$stage/runtime"

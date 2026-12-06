@@ -2,14 +2,14 @@ name: Windows OpenJDK source build rehearsal
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
     paths:
       - '.github/workflows/windows-openjdk-rehearsal.yml'
       - 'scripts/rehearse-windows-openjdk.sh'
       - 'scripts/stage-windows-openjdk-runtime.ps1'
       - 'scripts/fixtures/OpenJdkModuleHashes.java'
       - 'release/portable-windows/openjdk-source.patch'
-      - 'scripts/portable_windows.py'
+      - 'release_tooling/**'
       - 'release/portable-windows/archive/**'
   workflow_dispatch:
 
@@ -157,7 +157,6 @@ jobs:
           path: ${{ runner.temp }}/openjdk-workbook-jar
       - name: Qualify the sealed installer with this source-built JRE
         shell: pwsh
-        working-directory: release/portable-windows/archive
         run: |
           if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_GO_ARCH) {
             throw 'The Go toolchain must match the native Windows runner.'
@@ -172,7 +171,7 @@ jobs:
           $env:TEMP = $proof
           $env:TMP = $proof
           try {
-            python -B qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') `
+            python -B -m release_tooling.qualify_windows_workbooks (Join-Path $env:RUNNER_TEMP 'openjdk-workbook-jar') `
               --openjdk-build (Join-Path $env:RUNNER_TEMP 'gridgrind-openjdk') `
               --desktop-kit (Join-Path $proof 'desktop-kit')
             if ($LASTEXITCODE -ne 0) { throw 'The sealed OpenJDK workbook qualification failed.' }

@@ -1,9 +1,10 @@
 #!/bin/sh
 # Exercise exact staged ARM64 assets in an isolated Docker VM with fixture HTTPS downloads.
 set -eu
-[ "$#" -eq 2 ] || { printf '%s\n' 'Usage: qualify_linux_tmpfs.sh ABSOLUTE_ASSET_DIRECTORY VERSION' >&2; exit 2; }
+[ "$#" -eq 3 ] || { printf '%s\n' 'Usage: qualify_linux_tmpfs.sh ABSOLUTE_ASSET_DIRECTORY VERSION IMAGE' >&2; exit 2; }
 assets=$1
 release=$2
+image=$3
 case $assets in /*) ;; *) exit 2 ;; esac
 case $release in ''|*[!0-9a-zA-Z.+-]*) exit 2 ;; esac
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd -P)
@@ -12,7 +13,7 @@ archive="gridgrind-$release-linux-arm64.tar.gz"
 qualify() (
     mount_mode=$1
     container=$(docker run -d --rm --pull=never --platform linux/arm64 --network none \
-        --tmpfs "/tmp:mode=1777,$mount_mode" --mount type=volume,destination=/native ubuntu:26.04 sleep 1800)
+        --tmpfs "/tmp:mode=1777,$mount_mode" --mount type=volume,destination=/native "$image" sleep 1800)
     trap 'docker stop "$container" >/dev/null' EXIT
     docker exec "$container" /bin/sh -eu -c '
 uname -a

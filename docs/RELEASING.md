@@ -68,23 +68,23 @@ from the two publication roles.
 
 ## Qualify a local Apple Silicon portable candidate
 
-Use a native Apple Silicon Mac with Python 3.11 or newer. Use the retained executable JAR and
+Use a native Apple Silicon Mac with the [release tooling Python version](../pyproject.toml). Use the retained executable JAR and
 its trusted SHA-256 from the owning release evidence. Supply the original vendor JRE archive,
 `.json` and `.sha256.txt` assets named in [the coordinated runtime pins](../release/container-runtime.properties).
 The directory given to `build` must be new. Use a separate candidate directory even when the
 retained JAR identifies an existing release or sealed candidate.
 
 ```sh
-python3 -B scripts/portable_macos.py build --version "$version" \
+python3 -B -m release_tooling.portable_macos build --version "$version" \
   --jar "$retained_jar" --jar-sha256 "$retained_sha256" \
   --vendor-dir "$vendor_assets" --output "$local_candidate"
 shasum -a 256 "$local_candidate/portable-candidate.json"
-python3 -B scripts/portable_macos.py verify --version "$version" \
+python3 -B -m release_tooling.portable_macos verify --version "$version" \
   --jar "$retained_jar" --jar-sha256 "$retained_sha256" \
   --vendor-dir "$vendor_assets" --output "$local_candidate" \
   --receipt-sha256 "$trusted_receipt_sha256"
-python3 -B -m unittest discover -s scripts/tests -p test_portable_macos.py -v
-python3 -B scripts/qualify_portable_macos.py --candidate "$local_candidate" \
+python3 -B -m unittest discover -s release_tooling/tests -p test_portable_macos.py -v
+python3 -B -m release_tooling.qualify_portable_macos --candidate "$local_candidate" \
   --receipt-sha256 "$trusted_receipt_sha256" --jdk-home "$approved_full_jdk_home" --evidence "$new_evidence_dir"
 ```
 
@@ -126,14 +126,14 @@ digits. With a credential in `GH_TOKEN` that can read Actions artifacts, use the
 helper and a destination that does not exist:
 
 ```sh
-python3 -B scripts/release_pair.py download \
+python3 -B -m release_tooling.release_pair download \
   --repo "$repo" --version "$version" --source "$source_commit" \
   --run-id "$candidate_run_id" --attempt "$candidate_run_attempt" \
   --delivery-id "$delivery_id" --delivery-digest "$delivery_digest" \
   --qa-id "$qa_id" --qa-digest "$qa_digest" --output reviewed-release
 ```
 
-[The pair validator](../scripts/release_pair.py) verifies the workflow, branch, source, successful
+[The pair validator](../release_tooling/release_pair.py) verifies the workflow, branch, source, successful
 jobs, current attempt, exact role IDs/digests, service ZIP bytes, candidate inventory and QA
 binding. `reviewed-release/delivery/` holds `candidate.json`, release assets, OCI archives and
 check evidence. `reviewed-release/qa/artifact-qa.json` binds that candidate to the delivery
@@ -147,7 +147,7 @@ its outcomes and remaining limits in retained review evidence. The automated art
 binds earlier CI checks; it does not replace independent acceptance.
 
 After the applicable review passes, the reviewer creates `independent-acceptance.json` using the
-exact [acknowledgement contract](../scripts/release_candidate.py):
+exact [acknowledgement contract](../release_tooling/release_candidate.py):
 
 | Field | Meaning |
 | --- | --- |
@@ -171,9 +171,7 @@ read-only preparation in the trusted checkout; it validates the acknowledgement 
 python3 - <<'PY'
 import json
 from pathlib import Path
-import sys
-sys.path.insert(0, 'scripts')
-from release_candidate import canonical, independent_acceptance, read_json, sha_bytes, sha_file
+from release_tooling.release_candidate import canonical, independent_acceptance, read_json, sha_bytes, sha_file
 record = read_json(Path('reviewed-release/reviewed-pair.json'))
 pair = record['pair']
 identity = pair['identity']
@@ -199,7 +197,7 @@ PY
 gh workflow run release.yml --repo "$repo" --ref main --json < publish-inputs.json
 ```
 
-The [publisher](../scripts/publish_prepared.py) downloads and verifies the pair again. It checks
+The [publisher](../release_tooling/publish_prepared.py) downloads and verifies the pair again. It checks
 current protected-main controls, all committed input hashes, owned source bytes, OCI graphs,
 SBOMs and the independent acknowledgement before any tag, release, registry or retention mutation.
 It does not rebuild the product, regenerate sources, rerun the preparation suites or execute
@@ -250,7 +248,7 @@ before a tag exists and checked against its exported source bytes and executable
 metadata while retaining the application, helper, repair, build and installation inputs. It is separate
 from `gridgrind-container-sources-X.Y.Z.tar.gz` and its manifest/checksums, which bind matching
 Temurin source/build inputs and installed Ubuntu binary/source versions for both image platforms.
-The [source collector](../scripts/prepare-container-sources.py) verifies authenticated source
+The [source collector](../release_tooling/prepare_container_sources.py) verifies authenticated source
 metadata and archive hashes; it does not claim to rebuild upstream vendor/OS binaries.
 
 The JAR and launcher archives retain the [repair capsule](../native-provider/README.md), its Maven
@@ -283,7 +281,7 @@ quota. Failed preparation retains diagnostics and refuses an occupied output dir
 
 ## Retention
 
-[The pruner](../scripts/prune-container-versions.py) retains the five newest stable semantic-version
+[The pruner](../release_tooling/prune_container_versions.py) retains the five newest stable semantic-version
 roots and matching source tags. Protected subject/fallback metadata and unassociated tagged roots
 can retain older graphs indefinitely. This is not a five-graph or physical-storage bound, and it
 does not guarantee a merge with concurrent external referrer updates. The pruner verifies graph

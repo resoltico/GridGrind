@@ -88,7 +88,7 @@ jobs:
       - name: Bind the untagged protected main source before expensive work
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/release_delivery.py begin --version "$VERSION" --source "$SOURCE_COMMIT"
+        run: python3 -B -m release_tooling.release_delivery begin --version "$VERSION" --source "$SOURCE_COMMIT"
       - uses: ./.github/actions/setup-temurin
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
@@ -115,22 +115,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -B scripts/release_delivery.py control-tests 2>&1 | tee build/release-work/control-tests.log
+          python3 -B -m release_tooling.release_delivery control-tests 2>&1 | tee build/release-work/control-tests.log
       - name: Check and build the exact versioned delivery
         shell: bash
         run: |
           set -euo pipefail
           ./check.sh prepareReleaseNotes "-Pversion=$VERSION" --no-build-cache --no-configuration-cache --continue 2>&1 | tee build/release-work/check.log
       - name: Exercise bounded active fuzzing
-        run: python3 -B scripts/release_delivery.py fuzz --version "$VERSION"
+        run: python3 -B -m release_tooling.release_delivery fuzz --version "$VERSION"
       - name: Exercise a bounded mutation control
-        run: python3 -B scripts/release_delivery.py mutate --version "$VERSION"
+        run: python3 -B -m release_tooling.release_delivery mutate --version "$VERSION"
       - name: Derive the resolved runtime component inventory
         run: ./gradlew :cli:writeRuntimeComponentInventory "-Pversion=$VERSION" --no-build-cache --no-configuration-cache
       - name: Build and verify both retained image platforms and corresponding sources
-        run: python3 -B scripts/release_delivery.py assemble --components cli/build/runtime-component-inventory.json --component-files cli/build/runtime-component-files.json
+        run: python3 -B -m release_tooling.release_delivery assemble --components cli/build/runtime-component-inventory.json --component-files cli/build/runtime-component-files.json
       - name: Inventory the verified Linux stage
-        run: python3 -B scripts/release_delivery.py seal
+        run: python3 -B -m release_tooling.release_delivery seal
       # These are CI candidates visible to authenticated artifact readers. No tag,
       # release or registry image exists until the separately dispatched publisher.
       - name: Retain the verified Linux stage
@@ -147,7 +147,7 @@ jobs:
           LINUX_ID: ${{ steps.linux.outputs.artifact-id }}
           LINUX_DIGEST: ${{ steps.linux.outputs.artifact-digest }}
         run: >-
-          python3 -B scripts/release_targets.py stage --linux-stage build/release-candidate
+          python3 -B -m release_tooling.release_targets stage --linux-stage build/release-candidate
           --output build/release-retained-jar --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST"
       - name: Retain the application JAR for native targets
         id: retained
@@ -211,7 +211,7 @@ jobs:
           LINUX_ID: ${{ needs.prepare.outputs.linux-id }}
           LINUX_DIGEST: ${{ needs.prepare.outputs.linux-digest }}
         run: |
-          python3 -B scripts/release_targets.py fetch-jar --repo "$GITHUB_REPOSITORY" \
+          python3 -B -m release_tooling.release_targets fetch-jar --repo "$GITHUB_REPOSITORY" \
             --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" --retained-id "$RETAINED_ID" \
             --retained-digest "$RETAINED_DIGEST" --linux-id "$LINUX_ID" \
@@ -225,7 +225,7 @@ jobs:
           go -C release/portable-linux/installer test -count=1 -v ./...
           docker pull "$FIXTURE_IMAGE"
           docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
-          python3 -B scripts/prepare_linux_target.py --jar-stage "$RUNNER_TEMP/verified-release-jar" \
+          python3 -B -m release_tooling.prepare_linux_target --jar-stage "$RUNNER_TEMP/verified-release-jar" \
             --release-input "$RUNNER_TEMP/verified-release-jar.json" --target "$GRIDGRIND_TARGET" \
             --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-native"
       - name: Retain the native Linux workbook role
@@ -266,7 +266,7 @@ jobs:
           LINUX_ID: ${{ needs.prepare.outputs.linux-id }}
           LINUX_DIGEST: ${{ needs.prepare.outputs.linux-digest }}
         run: >-
-          python3 -B scripts/release_macos.py --version "$VERSION" --source "$SOURCE_COMMIT"
+          python3 -B -m release_tooling.release_macos --version "$VERSION" --source "$SOURCE_COMMIT"
           --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST"
           --retained-id "$RETAINED_ID" --retained-digest "$RETAINED_DIGEST"
           --work "$RUNNER_TEMP/portable-release"
@@ -317,10 +317,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DELIVERY_ID: ${{ needs.portable.outputs.delivery-id }}
-        run: python3 -B scripts/release_pair.py receipt --repo "$GITHUB_REPOSITORY" --version "$VERSION" --source "$SOURCE_COMMIT" --delivery-id "$DELIVERY_ID" --download "$RUNNER_TEMP/delivery-check" --output build/artifact-qa
+        run: python3 -B -m release_tooling.release_pair receipt --repo "$GITHUB_REPOSITORY" --version "$VERSION" --source "$SOURCE_COMMIT" --delivery-id "$DELIVERY_ID" --download "$RUNNER_TEMP/delivery-check" --output build/artifact-qa
       - name: Qualify the exact downloaded installer on a fresh macOS runner
         run: >-
-          python3 -B scripts/release_macos.py --downloaded-delivery "$RUNNER_TEMP/delivery-check"
+          python3 -B -m release_tooling.release_macos --downloaded-delivery "$RUNNER_TEMP/delivery-check"
           --work "$RUNNER_TEMP/mac-download-qa"
       - name: Retain the immutable service binding receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -350,7 +350,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GOPROXY: https://proxy.golang.org|direct
         run: |
-          python3 -B scripts/release_targets.py inspect-posix --repo "$GITHUB_REPOSITORY" \
+          python3 -B -m release_tooling.release_targets inspect-posix --repo "$GITHUB_REPOSITORY" \
             --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/native-posix-preflight.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -384,7 +384,7 @@ jobs:
           PRODUCER_ATTEMPT: ${{ inputs.candidate_run_attempt }}
           GOPROXY: https://proxy.golang.org|direct
         run: >-
-          python3 -B scripts/release_targets.py assemble-seal --repo "$GITHUB_REPOSITORY"
+          python3 -B -m release_tooling.release_targets assemble-seal --repo "$GITHUB_REPOSITORY"
           --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$PRODUCER_RUN"
           --attempt "$PRODUCER_ATTEMPT" --output "$RUNNER_TEMP/native-candidate"
       - name: Retain the sealed five-target candidate
@@ -421,7 +421,7 @@ jobs:
           CANDIDATE_DIGEST: ${{ needs.seal-native.outputs.candidate-digest }}
           GOPROXY: https://proxy.golang.org|direct
         run: >-
-          python3 -B scripts/release_targets.py check-seal --repo "$GITHUB_REPOSITORY"
+          python3 -B -m release_tooling.release_targets check-seal --repo "$GITHUB_REPOSITORY"
           --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$PRODUCER_RUN"
           --attempt "$PRODUCER_ATTEMPT" --candidate-id "$CANDIDATE_ID"
           --candidate-digest "$CANDIDATE_DIGEST" > "$RUNNER_TEMP/native-seal-qa.json"
@@ -454,7 +454,7 @@ jobs:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Install the qualified OCI copy client
-        run: python3 -B scripts/release_oci.py install --pins release/transfer-tools.properties --output "$RUNNER_TEMP/release-tools/regctl"
+        run: python3 -B -m release_tooling.release_oci install --pins release/transfer-tools.properties --output "$RUNNER_TEMP/release-tools/regctl"
       - name: Publish the independently accepted immutable pair without rebuilding
         env:
           GH_TOKEN: ${{ github.token }}
@@ -471,7 +471,7 @@ jobs:
           INDEPENDENT_ACCEPTANCE: ${{ inputs.independent_acceptance }}
           INDEPENDENT_ACCEPTANCE_SHA256: ${{ inputs.independent_acceptance_sha256 }}
         run: |
-          python3 -B scripts/publish_prepared.py --version "$VERSION" --source "$SOURCE_COMMIT" \
+          python3 -B -m release_tooling.publish_prepared --version "$VERSION" --source "$SOURCE_COMMIT" \
             --run-id "$CANDIDATE_RUN_ID" --attempt "$CANDIDATE_RUN_ATTEMPT" \
             --delivery-id "$DELIVERY_ID" --delivery-digest "$DELIVERY_DIGEST" --candidate-sha "$CANDIDATE_MANIFEST_SHA256" \
             --qa-id "$QA_ID" --qa-digest "$QA_DIGEST" --receipt-sha "$QA_RECEIPT_SHA256" \

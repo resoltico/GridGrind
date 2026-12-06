@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify release-control boundaries without publishing
-        run: python3 -B -m unittest discover -s scripts/tests
+        run: python3 -B -m unittest discover -s release_tooling/tests
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/portable-linux/installer/go.mod
+          cache: false
+
+      - name: Test native Linux installation and host-runnable Windows archive verification
+        run: |
+          go -C release/portable-linux/installer test -count=1 -v ./...
+          go -C release/portable-windows/archive test -count=1 -v ./...
 
       - uses: ./.github/actions/setup-temurin
 
@@ -49,6 +59,55 @@ jobs:
             build/reports/configuration-cache/**
           if-no-files-found: warn
           retention-days: 7
+
+  lint:
+    name: ${{ matrix.property }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            property: Python formatting and static correctness
+            tools: ruff
+          - language: shell
+            property: Shell quoting and static correctness
+            tools: shellcheck
+          - language: workflow
+            property: Workflow schema, runner mapping and shell correctness
+            tools: actionlint shellcheck
+          - language: powershell
+            property: PowerShell syntax and static correctness
+            tools: PSScriptAnalyzer
+          - language: go
+            property: Go formatting and target-specific static correctness
+            tools: staticcheck
+    env:
+      LINT_LANGUAGE: ${{ matrix.language }}
+      LINT_TOOLS: ${{ matrix.tools }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.language == 'go'
+        with:
+          go-version-file: release/portable-linux/installer/go.mod
+          cache: false
+      - name: Install checksum-pinned lint tools
+        shell: bash
+        run: |
+          read -r -a tools <<< "$LINT_TOOLS"
+          bash .github/checks/install-linters.sh "$RUNNER_TEMP/gridgrind-linters" "${tools[@]}"
+          printf '%s\n' "$RUNNER_TEMP/gridgrind-linters" >> "$GITHUB_PATH"
+      - name: Check source and reject the negative control
+        if: matrix.language != 'powershell'
+        run: bash .github/checks/lint.sh "$LINT_LANGUAGE"
+      - name: Check PowerShell source and reject the negative control
+        if: matrix.language == 'powershell'
+        shell: pwsh
+        run: |
+          $analyzer = Join-Path $env:RUNNER_TEMP 'gridgrind-linters/PSScriptAnalyzer/PSScriptAnalyzer.psd1'
+          ./.github/checks/powershell.ps1 -AnalyzerPath $analyzer
 
   docker-smoke:
     name: Docker smoke
@@ -102,7 +161,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          base="$BASE_COMMIT"
           if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -111,13 +170,12 @@ jobs:
             '.devcontainer' \
             '.github/workflows/ci.yml' \
             '.github/actions/setup-temurin' \
-            'scripts/verify-managed-jdk.py' \
+            'release_tooling' \
+            'pyproject.toml' \
             'Dockerfile' \
             'release/container-runtime.properties' \
             '.dockerignore' \
             'scripts/lib/common.sh' \
-            'scripts/stage_container.py' \
-            'scripts/release_candidate.py' \
             'cli/build.gradle.kts' \
             'build.gradle.kts' \
             'settings.gradle.kts' \
@@ -130,6 +188,8 @@ jobs:
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
 
   devcontainer:
     name: Contributor devcontainer
@@ -173,6 +233,7 @@ jobs:
     if: always()
     needs:
       - check
+      - lint
       - docker-smoke
       - devcontainer-changes
       - devcontainer
@@ -184,14 +245,15 @@ jobs:
         shell: bash
         env:
           CHECK_RESULT: ${{ needs.check.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
           DOCKER_RESULT: ${{ needs.docker-smoke.result }}
           DETECTOR_RESULT: ${{ needs.devcontainer-changes.result }}
           DEVCONTAINER_CHANGED: ${{ needs.devcontainer-changes.outputs.changed }}
           DEVCONTAINER_RESULT: ${{ needs.devcontainer.result }}
         run: |
           set -euo pipefail
-          if [[ "$CHECK_RESULT" != success || "$DOCKER_RESULT" != success || "$DETECTOR_RESULT" != success ]]; then
-            echo "Required job results: check=$CHECK_RESULT docker-smoke=$DOCKER_RESULT devcontainer-changes=$DETECTOR_RESULT"
+          if [[ "$CHECK_RESULT" != success || "$LINT_RESULT" != success || "$DOCKER_RESULT" != success || "$DETECTOR_RESULT" != success ]]; then
+            echo "Required job results: check=$CHECK_RESULT lint=$LINT_RESULT docker-smoke=$DOCKER_RESULT devcontainer-changes=$DETECTOR_RESULT"
             exit 1
           fi
           case "$DEVCONTAINER_CHANGED:$DEVCONTAINER_RESULT" in

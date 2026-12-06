@@ -14,7 +14,7 @@ tuple remains Eclipse Temurin `27.0.1.1+4`.
 
 ## Repeatable checks
 
-- Use `python3 -B -m unittest discover -s scripts/tests` for the release-control,
+- Use `python3 -B -m unittest discover -s release_tooling/tests` for the release-control,
   bytecode, staging and artifact-binding controls.
 - Use `./check.sh --offline --continue` after populating the Gradle cache from the
   locked graph. The check runs native public isolation and lifetime tests, the portable
@@ -28,8 +28,8 @@ tuple remains Eclipse Temurin `27.0.1.1+4`.
   classpath launcher scripts grant unnamed-module access for the CLI publication primitive.
   The named-module task grants only `dev.erst.gridgrind.cli`. The two Java denial switches
   apply during qualification.
-- Use `python3 -B scripts/java27-qualification.py prepare /path/to/absent-fixtures` and
-  `python3 -B scripts/java27-qualification.py measure /path/to/fixtures /path/to/absent-report /path/to/java --jar baseline /path/to/baseline.jar --jar delivery /path/to/delivery.jar`.
+- Use `python3 -B -m release_tooling.java27_qualification prepare /path/to/absent-fixtures` and
+  `python3 -B -m release_tooling.java27_qualification measure /path/to/fixtures /path/to/absent-report /path/to/java --jar baseline /path/to/baseline.jar --jar delivery /path/to/delivery.jar`.
   Use a fresh prepared directory and a separate report directory. Measurement validates the
   inputs and stages read-only fixture data in a new private workspace for each trial, with a
   create-only streaming destination. Trial order rotates and each trial launches a new process.

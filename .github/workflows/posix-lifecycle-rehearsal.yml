@@ -2,18 +2,16 @@ name: Native lifecycle and workbook rehearsal
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
     paths:
       - '.github/workflows/posix-lifecycle-rehearsal.yml'
       - '.github/workflows/windows-native-rehearsal.yml'
-      - 'scripts/*macos*.py'
-      - 'scripts/*linux*.py'
-      - 'scripts/portable_archive.py'
-      - 'scripts/portable_workbook_evidence.py'
-      - 'scripts/java27-qualification.py'
+      - 'release_tooling/**'
+      - 'release/portable-posix/**'
       - 'scripts/fixtures/GridGrindProviderProbe.java'
       - 'scripts/fixtures/StrictJvmProbe.java'
       - 'scripts/fixtures/linux_lifecycle.sh'
+      - 'scripts/tests/qualify_linux_tmpfs.sh'
       - 'Dockerfile'
       - 'release/portable-macos/**'
       - 'release/portable-linux/**'
@@ -23,14 +21,12 @@ on:
     paths:
       - '.github/workflows/posix-lifecycle-rehearsal.yml'
       - '.github/workflows/windows-native-rehearsal.yml'
-      - 'scripts/*macos*.py'
-      - 'scripts/*linux*.py'
-      - 'scripts/portable_archive.py'
-      - 'scripts/portable_workbook_evidence.py'
-      - 'scripts/java27-qualification.py'
+      - 'release_tooling/**'
+      - 'release/portable-posix/**'
       - 'scripts/fixtures/GridGrindProviderProbe.java'
       - 'scripts/fixtures/StrictJvmProbe.java'
       - 'scripts/fixtures/linux_lifecycle.sh'
+      - 'scripts/tests/qualify_linux_tmpfs.sh'
       - 'Dockerfile'
       - 'release/portable-macos/**'
       - 'release/portable-linux/**'
@@ -92,7 +88,7 @@ jobs:
           EXPECTED_SOURCE: ${{ needs.jar.outputs.source-commit }}
           EXPECTED_JAR: ${{ needs.jar.outputs.jar-sha256 }}
         run: >-
-          python3 -B scripts/rehearse_macos_lifecycle.py --jar-stage "$RUNNER_TEMP/lifecycle-jar"
+          python3 -B -m release_tooling.rehearse_macos_lifecycle --jar-stage "$RUNNER_TEMP/lifecycle-jar"
           --source-commit "$EXPECTED_SOURCE" --jar-sha256 "$EXPECTED_JAR"
           --work "$RUNNER_TEMP/macos-lifecycle"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -150,9 +146,17 @@ jobs:
           set -euo pipefail
           docker pull "$FIXTURE_IMAGE"
           docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
-          python3 -B scripts/prepare_linux_target.py --jar-stage "$RUNNER_TEMP/lifecycle-jar" \
+          python3 -B -m release_tooling.prepare_linux_target --jar-stage "$RUNNER_TEMP/lifecycle-jar" \
             --jar-sha256 "$JAR_SHA256" --source-commit "$SOURCE_COMMIT" --target "$GRIDGRIND_TARGET" \
             --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-lifecycle"
+      - name: Rehearse exact ARM64 assets with executable and non-executable temporary mounts
+        if: matrix.target == 'linux-arm64'
+        run: |
+          version=$(python3 -B -c 'import sys; from pathlib import Path; from release_tooling.prepare_linux_target import jar_version; print(jar_version(Path(sys.argv[1])))' \
+            "$RUNNER_TEMP/lifecycle-jar/gridgrind.jar")
+          assets="$RUNNER_TEMP/linux-lifecycle/assets"
+          python3 -B -m release_tooling.tests.fixture_posix_bootstrap --version "$version" --arm64-assets "$assets" > "$assets/install.sh"
+          sh scripts/tests/qualify_linux_tmpfs.sh "$assets" "$version" "$FIXTURE_IMAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

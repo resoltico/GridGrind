@@ -243,7 +243,7 @@ func TestSealedWorkbook(t *testing.T) {
 	archive := os.Getenv("GRIDGRIND_QUALIFIED_ARCHIVE")
 	staged := os.Getenv("GRIDGRIND_QUALIFIED_PACKAGE")
 	if installer == "" && archive == "" && staged == "" {
-		t.Skip("requires the pinned candidate JVM and retained JAR from qualify_workbook.py")
+		t.Skip("requires the pinned candidate JVM and retained JAR from release_tooling.qualify_windows_workbooks")
 	}
 	if installer == "" || archive == "" || staged == "" {
 		t.Fatal("qualification requires the sealed installer, ZIP and direct package")

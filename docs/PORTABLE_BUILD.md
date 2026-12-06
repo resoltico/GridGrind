@@ -4,17 +4,17 @@ The released Apple Silicon installer is documented in [Install GridGrind on Appl
 
 ## Linux packages
 
-Use Python 3.12 or later and the exact Go version in [the installer module](../release/portable-linux/installer/go.mod). Obtain the Java runtime archives, release metadata and publisher checksum files pinned in [container-runtime.properties](../release/container-runtime.properties). Retain the matching Temurin source and build archives, the Go toolchain source and its license, and the locked Go dependency source and license with release materials.
+Use the [release tooling Python version](../pyproject.toml) and the exact Go version in [the installer module](../release/portable-linux/installer/go.mod). Obtain the Java runtime archives, release metadata and publisher checksum files pinned in [container-runtime.properties](../release/container-runtime.properties). Retain the matching Temurin source and build archives, the Go toolchain source and its license, and the locked Go dependency source and license with release materials.
 
 Run the following from the repository root. Set `version` to the version inside the retained JAR, `jar` and `jar_sha` to the JAR path and trusted digest, and `vendor_dir` and `out` to existing private directories.
 
 ```sh
 for target in linux-x64 linux-arm64; do
     archive="$out/gridgrind-$version-$target.tar.gz"
-    python3 scripts/portable_linux.py build --target "$target" --version "$version" \
+    python3 -m release_tooling.portable_linux build --target "$target" --version "$version" \
         --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" --archive "$archive" || exit
     archive_sha=$(shasum -a 256 "$archive") || exit
-    python3 scripts/portable_linux.py installer --target "$target" --version "$version" \
+    python3 -m release_tooling.portable_linux installer --target "$target" --version "$version" \
         --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" --archive "$archive" \
         --archive-sha256 "${archive_sha%% *}" --installer "$out/install-gridgrind-$target" || exit
 done
@@ -40,25 +40,28 @@ Use the matching installer and archive to activate another version. All verified
 
 ## POSIX quick bootstrap
 
-Collect the macOS and Linux packages and helpers from one candidate into a private directory. Include the macOS `portable-candidate.json` and the Linux installer-mode JSON records saved as `linux-x64.json` and `linux-arm64.json`. On Apple Silicon, pass the trusted retained JAR, its SHA-256 and the pinned vendor inputs to the [bootstrap generator](../scripts/portable_bootstrap.py). It independently checks each package and verifies that the corresponding helper pins those exact bytes.
+Collect the macOS and Linux packages and helpers from one candidate into a private directory. Include the macOS `portable-candidate.json` and the Linux installer-mode JSON records saved as `linux-x64.json` and `linux-arm64.json`. On Apple Silicon, pass the trusted retained JAR, its SHA-256 and the pinned vendor inputs to the [bootstrap generator](../release_tooling/portable_bootstrap.py). It independently checks each package and verifies that the corresponding helper pins those exact bytes.
 
 ```sh
-python3 scripts/portable_bootstrap.py --version "$version" --assets "$out" \
+python3 -m release_tooling.portable_bootstrap --version "$version" --assets "$out" \
     --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" > install.sh
 ```
 
 The [quick command](../release/portable-posix/quick-install.sh) is the shell body for the eventual published paste block. It requires curl 8.4.0 or later so the transfer can stop at its size limit even without a Content-Length header. The Linux bootstrap uses `findmnt` and `sha256sum` and downloads the executable helper into a private directory on the executable ext4 mount containing your home or explicit bin. It cleans that directory when it exits. For a local qualification, use an HTTPS fixture or explicitly authorized fixed-tag staging. The released `v0.79.0` assets use the saved macOS installer.
 
-With a native ARM64 Docker engine and the existing `ubuntu:26.04` image, run `sh scripts/tests/qualify_linux_tmpfs.sh "$out" "$version"` to check the staged assets with executable and `noexec` tmpfs mounts. The test uses a fixture downloader with networking disabled.
+With a native ARM64 Docker engine, set `image` to the fixture image pinned in the
+[native rehearsal workflow](../.github/workflows/posix-lifecycle-rehearsal.yml) and pull it. Run
+`sh scripts/tests/qualify_linux_tmpfs.sh "$out" "$version" "$image"` to check the staged assets with
+executable and `noexec` tmpfs mounts. The test uses a fixture downloader with networking disabled.
 
 ## Native target role preflight
 
-The preparation workflow uploads the Linux delivery before making a small retained-JAR artifact. The small artifact records the Linux delivery's service ID, digest, and manifest hash. [The target role preflight](../scripts/release_targets.py) checks both downloaded roles and all five native roles against the protected-main source and job attempt. It checks the original launcher JARs, source and OCI evidence, and native package and installer witnesses. The preflight shares the bootstrap's POSIX package and installer verifier. Windows roles remain gated on strict ZIP validation and installer-to-archive binding.
+The preparation workflow uploads the Linux delivery before making a small retained-JAR artifact. The small artifact records the Linux delivery's service ID, digest, and manifest hash. [The target role preflight](../release_tooling/release_targets.py) checks both downloaded roles and all five native roles against the protected-main source and job attempt. It checks the original launcher JARs, source and OCI evidence, and native package and installer witnesses. The preflight shares the bootstrap's POSIX package and installer verifier. Windows roles remain gated on strict ZIP validation and installer-to-archive binding.
 
 Each Linux preparation job authenticates that small artifact, builds the target package and helper,
 and uploads the exact bytes with its native installed-versus-direct workbook evidence. The role also
 carries the raw Linux lifecycle and private-JVM denial observations, bound to those same bytes. The
-[Linux target preparer](../scripts/prepare_linux_target.py)
+[Linux target preparer](../release_tooling/prepare_linux_target.py)
 also runs in checkout rehearsal mode. The macOS preparation job retains a separate role with the same
 package, helper and measured native observations used in its legacy delivery. Complete native acceptance
 remains necessary for the join.
@@ -68,13 +71,13 @@ same preparation attempt. It independently checks the archives, installers and w
 and uploads the `native-posix-preflight` report under its own artifact identity. This report covers
 the POSIX checks it replays. The five-target join still requires full qualification for each platform.
 
-[The Linux workbook control](../scripts/qualify_linux_workbooks.py) produces structured installed and direct observations on a native Linux Docker engine. Supply a local Ubuntu 26.04 fixture image with DejaVu fonts and the Temurin test compiler through `--image`. The compiler builds the embedding probe. Both evaluation routes execute with the installed private JVM. The provider case uses the public Java embedding API, with a separate process and class path for each JAR source.
+[The Linux workbook control](../release_tooling/qualify_linux_workbooks.py) produces structured installed and direct observations on a native Linux Docker engine. Supply a local Ubuntu 26.04 fixture image with DejaVu fonts and the Temurin test compiler through `--image`. The compiler builds the embedding probe. Both evaluation routes execute with the installed private JVM. The provider case uses the public Java embedding API, with a separate process and class path for each JAR source.
 
 To replay a run that used the retained runtime OCI image, verify the saved archive checksum against the delivery inventory and restore it with `docker image load --input /path/to/runtime.oci.tar`. Pass the recorded OCI index digest to `--image`. Keep that digest alongside the archive checksum and native qualification logs so a Docker cache reset still allows an exact replay.
 
-For each invocation the runner records the live Java executable, JVM properties, runtime library load, process ID and strict options. The verifier matches these to the qualified archive and installed runtime path. It checks recipe files and the occupied-target marker, workbook parts and font preview, the signature on the decrypted copy of the exact encrypted workbook, and provider realm isolation and reclamation. [The strict JVM control](../scripts/tests/qualify_strict_jvm.py) exercises override traces and independent native-access and final-field probes. These controls cover part of A9. Complete native acceptance evidence is required for qualification.
+For each invocation the runner records the live Java executable, JVM properties, runtime library load, process ID and strict options. The verifier matches these to the qualified archive and installed runtime path. It checks recipe files and the occupied-target marker, workbook parts and font preview, the signature on the decrypted copy of the exact encrypted workbook, and provider realm isolation and reclamation. [The strict JVM control](../release_tooling/tests/qualify_strict_jvm.py) exercises override traces and independent native-access and final-field probes. These controls cover part of A9. Complete native acceptance evidence is required for qualification.
 
-Use `release_targets.py verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted Windows role producers, independent hosted QA, and a five-target publisher remain outstanding.
+Use `python3 -B -m release_tooling.release_targets verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted Windows role producers, independent hosted QA, and a five-target publisher remain outstanding.
 
 For a complete five-target preparation, the `seal-native` operation of the release workflow takes
 the exact finished preparation run ID, attempt, version and protected-main commit. It assembles the
@@ -123,7 +126,7 @@ the [Windows build recipe](../scripts/rehearse-windows-openjdk.sh) at the GridGr
 the runtime. Run this from the GridGrind checkout, substituting the recorded full commit and paths.
 
 ```sh
-python3 scripts/windows_openjdk_sources.py --revision "$BUILD_COMMIT" \
+python3 -m release_tooling.windows_openjdk_sources --revision "$BUILD_COMMIT" \
   --openjdk-archive "$OPENJDK_SOURCE_ARCHIVE" --output windows-openjdk-corresponding-source.tar
 ```
 
@@ -181,13 +184,8 @@ checkout. Use a private local fixed NTFS scratch directory for `TEMP` and `TMP`.
 
 ```powershell
 ./scripts/stage-windows-openjdk-runtime.ps1 -BuildRoot $BuildRoot
-Push-Location release/portable-windows/archive
-try {
-    python -B qualify_workbook.py $RetainedJar --openjdk-build $BuildRoot --desktop-kit $Kit
-    if ($LASTEXITCODE -ne 0) { throw 'Windows desktop kit preparation failed.' }
-} finally {
-    Pop-Location
-}
+python -B -m release_tooling.qualify_windows_workbooks $RetainedJar --openjdk-build $BuildRoot --desktop-kit $Kit
+if ($LASTEXITCODE -ne 0) { throw 'Windows desktop kit preparation failed.' }
 ```
 
 Record the printed manifest digest through a separate trusted channel. The kit contains the tested

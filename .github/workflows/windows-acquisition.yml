@@ -2,13 +2,13 @@ name: Windows acquisition rehearsal
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
     paths:
       - '.github/workflows/windows-acquisition.yml'
       - 'release/portable-windows/bootstrap/**'
       - 'release/portable-windows/archive/**'
-      - 'scripts/portable_windows_bootstrap.py'
-      - 'scripts/tests/test_portable_windows_bootstrap.py'
+      - 'release_tooling/portable_windows_bootstrap.py'
+      - 'release_tooling/tests/test_portable_windows_bootstrap.py'
   workflow_dispatch:
 
 permissions:

@@ -61,7 +61,7 @@ fi
 boot_dir=${boot_dirs[0]%/}
 boot_settings=$("$boot_dir/bin/java.exe" -XshowSettings:properties -version 2>&1)
 printf '%s\n' "$boot_settings" | grep -E 'java.runtime.version|os.arch'
-printf '%s\n' "$boot_settings" | grep -Eq "^[[:space:]]*os.arch = ${EXPECTED_JAVA_ARCH:?}[[:space:]]*$"
+grep -Eq "^[[:space:]]*os.arch = ${EXPECTED_JAVA_ARCH:?}[[:space:]]*$" <<< "$boot_settings"
 cygpath -aw "$boot_dir" > "$work/boot-path"
 
 uname -a

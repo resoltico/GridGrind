@@ -2,12 +2,13 @@ name: Windows qualification probes
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
     paths:
       - '.github/workflows/windows-qualification.yml'
       - '.github/workflows/windows-native-rehearsal.yml'
       - 'cli/**'
       - 'release/portable-windows/**'
+      - 'release_tooling/**'
       - 'release/windows-probes/**'
       - 'engine/**'
   push:
@@ -17,6 +18,7 @@ on:
       - '.github/workflows/windows-native-rehearsal.yml'
       - 'cli/**'
       - 'release/portable-windows/**'
+      - 'release_tooling/**'
       - 'release/windows-probes/**'
       - 'engine/**'
   workflow_dispatch:
