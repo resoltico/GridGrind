@@ -35,10 +35,12 @@ own directory does not establish an authority root. Stdin requires an explicit r
 The request document and STANDARD_INPUT payloads cannot consume the same stream. Response
 publication creates a new file; choose a fresh response path on each run.
 
-## Apple Silicon installer
+## Portable installation
 
-The portable package for Apple Silicon macOS bundles its own Java runtime. See the [installer guide](PORTABLE_MACOS.md)
-for manual extraction, installation and offline removal.
+The portable packages for Apple Silicon macOS and native Linux x64 and ARM64 bundle
+Java. Use the [portable install guide](PORTABLE_INSTALL.md) to choose the matching
+installer and archive, run `gridgrind` by name, or remove it offline. The guide also
+covers Windows desktop qualification.
 
 ## Container
 
@@ -55,7 +57,7 @@ files remain caller-owned:
 
     ./gradlew :cli:shadowJar
     stage="$(mktemp -d)"
-    material="$(python3 -B scripts/stage_container.py cli/build/libs/gridgrind.jar "$stage/runtime")"
+    material="$(python3 -B -m release_tooling.stage_container cli/build/libs/gridgrind.jar "$stage/runtime")"
     docker buildx build --load -t gridgrind-local \
       --build-arg "GRIDGRIND_VERSION=${material%% *}" \
       --build-arg "GRIDGRIND_JAR_SHA256=${material#* }" "$stage/runtime"

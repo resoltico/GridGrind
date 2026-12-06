@@ -2,6 +2,7 @@
 # Ensure devcontainer-managed cache mounts stay writable for the remote user.
 
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR
 source "$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
 
 current_user="$(id -un)"
@@ -10,10 +11,12 @@ home_dir="${HOME:-/home/${current_user}}"
 
 repair_path() {
     local target_path="$1"
+    local foreign_entry
 
     sudo install -d -o "${current_user}" -g "${current_group}" "${target_path}"
 
-    if find "${target_path}" ! -user "${current_user}" -print -quit | grep -q .; then
+    foreign_entry=$(find "${target_path}" ! -user "${current_user}" -print -quit)
+    if [[ -n "$foreign_entry" ]]; then
         sudo chown -R "${current_user}:${current_group}" "${target_path}"
     fi
 }

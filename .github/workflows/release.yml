@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Prepare artifacts, seal native roles, or publish a reviewed pair
+        description: Prepare and verify artifacts, or publish an independently accepted delivery
         type: choice
         required: true
-        options: [prepare, seal-native, publish-prepared]
+        options: [prepare, publish-prepared]
       version:
         description: Stable version, without v
         type: string
@@ -17,16 +17,16 @@ on:
         type: string
         required: true
       candidate_run_id:
-        description: Exact preparation run ID (native seal or publication)
+        description: Exact preparation run ID (publication only)
         type: string
       candidate_run_attempt:
-        description: Exact preparation attempt (native seal or publication)
+        description: Exact preparation attempt (publication only)
         type: string
-      delivery_artifact_id:
-        description: Exact immutable delivery artifact ID (publication only)
+      candidate_artifact_id:
+        description: Exact immutable prepared delivery artifact ID (publication only)
         type: string
-      delivery_artifact_digest:
-        description: Delivery service digest, sha256 followed by colon and hex (publication only)
+      candidate_artifact_digest:
+        description: Prepared delivery service digest, sha256 followed by colon and hex (publication only)
         type: string
       candidate_manifest_sha256:
         description: Reviewed candidate.json digest (publication only)
@@ -74,6 +74,7 @@ jobs:
       linux-digest: ${{ steps.linux.outputs.artifact-digest }}
       retained-id: ${{ steps.retained.outputs.artifact-id }}
       retained-digest: ${{ steps.retained.outputs.artifact-digest }}
+      native-matrix: ${{ steps.target-plan.outputs.matrix }}
     steps:
       - name: Require a main dispatch
         shell: bash
@@ -88,7 +89,26 @@ jobs:
       - name: Bind the untagged protected main source before expensive work
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/release_delivery.py begin --version "$VERSION" --source "$SOURCE_COMMIT"
+        run: python3 -B -m release_tooling.release_delivery begin --version "$VERSION" --source "$SOURCE_COMMIT"
+      - name: Plan native producers from the ungated release targets
+        id: target-plan
+        shell: bash
+        run: |
+          python3 -B - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+
+          from release_tooling.portable_targets import publishable_targets, target_matrix
+
+          selected = publishable_targets()
+          rows = [
+              row
+              for system in ("darwin", "linux")
+              for row in target_matrix(system, selected)["include"]
+          ]
+          if not rows or {row["target"] for row in rows} != set(selected):
+              raise SystemExit("Every ungated release target requires an approved native release producer.")
+          print("matrix=" + json.dumps({"include": rows}, separators=(",", ":")))
+          PY
       - uses: ./.github/actions/setup-temurin
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
@@ -111,26 +131,30 @@ jobs:
         with:
           version: v0.39.1
           driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/installer/go.mod
+          cache: false
       - name: Exercise release-control failure boundaries
         shell: bash
         run: |
           set -euo pipefail
-          python3 -B scripts/release_delivery.py control-tests 2>&1 | tee build/release-work/control-tests.log
+          python3 -B -m release_tooling.release_delivery control-tests 2>&1 | tee build/release-work/control-tests.log
       - name: Check and build the exact versioned delivery
         shell: bash
         run: |
           set -euo pipefail
           ./check.sh prepareReleaseNotes "-Pversion=$VERSION" --no-build-cache --no-configuration-cache --continue 2>&1 | tee build/release-work/check.log
       - name: Exercise bounded active fuzzing
-        run: python3 -B scripts/release_delivery.py fuzz --version "$VERSION"
+        run: python3 -B -m release_tooling.release_delivery fuzz --version "$VERSION"
       - name: Exercise a bounded mutation control
-        run: python3 -B scripts/release_delivery.py mutate --version "$VERSION"
+        run: python3 -B -m release_tooling.release_delivery mutate --version "$VERSION"
       - name: Derive the resolved runtime component inventory
         run: ./gradlew :cli:writeRuntimeComponentInventory "-Pversion=$VERSION" --no-build-cache --no-configuration-cache
       - name: Build and verify both retained image platforms and corresponding sources
-        run: python3 -B scripts/release_delivery.py assemble --components cli/build/runtime-component-inventory.json --component-files cli/build/runtime-component-files.json
+        run: python3 -B -m release_tooling.release_delivery assemble --components cli/build/runtime-component-inventory.json --component-files cli/build/runtime-component-files.json
       - name: Inventory the verified Linux stage
-        run: python3 -B scripts/release_delivery.py seal
+        run: python3 -B -m release_tooling.release_delivery seal
       # These are CI candidates visible to authenticated artifact readers. No tag,
       # release or registry image exists until the separately dispatched publisher.
       - name: Retain the verified Linux stage
@@ -147,7 +171,7 @@ jobs:
           LINUX_ID: ${{ steps.linux.outputs.artifact-id }}
           LINUX_DIGEST: ${{ steps.linux.outputs.artifact-digest }}
         run: >-
-          python3 -B scripts/release_targets.py stage --linux-stage build/release-candidate
+          python3 -B -m release_tooling.release_targets stage --linux-stage build/release-candidate
           --output build/release-retained-jar --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST"
       - name: Retain the application JAR for native targets
         id: retained
@@ -176,20 +200,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  linux-native:
-    name: Qualify portable ${{ matrix.target }}
+  native:
+    name: ${{ matrix.job }}
     needs: prepare
     if: inputs.operation == 'prepare'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: linux-x64
-            runner: ubuntu-26.04
-          - target: linux-arm64
-            runner: ubuntu-26.04-arm
+      matrix: ${{ fromJSON(needs.prepare.outputs.native-matrix) }}
     env:
       GRIDGRIND_TARGET: ${{ matrix.target }}
       FIXTURE_IMAGE: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
@@ -201,7 +220,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - name: Authenticate the release JAR and producer
         env:
@@ -211,24 +230,31 @@ jobs:
           LINUX_ID: ${{ needs.prepare.outputs.linux-id }}
           LINUX_DIGEST: ${{ needs.prepare.outputs.linux-digest }}
         run: |
-          python3 -B scripts/release_targets.py fetch-jar --repo "$GITHUB_REPOSITORY" \
+          python3 -B -m release_tooling.release_targets fetch-jar --repo "$GITHUB_REPOSITORY" \
             --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" --retained-id "$RETAINED_ID" \
             --retained-digest "$RETAINED_DIGEST" --linux-id "$LINUX_ID" \
             --linux-digest "$LINUX_DIGEST" --output "$RUNNER_TEMP/verified-release-jar" \
             > "$RUNNER_TEMP/verified-release-jar.json"
       - name: Exercise the exact Linux package and installer on ext4
+        if: runner.os == 'Linux'
         env:
           GOPROXY: https://proxy.golang.org|direct
         run: |
           set -euo pipefail
-          go -C release/portable-linux/installer test -count=1 -v ./...
+          go -C release/installer test -count=1 -v ./...
           docker pull "$FIXTURE_IMAGE"
           docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
-          python3 -B scripts/prepare_linux_target.py --jar-stage "$RUNNER_TEMP/verified-release-jar" \
+          python3 -B -m release_tooling.prepare_linux_target --jar-stage "$RUNNER_TEMP/verified-release-jar" \
             --release-input "$RUNNER_TEMP/verified-release-jar.json" --target "$GRIDGRIND_TARGET" \
             --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-native"
+      - name: Qualify the exact retained JAR on Apple Silicon
+        if: runner.os == 'macOS'
+        run: >-
+          python3 -B -m release_tooling.release_macos --jar-stage "$RUNNER_TEMP/verified-release-jar"
+          --release-input "$RUNNER_TEMP/verified-release-jar.json" --work "$RUNNER_TEMP/macos-native"
       - name: Retain the native Linux workbook role
+        if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable-${{ matrix.target }}-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -236,133 +262,30 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
-      - name: Retain lifecycle observations separately from the workbook role
+      - name: Retain the native macOS workbook role
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable-${{ matrix.target }}-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-native/native-role/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain native lifecycle diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lifecycle-${{ matrix.target }}-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/linux-native/evidence/
+          name: native-diagnostics-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/linux-native/evidence/
+            ${{ runner.temp }}/macos-native/qualification/
           if-no-files-found: ignore
           retention-days: 7
 
-  portable:
-    name: Qualify Apple Silicon and seal delivery
-    needs: prepare
+  assemble:
+    name: Assemble prepared delivery
+    needs: [prepare, native]
     if: inputs.operation == 'prepare'
-    runs-on: macos-15
-    timeout-minutes: 50
-    outputs:
-      delivery-id: ${{ steps.delivery.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - name: Qualify the retained JAR on Apple Silicon and seal the complete delivery
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RETAINED_ID: ${{ needs.prepare.outputs.retained-id }}
-          RETAINED_DIGEST: ${{ needs.prepare.outputs.retained-digest }}
-          LINUX_ID: ${{ needs.prepare.outputs.linux-id }}
-          LINUX_DIGEST: ${{ needs.prepare.outputs.linux-digest }}
-        run: >-
-          python3 -B scripts/release_macos.py --version "$VERSION" --source "$SOURCE_COMMIT"
-          --linux-id "$LINUX_ID" --linux-digest "$LINUX_DIGEST"
-          --retained-id "$RETAINED_ID" --retained-digest "$RETAINED_DIGEST"
-          --work "$RUNNER_TEMP/portable-release"
-      - name: Retain the complete delivery candidate
-        id: delivery
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: delivery-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/portable-release/delivery/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
-      - name: Retain the native macOS role
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: portable-macos-arm64-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/portable-release/native-role/
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
-      - name: Retain portable qualification failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: portable-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/portable-release/qualification/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  qa-receipt:
-    name: Bind candidate QA receipt
-    needs: portable
-    if: inputs.operation == 'prepare'
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - name: Require a main dispatch
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$GITHUB_REF" = refs/heads/main
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - name: Download and bind the exact delivery service artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DELIVERY_ID: ${{ needs.portable.outputs.delivery-id }}
-        run: python3 -B scripts/release_pair.py receipt --repo "$GITHUB_REPOSITORY" --version "$VERSION" --source "$SOURCE_COMMIT" --delivery-id "$DELIVERY_ID" --download "$RUNNER_TEMP/delivery-check" --output build/artifact-qa
-      - name: Qualify the exact downloaded installer on a fresh macOS runner
-        run: >-
-          python3 -B scripts/release_macos.py --downloaded-delivery "$RUNNER_TEMP/delivery-check"
-          --work "$RUNNER_TEMP/mac-download-qa"
-      - name: Retain the immutable service binding receipt
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: artifact-qa-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/artifact-qa/
-          if-no-files-found: error
-          retention-days: 7
-
-  posix-native-preflight:
-    name: Independently inspect the native POSIX roles
-    needs: [portable, linux-native]
-    if: inputs.operation == 'prepare'
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: release/portable-linux/installer/go.mod
-          cache: false
-      - name: Download and independently inspect the POSIX roles
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GOPROXY: https://proxy.golang.org|direct
-        run: |
-          python3 -B scripts/release_targets.py inspect-posix --repo "$GITHUB_REPOSITORY" \
-            --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID" \
-            --attempt "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/native-posix-preflight.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-posix-preflight-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-posix-preflight.json
-          if-no-files-found: error
-          retention-days: 7
-
-  seal-native:
-    name: Assemble the five-target candidate
-    if: inputs.operation == 'seal-native'
     runs-on: macos-15
     timeout-minutes: 50
     outputs:
@@ -375,32 +298,30 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
-      - name: Seal exact successful native preparation roles
+      - name: Seal the verified native roles and common release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER_RUN: ${{ inputs.candidate_run_id }}
-          PRODUCER_ATTEMPT: ${{ inputs.candidate_run_attempt }}
           GOPROXY: https://proxy.golang.org|direct
         run: >-
-          python3 -B scripts/release_targets.py assemble-seal --repo "$GITHUB_REPOSITORY"
-          --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$PRODUCER_RUN"
-          --attempt "$PRODUCER_ATTEMPT" --output "$RUNNER_TEMP/native-candidate"
-      - name: Retain the sealed five-target candidate
+          python3 -B -m release_tooling.release_targets assemble-prepared --repo "$GITHUB_REPOSITORY"
+          --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID"
+          --attempt "$GITHUB_RUN_ATTEMPT" --output "$RUNNER_TEMP/prepared-delivery"
+      - name: Retain the prepared candidate
         id: candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: five-target-candidate-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-candidate/
+          name: prepared-delivery-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prepared-delivery/
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
-  native-seal-qa:
-    name: Independently verify the five-target seal
-    if: inputs.operation == 'seal-native'
-    needs: seal-native
+  prepared-qa:
+    name: Independently verify prepared delivery
+    needs: assemble
+    if: inputs.operation == 'prepare'
     runs-on: macos-15
     timeout-minutes: 50
     steps:
@@ -410,26 +331,25 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-linux/installer/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
-      - name: Reacquire the sealed delivery and native producer roles
+      - name: Reacquire the exact prepared delivery and producing roles
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER_RUN: ${{ inputs.candidate_run_id }}
-          PRODUCER_ATTEMPT: ${{ inputs.candidate_run_attempt }}
-          CANDIDATE_ID: ${{ needs.seal-native.outputs.candidate-id }}
-          CANDIDATE_DIGEST: ${{ needs.seal-native.outputs.candidate-digest }}
+          CANDIDATE_ID: ${{ needs.assemble.outputs.candidate-id }}
+          CANDIDATE_DIGEST: ${{ needs.assemble.outputs.candidate-digest }}
           GOPROXY: https://proxy.golang.org|direct
-        run: >-
-          python3 -B scripts/release_targets.py check-seal --repo "$GITHUB_REPOSITORY"
-          --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$PRODUCER_RUN"
-          --attempt "$PRODUCER_ATTEMPT" --candidate-id "$CANDIDATE_ID"
-          --candidate-digest "$CANDIDATE_DIGEST" > "$RUNNER_TEMP/native-seal-qa.json"
-      - name: Retain the independent five-target verification
+        run: |
+          mkdir "$RUNNER_TEMP/prepared-qa"
+          python3 -B -m release_tooling.release_targets check-prepared --repo "$GITHUB_REPOSITORY" \
+            --version "$VERSION" --source "$SOURCE_COMMIT" --run-id "$GITHUB_RUN_ID" \
+            --attempt "$GITHUB_RUN_ATTEMPT" --candidate-id "$CANDIDATE_ID" \
+            --candidate-digest "$CANDIDATE_DIGEST" > "$RUNNER_TEMP/prepared-qa/artifact-qa.json"
+      - name: Retain the independent verification receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: five-target-qa-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-seal-qa.json
+          name: prepared-qa-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prepared-qa/
           if-no-files-found: error
           retention-days: 7
 
@@ -454,15 +374,15 @@ jobs:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Install the qualified OCI copy client
-        run: python3 -B scripts/release_oci.py install --pins release/transfer-tools.properties --output "$RUNNER_TEMP/release-tools/regctl"
-      - name: Publish the independently accepted immutable pair without rebuilding
+        run: python3 -B -m release_tooling.release_oci install --pins release/transfer-tools.properties --output "$RUNNER_TEMP/release-tools/regctl"
+      - name: Publish the independently accepted delivery without rebuilding
         env:
           GH_TOKEN: ${{ github.token }}
           REGCTL_CONFIG: ${{ runner.temp }}/release-tools/regctl-config.json
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
-          DELIVERY_ID: ${{ inputs.delivery_artifact_id }}
-          DELIVERY_DIGEST: ${{ inputs.delivery_artifact_digest }}
+          CANDIDATE_ID: ${{ inputs.candidate_artifact_id }}
+          CANDIDATE_DIGEST: ${{ inputs.candidate_artifact_digest }}
           CANDIDATE_MANIFEST_SHA256: ${{ inputs.candidate_manifest_sha256 }}
           QA_ID: ${{ inputs.qa_artifact_id }}
           QA_DIGEST: ${{ inputs.qa_artifact_digest }}
@@ -471,9 +391,9 @@ jobs:
           INDEPENDENT_ACCEPTANCE: ${{ inputs.independent_acceptance }}
           INDEPENDENT_ACCEPTANCE_SHA256: ${{ inputs.independent_acceptance_sha256 }}
         run: |
-          python3 -B scripts/publish_prepared.py --version "$VERSION" --source "$SOURCE_COMMIT" \
+          python3 -B -m release_tooling.publish_prepared --version "$VERSION" --source "$SOURCE_COMMIT" \
             --run-id "$CANDIDATE_RUN_ID" --attempt "$CANDIDATE_RUN_ATTEMPT" \
-            --delivery-id "$DELIVERY_ID" --delivery-digest "$DELIVERY_DIGEST" --candidate-sha "$CANDIDATE_MANIFEST_SHA256" \
+            --candidate-id "$CANDIDATE_ID" --candidate-digest "$CANDIDATE_DIGEST" --candidate-sha "$CANDIDATE_MANIFEST_SHA256" \
             --qa-id "$QA_ID" --qa-digest "$QA_DIGEST" --receipt-sha "$QA_RECEIPT_SHA256" \
             --pair-sha "$REVIEWED_PAIR_SHA256" --acceptance-sha "$INDEPENDENT_ACCEPTANCE_SHA256" \
             --download "$RUNNER_TEMP/reviewed-release" --client "$RUNNER_TEMP/release-tools/regctl"

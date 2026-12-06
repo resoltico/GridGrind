@@ -13,7 +13,8 @@ esac
 jar_sha=$5
 bin=$HOME/.local/bin
 launcher=$bin/gridgrind
-root=$bin/.gridgrind-install
+root=$HOME/.local/share/gridgrind
+unset XDG_DATA_HOME XDG_BIN_HOME
 export PATH=/usr/bin:/bin
 export TMPDIR="$HOME"
 [ "$(id -u)" -eq 65534 ]
@@ -26,11 +27,16 @@ workspace='/native/workspace/run with spaces'
 mkdir "$workspace"
 cd "$workspace"
 printf '%s\n' 'caller data' > caller.marker
-"$installer" --archive "$archive"
+"$installer" install --archive "$archive"
 test -L "$launcher"
+test -L "$root/active"
 selector=$(readlink "$launcher")
 inode=$(stat -c '%d:%i' "$launcher")
-generation=$(dirname "$(dirname "$(readlink -f "$launcher")")")
+activation_inode=$(stat -c '%d:%i' "$root/active")
+archive_sha=$(sha256sum "$archive" | cut -d ' ' -f1)
+generation=$root/generations/$version-$archive_sha
+test "$(readlink -f "$launcher")" = "$generation/bin/gridgrind"
+test "$(readlink -f "$root/active")" = "$generation"
 java=$generation/runtime/bin/java
 test "$(sha256sum "$generation/lib/gridgrind.jar" | cut -d ' ' -f1)" = "$jar_sha"
 printf '%s\n' 'GridGrind native lifecycle verified: install'
@@ -63,23 +69,27 @@ cmp direct-invalid.stderr installed-invalid.stderr
 cat installed-invalid.stdout installed-invalid.stderr
 printf '%s\n' 'GridGrind native lifecycle verified: launch-and-streams'
 
-"$installer" --archive "$archive"
+"$installer" install --archive "$archive"
 test "$(readlink "$launcher")" = "$selector"
 test "$(stat -c '%d:%i' "$launcher")" = "$inode"
+test "$(stat -c '%d:%i' "$root/active")" = "$activation_inode"
 test "$(find "$root/generations" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1
 printf '%s\n' 'GridGrind native lifecycle verified: identical-generation'
 
-# Simulate stale lock residue. The installer must refuse instead of clearing it.
-lock=$bin/.gridgrind-install.lock
-mkdir -m 700 "$lock"
-if "$installer" --uninstall >locked.stdout 2>locked.stderr; then
+# An unsupported installation marker beside the command must be refused and preserved.
+legacy=$bin/.gridgrind-install
+mkdir -m 700 "$legacy"
+printf '%s\n' 'previous layout witness' > "$legacy/marker"
+if "$installer" uninstall >legacy.stdout 2>legacy.stderr; then
     exit 1
 fi
-grep -F 'cannot acquire installer lock' locked.stderr
+grep -F "$legacy" legacy.stderr
 test "$(stat -c '%d:%i' "$launcher")" = "$inode"
-test -d "$lock"
-rmdir "$lock"
-printf '%s\n' 'GridGrind native lifecycle verified: stale-lock-refusal'
+test "$(stat -c '%d:%i' "$root/active")" = "$activation_inode"
+test "$(cat "$legacy/marker")" = 'previous layout witness'
+rm "$legacy/marker"
+rmdir "$legacy"
+printf '%s\n' 'GridGrind native lifecycle verified: legacy-layout-refusal'
 
 # Keep unrelated bin entries. Remove the archive and make Java invocation fail if attempted.
 printf '%s\n' 'another command' > "$bin/caller.marker"
@@ -90,12 +100,16 @@ if "$java" -version >java-denial.stdout 2>java-denial.stderr; then
     exit 1
 fi
 test -s java-denial.stderr
-"$installer" --uninstall
-"$installer" --uninstall
+"$installer" uninstall >uninstall.stdout
+grep -Fx 'GridGrind was removed.' uninstall.stdout
+"$installer" uninstall >uninstall-again.stdout
+grep -Fx 'GridGrind is not installed.' uninstall-again.stdout
 test ! -e "$launcher"
 test ! -L "$launcher"
-test ! -e "$root"
-test ! -e "$lock"
+test ! -L "$root"
+if [ -d "$root" ]; then
+    test -z "$(find "$root" -mindepth 1 -maxdepth 1 -print)"
+fi
 test "$(cat caller.marker)" = 'caller data'
 test "$(cat "$bin/caller.marker")" = 'another command'
 test -z "$(find "$HOME" "$bin" -mindepth 1 -maxdepth 1 -name '.gridgrind-stage-*' -print)"

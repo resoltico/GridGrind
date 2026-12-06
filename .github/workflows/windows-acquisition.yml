@@ -2,13 +2,13 @@ name: Windows acquisition rehearsal
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
     paths:
       - '.github/workflows/windows-acquisition.yml'
       - 'release/portable-windows/bootstrap/**'
-      - 'release/portable-windows/archive/**'
-      - 'scripts/portable_windows_bootstrap.py'
-      - 'scripts/tests/test_portable_windows_bootstrap.py'
+      - 'release/installer/**'
+      - 'release_tooling/portable_windows_bootstrap.py'
+      - 'release_tooling/tests/test_portable_windows_bootstrap.py'
   workflow_dispatch:
 
 permissions:
@@ -33,11 +33,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-windows/archive/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
-      - name: Build the unsigned Windows archive tool
+      - name: Build the unsigned Windows installer
         shell: cmd
-        working-directory: release/portable-windows/archive
+        working-directory: release/installer
         env:
           GOTOOLCHAIN: local
         run: go build -mod=readonly -trimpath -buildvcs=false -o "%RUNNER_TEMP%\gridgrind-attachment-probe.exe" .

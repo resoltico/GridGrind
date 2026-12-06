@@ -19,7 +19,7 @@ authorization are separate; automation never authorizes a merge.
 - Use exact immutable workflow/image/tool pins and authenticated fixed OS snapshots. A pinned
   installer that internally chooses `latest` does not make the installed tools reproducible.
 
-For a Temurin update, run the [pin refresh command](../scripts/refresh-temurin-pins.py) with
+For a Temurin update, run the [pin refresh command](../release_tooling/refresh_temurin_pins.py) with
 the published Adoptium binary version and the exact Docker Hub image tag. It requires `gh`,
 Python 3, Docker with Buildx, and an engine that can run both supported Linux architectures.
 It checks the two image identities and their publisher metadata, then writes a patch containing
@@ -27,7 +27,7 @@ the coordinated Dockerfile and runtime-property changes. To check the currently 
 
     . release/container-runtime.properties
     image_tag=${JAVA_BASE_IMAGE#eclipse-temurin:}
-    python3 -B scripts/refresh-temurin-pins.py "$TEMURIN_VERSION" "${image_tag%@*}"
+    python3 -B -m release_tooling.refresh_temurin_pins "$TEMURIN_VERSION" "${image_tag%@*}"
 
 The command emits an empty patch when the pins already match. When updating, redirect the
 patch to a file, review it, and apply it with `git apply`. The release source collector

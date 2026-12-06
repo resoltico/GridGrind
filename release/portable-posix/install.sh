@@ -5,29 +5,36 @@ umask 077
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
 mode=install
+data=
 bin=
 archive=
+case ${1-} in
+    --help)
+        [ "$#" -eq 1 ] || fail 'Use --help by itself.'
+        printf '%s\n' 'GridGrind bootstrap [install [--archive FILE] [--data-dir DIR] [--bin-dir DIR] | uninstall [--data-dir DIR] [--bin-dir DIR]]'
+        exit 0 ;;
+    install|uninstall) mode=$1; shift ;;
+    '') [ "$#" -eq 0 ] || fail 'Specify install or uninstall.' ;;
+    *) fail 'Specify install or uninstall.' ;;
+esac
 while [ "$#" -gt 0 ]; do
     case $1 in
-        --help)
-            [ "$#" -eq 1 ] && [ "$mode" = install ] && [ -z "$bin$archive" ] || fail 'Use --help by itself.'
-            printf '%s\n' 'GridGrind installer [--archive FILE | --uninstall] [--install-dir ABSOLUTE_DIR]'
-            exit 0 ;;
-        --uninstall)
-            [ "$mode" = install ] && [ -z "$archive" ] || fail 'Specify one installer mode.'
-            mode=uninstall ;;
-        --install-dir|--archive)
+        --data-dir|--bin-dir|--archive)
             [ "$#" -ge 2 ] || fail "Pass a value for $1."
             case $2 in ''|--*) fail "Pass a value for $1." ;; esac
-            if [ "$1" = --install-dir ]; then
-                [ -z "$bin" ] || fail 'Specify the installation directory once.'
-                bin=$2
-            else
-                [ "$mode" = install ] && [ -z "$archive" ] || fail 'Specify one installer mode.'
-                archive=$2
-            fi
+            case $1 in
+                --data-dir)
+                    [ -z "$data" ] || fail 'Specify --data-dir once.'
+                    data=$2 ;;
+                --bin-dir)
+                    [ -z "$bin" ] || fail 'Specify --bin-dir once.'
+                    bin=$2 ;;
+                --archive)
+                    [ "$mode" = install ] && [ -z "$archive" ] || fail 'Pass --archive once, with install.'
+                    archive=$2 ;;
+            esac
             shift ;;
-        *) fail "Unknown installer option: $1" ;;
+        *) fail "Unknown bootstrap option: $1" ;;
     esac
     shift
 done
@@ -92,13 +99,6 @@ linux_download_directory() {
         current=${current%/*}
         current=${current:-/}
     done
-    mount=$(findmnt --noheadings --output FSTYPE,VFS-OPTIONS --target "$location") ||
-        fail 'Cannot identify the Linux download mount.'
-    IFS=' ' read -r filesystem options <<LINUX_MOUNT
-$mount
-LINUX_MOUNT
-    [ "$filesystem" = ext4 ] || fail 'The Linux download directory requires local ext4.'
-    case ,$options, in *,noexec,*) fail 'The Linux download mount prohibits executables.' ;; esac
     printf '%s\n' "$location"
 }
 
@@ -106,28 +106,31 @@ check_curl
 case $platform in
     linux)
         command -v sha256sum >/dev/null || fail 'GridGrind Linux online installation requires sha256sum.'
-        command -v findmnt >/dev/null || fail 'GridGrind Linux online installation requires findmnt.'
-        download_parent=$(linux_download_directory "${bin:-${HOME:-}}")
+        download_parent=$(linux_download_directory "${HOME:-}")
         temp=$(mktemp -d "$download_parent/.gridgrind-download.XXXXXXXX") ;;
-    mac) temp=$(mktemp -d) ;;
+    mac)
+        download_parent=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)
+        case $download_parent in /*) ;; *) fail 'Cannot locate the private macOS temporary directory.' ;; esac
+        temp=$(mktemp -d "${download_parent%/}/gridgrind-download.XXXXXXXX") ;;
 esac
 trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' HUP INT TERM
 fetch "$helper" "$helper_size" "$helper_sha"
 if [ "$mode" = uninstall ]; then
-    set -- --uninstall
+    set -- uninstall
 else
     if [ -z "$archive" ]; then
         fetch "$package" "$package_size" "$package_sha"
         archive=$temp/$package
     fi
-    set -- --archive "$archive"
+    set -- install --archive "$archive"
+fi
+if [ -n "$data" ]; then
+    set -- "$@" --data-dir "$data"
 fi
 if [ -n "$bin" ]; then
-    set -- "$@" --install-dir "$bin"
+    set -- "$@" --bin-dir "$bin"
 fi
-case $platform in
-    mac) /bin/sh "$temp/$helper" "$@" ;;
-    linux) chmod 700 "$temp/$helper"; "$temp/$helper" "$@" ;;
-esac
+chmod 700 "$temp/$helper"
+"$temp/$helper" "$@"
 # End of GridGrind bootstrap

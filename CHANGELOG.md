@@ -5,22 +5,26 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
-- The Apple Silicon installer creates missing default bin directories after verifying the installation path and archive. Existing installation receipts remain supported.
-- Maintainers can build and verify Linux x64 and ARM64 portable packages with Temurin Java 27 from the retained release JAR. See the [portable build guide](docs/PORTABLE_BUILD.md).
-- The Linux portable installer confines archive writes to its held staging directory and refuses to replace staged entries.
+## [0.80.0] - 2026-12-06
+
+- Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
+- Use `install --archive FILE` and `uninstall`. Choose custom locations with `--data-dir` and `--bin-dir`. Download the macOS executable over command-line HTTPS.
+- Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
+- Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
+- Installers verify archives in private staging, refuse unowned files and switch the active version atomically.
+- Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
+- Windows qualification uses the signed Liberica GA JRE, retains its corresponding source and SBOM, and requires the system VC++ v14 runtime for installation and launch.
+- Windows qualification accepts verified ZIPs with Mark-of-the-Web and preserves the mark on executable payloads. The launcher keeps its private JVM tied to its lifetime.
+- The Windows launcher refuses JAR paths and arguments that would change in ANSI code-page conversion.
+- Windows portable publication requires clean desktop evidence. Native Windows CLI workbooks can be read and saved atomically on qualified local NTFS.
+- On qualified local NTFS, the Windows CLI can publish response files and recipe workspaces without overwriting existing files, and use bounded file secrets.
+- Release preparation seals the approved native packages and common artifacts together. Independent QA verifies the sealed delivery before publication can proceed.
 - Container builds use signed Ubuntu Snapshot indexes, can retrieve matching packages from the regular archive, and retry downloads before installation.
-- Maintainers can verify Windows ZIP structure, retained JAR bytes and PE architecture. Windows installation remains in [qualification](docs/PORTABLE_BUILD.md#windows-feasibility-probes).
-- Windows qualification builds can install a sealed offline ZIP into a private NTFS parent without replacing an existing version directory.
-- Windows qualification builds can read file-backed workbooks and save them atomically on local NTFS. Public Windows installation remains gated.
-- Windows qualification builds can publish response files without overwriting existing files and use file secrets on local NTFS.
-- Windows qualification builds can publish a complete recipe workspace atomically on local NTFS and reject an occupied destination.
-- Windows qualification builds have a stable launcher, sealed offline updates and journaled uninstall. Stop running GridGrind processes before removal.
-- The Windows launcher keeps its private Java process tied to the launcher lifetime, including forced launcher termination.
-- Source-built Windows qualification installers require the native Microsoft Visual C++ v14 runtime to be installed separately and preserve the downloaded ZIP’s Mark-of-the-Web.
+- Release tooling runs as a Python package. CI checks Python, shell, PowerShell, Go and workflow source. Active fuzz runs report the selected harness.
 
 ## [0.79.0] - 2026-12-03
 
-- Apple Silicon macOS users can install GridGrind with bundled Java 27 and remove it offline. See the [portable installer guide](docs/PORTABLE_MACOS.md).
+- Apple Silicon macOS users can install GridGrind with bundled Java 27 and remove it offline. See the [portable installer guide](https://github.com/resoltico/GridGrind/blob/v0.79.0/docs/PORTABLE_MACOS.md).
 
 - Java execution and doctor implementations receive typed admission for bound calls. Update implementations of those ports to use the admitted plan and retained locations.
 - Local application image builds require a staged context with the verified JAR. Follow the [container build instructions](docs/QUICK_START.md#container).

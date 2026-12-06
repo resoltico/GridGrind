@@ -33,6 +33,13 @@ signatures and package/lifecycle boundaries, with independent negative controls.
 POI parity, property tests, the golden corpus and deterministic fuzz replay exercise behavior.
 Coverage and mutation scores are advisory.
 
+Distribution has its own boundary around the retained product JAR. The
+[Go installer module](../release/installer) owns archive intake, activation, command publication
+and removal. Its platform adapters enforce filesystem authority and Windows PATH changes.
+The [release tooling](../release_tooling) builds and verifies the packages and binds their
+artifact identities to the release target table. The [distribution threat model](DISTRIBUTION_THREAT_MODEL.md)
+covers these responsibilities.
+
 [Model vocabulary](../core/VOCABULARY.md), [execution](EXECUTION_MODEL.md),
 [development](DEVELOPER.md) and [generated reference](reference/README.md) describe the
 supported contracts and verification entrypoints.

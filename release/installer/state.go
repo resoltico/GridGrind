@@ -1,0 +1,388 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+
+	"gridgrind/installer/internal/installlayout"
+)
+
+const (
+	stateName   = "installation.json"
+	scratchName = ".installation-work"
+)
+
+type locations struct {
+	data string
+	bin  string
+}
+
+type object struct {
+	Path string
+	ID   string
+}
+
+type generation struct {
+	Pins    identity
+	Entries []object
+}
+
+type publication struct {
+	Temporary string
+	Command   object
+}
+
+type registryPath struct {
+	Exists bool
+	Kind   uint32
+	Value  string
+}
+
+type pathChange struct {
+	Before registryPath
+	After  registryPath
+}
+
+type state struct {
+	Schema          int
+	DataID          string
+	ScratchID       string
+	GenerationsID   string
+	GenerationsTemp string
+	ActiveID        string
+	Bin             string
+	Active          string
+	Previous        string
+	Activating      string
+	Switch          publication
+	Stage           object
+	StageTarget     string
+	Installed       map[string]generation
+	Public          []publication
+	Path            *pathChange
+	PathApplied     bool
+	Removing        bool
+}
+
+func (l locations) command() string {
+	name := installlayout.POSIXLauncher
+	if runtime.GOOS == "windows" {
+		name = installlayout.Launcher
+	}
+	return filepath.Join(l.bin, name)
+}
+
+func (l locations) refuseOldState() error {
+	paths := []string{l.bin, l.data}
+	if home, err := os.UserHomeDir(); err == nil && runtime.GOOS != "windows" {
+		paths = append(paths, filepath.Join(home, ".local", "bin"))
+	} else if runtime.GOOS == "windows" {
+		if base := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(base) {
+			paths = append(paths, filepath.Join(base, "GridGrind"), filepath.Join(base, "Programs", "GridGrind"))
+		}
+	}
+	for _, directory := range paths {
+		for _, name := range []string{".gridgrind-install.lock", ".gridgrind-install", ".gridgrind-install-removal", ".gridgrind-removal.json"} {
+			path := filepath.Join(directory, name)
+			if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			remedy := "Run the uninstall command from the installer that created it first."
+			if runtime.GOOS == "darwin" {
+				remedy = "Run install-gridgrind-macos-arm64.sh --uninstall from GridGrind v0.79.0 first. For a custom location also pass its --install-dir."
+				if name == ".gridgrind-install.lock" {
+					remedy = "If the v0.79.0 installer was interrupted, confirm it is no longer running and remove the empty lock directory with rmdir. " + remedy
+				}
+			}
+			return fmt.Errorf("unsupported GridGrind installation state at %q. %s", path, remedy)
+		}
+	}
+	return nil
+}
+
+func contained(parent, name string) bool {
+	relative, err := filepath.Rel(parent, name)
+	return err == nil && filepath.IsLocal(relative)
+}
+
+func (l locations) validate() error {
+	if !filepath.IsAbs(l.data) || !filepath.IsAbs(l.bin) || contained(l.bin, l.data) ||
+		(contained(l.data, l.bin) && (runtime.GOOS != "windows" || l.bin != filepath.Join(l.data, "bin"))) {
+		return fmt.Errorf("installation data and command directories overlap or are invalid")
+	}
+	if runtime.GOOS == "windows" && strings.ContainsAny(l.bin, ";%") {
+		return fmt.Errorf("command directory cannot be represented in Windows PATH")
+	}
+	for _, directory := range []string{l.data, l.bin} {
+		for parent := filepath.Dir(directory); parent != directory; parent = filepath.Dir(directory) {
+			if _, err := os.Lstat(filepath.Join(parent, stateName)); err == nil && (directory != l.bin || parent != l.data) {
+				return fmt.Errorf("installation path is inside an existing GridGrind installation: %q", directory)
+			}
+			directory = parent
+		}
+	}
+	if strings.ContainsAny(l.data+l.bin, "\r\n") {
+		return fmt.Errorf("installation paths must occupy a single line")
+	}
+	return nil
+}
+
+func (l locations) read() (*state, error) {
+	file, err := openArchiveSource(filepath.Join(l.data, stateName))
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(file)
+	decoder.DisallowUnknownFields()
+	var s state
+	if err := decoder.Decode(&s); err != nil || s.Schema != 1 || s.Installed == nil || !filepath.IsAbs(s.Bin) {
+		return nil, fmt.Errorf("unsupported or invalid installation state at %q", l.data)
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, fmt.Errorf("unexpected bytes after the GridGrind installation record")
+	}
+	id, err := fileIdentity(l.data)
+	if err != nil {
+		return nil, err
+	}
+	if id != s.DataID {
+		return nil, fmt.Errorf("the GridGrind data directory does not match its installation record")
+	}
+	for name, g := range s.Installed {
+		if !g.Pins.valid() || name != installlayout.Generation(g.Pins.Version, g.Pins.ArchiveSHA) {
+			return nil, fmt.Errorf("invalid GridGrind generation %q", name)
+		}
+		if err := validateInventory(g.Entries); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range []string{s.Active, s.Previous, s.Activating, s.StageTarget} {
+		if name != "" && !installlayout.ValidGeneration(name) {
+			return nil, fmt.Errorf("unknown GridGrind generation name %q", name)
+		}
+	}
+	for _, name := range []string{s.Stage.Path, s.GenerationsTemp} {
+		if name != "" && (filepath.Base(name) != name || !strings.HasPrefix(name, ".stage-")) {
+			return nil, fmt.Errorf("invalid GridGrind stage name")
+		}
+	}
+	l.bin = s.Bin
+	if err := l.validate(); err != nil {
+		return nil, err
+	}
+	for _, name := range []string{s.Active, s.Previous, s.Activating} {
+		if _, ok := s.Installed[name]; name != "" && !ok {
+			return nil, fmt.Errorf("unrecorded selected generation %q", name)
+		}
+	}
+	publicPaths := []string{l.command()}
+	if runtime.GOOS == "windows" {
+		publicPaths = []string{filepath.Join(l.bin, installlayout.Binding), l.command()}
+	}
+	if len(s.Public) != 0 && len(s.Public) != len(publicPaths) {
+		return nil, fmt.Errorf("invalid public command inventory")
+	}
+	for index, item := range s.Public {
+		if !validPublication(item, publicPaths[index], l.bin) {
+			return nil, fmt.Errorf("invalid GridGrind command publication")
+		}
+	}
+	if s.Switch.Command.ID != "" && !validPublication(s.Switch, filepath.Join(l.data, installlayout.Active), l.scratch()) {
+		return nil, fmt.Errorf("invalid GridGrind selector publication")
+	}
+	if s.Path != nil && runtime.GOOS != "windows" {
+		return nil, fmt.Errorf("unexpected Windows PATH record")
+	}
+	return &s, nil
+}
+
+func validPublication(item publication, destination, temporaryDirectory string) bool {
+	return item.Command.ID != "" && item.Command.Path == destination &&
+		filepath.Dir(item.Temporary) == temporaryDirectory &&
+		strings.HasPrefix(filepath.Base(item.Temporary), ".gridgrind-publish-") &&
+		filepath.Clean(item.Temporary) == item.Temporary
+}
+
+func (l locations) save(s *state) error {
+	if err := l.checkScratch(s); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(l.scratch(), ".record-*")
+	if err != nil {
+		return err
+	}
+	name := file.Name()
+	defer os.Remove(name)
+	err = json.NewEncoder(file).Encode(s)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return publishPath(name, filepath.Join(l.data, stateName), true)
+}
+
+func (l locations) scratch() string {
+	return filepath.Join(l.data, scratchName)
+}
+
+func refuseScratch(path string) error {
+	return fmt.Errorf("cannot verify GridGrind work at %q. Move it outside the GridGrind data directory, then retry", path)
+}
+
+func verifyScratchIdentity(path, expected string) error {
+	id, err := fileIdentity(path)
+	if err != nil {
+		return err
+	}
+	if id != expected {
+		return refuseScratch(path)
+	}
+	return nil
+}
+
+func (l locations) checkScratch(s *state) error {
+	return verifyScratchIdentity(l.scratch(), s.ScratchID)
+}
+
+func checkEmptyStage(path, identity string) error {
+	if err := verifyScratchIdentity(path, identity); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return refuseScratch(path)
+	}
+	return nil
+}
+
+// Validate pending objects against their identities in the saved state.
+// A name or an inventory observed after interruption cannot prove creation.
+func (l locations) inspectScratch(s *state) error {
+	if err := l.checkScratch(s); err != nil {
+		if s.Removing && errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	entries, err := os.ReadDir(l.scratch())
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		path := filepath.Join(l.scratch(), name)
+		switch {
+		case name == s.Stage.Path:
+			if recorded, complete := s.Installed[s.StageTarget]; complete {
+				err = inspectTree(path, recorded.Entries, false)
+			} else {
+				err = checkEmptyStage(path, s.Stage.ID)
+			}
+		case name == s.GenerationsTemp:
+			err = checkEmptyStage(path, s.GenerationsID)
+		case path == s.Switch.Temporary:
+			err = verifyScratchIdentity(path, s.Switch.Command.ID)
+		default:
+			return refuseScratch(path)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateInventory(entries []object) error {
+	if len(entries) > maxMembers {
+		return fmt.Errorf("invalid generation inventory size")
+	}
+	names := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if !filepath.IsLocal(e.Path) || filepath.Clean(e.Path) != e.Path || e.ID == "" || names[e.Path] {
+			return fmt.Errorf("invalid recorded installation path %q", e.Path)
+		}
+		names[e.Path] = true
+	}
+	if !names["."] {
+		return fmt.Errorf("missing generation directory identity")
+	}
+	return nil
+}
+
+func inventory(directory string) ([]object, error) {
+	var owned []object
+	err := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && !entry.Type().IsRegular() {
+			return fmt.Errorf("unsupported entry in staged generation: %q", path)
+		}
+		id, err := fileIdentity(path)
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(directory, path)
+		if err != nil {
+			return err
+		}
+		owned = append(owned, object{Path: relative, ID: id})
+		return nil
+	})
+	return owned, err
+}
+
+func inspectTree(directory string, entries []object, allowMissing bool) error {
+	observed, err := inventory(directory)
+	if errors.Is(err, os.ErrNotExist) && allowMissing {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	expected := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		expected[entry.Path] = entry.ID
+	}
+	for _, entry := range observed {
+		if expected[entry.Path] != entry.ID {
+			return fmt.Errorf("unowned or replaced installation entry %q", filepath.Join(directory, entry.Path))
+		}
+	}
+	if !allowMissing && len(observed) != len(expected) {
+		return fmt.Errorf("installation inventory is incomplete at %q", directory)
+	}
+	return nil
+}
+
+func deleteTree(directory string, entries []object) error {
+	if err := inspectTree(directory, entries, true); err != nil {
+		return err
+	}
+	ordered := append([]object(nil), entries...)
+	sort.Slice(ordered, func(i, j int) bool {
+		return len(ordered[i].Path) > len(ordered[j].Path)
+	})
+	for _, entry := range ordered {
+		if err := removeOwned(filepath.Join(directory, entry.Path), entry.ID); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}

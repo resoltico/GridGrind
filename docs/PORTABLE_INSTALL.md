@@ -1,0 +1,135 @@
+# Install GridGrind
+
+GridGrind's portable archives include the Java runtime. Use the installer and archive for the
+same version and native architecture from a trusted source. The installer checks the archive's
+length and SHA-256 against its embedded values. Keep the matching installer for offline removal.
+
+| Platform | Target | Package |
+| --- | --- | --- |
+| Apple Silicon macOS 15 or later | `macos-arm64` | `gridgrind-<version>-macos-arm64.tar.gz` |
+| Native Linux x64 | `linux-x64` | `gridgrind-<version>-linux-x64.tar.gz` |
+| Native Linux ARM64 | `linux-arm64` | `gridgrind-<version>-linux-arm64.tar.gz` |
+| Native Windows x64 | `windows-x64` | `gridgrind-<version>-windows-x64.zip` |
+| Native Windows ARM64 | `windows-arm64` | `gridgrind-<version>-windows-arm64.zip` |
+
+Choose a [published release](https://github.com/resoltico/GridGrind/releases) that carries the
+files for your target. The following macOS and Linux commands use the executable installer
+`install-gridgrind-<target>`. To install the published v0.79.0 macOS package, follow its
+[original installation guide](https://github.com/resoltico/GridGrind/blob/v0.79.0/docs/PORTABLE_MACOS.md).
+Windows packages are for qualification until the
+[desktop evidence is complete](https://github.com/resoltico/GridGrind/issues/280).
+
+## macOS and Linux
+
+Download from the command line on macOS. A browser can quarantine the unnotarized installer,
+which Gatekeeper may then block. Follow your system's execution policy.
+[Signing and notarization](https://github.com/resoltico/GridGrind/issues/281) are tracked separately.
+
+In a new download directory, set the version and target. The commands verify the two matching
+entries in the fixed release's `SHA256SUMS` before running the installer.
+
+```sh
+version='<published-version>'
+target=macos-arm64
+base="https://github.com/resoltico/GridGrind/releases/download/v$version"
+installer="install-gridgrind-$target"
+archive="gridgrind-$version-$target.tar.gz"
+curl -q --proto '=https' --proto-redir '=https' -fL -O "$base/$installer" &&
+curl -q --proto '=https' --proto-redir '=https' -fL -O "$base/$archive" &&
+curl -q --proto '=https' --proto-redir '=https' -fL -O "$base/SHA256SUMS" &&
+awk -v a="$archive" -v i="$installer" '
+  $2 == a || $2 == i { print; count[$2]++ }
+  END { if (count[a] != 1 || count[i] != 1) exit 1 }
+' SHA256SUMS > portable.SHA256SUMS &&
+case "$target" in
+  macos-arm64) shasum -a 256 -c portable.SHA256SUMS ;;
+  linux-x64|linux-arm64) sha256sum -c portable.SHA256SUMS ;;
+  *) printf "%s\n" "Choose a macOS or Linux target." >&2; false ;;
+esac &&
+chmod u+x "./$installer" &&
+"./$installer" install --archive "./$archive"
+```
+
+The installer puts the data under `${XDG_DATA_HOME:-$HOME/.local/share}/gridgrind` and creates
+the `gridgrind` symlink under `${XDG_BIN_HOME:-$HOME/.local/bin}`. Use absolute XDG directory
+values. If the bin directory is missing from `PATH`, the installer prints the line to add to your shell configuration.
+Open a new terminal after applying the hint and run `gridgrind version`. You can also use the
+absolute path printed by the installer. The installer leaves shell profiles alone. Native Linux
+qualification uses Ubuntu 26.04.
+
+### Upgrade from v0.79.0 on macOS
+
+The installer refuses v0.79.0 state under `~/.local/bin/.gridgrind-install` or the corresponding
+custom bin directory. It reports the location. Use the original
+[`install-gridgrind-macos-arm64.sh` from v0.79.0](https://github.com/resoltico/GridGrind/releases/tag/v0.79.0)
+to remove that installation first.
+
+```sh
+/bin/sh ./install-gridgrind-macos-arm64.sh --uninstall
+```
+
+If you installed into a custom bin, pass the old script the same `--install-dir` value used for
+that installation. Once removal succeeds, install with the executable and archive from the
+version you want. Earlier qualification layouts also have to be removed with the installer
+that created them.
+
+## Windows qualification
+
+Use the matching `install-gridgrind-<target>.exe` and ZIP from a
+[verified desktop kit](https://github.com/resoltico/GridGrind/issues/280). Verify the files
+against the kit's measured checksums. Installing and launching require the native Microsoft
+Visual C++ v14 Redistributable. The installer reports the minimum version if the system runtime
+needs an update. Ask your administrator if you cannot install the runtime yourself.
+
+From PowerShell in the verified download directory, choose the kit architecture and version.
+
+```powershell
+$Target = 'windows-arm64'
+$Version = '<kit-version>'
+$Installer = Join-Path (Get-Location) "install-gridgrind-$Target.exe"
+& $Installer install --archive ".\gridgrind-$Version-$Target.zip"
+```
+
+The default data directory is `%LOCALAPPDATA%\Programs\GridGrind`. The command is
+`bin\gridgrind.exe` inside it. The installer adds the bin directory to the current user's
+`PATH` if needed. Open a new terminal and run `gridgrind version`. A verified ZIP with
+Mark-of-the-Web is accepted. Its mark is preserved on executable material, and Windows policy
+can deny launching the installer or installed command.
+The launcher refuses a JAR path or argument that would change when converted to the active
+Windows ANSI code page.
+
+## Run without installing
+
+Extract the complete package into a directory your account owns. On macOS or Linux, call
+`gridgrind-<version>/bin/gridgrind` by its path. On Windows, call
+`gridgrind-<version>\bin\gridgrind.exe`. Keep the runtime and JAR in the extracted directory
+together with the launcher.
+
+## Update and remove
+
+To update, run the matching installer for the desired version with its archive. Installation
+keeps the active and previous versions. On Windows, pruning reports older versions held open
+by a process and retries on a later operation. Reinstalling the same active archive reports
+that GridGrind is already installed. An archive with different bytes cannot replace a recorded
+version.
+
+Use `--data-dir DIR` and `--bin-dir DIR` on install to choose custom locations. Use physical
+paths that your account owns and other accounts cannot modify. If you specified a custom data
+directory, pass that same directory to uninstall. The installer remembers the bin directory.
+
+Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
+without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or
+`& $Installer uninstall` in Windows PowerShell. On Windows, removal also removes the `PATH`
+entry the installer added and preserves the other entries and registry value type.
+
+- `GridGrind was removed.` reports completed removal.
+- `GridGrind is not installed.` reports that no installation was found at the selected location.
+- `GridGrind removal resumed and completed.` reports completed recovery after interruption.
+- `GridGrind operation refused` is followed by the reason. Keep the recorded state and resolve the reported problem before retrying.
+
+If an interruption leaves scratch files whose ownership the installer cannot verify, it
+preserves them and reports the path. Inspect the reported contents, move them aside, and
+retry. The active installation remains usable.
+
+See the [distribution threat model](DISTRIBUTION_THREAT_MODEL.md) for the installer's ownership
+and recovery rules.

@@ -1,0 +1,7 @@
+# Remove these entries once actionlint recognizes the hosted labels.
+# https://github.com/rhysd/actionlint/issues/682
+# Removal check: https://github.com/resoltico/GridGrind/issues/290
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

@@ -2,14 +2,16 @@ name: Windows qualification probes
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/distribution-*']
     paths:
       - '.github/workflows/windows-qualification.yml'
       - '.github/workflows/windows-native-rehearsal.yml'
       - 'cli/**'
       - 'release/portable-windows/**'
-      - 'release/windows-probes/**'
+      - 'release_tooling/**'
+      - 'release/installer/**'
       - 'engine/**'
+      - 'scripts/verify-windows-runtime-signatures.ps1'
   push:
     branches: [main]
     paths:
@@ -17,8 +19,10 @@ on:
       - '.github/workflows/windows-native-rehearsal.yml'
       - 'cli/**'
       - 'release/portable-windows/**'
-      - 'release/windows-probes/**'
+      - 'release_tooling/**'
+      - 'release/installer/**'
       - 'engine/**'
+      - 'scripts/verify-windows-runtime-signatures.ps1'
   workflow_dispatch:
 
 permissions:
@@ -60,6 +64,9 @@ jobs:
           compression-level: 0
   windows-probes:
     needs: workbook-jar
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/windows-native-rehearsal.yml
     with:
       source-commit: ${{ needs.workbook-jar.outputs.source-commit }}

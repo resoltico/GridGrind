@@ -61,7 +61,7 @@ is not evidence for a complete campaign. Active fuzzing has its own limits in [F
 
 ## CI and cache ownership
 
-The aggregate Gate requires successful deterministic checks, product Docker smoke and change
+The aggregate Gate requires successful deterministic checks, distribution source checks, product Docker smoke and change
 detection. It accepts a skipped contributor-container check only when the successful change
 detector reports `changed=false`. The deterministic job does not install Docker build tooling.
 CI and advisory mutation jobs restore Gradle caches read-only outside the default branch.
@@ -79,9 +79,33 @@ directory. APT reuses authenticated downloads across attempts and installs from 
 with downloads disabled. The temporary mirror configuration stays in the build. The source
 companion uses the signed snapshot configuration retained in the image.
 
-For optional workflow linting, actionlint 1.7.12 reports the GitHub-hosted `ubuntu-26.04` label
-as unknown. Follow [upstream runner-label support](https://github.com/rhysd/actionlint/issues/682).
-The hosted jobs exercise that label directly.
+Run the distribution source gates from the checkout root with the tools on PATH. The
+[CI tool installer](../.github/checks/install-linters.sh) lists the versions and checksums, and
+the [release tooling configuration](../pyproject.toml) declares the supported Python version.
+
+```sh
+python3 -B -m unittest discover -s release_tooling/tests
+bash .github/checks/lint.sh python
+bash .github/checks/lint.sh shell
+bash .github/checks/lint.sh workflow
+bash .github/checks/lint.sh go
+pwsh -NoLogo -NoProfile -File .github/checks/powershell.ps1
+```
+
+Run the release tooling tests from the checkout root. The Go module pins the toolchain for
+the native installer and Windows launcher.
+
+```sh
+python3 -B -m unittest discover -s release_tooling/tests
+go -C release/installer test -count=1 -v ./...
+```
+
+See the [portable build guide](PORTABLE_BUILD.md) for native package inputs and the
+[release workflow](RELEASING.md) for immutable artifact verification.
+
+Each lint gate checks that its tool detects a known defect. The workflow gate uses
+[local runner labels](../.github/actionlint.yaml) while the hosted labels are absent from
+[actionlint's built-in list](https://github.com/rhysd/actionlint/issues/682).
 
 Compiler outputs use Gradle's normal up-to-date tracking and stale-class cleanup. The bundled
 JAR also stays up to date locally, but is not stored in the build cache: each cached bundle
@@ -157,7 +181,7 @@ Use the authoritative configuration for exact versions:
 - [Wrapper properties](../gradle/wrapper/gradle-wrapper.properties): Gradle distribution and checksum.
 - [Runtime inputs](../release/container-runtime.properties) and [Dockerfile](../Dockerfile): one pinned Temurin JDK/Ubuntu image and authenticated package snapshot for every Java role.
 - [GitHub workflows](../.github/workflows): action SHAs, hosted runners and CI tool versions.
-- [Managed CI JDK setup](../.github/actions/setup-temurin/action.yml): installs the checksum-verified archive selected by the runtime pins and [verifies its full runtime, source and build identities](../scripts/verify-managed-jdk.py).
+- [Managed CI JDK setup](../.github/actions/setup-temurin/action.yml): installs the checksum-verified archive selected by the runtime pins and [verifies its full runtime, source and build identities](../release_tooling/verify_managed_jdk.py).
 
 Docker suites require a working Docker engine and `docker buildx` on PATH. They use anonymous
 client configuration while retaining access to the active engine; Docker Desktop is one supported
@@ -207,11 +231,11 @@ export JAVA_HOME=/absolute/path/to/the/pinned/jdk
 export PATH="$JAVA_HOME/bin:$PATH"
 java --version
 javac --version
-python3 scripts/verify-managed-jdk.py "$JAVA_HOME"
+python3 -m release_tooling.verify_managed_jdk "$JAVA_HOME"
 ./check.sh
 ```
 
-The identity helper needs Python 3. Native-provider compilation also verifies the pinned
+The identity helper uses the [release tooling Python version](../pyproject.toml). Native-provider compilation also verifies the pinned
 Temurin runtime identity. The shell precondition reports an actionable error for a missing
 compiler or wrong major.
 A Docker engine and Buildx are additionally required for the explicit image suites.

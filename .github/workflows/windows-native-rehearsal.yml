@@ -21,21 +21,24 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Windows Server x64 probes
+          - name: Windows Server x64 installer and Liberica qualification
             runner: windows-2025
             arch: amd64
-          - name: Windows 11 ARM64 probes
+          - name: Windows 11 ARM64 installer and Liberica qualification
             runner: windows-11-arm
             arch: arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: release/portable-windows/archive/go.mod
+          go-version-file: release/installer/go.mod
           cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -61,16 +64,15 @@ jobs:
           Write-Host "JAR sha256:$hash"
       - name: Check native Windows Go architecture
         shell: pwsh
-        working-directory: release/portable-windows/archive
+        working-directory: release/installer
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne $env:EXPECTED_ARCH) {
             throw 'The Go toolchain must match the native Windows runner.'
           }
-      - name: Exercise the offline installer and filesystem primitives on local NTFS
+      - name: Verify native installer semantics, Liberica signatures, and workbook execution
         shell: pwsh
-        working-directory: release/windows-probes
         env:
           GOPROXY: https://proxy.golang.org|direct
         run: |
@@ -80,27 +82,110 @@ jobs:
           if ($volume.FileSystem -ne 'NTFS' -or $volume.DriveType -ne 'Fixed') {
             throw 'The Windows system drive must be local fixed NTFS.'
           }
-          $probeRoot = Join-Path "$env:SystemDrive\" "gridgrind-probes-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          New-Item -ItemType Directory -Path $probeRoot | Out-Null
+          $probeRoot = Join-Path "$env:SystemDrive\" "gridgrind-probes-$([Guid]::NewGuid().ToString('N'))"
+          $account = [Security.Principal.WindowsIdentity]::GetCurrent()
+          try {
+            $sid = $account.User.Value
+            $security = [Security.AccessControl.DirectorySecurity]::new()
+            $security.SetSecurityDescriptorSddlForm("O:${sid}D:P(A;OICI;FA;;;${sid})(A;OICI;FA;;;SY)")
+            [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($probeRoot), $security)
+          } finally {
+            $account.Dispose()
+          }
           $env:TEMP = $probeRoot
           $env:TMP = $probeRoot
           try {
-            go -C ../portable-windows/archive test -count=1 -skip '^TestSealedWorkbook$' -v ./...
+            go -C release/installer test -count=1 -skip '^TestSealedWorkbook$' -v ./...
             $result = $LASTEXITCODE
             if ($result -eq 0) {
-              go test -count=1 -v ./...
+              python -B -m release_tooling.qualify_windows_workbooks `
+                (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar') `
+                --evidence (Join-Path $env:RUNNER_TEMP 'windows-runtime-evidence') `
+                --desktop-kit (Join-Path $env:RUNNER_TEMP 'windows-desktop-kit')
               $result = $LASTEXITCODE
-            }
-            if ($result -eq 0) {
-              Push-Location ../portable-windows/archive
-              try {
-                python qualify_workbook.py (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar')
-                $result = $LASTEXITCODE
-              } finally {
-                Pop-Location
-              }
             }
           } finally {
             Remove-Item -LiteralPath $probeRoot -Recurse -Force
           }
           exit $result
+      - name: Retain verified runtime source, SBOM, and qualification evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-runtime-evidence-${{ matrix.arch }}
+          path: ${{ runner.temp }}/windows-runtime-evidence/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Retain the exact Windows desktop qualification kit
+        id: desktop-kit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-desktop-kit-${{ matrix.arch }}
+          path: ${{ runner.temp }}/windows-desktop-kit/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Download and verify the retained kit by exact artifact ID
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.desktop-kit.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.desktop-kit.outputs.artifact-digest }}
+        run: |
+          python -B -m release_tooling.desktop_kit `
+            --repo "$env:GITHUB_REPOSITORY" --run-id "$env:GITHUB_RUN_ID" `
+            --artifact-id "$env:ARTIFACT_ID" --digest "$env:ARTIFACT_DIGEST" `
+            --output (Join-Path $env:RUNNER_TEMP 'verified-windows-desktop-kit')
+
+      - name: Verify the downloaded desktop kit against its manifest
+        shell: pwsh
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          EXPECTED_SOURCE: ${{ inputs.source-commit }}
+          ARTIFACT_DIGEST: ${{ steps.desktop-kit.outputs.artifact-digest }}
+        run: |
+          $kit = Join-Path $env:RUNNER_TEMP 'verified-windows-desktop-kit'
+          $manifestPath = Join-Path $kit 'desktop-kit.json'
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $target = if ($env:EXPECTED_ARCH -ceq 'amd64') { 'windows-x64' } else { 'windows-arm64' }
+          $package = $manifest.package
+          if ($manifest.formatVersion -ne 1 -or $manifest.role -cne 'windows-desktop-qualification-kit' -or
+              $manifest.packagerCommit -cne $env:EXPECTED_SOURCE -or $package.target -cne $target -or
+              $manifest.nativeWorkbookChecks -cne 'passed' -or $manifest.desktopChecks -cne 'pending') {
+            throw 'The downloaded kit manifest differs from the native rehearsal.'
+          }
+          $archiveName = "gridgrind-$($package.version)-$target.zip"
+          $installerName = "install-gridgrind-$target.exe"
+          if ($package.archive -cne $archiveName -or $package.installer.name -cne $installerName -or
+              $archiveName -cne [IO.Path]::GetFileName($archiveName)) {
+            throw 'The desktop kit has unexpected package filenames.'
+          }
+          $expectedNames = @($archiveName, $installerName, 'SHA256SUMS', 'desktop-kit.json')
+          $nodes = @(Get-ChildItem -LiteralPath $kit -Force)
+          $unexpected = @($nodes | Where-Object { $_.PSIsContainer -or $_.Name -cnotin $expectedNames })
+          if ($nodes.Count -ne 4 -or $unexpected.Count -ne 0) {
+            throw 'The downloaded desktop kit has missing or unexpected entries.'
+          }
+          [string[]]$checks = foreach ($asset in @(
+              @{ Name = $archiveName; Bytes = $package.archiveBytes; SHA256 = $package.archiveSha256 },
+              @{ Name = $installerName; Bytes = $package.installer.bytes; SHA256 = $package.installer.sha256 }
+          )) {
+            $path = Join-Path $kit $asset.Name
+            $digest = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($digest -cne $asset.SHA256 -or (Get-Item -LiteralPath $path).Length -ne $asset.Bytes) {
+              throw "The downloaded $($asset.Name) differs from its manifest."
+            }
+            "$digest  $($asset.Name)"
+          }
+          [Array]::Sort($checks, [StringComparer]::Ordinal)
+          $expectedChecksums = ($checks -join "`n") + "`n"
+          if ((Get-Content -LiteralPath (Join-Path $kit 'SHA256SUMS') -Raw) -cne $expectedChecksums) {
+            throw 'The downloaded checksum list differs from the measured kit bytes.'
+          }
+          if ($env:ARTIFACT_DIGEST -cnotmatch '^(sha256:)?[0-9a-f]{64}$') {
+            throw 'The uploaded desktop kit is missing a service digest.'
+          }
+          Write-Host "Verified $target desktop kit artifact SHA-256 $env:ARTIFACT_DIGEST"
+          Write-Host "Manifest SHA-256 $((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant())"

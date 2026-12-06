@@ -1,5 +1,5 @@
 #!/bin/sh
-# Use this body with sh -c and pass flags after its argv[0].
+# Use this body with sh -c and pass installer-mode arguments after argv[0].
 set -eu
 umask 077
 check_curl() {
@@ -13,7 +13,9 @@ CURL_VERSION
     [ "$major" -gt 8 ] || { [ "$major" -eq 8 ] && [ "$minor" -ge 4 ]; }
 }
 check_curl || { printf "%s\n" "GridGrind online installation requires curl 8.4.0 or later." >&2; exit 1; }
-script=$(mktemp)
+test "$(find -H /tmp -prune -type d -user root -perm -1000 -print)" = /tmp ||
+    { printf '%s\n' 'GridGrind requires the system sticky temporary directory.' >&2; exit 1; }
+script=$(mktemp /tmp/gridgrind-bootstrap.XXXXXXXX)
 trap 'rm -f -- "$script"' EXIT
 trap 'exit 1' HUP INT TERM
 curl -q --proto "=https" --proto-redir "=https" -fsSL --max-redirs 5 --max-time 60 \
