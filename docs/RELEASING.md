@@ -83,10 +83,35 @@ delivery. The `prepared-review.json` record binds both artifacts and their inner
 
 Review the downloaded bytes, applicable contracts, platform results, actual test discovery and
 failure controls. Use the downloaded `delivery/assets/gridgrind.jar` in independent runtime
-checks and run controls from the trusted checkout. Record the conditions, observations and
-limits for every required native suite on every selected target. The workflow receipt records
-the checks it replays. The reviewer owns independent acceptance of the complete suite matrix.
+checks and run controls from the trusted checkout. The workflow QA receipt establishes
+preparation evidence. A separate reviewer records the conditions, results and limits for every
+required native suite on every selected target before signing off.
 [Native suite requirements](../release_tooling/release_targets.py)
+
+### Proposed POSIX native acceptance cases
+
+The [validator](../release_tooling/release_candidate.py) requires A1–A7, A9 and A10 for
+each selected POSIX target. The repository describes the workbook comparison as part of
+A9. The other IDs have no case definitions in the release tooling or guides. Review and
+approve the proposed mapping below before using it for an acknowledgement. Record each
+candidate's results separately, with the exact source, run and attempt, artifact digests,
+host conditions, commands, observed outcomes and gaps.
+
+| Suite | Proposed cases on macOS ARM64, Linux x64 and Linux ARM64 | Governing contract and controls |
+| --- | --- | --- |
+| A1 | Record OS release and build, native machine and process architecture, filesystem and account identity. Check them against the target's supported baseline and run the controls without elevated privileges. | [Target table](../release_tooling/portable_targets.py), [host validator](../release_tooling/release_targets.py) |
+| A2 | Independently match the candidate archive, installer and JAR to the seal and verify the bundled runtime against its vendor pins. For the Linux bootstrap, use a curl fixture that supplies the sealed bytes at the expected GitHub URLs. The [Linux ARM64 Docker fixture](../scripts/tests/qualify_linux_tmpfs.sh) is the example to adapt on native Linux x64. Independently test altered bytes at the pinned length, a truncated archive and an archive paired with an installer pinned to a different archive. On each target, test [manual command-line acquisition](PORTABLE_INSTALL.md#macos-and-linux) of the sealed bytes from an authorized trusted HTTPS staging origin, then run `install --archive`. Record fixture, staged HTTPS and sealed-byte results separately. The unmodified bootstrap uses GitHub release URLs whose live delivery path is available after publication. | [Acquisition and intake rules](DISTRIBUTION_THREAT_MODEL.md#actors-and-trust-boundaries), [build and bootstrap controls](PORTABLE_BUILD.md) |
+| A3 | Install to default and quoted custom paths with account-owned roots. Check that the selected generation is complete, the command points to it and unrelated bin entries survive. Refuse an unsupported prior layout before writes. Preserve a command found occupied during first-install checks and retry the refused first install with the same data root and a free bin. Refuse unsafe locations before publishing installation state or the command. An occupied or unsafe location may leave empty directories. | [Install layout](PORTABLE_INSTALL.md), [ownership rules](DISTRIBUTION_THREAT_MODEL.md#actors-and-trust-boundaries) |
+| A4 | Run the installed command by path and by name from the applicable fresh shell after applying its hint. Check version, argument and exit propagation, and the actual bundled JVM and retained JAR used. Confirm that the installer leaves shell profiles unchanged. | [Launch and PATH behavior](PORTABLE_INSTALL.md#macos-and-linux), [native runtime checks](PORTABLE_BUILD.md) |
+| A5 | Reinstall the exact candidate and compare the active selector before and after. For the same-version conflict and three-generation retention controls, use separately built trusted archives and matching pinned installers with the [native lifecycle fixture pattern](../release/installer/lifecycle_unix_test.go). Refuse contradictory bytes for an installed version and compare the active selector before and after the refusal. Install a third valid generation and check that only the active and previous generations are kept. Record fixture results separately from checks using the sealed candidate. | [Update and retention rules](PORTABLE_INSTALL.md#update-and-remove) |
+| A6 | Interrupt an update before activation and verify the prior command remains usable. Retry a recorded operation, preserve unproved staging files and refuse a replacement at a recorded path. Exercise two installers targeting the same state or command. | [Activation and recovery rules](DISTRIBUTION_THREAT_MODEL.md#actors-and-trust-boundaries), [native installer tests](../release/installer) |
+| A7 | Uninstall offline, then rerun the command and verify the absence message. Interrupt recorded removal and verify the resumed result. Check that uninstall removes only owned entries and leaves unrelated files untouched. | [Removal contract](PORTABLE_INSTALL.md#update-and-remove), [native lifecycle controls](PORTABLE_BUILD.md) |
+| A9 | Run the installed and direct workbook cases on each native target. Verify recipe materialization under UTF-8 and refusal under an incompatible filename encoding where applicable. Check streaming XLSX output and event-mode reads as separate cases. Record private-JVM paths, required native-access and final-field controls, and the workbook results. | [Workbook controls](../release_tooling/portable_workbook_evidence.py), [JVM controls](../release_tooling/native_acceptance.py), [CLI filename requirements](CLI.md) |
+| A10 | Reacquire the sealed delivery and QA receipt by exact artifact IDs and digests. Check that the independently tested archive, installer and JAR match the seal, verify the runtime and corresponding-source records and retain the evidence digest for the acknowledgement. | [Artifact verifier](../release_tooling/release_artifacts.py), [common input requirements](PORTABLE_BUILD.md#common-inputs) |
+
+Preserve Windows gating until [clean desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
+is complete. After a source fix, obtain authorization for a fresh preparation from the new
+protected main commit before using the candidate for publication.
 
 After all required checks pass, create `independent-acceptance.json` with these fields.
 

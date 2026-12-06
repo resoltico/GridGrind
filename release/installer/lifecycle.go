@@ -286,6 +286,15 @@ func (l locations) prune(s *state, output io.Writer) error {
 	return nil
 }
 
+func (l locations) refuseOccupiedCommand() error {
+	for _, path := range []string{l.command(), filepath.Join(l.bin, installlayout.Binding)} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("GridGrind command location is occupied at %q", path)
+		}
+	}
+	return nil
+}
+
 func (l locations) begin() (*state, error) {
 	s, err := l.read()
 	if !errors.Is(err, os.ErrNotExist) {
@@ -303,6 +312,9 @@ func (l locations) begin() (*state, error) {
 			continue
 		}
 		return nil, fmt.Errorf("GridGrind data directory contains unowned entry %q", entry.Name())
+	}
+	if err := l.refuseOccupiedCommand(); err != nil {
+		return nil, err
 	}
 	id, err := fileIdentity(l.data)
 	if err != nil {
@@ -416,12 +428,8 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		if err := l.completeActivation(s); err != nil {
 			return err
 		}
-	} else {
-		for _, path := range []string{l.command(), filepath.Join(l.bin, installlayout.Binding)} {
-			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("GridGrind command location is occupied at %q", path)
-			}
-		}
+	} else if err := l.refuseOccupiedCommand(); err != nil {
+		return err
 	}
 	name := installlayout.Generation(pins.Version, pins.ArchiveSHA)
 	for known, g := range s.Installed {

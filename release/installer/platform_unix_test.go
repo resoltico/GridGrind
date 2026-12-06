@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -162,6 +164,65 @@ func TestUnixArchiveSourceRefusesPipe(t *testing.T) {
 	if archive, err := openArchiveSource(pipe); err == nil {
 		archive.Close()
 		t.Fatal("accepted input from a named pipe")
+	}
+}
+
+func TestUnixPathHintResolvesFromFreshShell(t *testing.T) {
+	type startup struct {
+		name, shell, profile string
+		flags                []string
+	}
+	cases := []startup{
+		{"bash-interactive", "/bin/bash", ".bashrc", []string{"-ic"}},
+		{"bash-login", "/bin/bash", ".profile", []string{"-lic"}},
+		{"bash-login-with-bash-login", "/bin/bash", ".bash_login", []string{"-lic"}},
+		{"bash-login-with-bash-profile", "/bin/bash", ".bash_profile", []string{"-lic"}},
+	}
+	if runtime.GOOS == "darwin" {
+		cases = append(cases,
+			startup{"zsh-interactive", "/bin/zsh", ".zshrc", []string{"-ic"}},
+			startup{"zsh-interactive-login", "/bin/zsh", ".zshrc", []string{"-lic"}},
+			startup{"zsh-login", "/bin/zsh", ".zprofile", []string{"-lc"}},
+		)
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := physicalTempDir(t)
+			bin := filepath.Join(home, "a b's $bin")
+			if err := os.Mkdir(bin, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			launcher := filepath.Join(bin, "gridgrind")
+			if err := os.WriteFile(launcher, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("SHELL", tc.shell)
+			t.Setenv("PATH", "/usr/bin:/bin")
+			profile := filepath.Join(home, tc.profile)
+			if tc.profile == ".bash_profile" || tc.profile == ".bash_login" {
+				if err := os.WriteFile(profile, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hint := pathHint(bin)
+			instructions, line, ok := strings.Cut(hint, "\n")
+			if !ok || !strings.Contains(instructions, "~/"+tc.profile) {
+				t.Fatalf("hint does not identify %s: %q", tc.profile, hint)
+			}
+			if err := os.WriteFile(profile, []byte(line+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			command := exec.Command(tc.shell, append(tc.flags, "command -v gridgrind")...)
+			command.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "SHELL=" + tc.shell}
+			output, err := command.Output()
+			if err != nil {
+				t.Fatalf("fresh shell did not resolve gridgrind: %v", err)
+			}
+			if got := strings.TrimSpace(string(output)); got != launcher {
+				t.Fatalf("resolved %q, want %q", got, launcher)
+			}
+		})
 	}
 }
 

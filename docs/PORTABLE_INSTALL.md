@@ -52,10 +52,22 @@ chmod u+x "./$installer" &&
 
 The installer puts the data under `${XDG_DATA_HOME:-$HOME/.local/share}/gridgrind` and creates
 the `gridgrind` symlink under `${XDG_BIN_HOME:-$HOME/.local/bin}`. Use absolute XDG directory
-values. If the bin directory is missing from `PATH`, the installer prints the line to add to your shell configuration.
-Open a new terminal after applying the hint and run `gridgrind version`. You can also use the
-absolute path printed by the installer. The installer leaves shell profiles alone. Native Linux
-qualification uses Ubuntu 26.04.
+values. If the bin directory is missing from `PATH`, the installer prints the line to add.
+Choose the startup file for how you start your shell.
+
+- For interactive non-login Bash, use `~/.bashrc`. For login Bash, use the first readable file
+  among `~/.bash_profile`, `~/.bash_login` and `~/.profile`. Create `~/.profile` if none exists.
+  Add the line only if the login file does not already load it.
+- For interactive zsh, including login terminals, use `~/.zshrc`. For non-interactive login
+  zsh, use `~/.zprofile`. If you set `ZDOTDIR`, use the corresponding file in that directory.
+
+Start a fresh shell in that mode and run `gridgrind version`. You can also use the absolute path
+printed by the installer. The installer leaves shell profiles alone. Native Linux qualification
+uses Ubuntu 26.04.
+
+Before materializing recipes on Linux or macOS, select a locale that gives Java a UTF-8 native
+filename encoding. Run `locale charmap` in the same shell to check for `UTF-8`. On Ubuntu 26.04,
+`export LC_ALL=C.UTF-8` selects such a locale. See the [CLI filename requirements](CLI.md).
 
 ### Upgrade from v0.79.0 on macOS
 
