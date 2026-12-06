@@ -160,7 +160,7 @@ jobs:
           if ($nodes.Count -ne 4 -or $unexpected.Count -ne 0) {
             throw 'The downloaded desktop kit has missing or unexpected entries.'
           }
-          $checks = foreach ($asset in @(
+          [string[]]$checks = foreach ($asset in @(
               @{ Name = $archiveName; Bytes = $package.archiveBytes; SHA256 = $package.archiveSha256 },
               @{ Name = $installerName; Bytes = $package.installer.bytes; SHA256 = $package.installer.sha256 }
           )) {
@@ -171,7 +171,8 @@ jobs:
             }
             "$digest  $($asset.Name)"
           }
-          $expectedChecksums = (($checks | Sort-Object) -join "`n") + "`n"
+          [Array]::Sort($checks, [StringComparer]::Ordinal)
+          $expectedChecksums = ($checks -join "`n") + "`n"
           if ((Get-Content -LiteralPath (Join-Path $kit 'SHA256SUMS') -Raw) -cne $expectedChecksums) {
             throw 'The downloaded checksum list differs from the measured kit bytes.'
           }
