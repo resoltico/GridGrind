@@ -97,7 +97,8 @@ jobs:
             if ($result -eq 0) {
               python -B -m release_tooling.qualify_windows_workbooks `
                 (Join-Path $env:RUNNER_TEMP 'windows-workbook-jar') `
-                --evidence (Join-Path $env:RUNNER_TEMP 'windows-runtime-evidence')
+                --evidence (Join-Path $env:RUNNER_TEMP 'windows-runtime-evidence') `
+                --desktop-kit (Join-Path $env:RUNNER_TEMP 'windows-desktop-kit')
               $result = $LASTEXITCODE
             }
           } finally {
@@ -112,3 +113,70 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+      - name: Retain the exact Windows desktop qualification kit
+        id: desktop-kit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-desktop-kit-${{ matrix.arch }}
+          path: ${{ runner.temp }}/windows-desktop-kit/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Download the retained kit by exact artifact ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.desktop-kit.outputs.artifact-id }}
+          path: ${{ runner.temp }}/verified-windows-desktop-kit
+          digest-mismatch: error
+
+      - name: Verify the downloaded desktop kit against its manifest
+        shell: pwsh
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          EXPECTED_SOURCE: ${{ inputs.source-commit }}
+          ARTIFACT_DIGEST: ${{ steps.desktop-kit.outputs.artifact-digest }}
+        run: |
+          $kit = Join-Path $env:RUNNER_TEMP 'verified-windows-desktop-kit'
+          $manifestPath = Join-Path $kit 'desktop-kit.json'
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $target = if ($env:EXPECTED_ARCH -ceq 'amd64') { 'windows-x64' } else { 'windows-arm64' }
+          $package = $manifest.package
+          if ($manifest.formatVersion -ne 1 -or $manifest.role -cne 'windows-desktop-qualification-kit' -or
+              $manifest.packagerCommit -cne $env:EXPECTED_SOURCE -or $package.target -cne $target -or
+              $manifest.nativeWorkbookChecks -cne 'passed' -or $manifest.desktopChecks -cne 'pending') {
+            throw 'The downloaded kit manifest differs from the native rehearsal.'
+          }
+          $archiveName = "gridgrind-$($package.version)-$target.zip"
+          $installerName = "install-gridgrind-$target.exe"
+          if ($package.archive -cne $archiveName -or $package.installer.name -cne $installerName -or
+              $archiveName -cne [IO.Path]::GetFileName($archiveName)) {
+            throw 'The desktop kit has unexpected package filenames.'
+          }
+          $expectedNames = @($archiveName, $installerName, 'SHA256SUMS', 'desktop-kit.json')
+          $nodes = @(Get-ChildItem -LiteralPath $kit -Force)
+          $unexpected = @($nodes | Where-Object { $_.PSIsContainer -or $_.Name -cnotin $expectedNames })
+          if ($nodes.Count -ne 4 -or $unexpected.Count -ne 0) {
+            throw 'The downloaded desktop kit has missing or unexpected entries.'
+          }
+          $checks = foreach ($asset in @(
+              @{ Name = $archiveName; Bytes = $package.archiveBytes; SHA256 = $package.archiveSha256 },
+              @{ Name = $installerName; Bytes = $package.installer.bytes; SHA256 = $package.installer.sha256 }
+          )) {
+            $path = Join-Path $kit $asset.Name
+            $digest = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($digest -cne $asset.SHA256 -or (Get-Item -LiteralPath $path).Length -ne $asset.Bytes) {
+              throw "The downloaded $($asset.Name) differs from its manifest."
+            }
+            "$digest  $($asset.Name)"
+          }
+          $expectedChecksums = (($checks | Sort-Object) -join "`n") + "`n"
+          if ((Get-Content -LiteralPath (Join-Path $kit 'SHA256SUMS') -Raw) -cne $expectedChecksums) {
+            throw 'The downloaded checksum list differs from the measured kit bytes.'
+          }
+          if ($env:ARTIFACT_DIGEST -cnotmatch '^(sha256:)?[0-9a-f]{64}$') {
+            throw 'The uploaded desktop kit is missing a service digest.'
+          }
+          Write-Host "Verified $target desktop kit artifact SHA-256 $env:ARTIFACT_DIGEST"
+          Write-Host "Manifest SHA-256 $((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant())"
