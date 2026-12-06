@@ -29,11 +29,17 @@ func TestRefusesOccupiedCommand(t *testing.T) {
 	if contents, err := os.ReadFile(command); err != nil || string(contents) != caller {
 		t.Fatalf("installer changed the caller command: %q, %v", contents, err)
 	}
-	if err := os.Remove(command); err != nil {
+	if entries, err := os.ReadDir(l.data); err == nil && len(entries) != 0 {
+		t.Errorf("refused first install left data state: %v", entries)
+	} else if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	installFixture(t, l, fixture)
-	requireVersion(t, l, "0.91.0")
+	retry := locations{data: l.data, bin: filepath.Join(filepath.Dir(l.bin), "free-bin")}
+	installFixture(t, retry, fixture)
+	requireVersion(t, retry, "0.91.0")
+	if contents, err := os.ReadFile(command); err != nil || string(contents) != caller {
+		t.Fatalf("retry changed the caller command: %q, %v", contents, err)
+	}
 }
 
 func TestRefusesCopiedInstallationRecord(t *testing.T) {

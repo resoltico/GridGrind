@@ -5,6 +5,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+- After a first install is refused because the command path is occupied, retry with the same data directory and a different command directory.
 - POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
 
 ## [0.80.0] - 2026-12-06
