@@ -98,6 +98,33 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("gated-windows-desktop-kit-", worker)
         self.assertIn("if: inputs.release-version != ''", worker)
 
+    def test_macos_signature_check_runs_in_native_jobs_and_linux_requires_no_skips(self):
+        signature_check = (
+            "python3 -B -m unittest -v release_tooling.native_tests.test_macos_installer_build.InstallerSignatureTest"
+        )
+        self.assertRegex(
+            self.jobs["native"],
+            r"(?m)^      - name: Verify the native macOS installer signature\n"
+            r"        if: runner.os == 'macOS'\n"
+            rf"        run: {re.escape(signature_check)}$",
+        )
+        rehearsal = (ROOT / ".github/workflows/posix-lifecycle-rehearsal.yml").read_text()
+        mac_job = rehearsal.split("\n  lifecycle:\n", 1)[1].split("\n  windows:\n", 1)[0]
+        self.assertIn("runs-on: macos-15", mac_job)
+        self.assertIn(signature_check, mac_job)
+        continuous = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("run: python3 -B -m release_tooling.release_delivery control-tests", continuous)
+        discovered = unittest.defaultTestLoader.discover(str(ROOT / "release_tooling/tests"))
+
+        def test_ids(suite):
+            for item in suite:
+                if isinstance(item, unittest.TestSuite):
+                    yield from test_ids(item)
+                else:
+                    yield item.id()
+
+        self.assertFalse(any("test_macos_signature_identifies_the_installer" in name for name in test_ids(discovered)))
+
     def test_write_token_reaches_only_one_publisher_with_exact_reviewed_inputs(self):
         publish = self.jobs["publish"]
         self.assertIn("if: inputs.operation == 'publish-prepared'", publish)

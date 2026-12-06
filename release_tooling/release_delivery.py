@@ -8,7 +8,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tarfile
 import traceback
 import unittest
@@ -270,14 +269,7 @@ def verify_control_log(path):
 
 
 def release_control_tests():
-    def tests(suite):
-        for item in suite:
-            if isinstance(item, unittest.TestSuite):
-                yield from tests(item)
-            elif sys.platform != "linux" or not item.id().startswith("test_portable_macos.InstallerTest."):
-                yield item
-
-    suite = unittest.TestSuite(tests(unittest.defaultTestLoader.discover("release_tooling/tests")))
+    suite = unittest.defaultTestLoader.discover("release_tooling/tests")
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return result.wasSuccessful() and result.testsRun > 0 and not result.skipped
 

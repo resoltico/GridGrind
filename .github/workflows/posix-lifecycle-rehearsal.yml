@@ -87,6 +87,8 @@ jobs:
         with:
           go-version-file: release/installer/go.mod
           cache: false
+      - name: Verify the native macOS installer signature
+        run: python3 -B -m unittest -v release_tooling.native_tests.test_macos_installer_build.InstallerSignatureTest
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.jar.outputs.jar-id }}
