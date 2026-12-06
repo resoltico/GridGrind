@@ -1,145 +1,171 @@
-# Build and test portable packages locally
+# Build and qualify portable packages
 
-The released Apple Silicon installer is documented in [Install GridGrind on Apple Silicon](PORTABLE_MACOS.md). The Linux package and quick installer commands below are for local qualification. Use a single retained application JAR and its trusted SHA-256 for every package. Keep the existing direct JAR, generic launcher archives, OCI images and corresponding-source assets from that same producer.
+Use this guide to build packages, verify the inputs and run the native qualification controls.
+For installation, updates and removal, use the [portable install guide](PORTABLE_INSTALL.md).
+The [release guide](RELEASING.md) covers preparation, review and publication.
 
-## Linux packages
+## Common inputs
 
-Use the [release tooling Python version](../pyproject.toml) and the exact Go version in [the installer module](../release/installer/go.mod). Obtain the Java runtime archives, release metadata and publisher checksum files pinned in [container-runtime.properties](../release/container-runtime.properties). Retain the matching Temurin source and build archives, the Go toolchain source and its license, and the locked Go dependency source and license with release materials.
+Use the Python version declared in the tooling configuration and the exact Go version in the
+installer module. Build or obtain one retained JAR and verify its trusted SHA-256. Use its
+`Implementation-Version` for every package. Keep the matching source, legal files, Go
+toolchain source and locked Go dependency source with the release evidence.
+[Python requirement](../pyproject.toml) · [Go requirement](../release/installer/go.mod)
 
-Run the following from the repository root. Set `version` to the version inside the retained JAR, `jar` and `jar_sha` to the JAR path and trusted digest, and `vendor_dir` and `out` to existing private directories.
+The target table owns the native architectures, archive formats, runtime vendors and
+publication gates. Fetch the exact runtime archives and verification metadata for the chosen
+target. macOS, Linux and containers use the pinned Temurin release. Windows uses Liberica.
+[Target table](../release_tooling/portable_targets.py) · [Temurin pins](../release/container-runtime.properties) · [Liberica pins](../release/windows-runtime.properties)
+
+The [distribution threat model](DISTRIBUTION_THREAT_MODEL.md) defines the installation,
+acquisition and activation guarantees. The [CI source gates](DEVELOPER.md#ci-and-cache-ownership)
+check distribution tooling and the shared Go installer.
+
+## macOS ARM64
+
+On a native Apple Silicon Mac, set `version` to the retained JAR's implementation version,
+`jar` to that JAR, `jar_sha` to its lowercase hexadecimal SHA-256 and `vendor_dir` to the
+directory containing the pinned Temurin JRE, metadata and checksum assets. Choose a new
+candidate directory.
+
+```sh
+python3 -B -m release_tooling.portable_macos build --version "$version" \
+  --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" \
+  --output "$local_candidate"
+shasum -a 256 "$local_candidate/portable-candidate.json"
+```
+
+Record the receipt digest through a separate trusted channel. Verify the archive and native
+installer independently. Supply the pinned full reference JDK to run the workbook comparison.
+
+```sh
+python3 -B -m release_tooling.portable_macos verify --version "$version" \
+  --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" \
+  --output "$local_candidate" --receipt-sha256 "$trusted_receipt_sha"
+go -C release/installer test -count=1 -v ./...
+python3 -B -m release_tooling.qualify_portable_macos --candidate "$local_candidate" \
+  --receipt-sha256 "$trusted_receipt_sha" --jdk-home "$reference_jdk_home" \
+  --evidence "$new_evidence_dir"
+```
+
+The producer verifies the reconstructed inventory and vendor runtime signature. The hosted
+native rehearsal uses macOS 15 ARM64 on APFS. It executes the detached native installer after
+command-line transfer and verifies that the published v0.79.0 layout remains usable after a
+refused candidate install or uninstall. It uses the published remover, then exercises
+candidate install, identical reinstall and offline uninstall. Workbook checks compare the
+installed and extracted launchers with the full reference JDK and record native-access and
+final-field denial controls.
+[Native rehearsal workflow](../.github/workflows/posix-lifecycle-rehearsal.yml)
+
+## Linux
+
+Set `version`, `jar` and `jar_sha` from the measured JAR. Put the pinned Linux vendor assets
+in `vendor_dir`, and choose an existing private output directory `out`. Keep the installer
+JSON receipts with the artifacts.
 
 ```sh
 for target in linux-x64 linux-arm64; do
     archive="$out/gridgrind-$version-$target.tar.gz"
-    python3 -m release_tooling.portable_linux build --target "$target" --version "$version" \
+    python3 -B -m release_tooling.portable_linux build --target "$target" --version "$version" \
         --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" --archive "$archive" || exit
     archive_sha=$(shasum -a 256 "$archive") || exit
-    python3 -m release_tooling.portable_linux installer --target "$target" --version "$version" \
+    python3 -B -m release_tooling.portable_linux installer --target "$target" --version "$version" \
         --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" --archive "$archive" \
-        --archive-sha256 "${archive_sha%% *}" --installer "$out/install-gridgrind-$target" || exit
+        --archive-sha256 "${archive_sha%% *}" --installer "$out/install-gridgrind-$target" \
+        > "$out/$target.json" || exit
 done
 ```
 
-The installer builds from the checked archive and embeds its target, version, length, SHA-256 and retained JAR SHA-256. Use the resulting JSON records to identify the exact bytes under test. An offline user needs the verified installer and matching archive for installation, and just the verified installer for removal.
+The native rehearsals run the installer as an unprivileged user on local ext4 with Docker
+networking disabled. In checkout rehearsal mode, give the Linux target preparer the JAR stage
+directory containing `gridgrind.jar` and its `SHA256SUMS`, the producing commit, and the trusted
+JAR digest with its `sha256:` prefix. Run on a Docker host matching the selected Linux
+architecture. Use the fixture image and the Temurin and font test image configured in the
+native rehearsal workflow. The preparer runs both lifecycle and workbook checks when given
+`--workbook-image`.
+[Linux target preparer](../release_tooling/prepare_linux_target.py) · [Native rehearsal workflow](../.github/workflows/posix-lifecycle-rehearsal.yml)
 
-## Linux install and test
+The workbook control compares installed and direct application runs. It records the actual Java
+executable and JVM properties, the loaded runtime library and strict JVM settings. It checks
+recipe files, occupied paths, workbook parts and font preview, signatures after decryption and
+provider realm reclamation. Preserve the native transcript, archive hashes and image digest
+together. To replay a run that used the retained runtime OCI image, verify and load its archive
+using `docker image load --input /path/to/runtime.oci.tar`. Pass the recorded OCI index digest
+to the workbook control's `--image` option.
+[Linux workbook control](../release_tooling/qualify_linux_workbooks.py) · [Strict JVM control](../release_tooling/tests/qualify_strict_jvm.py)
 
-Start with native Ubuntu 26.04 and glibc. The installer uses a private data directory under `$XDG_DATA_HOME/gridgrind` (default `$HOME/.local/share/gridgrind`) and a command link under `$XDG_BIN_HOME` (default `$HOME/.local/bin`). Use account-owned directories and a filesystem that supports the [installation safety checks](DISTRIBUTION_THREAT_MODEL.md). The installer prints shell setup when the command directory is missing from PATH.
+## Windows
+
+Both Windows architectures use the BellSoft Liberica GA JRE. It provides signed native
+runtime executables and corresponding source at the pinned OpenJDK update level. The pinned
+Temurin GA release covers macOS, Linux and containers and has no Windows ARM64 JRE. The vendor
+tracking issue defines when to evaluate a common runtime vendor again.
+[Vendor tracking](https://github.com/resoltico/GridGrind/issues/283)
+
+The packager strips app-local Microsoft VC++ and UCRT DLLs and rejects package inputs containing
+them. Redistribution requires a separate maintainer decision. GridGrind checks the native
+system VC++ v14 runtime before installing and before starting Java. The minimum derives from
+the Microsoft DLL versions in the vendor JRE. The uninstaller works offline after the system
+runtime has been removed.
+[Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
+On each native Windows build host, give the driver the retained JAR directory containing
+`gridgrind.jar` and `SHA256SUMS`. It fetches the pinned Liberica runtime, standard
+corresponding-source archive and target SBOM. The full vendor source archive also carries
+OpenJFX, which these JREs omit.
+[Windows runtime pins](../release/windows-runtime.properties)
+
+```powershell
+python -B -m release_tooling.qualify_windows_workbooks $RetainedJarDir --evidence $NewEvidenceDir
+```
+
+The driver independently verifies the ZIP and installer against their input bytes. It
+requires Valid Authenticode signatures from BellSoft on every packaged runtime PE, then
+compares installed and direct workbook outcomes, exercises marked archive handling and
+uninstalls. The negative controls require the signature check to reject an unsigned image
+and the packager to reject an injected Microsoft runtime DLL. The transcript records the
+runner's ANSI code page and the result of a non-ASCII request path. Keep the verified source
+archive, target SBOM and native transcript together.
+[Native Windows workflow](../.github/workflows/windows-native-rehearsal.yml)
+
+The Go transport verifier checks the archive length, SHA-256, version, native target and
+retained JAR digest. It checks member names, structure and PE architecture of the launcher
+and private JVM.
 
 ```sh
-./install-gridgrind-linux-arm64 install --archive "./gridgrind-$version-linux-arm64.tar.gz"
-"$HOME/.local/bin/gridgrind" version
-./install-gridgrind-linux-arm64 uninstall
+go -C release/installer run . verify \
+    --archive "$archive" --bytes "$archive_bytes" --sha256 "$archive_sha" \
+    --version "$version" --target "$target" --jar-sha256 "$jar_sha"
 ```
-
-For custom locations, pass `--data-dir DIR` and `--bin-dir DIR` when installing. Uninstall reads the recorded bin directory from the data directory. GridGrind retains the active and previous generation. Rerun an interrupted uninstall to complete recorded removal.
-
-For the macOS binary, use command-line HTTPS acquisition. An unnotarized binary acquired through a browser is subject to Gatekeeper quarantine. The released v0.79.0 shell installer and its uninstall command use the [published release instructions](PORTABLE_MACOS.md).
-
-## POSIX quick bootstrap
-
-Collect the macOS and Linux packages and helpers from one candidate into a private directory. Include the macOS `portable-candidate.json` and the Linux installer-mode JSON records saved as `linux-x64.json` and `linux-arm64.json`. On Apple Silicon, pass the trusted retained JAR, its SHA-256 and the pinned vendor inputs to the [bootstrap generator](../release_tooling/portable_bootstrap.py). It independently checks each package and verifies that the corresponding helper pins those exact bytes.
-
-```sh
-python3 -m release_tooling.portable_bootstrap --version "$version" --assets "$out" \
-    --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" > install.sh
-```
-
-The [quick command](../release/portable-posix/quick-install.sh) is the shell body for the eventual published paste block. It requires curl 8.4.0 or later so the transfer can stop at its size limit even without a Content-Length header. The Linux bootstrap uses `sha256sum` and a private executable directory under your home. macOS uses the system's private temporary directory. The bootstraps clean up their downloads when they exit. Use `install` or `uninstall` with the installer location options. For a local qualification, use an HTTPS fixture or explicitly authorized fixed-tag staging. The released `v0.79.0` assets use the saved macOS installer.
-
-With a native ARM64 Docker engine, set `image` to the fixture image pinned in the
-[native rehearsal workflow](../.github/workflows/posix-lifecycle-rehearsal.yml) and pull it. Run
-`sh scripts/tests/qualify_linux_tmpfs.sh "$out" "$version" "$image"` to check the staged assets with
-executable and `noexec` tmpfs mounts. The test uses a fixture downloader with networking disabled.
-
-## Native target role preflight
-
-The preparation workflow uploads the Linux delivery before making a small retained-JAR artifact. The small artifact records the Linux delivery's service ID, digest, and manifest hash. [The target role preflight](../release_tooling/release_targets.py) checks both downloaded roles and all five native roles against the protected-main source and job attempt. It checks the original launcher JARs, source and OCI evidence, and native package and installer witnesses. The preflight shares the bootstrap's POSIX package and installer verifier. Windows roles remain gated on strict ZIP validation and installer-to-archive binding.
-
-Each Linux preparation job authenticates that small artifact, builds the target package and helper,
-and uploads the exact bytes with its native installed-versus-direct workbook evidence. The role also
-carries the raw Linux lifecycle and private-JVM denial observations, bound to those same bytes. The
-[Linux target preparer](../release_tooling/prepare_linux_target.py)
-also runs in checkout rehearsal mode. The macOS preparation job retains a separate role with the same
-package, helper and measured native observations used in its legacy delivery. Complete native acceptance
-remains necessary for the join.
-
-A fresh Apple Silicon job downloads the POSIX roles from the exact successful producer jobs in the
-same preparation attempt. It independently checks the archives, installers and workbook observations,
-and uploads the `native-posix-preflight` report under its own artifact identity. This report covers
-the POSIX checks it replays. The five-target join still requires full qualification for each platform.
-
-[The Linux workbook control](../release_tooling/qualify_linux_workbooks.py) produces structured installed and direct observations on a native Linux Docker engine. Supply a local Ubuntu 26.04 fixture image with DejaVu fonts and the Temurin test compiler through `--image`. The compiler builds the embedding probe. Both evaluation routes execute with the installed private JVM. The provider case uses the public Java embedding API, with a separate process and class path for each JAR source.
-
-To replay a run that used the retained runtime OCI image, verify the saved archive checksum against the delivery inventory and restore it with `docker image load --input /path/to/runtime.oci.tar`. Pass the recorded OCI index digest to `--image`. Keep that digest alongside the archive checksum and native qualification logs so a Docker cache reset still allows an exact replay.
-
-For each invocation the runner records the live Java executable, JVM properties, runtime library load, process ID and strict options. The verifier matches these to the qualified archive and installed runtime path. It checks recipe files and the occupied-target marker, workbook parts and font preview, the signature on the decrypted copy of the exact encrypted workbook, and provider realm isolation and reclamation. [The strict JVM control](../release_tooling/tests/qualify_strict_jvm.py) exercises override traces and independent native-access and final-field probes. These controls cover part of A9. Complete native acceptance evidence is required for qualification.
-
-Use `python3 -B -m release_tooling.release_targets verify --assemble DIRECTORY` to run the join and assemble a local candidate after complete qualification. The join preserves the Linux delivery, including the original Linux checksums under `evidence/linux-stage-SHA256SUMS`, and generates `assets/SHA256SUMS` for the joined assets. Use `verify --candidate REFERENCE` to independently download and check that candidate against all seven input artifact roles. These operations have synthetic service tests. The legacy macOS publisher uses its existing delivery format. Hosted Windows role producers, independent hosted QA, and a five-target publisher remain outstanding.
-
-For a complete five-target preparation, the `seal-native` operation of the release workflow takes
-the exact finished preparation run ID, attempt, version and protected-main commit. It assembles the
-candidate in a separate read-only run. A fresh job downloads that exact candidate and the producer
-roles and retains the `five-target-qa` receipt. The receipt binds the candidate service identity,
-candidate manifest digest and independently measured qualification digest to both runs. Missing target
-jobs, incomplete native qualification or a changed source fail before a candidate can be sealed.
-This operation creates Actions artifacts only. The five-target publisher remains a separate release step.
-
-## Windows feasibility probes
-
-The [Windows ZIP verifier](../release/installer) checks a candidate ZIP against
-its expected length, SHA-256, version, native target and retained JAR digest. Run it from that
-module with the pinned Go toolchain:
-
-```text
-go run . verify --archive <zip-path> --bytes <zip-length> --sha256 <zip-sha256> --version <version> --target windows-x64 --jar-sha256 <jar-sha256>
-```
-
-Use `windows-arm64` for ARM64. The verifier checks the GridGrind-produced ZIP layout, Windows
-member names, CRCs, archive boundaries, and PE architecture of the launcher and private JVM.
-It is a package transport check. The release join still requires native installer, workbook,
-vendor source and desktop policy evidence. The hosted probe workflow checks the transport and
-Win32 primitives on Windows Server x64 and Windows 11 ARM64. Windows 11 x64 desktop policy
-still requires evidence from a clean licensed Windows 11 25H2 desktop workstation or VM.
-
-GridGrind uses the BellSoft Liberica GA JRE for both Windows targets. The pinned Temurin release serves macOS, Linux and containers. That release has no GA Windows ARM64 JRE. Liberica provides signed native builds at the same OpenJDK update level and publishes their corresponding source. The [Temurin tracking issue](https://github.com/resoltico/GridGrind/issues/283) records when to revisit the vendor choice.
-
-The Windows native rehearsal validates the vendor executables and DLLs with Authenticode on both architectures. Retain the [pinned standard corresponding-source archive](../release/windows-runtime.properties) and each runtime's SBOM alongside release evidence. The full source archive adds OpenJFX, which these JREs omit. The [distribution threat model](DISTRIBUTION_THREAT_MODEL.md) covers archive identity, acquisition and activation.
-
-The packager strips app-local Microsoft VC++ and UCRT DLLs. Redistribution approval belongs to a separate maintainer decision. GridGrind checks the native [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) in the system directory before staging and when starting the active JVM. The minimum derives from the Microsoft DLL versions in the vendor JRE. Users or their administrators install the prerequisite separately. Offline uninstall works after the system runtime has been removed.
-
-A qualification build can also seal one offline archive into the native executable. Set the Go
-linker variable `main.packagePins` to a JSON object with `target`, `version`, `bytes`,
-`archiveSha256`, and `jarSha256` from the exact retained package. Run the resulting native
-executable with `install --archive ZIP`. It keeps its data under `%LOCALAPPDATA%\Programs\GridGrind`
-and records the command under `bin` on the user PATH. Use `--data-dir DIR` and `--bin-dir DIR` to
-choose other account-owned locations. GridGrind retains the active and previous versions and
-refuses different bytes claiming an installed version. Files held open can postpone pruning.
-
-The installer accepts a pinned ZIP with a `Zone.Identifier` stream and preserves its provenance
-on executable payloads and the public launcher. Hosted tests check those marks and removal using
-the same binary. The [Windows acquisition rehearsal](../release/portable-windows/bootstrap/README.md)
-records the host policy result.
-
-Run the same tool with `uninstall` to remove the installation offline. Supply `--data-dir DIR`
-for a custom data directory. Uninstall uses the recorded command directory, removes the PATH
-entry it added and preserves unrelated files. Run the same command again after interrupted removal.
-Unexpected entries or files held open can cause a refusal.
-
-Build the native console launcher from `./cmd/gridgrind` in the same Go module and place it at
-`bin/gridgrind.exe`. It runs the private `runtime/bin/java.exe` with `lib/gridgrind.jar` and
-forwards console arguments and streams. The hosted workbook trial installs a JAR built from the
-tested revision with a pinned candidate runtime. It exercises request-owned workbook reads, fresh
-saves, occupied-target refusal, and replacement on local NTFS through the installed command.
-Use the exact stored name of each path component on a fixed NTFS drive. The trial refuses junctions,
-other reparse points, case-sensitive directories, short-name aliases, and alternate data streams.
-For named-module hosts, NTFS workbook file operations require native access for the engine module.
-Publication flushes the file through its write-capable handle. Directory durability remains unestablished.
-
-Run `go test -count=1 -v` in [the Windows probe module](../release/installer) on native Windows x64 and ARM64, with the temporary directory on local NTFS. Retain the complete output and the Windows build and policy state. The probes check the handle API and its behavior independently of GridGrind. Workbook entry binding, refusal ordering, durability and desktop acquisition also need application and policy qualification on both Windows architectures.
 
 ### Windows desktop qualification kit
 
-Use the [Windows workbook qualification driver](../release_tooling/qualify_windows_workbooks.py) with the same retained GridGrind JAR on native x64 and ARM64 build hosts. Supply the JAR directory containing `gridgrind.jar` and `SHA256SUMS`. To retain a kit, specify a new absolute directory outside the checkout with `--desktop-kit`.
+On each native Windows build host, add `--desktop-kit $NewKitDir` to the qualification
+command to retain the tested ZIP, installer, checksums and manifest. Use an absent directory
+outside a clean checkout. Compare each kit's manifest digest with the digest recorded
+separately by its producing job. The desktop qualification issue owns the clean-host matrix
+and the pre-release evidence.
+[Windows desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
 
-The kit records the exact package, sealed installer, checksums, and manifest. Record the manifest digest through a separate trusted channel. The [desktop qualification issue](https://github.com/resoltico/GridGrind/issues/280) defines the requirements for clean Windows workstations and the observations to retain.
+## Bootstrap generation
+
+Collect the matching POSIX installers, packages and receipts from one candidate. Include
+`portable-candidate.json` for macOS and the Linux installer-mode receipts named for each Linux
+target. On Apple Silicon, pass the trusted retained JAR, its SHA-256 and the pinned vendor
+inputs. The generator verifies each exact package and its bound installer.
+
+```sh
+python3 -B -m release_tooling.portable_bootstrap --version "$version" --assets "$out" \
+    --jar "$jar" --jar-sha256 "$jar_sha" --vendor-dir "$vendor_dir" > "$out/install.sh"
+```
+
+With a native ARM64 Docker engine, set `image` to the fixture image pinned in the native
+rehearsal workflow and pull it. The offline fixture downloader exercises installation and
+removal with executable and non-executable temporary mounts.
+
+```sh
+sh scripts/tests/qualify_linux_tmpfs.sh "$out" "$version" "$image"
+```
+
+For Windows bootstrap generation and host acquisition checks, use the
+[Windows bootstrap guide](../release/portable-windows/bootstrap/README.md).

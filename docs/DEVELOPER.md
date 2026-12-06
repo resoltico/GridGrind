@@ -92,6 +92,17 @@ bash .github/checks/lint.sh go
 pwsh -NoLogo -NoProfile -File .github/checks/powershell.ps1
 ```
 
+Run the release tooling tests from the checkout root. The Go module pins the toolchain for
+the native installer and Windows launcher.
+
+```sh
+python3 -B -m unittest discover -s release_tooling/tests
+go -C release/installer test -count=1 -v ./...
+```
+
+See the [portable build guide](PORTABLE_BUILD.md) for native package inputs and the
+[release workflow](RELEASING.md) for immutable artifact verification.
+
 Each lint gate checks that its tool detects a known defect. The workflow gate uses
 [local runner labels](../.github/actionlint.yaml) while the hosted labels are absent from
 [actionlint's built-in list](https://github.com/rhysd/actionlint/issues/682).
