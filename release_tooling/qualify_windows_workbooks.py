@@ -59,12 +59,15 @@ def require_workbook_pass(transcript):
 
 
 def verify_signatures(runtime, unsigned_installer, scratch):
-    transcript = run_observed(signature_command(runtime), timeout=300)
+    # Python inherits PowerShell 7's module path without the adjustment that a direct
+    # launch performs. Let Windows PowerShell 5.1 build its own default module path.
+    environment = {key: value for key, value in os.environ.items() if key.upper() != "PSMODULEPATH"}
+    transcript = run_observed(signature_command(runtime), timeout=300, env=environment)
 
     unsigned = scratch / "unsigned-runtime-control"
     unsigned.mkdir()
     shutil.copyfile(unsigned_installer, unsigned / unsigned_installer.name)
-    rejected = subprocess.run(signature_command(unsigned), capture_output=True, text=True, timeout=60)
+    rejected = subprocess.run(signature_command(unsigned), capture_output=True, text=True, timeout=60, env=environment)
     if rejected.returncode == 0 or "Authenticode status NotSigned" not in rejected.stderr:
         raise ValueError(
             f"Signature validation did not reject the unsigned control: {rejected.stdout}{rejected.stderr}"
