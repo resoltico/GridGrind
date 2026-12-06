@@ -95,6 +95,8 @@ The default data directory is `%LOCALAPPDATA%\Programs\GridGrind`. The command i
 `PATH` if needed. Open a new terminal and run `gridgrind version`. A verified ZIP with
 Mark-of-the-Web is accepted. Its mark is preserved on executable material, and Windows policy
 can deny launching the installer or installed command.
+The launcher refuses a JAR path or argument that would change when converted to the active
+Windows ANSI code page.
 
 ## Run without installing
 
