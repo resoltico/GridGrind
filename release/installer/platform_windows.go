@@ -90,14 +90,14 @@ func prepareDirectory(name string, create bool) error {
 	if windows.GetDriveType(disk) != windows.DRIVE_FIXED {
 		return fmt.Errorf("the GridGrind installation requires a local fixed drive: %q", name)
 	}
-	ancestors, err := openDirectoryAncestry(name, create)
+	ancestors, err := openDirectoryAncestry(name, create, true)
 	for i := len(ancestors) - 1; i >= 0; i-- {
 		windows.CloseHandle(ancestors[i])
 	}
 	return err
 }
 
-func openDirectoryAncestry(name string, create bool) ([]windows.Handle, error) {
+func openDirectoryAncestry(name string, create, accountOwnedLeaf bool) ([]windows.Handle, error) {
 	account, err := currentAccount()
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func openDirectoryAncestry(name string, create bool) ([]windows.Handle, error) {
 			return handles, &os.PathError{Op: "open installation directory", Path: current, Err: err}
 		}
 		handles = append(handles, child)
-		if err := checkWindowsDirectory(child, current, account, i == len(parts)-1); err != nil {
+		if err := checkWindowsDirectory(child, current, account, accountOwnedLeaf && i == len(parts)-1); err != nil {
 			return handles, err
 		}
 	}
