@@ -108,6 +108,9 @@ jobs:
           retention-days: 7
   windows:
     needs: jar
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/windows-native-rehearsal.yml
     with:
       source-commit: ${{ needs.jar.outputs.source-commit }}

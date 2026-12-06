@@ -39,6 +39,10 @@ class CandidateError(ValueError):
     """An unproven candidate cannot acquire publication authority."""
 
 
+class ArtifactNotVisible(CandidateError):
+    """The artifact service returned 404 before transferring the ZIP."""
+
+
 def require(condition, message):
     if not condition:
         raise CandidateError(message)
@@ -423,13 +427,16 @@ class Github:
                 return None
 
         try:
-            urllib.request.build_opener(NoFollow()).open(req, timeout=30)
+            with urllib.request.build_opener(NoFollow()).open(req, timeout=30):
+                raise CandidateError("Artifact transport unexpectedly omitted its service redirect")
         except urllib.error.HTTPError as error:
-            require(error.code == 302, "Artifact download did not return the expected service redirect")
-            location = error.headers.get("Location")
-            error.close()
-        else:
-            raise CandidateError("Artifact transport unexpectedly omitted its service redirect")
+            try:
+                if error.code == 404:
+                    raise ArtifactNotVisible("Artifact is absent from the download service") from None
+                require(error.code == 302, "Artifact download did not return the expected service redirect")
+                location = error.headers.get("Location")
+            finally:
+                error.close()
 
         # Authorization goes only to GitHub API, never to signed storage URLs.
         class HttpsOnly(urllib.request.HTTPRedirectHandler):
@@ -444,10 +451,14 @@ class Github:
         )
         total = 0
         h = hashlib.sha256()
-        with (
-            urllib.request.build_opener(HttpsOnly()).open(location, timeout=60) as response,
-            Path(output).open("xb") as dest,
-        ):
+        try:
+            response = urllib.request.build_opener(HttpsOnly()).open(location, timeout=60)
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            error.close()
+            raise ArtifactNotVisible("Artifact ZIP is absent from signed storage") from None
+        with response, Path(output).open("xb") as dest:
             for block in iter(lambda: response.read(1024 * 1024), b""):
                 total += len(block)
                 require(total <= MAX_ARCHIVE, "Artifact exceeds transfer bound")

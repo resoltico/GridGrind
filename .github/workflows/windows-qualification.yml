@@ -64,6 +64,9 @@ jobs:
           compression-level: 0
   windows-probes:
     needs: workbook-jar
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/windows-native-rehearsal.yml
     with:
       source-commit: ${{ needs.workbook-jar.outputs.source-commit }}
