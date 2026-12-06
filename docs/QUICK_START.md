@@ -1,11 +1,16 @@
 # Quick start
 
-Use the pinned Eclipse Temurin 27 JDK and checked-in Gradle wrapper. The
-[local setup](DEVELOPER.md#toolchain-and-dependencies) and
-[contributor container](DEVELOPER.md#contributor-container) use the same JDK as the runtime image:
+After [installing a portable package](PORTABLE_INSTALL.md), run `gridgrind` by name:
+
+    gridgrind help
+
+To run the same examples from a checkout, use the [pinned contributor JDK](DEVELOPER.md#toolchain-and-dependencies)
+and the checked-in Gradle wrapper:
 
     ./gradlew :cli:shadowJar
     java -jar cli/build/libs/gridgrind.jar help
+
+Use `java -jar cli/build/libs/gridgrind.jar` in place of `gridgrind` for the checkout commands.
 
 For recipe materialization on Linux or macOS, use a UTF-8 locale. Check the encoding with
 `locale charmap`. On Ubuntu 26.04, `export LC_ALL=C.UTF-8` selects a UTF-8 locale. See the
@@ -13,9 +18,9 @@ For recipe materialization on Linux or macOS, use a UTF-8 locale. Check the enco
 
 Materialize a published recipe into a new workspace:
 
-    java -jar cli/build/libs/gridgrind.jar recipe materialize BUDGET --workspace budget-workspace
-    java -jar cli/build/libs/gridgrind.jar template grant --response budget-workspace/grant.json
-    java -jar cli/build/libs/gridgrind.jar recipe show BUDGET --details
+    gridgrind recipe materialize BUDGET --workspace budget-workspace
+    gridgrind template grant --response budget-workspace/grant.json
+    gridgrind recipe show BUDGET --details
 
 Edit grant.json to permit the recipe's exact operation IDs, read resources, workbook target
 scope and SAVE_AS output path/collision policy. Set the required `maxInputSnapshotBytes`
@@ -23,8 +28,8 @@ allowance for file and standard-input acquisition; the template starts at zero. 
 no operations until edited.
 Then diagnose and execute:
 
-    java -jar cli/build/libs/gridgrind.jar doctor --request budget-workspace/budget-request.json --grant budget-workspace/grant.json
-    java -jar cli/build/libs/gridgrind.jar run --request budget-workspace/budget-request.json --grant budget-workspace/grant.json --response budget-workspace/result.json
+    gridgrind doctor --request budget-workspace/budget-request.json --grant budget-workspace/grant.json
+    gridgrind run --request budget-workspace/budget-request.json --grant budget-workspace/grant.json --response budget-workspace/result.json
 
 Request-owned relative paths resolve from the request file's directory. Host response/grant
 filenames resolve from the process working directory. Relative FILE read-authority and SAVE_AS
@@ -34,7 +39,7 @@ commands above, the request's `generated-workbooks/gridgrind-budget.xlsx` refers
 use that latter path or its absolute equivalent in `publicationAuthority.path`. The grant file's
 own directory does not establish an authority root. Stdin requires an explicit request root:
 
-    java -jar cli/build/libs/gridgrind.jar run --request - --execution-root budget-workspace --grant budget-workspace/grant.json < budget-workspace/budget-request.json
+    gridgrind run --request - --execution-root budget-workspace --grant budget-workspace/grant.json < budget-workspace/budget-request.json
 
 The request document and STANDARD_INPUT payloads cannot consume the same stream. Response
 publication creates a new file; choose a fresh response path on each run.

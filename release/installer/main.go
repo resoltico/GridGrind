@@ -21,7 +21,8 @@ var packagePins string
 const usage = `GridGrind installer
   install --archive FILE [--data-dir DIR] [--bin-dir DIR]
   uninstall [--data-dir DIR] [--bin-dir DIR]
-  --help
+  --help, -h
+  --version
 `
 
 type usageError string
@@ -69,10 +70,28 @@ func verifyCommand(args []string, output io.Writer) error {
 	return err
 }
 
+func sealedIdentity() (identity, error) {
+	var pins identity
+	if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() || pins.Target != hostTarget() {
+		return identity{}, fmt.Errorf("installer has no sealed package identity for %s", hostTarget())
+	}
+	return pins, nil
+}
+
 func run(args []string, output io.Writer) error {
-	if len(args) == 1 && args[0] == "--help" {
-		_, err := io.WriteString(output, usage)
-		return err
+	if len(args) == 1 {
+		switch args[0] {
+		case "--help", "-h":
+			_, err := io.WriteString(output, usage)
+			return err
+		case "--version":
+			pins, err := sealedIdentity()
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(output, "GridGrind %s installer for %s.\n", pins.Version, pins.Target)
+			return err
+		}
 	}
 	if len(args) == 0 {
 		return usageError("Specify install or uninstall. Run with --help.")
@@ -111,8 +130,9 @@ func run(args []string, output io.Writer) error {
 		if flags["--archive"] == "" {
 			return usageError("Install requires --archive FILE.")
 		}
-		if err := json.Unmarshal([]byte(packagePins), &pins); err != nil || !pins.valid() || pins.Target != hostTarget() {
-			return fmt.Errorf("installer has no sealed package identity for %s", hostTarget())
+		pins, err = sealedIdentity()
+		if err != nil {
+			return err
 		}
 	}
 	data, bin, err := defaultLocations()

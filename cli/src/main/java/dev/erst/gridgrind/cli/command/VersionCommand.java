@@ -27,7 +27,8 @@ final class VersionCommand {
   private static byte[] renderVersionPayload(
       Optional<CliOutputFormat> outputFormat, boolean prettyJson) throws IOException {
     if (outputFormat.orElse(CliOutputFormat.TEXT) == CliOutputFormat.STRUCTURED) {
-      return GridGrindCliJson.writeBytes(ProductInfo.versionReport(), prettyJson);
+      return GridGrindCliJson.writeBytes(
+          ProductInfo.versionReport(CommandName.VERSION.token()), prettyJson);
     }
     String version = ProductInfo.version();
     String description = ProductInfo.description();

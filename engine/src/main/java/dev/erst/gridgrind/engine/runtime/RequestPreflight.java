@@ -127,28 +127,20 @@ final class RequestPreflight {
       WorkbookPlan request,
       ExecutionInputBindings bindings,
       List<GridGrindProblemDetail.Problem> problems) {
+    var requestContext =
+        new ProblemContext.ValidateRequest(ExecutionRequestPaths.requestShape(request));
     try {
       ExecutionGrantValidator.violations(
               request, bindings.executionGrant(), bindings.requestPathAccess().pathIdentity())
           .forEach(violation ->
               problems.add(
-                  GridGrindProblems.fromException(
-                      violation,
-                      new ProblemContext.ValidateRequest(
-                          ExecutionRequestPaths.requestShape(request)))));
+                  GridGrindProblems.fromException(violation, violation.contextOr(requestContext))));
     } catch (IOException | RuntimeException failure) {
-      problems.add(
-          GridGrindProblems.fromException(
-              failure,
-              new ProblemContext.ValidateRequest(ExecutionRequestPaths.requestShape(request))));
+      problems.add(GridGrindProblems.fromException(failure, requestContext));
     }
     HostAcceptancePolicyValidator.violations(request, bindings.executionGrant())
-        .forEach(violation ->
-            problems.add(
-                GridGrindProblems.fromException(
-                    violation,
-                    new ProblemContext.ValidateRequest(
-                        ExecutionRequestPaths.requestShape(request)))));
+        .forEach(
+            violation -> problems.add(GridGrindProblems.fromException(violation, requestContext)));
   }
 
   static ProblemContext.OpenWorkbook openWorkbookContext(

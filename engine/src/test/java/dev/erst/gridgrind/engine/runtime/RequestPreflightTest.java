@@ -459,7 +459,63 @@ class RequestPreflightTest {
   }
 
   @Test
-  void reportsOperationAndHostAcceptanceAuthorityDenialsThroughOnePreflightResult() {
+  void distinguishesDeniedStepsOfTheSameOperation() throws Exception {
+    WorkbookPlan request =
+        WorkbookPlan.standard(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            ExecutionPolicySpec.defaults(),
+            FormulaEnvironmentSpec.empty(),
+            List.of(
+                new MutationStep(
+                    new StepId("first"),
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
+                    new CellMutationAction.SetCell(new CellValueSpec.NumberValue(1.0d))),
+                new MutationStep(
+                    new StepId("second"),
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A2")),
+                    new CellMutationAction.SetCell(new CellValueSpec.NumberValue(1.0d)))));
+    ExecutionInputBindings bindings =
+        new ExecutionInputBindings(
+            temporaryDirectory,
+            temporaryDirectory.resolve("scratch"),
+            new dev.erst.gridgrind.core.grant.ExecutionGrant(
+                0,
+                List.of(),
+                List.of(),
+                new dev.erst.gridgrind.core.grant.ExecutionGrant.WorkbookTargetAuthority
+                    .WorkbookWide(),
+                new dev.erst.gridgrind.core.grant.ExecutionGrant.PublicationAuthority.None(),
+                List.of(),
+                new dev.erst.gridgrind.core.grant.AcceptancePolicy.MinimumOnly()));
+
+    List<GridGrindProblemDetail.Problem> denied;
+    try (AutoCloseable _ = bindings::closeRunResources) {
+      denied = RequestPreflight.verify(request, bindings).problems();
+    }
+    assertEquals(
+        List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.AUTHORITY_DENIED),
+        denied.stream().map(GridGrindProblemDetail.Problem::code).toList());
+    var contexts =
+        denied.stream()
+            .map(problem -> assertInstanceOf(ProblemContext.ValidateStep.class, problem.context()))
+            .toList();
+    assertEquals(
+        List.of(0, 1), contexts.stream().map(context -> context.step().stepIndex()).toList());
+    assertEquals(
+        List.of(new StepId("first"), new StepId("second")),
+        contexts.stream().map(context -> context.step().stepId()).toList());
+    assertEquals(
+        List.of("SET_CELL", "SET_CELL"),
+        contexts.stream().map(context -> context.step().stepType()).toList());
+    assertEquals(
+        request.steps().stream().map(dev.erst.gridgrind.core.plan.WorkbookStep::target).toList(),
+        contexts.stream().map(ProblemContext.ValidateStep::target).toList());
+  }
+
+  @Test
+  void reportsOperationAndHostAcceptanceAuthorityDenialsThroughOnePreflightResult()
+      throws Exception {
     WorkbookPlan request =
         WorkbookPlan.standard(
             new WorkbookPlan.WorkbookSource.New(),
@@ -488,16 +544,17 @@ class RequestPreflightTest {
                         new dev.erst.gridgrind.core.grant.AcceptancePolicy.Requirement
                             .PreserveOpaqueOoxmlParts(List.of("/customXml/item1.xml"))))));
 
-    RequestPreflight.Result result = RequestPreflight.verify(request, bindings);
+    RequestPreflight.Result result;
+    try (AutoCloseable _ = bindings::closeRunResources) {
+      result = RequestPreflight.verify(request, bindings);
+    }
 
     assertFalse(result.preparedRequest().isPresent());
     assertEquals(
         List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.INVALID_REQUEST),
         result.problems().stream().map(GridGrindProblemDetail.Problem::code).toList());
-    assertTrue(
-        result.problems().stream()
-            .map(GridGrindProblemDetail.Problem::context)
-            .allMatch(ProblemContext.ValidateRequest.class::isInstance));
+    assertInstanceOf(ProblemContext.ValidateStep.class, result.problems().get(0).context());
+    assertInstanceOf(ProblemContext.ValidateRequest.class, result.problems().get(1).context());
   }
 
   @Test
