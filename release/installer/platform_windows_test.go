@@ -37,6 +37,25 @@ func createWithACL(t *testing.T, path, acl string) {
 	}
 }
 
+func TestWindowsTrustedSystemOwner(t *testing.T) {
+	account, err := currentAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, trusted := range map[string]bool{
+		"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464": true,
+		"S-1-5-80-0": false, // All services
+	} {
+		sid, err := windows.StringToSid(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trustedPrincipal(sid, account) != trusted {
+			t.Fatalf("unexpected trust for system service SID %s", name)
+		}
+	}
+}
+
 func TestWindowsDirectoryAuthority(t *testing.T) {
 	root := t.TempDir()
 	data := filepath.Join(root, "safe", "data")
@@ -259,10 +278,18 @@ func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
 }
 
 func TestWindowsPruneSkipsInUseGenerationAndRetries(t *testing.T) {
-	install := locations{data: t.TempDir()}
-	name := installlayout.Generation("1.2.3", strings.Repeat("a", 64))
+	install := locations{data: t.TempDir(), bin: t.TempDir()}
+	s, err := install.begin()
+	if err != nil {
+		t.Fatalf("initialize installation: %v", err)
+	}
+	if err := install.prepareGenerations(s); err != nil {
+		t.Fatalf("initialize generations: %v", err)
+	}
+	pins := identity{Version: "1.2.3", Target: "windows-x64", Bytes: 1, ArchiveSHA: strings.Repeat("a", 64), JarSHA: strings.Repeat("b", 64)}
+	name := installlayout.Generation(pins.Version, pins.ArchiveSHA)
 	directory := install.generation(name)
-	if err := os.MkdirAll(directory, 0o700); err != nil {
+	if err := os.Mkdir(directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(directory, "payload")
@@ -273,9 +300,10 @@ func TestWindowsPruneSkipsInUseGenerationAndRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &state{Installed: map[string]generation{
-		name: {Pins: identity{Version: "1.2.3"}, Entries: entries},
-	}}
+	s.Installed[name] = generation{Pins: pins, Entries: entries}
+	if err := install.save(s); err != nil {
+		t.Fatal(err)
+	}
 	handle, err := openWindowsObject(directory, windows.GENERIC_READ, noDeleteShare)
 	if err != nil {
 		t.Fatal(err)
@@ -299,6 +327,13 @@ func TestWindowsPruneSkipsInUseGenerationAndRetries(t *testing.T) {
 	}
 	if _, err := os.Stat(directory); len(s.Installed) != 0 || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("released generation survived prune: %v", err)
+	}
+	recorded, err := install.read()
+	if err != nil {
+		t.Fatalf("read pruned installation record: %v", err)
+	}
+	if len(recorded.Installed) != 0 {
+		t.Fatal("pruned generation remained in the saved state")
 	}
 }
 

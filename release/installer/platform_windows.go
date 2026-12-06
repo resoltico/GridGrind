@@ -178,8 +178,20 @@ func checkWindowsDirectory(handle windows.Handle, name string, account *windows.
 	if err != nil {
 		return err
 	}
-	if owner == nil || leaf && !owner.Equals(account) || !trustedPrincipal(owner, account) {
-		return fmt.Errorf("the installation path has an untrusted owner at %q", name)
+	if owner == nil {
+		return fmt.Errorf("the installation path has no owner at %q", name)
+	}
+	if leaf && !owner.Equals(account) || !trustedPrincipal(owner, account) {
+		class := "Windows principal"
+		switch sid := owner.String(); {
+		case strings.HasPrefix(sid, "S-1-5-80-"):
+			class = "Windows service"
+		case strings.HasPrefix(sid, "S-1-5-21-"):
+			class = "Windows account"
+		case strings.HasPrefix(sid, "S-1-5-32-"):
+			class = "built-in Windows group"
+		}
+		return fmt.Errorf("the installation path has an untrusted owner at %q (%s)", name, class)
 	}
 
 	dacl, _, err := security.DACL()
@@ -222,8 +234,12 @@ func checkWindowsDirectory(handle windows.Handle, name string, account *windows.
 }
 
 func trustedPrincipal(sid, account *windows.SID) bool {
+	// Windows Resource Protection delegates ownership to the operating
+	// system's Windows Modules Installer service. Other service SIDs do
+	// not inherit this authority.
+	const trustedInstallerSID = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
 	return sid.Equals(account) || sid.IsWellKnown(windows.WinLocalSystemSid) ||
-		sid.IsWellKnown(windows.WinBuiltinAdministratorsSid)
+		sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) || sid.String() == trustedInstallerSID
 }
 
 func extendedWindowsPath(name string) string {
