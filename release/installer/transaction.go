@@ -57,7 +57,7 @@ func (l locations) transactionExtras(s *state) ([]object, error) {
 			}
 			continue
 		case s.GenerationsTemp:
-			if err := checkEmptyStage(path, s.GenerationsID); err != nil {
+			if err := verifyEmptyStage(work, s.TransactionWorkID, object{name, s.GenerationsID}); err != nil {
 				return nil, err
 			}
 			continue
@@ -68,13 +68,15 @@ func (l locations) transactionExtras(s *state) ([]object, error) {
 		}
 		switch {
 		case provisionalStageName(name) && info.IsDir():
-			children, err := os.ReadDir(path)
+			id, err := fileIdentity(path)
 			if err != nil {
 				return nil, err
 			}
-			if len(children) != 0 {
-				return nil, refuseScratch(path)
+			if err := verifyEmptyStage(work, s.TransactionWorkID, object{name, id}); err != nil {
+				return nil, err
 			}
+			extras = append(extras, object{Path: path, ID: id})
+			continue
 		case strings.HasPrefix(entry.Name(), ".record-") && info.Mode().IsRegular():
 		case strings.HasPrefix(entry.Name(), ".gridgrind-publish-") &&
 			(info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode()&os.ModeSymlink != 0):

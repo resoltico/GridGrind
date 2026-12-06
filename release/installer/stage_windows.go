@@ -12,6 +12,14 @@ import (
 )
 
 func discardStage(scratch, scratchID string, stage object) error {
+	return inspectOrDiscardStage(scratch, scratchID, stage, false)
+}
+
+func verifyEmptyStage(scratch, scratchID string, stage object) error {
+	return inspectOrDiscardStage(scratch, scratchID, stage, true)
+}
+
+func inspectOrDiscardStage(scratch, scratchID string, stage object, emptyOnly bool) error {
 	ancestors, err := openDirectoryAncestry(scratch, false, true, nil)
 	defer func() {
 		for i := len(ancestors) - 1; i >= 0; i-- {
@@ -30,7 +38,7 @@ func discardStage(scratch, scratchID string, stage object) error {
 		return refuseScratch(scratch)
 	}
 	handle, err := openStageChild(parent, stage.Path)
-	if errors.Is(err, os.ErrNotExist) {
+	if !emptyOnly && errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	path := filepath.Join(scratch, stage.Path)
@@ -42,8 +50,8 @@ func discardStage(scratch, scratchID string, stage object) error {
 		windows.CloseHandle(handle)
 		return err
 	}
-	if err := discardStageObject(handle, account, info.VolumeSerialNumber, path, stage.ID); err != nil {
-		return fmt.Errorf("discard incomplete stage %q: %w", path, err)
+	if err := discardStageObject(handle, account, info.VolumeSerialNumber, path, stage.ID, emptyOnly); err != nil {
+		return fmt.Errorf("check incomplete stage %q: %w", path, err)
 	}
 	return nil
 }
@@ -65,7 +73,7 @@ func openStageChild(parent windows.Handle, name string) (windows.Handle, error) 
 	return handle, windowsError(err)
 }
 
-func discardStageObject(handle windows.Handle, account *windows.SID, volume uint32, path, recorded string) (err error) {
+func discardStageObject(handle windows.Handle, account *windows.SID, volume uint32, path, recorded string, emptyOnly bool) (err error) {
 	file := os.NewFile(uintptr(handle), path)
 	defer func() { err = errors.Join(err, file.Close()) }()
 	// Reparse points are refused by windowsFileInfo before any traversal.
@@ -77,7 +85,7 @@ func discardStageObject(handle windows.Handle, account *windows.SID, volume uint
 	if info.VolumeSerialNumber != volume {
 		return fmt.Errorf("stage entry %q crosses a volume boundary", path)
 	}
-	if recorded != "" && (!directory || windowsIdentity(info) != recorded) {
+	if emptyOnly && !directory || recorded != "" && (!directory || windowsIdentity(info) != recorded) {
 		return refuseScratch(path)
 	}
 	if err := inspectRemovalStreams(handle, path, directory); err != nil {
@@ -93,13 +101,19 @@ func discardStageObject(handle windows.Handle, account *windows.SID, volume uint
 		if err != nil {
 			return err
 		}
+		if emptyOnly {
+			if len(names) != 0 {
+				return refuseScratch(path)
+			}
+			return nil
+		}
 		for _, name := range names {
 			childPath := filepath.Join(path, name)
 			child, err := openStageChild(handle, name)
 			if err != nil {
 				return &os.PathError{Op: "open stage entry", Path: childPath, Err: err}
 			}
-			if err := discardStageObject(child, account, volume, childPath, ""); err != nil {
+			if err := discardStageObject(child, account, volume, childPath, "", false); err != nil {
 				return err
 			}
 		}

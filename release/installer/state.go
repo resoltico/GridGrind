@@ -197,7 +197,7 @@ func (l locations) read() (*state, error) {
 		return nil, fmt.Errorf("incomplete GridGrind stage record")
 	}
 	for _, name := range []string{s.Stage.Path, s.GenerationsTemp} {
-		if name != "" && (filepath.Base(name) != name || !strings.HasPrefix(name, ".stage-")) {
+		if name != "" && (filepath.Base(name) != name || !provisionalStageName(name)) {
 			return nil, fmt.Errorf("invalid GridGrind stage name")
 		}
 	}
@@ -286,20 +286,6 @@ func verifyScratchIdentity(path, expected string) error {
 
 func (l locations) checkScratch(s *state) error {
 	return verifyScratchIdentity(l.scratch(), s.ScratchID)
-}
-
-func checkEmptyStage(path, identity string) error {
-	if err := verifyScratchIdentity(path, identity); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		return err
-	}
-	if len(entries) != 0 {
-		return refuseScratch(path)
-	}
-	return nil
 }
 
 // Validate pending objects against their identities in the saved state.
