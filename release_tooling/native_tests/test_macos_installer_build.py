@@ -1,7 +1,6 @@
 """Check the installer image produced by the portable build."""
 
 import platform
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -10,12 +9,9 @@ from pathlib import Path
 from release_tooling.installer_build import compile_installer
 
 
-@unittest.skipUnless(
-    platform.system() == "Darwin" and platform.machine() == "arm64" and shutil.which("go"),
-    "Requires native macOS and the pinned Go toolchain",
-)
 class InstallerSignatureTest(unittest.TestCase):
     def test_macos_signature_identifies_the_installer(self):
+        self.assertEqual((platform.system(), platform.machine()), ("Darwin", "arm64"))
         target = "macos-arm64"
         facts = {
             "version": "0.91.0",

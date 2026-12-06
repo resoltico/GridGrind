@@ -248,6 +248,9 @@ jobs:
           python3 -B -m release_tooling.prepare_linux_target --jar-stage "$RUNNER_TEMP/verified-release-jar" \
             --release-input "$RUNNER_TEMP/verified-release-jar.json" --target "$GRIDGRIND_TARGET" \
             --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-native"
+      - name: Verify the native macOS installer signature
+        if: runner.os == 'macOS'
+        run: python3 -B -m unittest -v release_tooling.native_tests.test_macos_installer_build.InstallerSignatureTest
       - name: Qualify the exact retained JAR on Apple Silicon
         if: runner.os == 'macOS'
         run: >-
