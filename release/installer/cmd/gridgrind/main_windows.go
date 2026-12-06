@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"gridgrind/installer/internal/installlayout"
+	"gridgrind/installer/internal/launcherargs"
 	"gridgrind/installer/internal/systemcrt"
 )
 
@@ -24,7 +25,11 @@ func launch(home string, arguments []string, input io.Reader, output, diagnostic
 	}
 	java := filepath.Join(home, "runtime", "bin", "java.exe")
 	jar := filepath.Join(home, "lib", "gridgrind.jar")
-	return runChild(java, append([]string{"-jar", jar}, arguments...), input, output, diagnostics)
+	javaArguments := append([]string{"-jar", jar}, arguments...)
+	if err := launcherargs.Check(javaArguments...); err != nil {
+		return err
+	}
+	return runChild(java, javaArguments, input, output, diagnostics)
 }
 
 func dispatch(home string, arguments []string, input io.Reader, output, diagnostics io.Writer) error {
