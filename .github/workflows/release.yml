@@ -131,6 +131,10 @@ jobs:
         with:
           version: v0.39.1
           driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: release/installer/go.mod
+          cache: false
       - name: Exercise release-control failure boundaries
         shell: bash
         run: |
