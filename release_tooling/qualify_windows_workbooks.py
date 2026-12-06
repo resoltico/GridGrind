@@ -48,6 +48,17 @@ def run_observed(command, **options):
     return observed.stdout
 
 
+def require_workbook_pass(transcript):
+    lines = transcript.splitlines()
+    passed = [line for line in lines if re.fullmatch(rb"--- PASS: TestSealedWorkbook \([0-9.]+s\)", line)]
+    if (
+        lines.count(b"=== RUN   TestSealedWorkbook") != 1
+        or len(passed) != 1
+        or any(line.lstrip().startswith(b"--- SKIP:") for line in lines)
+    ):
+        raise ValueError("Native workbook qualification must run and pass TestSealedWorkbook without skips")
+
+
 def verify_signatures(runtime, unsigned_installer, scratch):
     transcript = run_observed(signature_command(runtime), timeout=300)
 
@@ -150,6 +161,7 @@ def qualify_package(scratch, target, version, jar, jar_sha, evidence=None):
             "GRIDGRIND_QUALIFIED_PACKAGE": str(package),
         },
     )
+    require_workbook_pass(workbook)
     crt_refusal = verify_microsoft_dll_refusal(target, vendor, package, scratch / "rejected.zip")
     if evidence is not None:
         retain_runtime_evidence(evidence, target, vendor, verified, signatures, workbook, crt_refusal)

@@ -125,5 +125,9 @@ entry the installer added and preserves the other entries and registry value typ
 - `GridGrind removal resumed and completed.` reports completed recovery after interruption.
 - `GridGrind operation refused` is followed by the reason. Keep the recorded state and resolve the reported problem before retrying.
 
+If an interruption leaves scratch files whose ownership the installer cannot verify, it
+preserves them and reports the path. Inspect the reported contents, move them aside, and
+retry. The active installation remains usable.
+
 See the [distribution threat model](DISTRIBUTION_THREAT_MODEL.md) for the installer's ownership
 and recovery rules.

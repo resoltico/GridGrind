@@ -173,17 +173,8 @@ func (l locations) recoverStage(s *state) error {
 				return err
 			}
 		}
-	} else if id, err := fileIdentity(stage); err == nil {
-		if id != s.Stage.ID {
-			return fmt.Errorf("the GridGrind staging directory was replaced")
-		}
-		// Incomplete extraction uses a private, installer-created scratch tree.
-		// Refuse any alias and remove only entries bound by the scratch scan.
-		entries, err := inventory(stage)
-		if err != nil {
-			return err
-		}
-		if err := deleteTree(stage, entries); err != nil {
+	} else if err := checkEmptyStage(stage, s.Stage.ID); err == nil {
+		if err := removeOwned(stage, s.Stage.ID); err != nil {
 			return err
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -302,8 +293,10 @@ func (l locations) begin() (*state, error) {
 		return nil, err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() && (entry.Name() == scratchName ||
-			runtime.GOOS == "windows" && l.bin == filepath.Join(l.data, "bin") && entry.Name() == "bin") {
+		if entry.Name() == scratchName {
+			return nil, refuseScratch(l.scratch())
+		}
+		if entry.IsDir() && runtime.GOOS == "windows" && l.bin == filepath.Join(l.data, "bin") && entry.Name() == "bin" {
 			continue
 		}
 		return nil, fmt.Errorf("GridGrind data directory contains unowned entry %q", entry.Name())
@@ -404,13 +397,13 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if s.Removing || s.Bin != l.bin {
 		return fmt.Errorf("finish removing the existing GridGrind installation before changing its command directory")
 	}
+	if err := l.inspectScratch(s); err != nil {
+		return err
+	}
 	if err := l.prepareGenerations(s); err != nil {
 		return err
 	}
 	if err := l.inspectRoot(s); err != nil {
-		return err
-	}
-	if err := l.clearScratch(s, s.Switch.Temporary); err != nil {
 		return err
 	}
 	if err := l.recoverStage(s); err != nil {

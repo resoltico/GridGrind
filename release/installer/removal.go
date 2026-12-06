@@ -24,6 +24,9 @@ func (l locations) removePublic(s *state) error {
 }
 
 func (l locations) removalPreflight(s *state) error {
+	if err := l.inspectScratch(s); err != nil {
+		return err
+	}
 	if err := l.inspectRoot(s); err != nil {
 		return err
 	}
@@ -51,6 +54,11 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	}
 	s, err := l.read()
 	if errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(l.scratch()); err == nil {
+			return refuseScratch(l.scratch())
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		fmt.Fprintln(output, "GridGrind is not installed.")
 		return nil
 	}
@@ -94,9 +102,6 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 		if err := l.save(s); err != nil {
 			return err
 		}
-	}
-	if err := l.clearScratch(s, s.Switch.Temporary); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
 	}
 	if err := l.removePublic(s); err != nil {
 		return err
