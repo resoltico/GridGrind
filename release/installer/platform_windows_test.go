@@ -56,6 +56,37 @@ func TestWindowsTrustedSystemOwner(t *testing.T) {
 	}
 }
 
+func TestWindowsFrozenArchiveIsPrivateAndRemovedOnClose(t *testing.T) {
+	frozen, err := newFrozenArchive()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer frozen.Close()
+	account, err := currentAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	security, err := windows.GetSecurityInfo(windows.Handle(frozen.Fd()), windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, _, err := security.Owner()
+	if err != nil || owner == nil || !owner.Equals(account) {
+		t.Fatalf("private archive file must belong to the current account: %v", err)
+	}
+	control, _, err := security.Control()
+	if err != nil || control&windows.SE_DACL_PROTECTED == 0 {
+		t.Fatalf("private archive file must have a protected DACL: %v", err)
+	}
+	if err := frozen.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(frozen.Name()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("private archive file survived close: %v", err)
+	}
+}
+
 func TestWindowsDirectoryAuthority(t *testing.T) {
 	root := t.TempDir()
 	data := filepath.Join(root, "safe", "data")
