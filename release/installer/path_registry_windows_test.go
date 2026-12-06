@@ -7,14 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"unicode/utf16"
-	"unsafe"
 
-	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -48,14 +44,14 @@ func verifySealedRegistryPath(t *testing.T, installer, archive string) {
 						err = nil
 					}
 				} else {
-					err = setTestPathBytes(key, beforeKind, before)
+					err = setRawRegistryPath(key, beforeKind, before)
 				}
 				if err != nil {
 					t.Errorf("restore original user PATH: %v", err)
 				}
 			}()
 			original := encodeTestPath(test.value, test.nulls)
-			if err := setTestPathBytes(key, test.kind, original); err != nil {
+			if err := setRawRegistryPath(key, test.kind, original); err != nil {
 				t.Fatal(err)
 			}
 			assertTestPathBytes(t, key, test.kind, original)
@@ -79,6 +75,14 @@ func verifySealedRegistryPath(t *testing.T, installer, archive string) {
 				next = encodeTestPath(value, test.nulls)
 			}
 			assertTestPathBytes(t, key, test.kind, next)
+			record, err := (locations{data: data, bin: bin}).read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.unchanged && (record.PathApplied || record.Path != nil) || !test.unchanged && !record.PathApplied {
+				t.Fatalf("PATH mutation record does not match the observed edit: applied=%t, has edit=%t",
+					record.PathApplied, record.Path != nil)
+			}
 			output, err = exec.Command(installer, "uninstall", "--data-dir", data).CombinedOutput()
 			if err != nil {
 				t.Fatalf("uninstall with %s user PATH: %v\n%s", test.name, err, output)
@@ -96,22 +100,6 @@ func encodeTestPath(value string, nulls int) []byte {
 		binary.LittleEndian.PutUint16(data[2*i:], unit)
 	}
 	return data
-}
-
-func setTestPathBytes(key registry.Key, kind uint32, data []byte) error {
-	proc := windows.NewLazySystemDLL("advapi32.dll").NewProc("RegSetValueExW")
-	name, err := windows.UTF16PtrFromString("Path")
-	if err != nil {
-		return err
-	}
-	result, _, _ := proc.Call(uintptr(key), uintptr(unsafe.Pointer(name)), 0, uintptr(kind),
-		uintptr(unsafe.Pointer(unsafe.SliceData(data))), uintptr(len(data)))
-	runtime.KeepAlive(name)
-	runtime.KeepAlive(data)
-	if result != 0 {
-		return syscall.Errno(result)
-	}
-	return nil
 }
 
 func readTestPathBytes(t *testing.T, key registry.Key) (uint32, []byte) {

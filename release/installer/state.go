@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	stateSchema = 2
+	stateSchema = 3
 	stateName   = "installation.json"
 	scratchName = ".installation-work"
 )
@@ -42,9 +42,10 @@ type publication struct {
 }
 
 type registryPath struct {
-	Exists bool   `json:"exists"`
-	Kind   uint32 `json:"kind"`
-	Value  string `json:"value"`
+	Exists       bool   `json:"exists"`
+	Kind         uint32 `json:"kind"`
+	Value        string `json:"value"`
+	TrailingNULs int    `json:"trailingNuls"`
 }
 
 type pathChange struct {
@@ -133,9 +134,6 @@ func (l locations) validate() error {
 	if !filepath.IsAbs(l.data) || !filepath.IsAbs(l.bin) || contained(l.bin, l.data) ||
 		(contained(l.data, l.bin) && (runtime.GOOS != "windows" || l.bin != filepath.Join(l.data, "bin"))) {
 		return fmt.Errorf("installation data and command directories overlap or are invalid")
-	}
-	if runtime.GOOS == "windows" && strings.ContainsAny(l.bin, ";%") {
-		return fmt.Errorf("command directory cannot be represented in Windows PATH")
 	}
 	for _, directory := range []string{l.data, l.bin} {
 		for parent := filepath.Dir(directory); parent != directory; parent = filepath.Dir(directory) {

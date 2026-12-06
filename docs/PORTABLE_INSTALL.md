@@ -133,7 +133,9 @@ directory, pass that same directory to uninstall. The installer remembers the bi
 Finish GridGrind jobs before removing the installation. Uninstall uses the saved installer
 without the archive or Java, and Windows removal needs no VC++ runtime. Run `"./$installer" uninstall` on macOS or Linux, or
 `& $Installer uninstall` in Windows PowerShell. On Windows, removal also removes the `PATH`
-entry the installer added and preserves the other entries and registry value type.
+entry the installer added and preserves the other entries, registry value type and
+trailing terminators. If the installer cannot edit the current Windows user PATH without
+losing information, installation can complete with manual PATH instructions.
 Uninstall removes the empty data directory if the installer created it. Shared bin directories
 are kept. Windows also removes an empty, installer-created bin directory inside the data directory.
 

@@ -259,7 +259,7 @@ func (l locations) completeActivation(s *state) error {
 			return err
 		}
 	}
-	return l.registerPath(s)
+	return nil
 }
 
 func (l locations) prune(s *state, output io.Writer) error {
@@ -451,6 +451,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	}
 	_, installed := s.Installed[name]
 	if installed && s.StageTarget != name {
+		if err := l.registerPath(s, output); err != nil {
+			return err
+		}
 		if err := l.markInstalled(s, name, mark); err != nil {
 			return err
 		}
@@ -491,6 +494,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	if err := l.completeActivation(s); err != nil {
+		return err
+	}
+	if err := l.registerPath(s, output); err != nil {
 		return err
 	}
 	if err := l.prune(s, output); err != nil {

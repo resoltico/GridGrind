@@ -288,9 +288,9 @@ func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
 		base registryPath
 	}{
 		{name: "unset"},
-		{name: "empty", base: registryPath{Exists: true, Kind: registry.SZ}},
-		{name: "ordinary", base: registryPath{Exists: true, Kind: registry.SZ, Value: `C:\Other;;C:\KEEP;`}},
-		{name: "expandable", base: registryPath{Exists: true, Kind: registry.EXPAND_SZ, Value: `%USERPROFILE%\日本語;;C:\Keep;`}},
+		{name: "empty", base: registryPath{Exists: true, Kind: registry.SZ, TrailingNULs: 1}},
+		{name: "ordinary", base: registryPath{Exists: true, Kind: registry.SZ, TrailingNULs: 1, Value: `C:\Other;;C:\KEEP;`}},
+		{name: "expandable", base: registryPath{Exists: true, Kind: registry.EXPAND_SZ, TrailingNULs: 1, Value: `%USERPROFILE%\日本語;;C:\Keep;`}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			unset := registryPath{}
@@ -301,6 +301,7 @@ func TestWindowsPathRegistryValuePreservesTypeAndBytes(t *testing.T) {
 			withBin.Exists = true
 			if withBin.Kind == 0 {
 				withBin.Kind = registry.SZ
+				withBin.TrailingNULs = 1
 			}
 			if withBin.Value != "" {
 				withBin.Value += ";"

@@ -2,6 +2,8 @@
 
 package main
 
-func (l locations) registerPath(s *state) error     { return nil }
-func (l locations) checkPathRemoval(s *state) error { return nil }
-func (l locations) removePath(s *state) error       { return nil }
+import "io"
+
+func (l locations) registerPath(_ *state, _ io.Writer) error { return nil }
+func (l locations) checkPathRemoval(s *state) error          { return nil }
+func (l locations) removePath(s *state) error                { return nil }
