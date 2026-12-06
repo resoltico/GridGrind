@@ -18,6 +18,7 @@ from release_tooling.release_candidate import (
 
 # GitHub can acknowledge upload before the artifact is visible to listing and download.
 # https://github.com/actions/download-artifact/issues/505
+# Removal check: https://github.com/resoltico/GridGrind/issues/291
 READ_DELAYS = (0, 1, 2, 4, 8, 15)
 
 
