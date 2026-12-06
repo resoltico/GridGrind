@@ -28,7 +28,8 @@ final class HelpCommand {
       CliCommand.Help command, Optional<CliOutputFormat> outputFormat, boolean prettyJson)
       throws IOException {
     if (outputFormat.orElse(CliOutputFormat.TEXT) == CliOutputFormat.STRUCTURED) {
-      return GridGrindCliJson.writeBytes(ProductInfo.helpReport(command.topic()), prettyJson);
+      return GridGrindCliJson.writeBytes(
+          ProductInfo.helpReport(command.topic(), CommandName.HELP.token()), prettyJson);
     }
     return ProductInfo.helpText(command.topic(), ProductInfo.version())
         .getBytes(StandardCharsets.UTF_8);

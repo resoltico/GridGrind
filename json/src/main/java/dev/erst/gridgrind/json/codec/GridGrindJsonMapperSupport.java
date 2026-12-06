@@ -13,6 +13,7 @@ import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.problem.InvalidRequestException;
 import dev.erst.gridgrind.core.problem.MessageInvariant;
 import dev.erst.gridgrind.core.vocabulary.WireScalar;
+import dev.erst.gridgrind.json.intake.SelectorJsonDeserializer;
 import dev.erst.gridgrind.json.intake.WorkbookStepJsonDeserializer;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.StreamReadFeature;
@@ -135,7 +136,8 @@ public final class GridGrindJsonMapperSupport {
             .addDeserializer(java.nio.file.Path.class, new GrantPathDeserializer())
             .addSerializer(java.nio.file.Path.class, new GrantPathSerializer())
             .addSerializer(WireScalar.class, new WireScalarSerializer())
-            .addSerializer(Selector.class, new SelectorJsonSerializer());
+            .addSerializer(Selector.class, new SelectorJsonSerializer())
+            .addDeserializer(Selector.class, new SelectorJsonDeserializer());
     module.addDeserializer(
         WorkbookPlan.class,
         new DocumentReadGuard<>(WorkbookPlan.class, "GridGrindJson.readRequest(...)"));
