@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -19,6 +20,7 @@ from unittest.mock import patch
 from test_release_evidence import PASSING_MUTATIONS, PASSING_SUITE
 
 from release_tooling import portable_linux_lifecycle_evidence as linux_lifecycle
+from release_tooling import portable_windows
 from release_tooling import release_oci as oci
 from release_tooling import release_targets as join
 from release_tooling.portable_archive import make_archive
@@ -715,15 +717,28 @@ class JoinTest(unittest.TestCase):
         with self.assertRaisesRegex(CandidateError, "Unexpected or missing target payload"):
             self.verify()
 
-    def test_windows_with_passing_receipt_still_requires_package_verifier(self):
+    def test_passing_windows_receipt_cannot_bypass_package_verifier(self):
         def verify_until_windows(*args):
             if args[0].startswith("windows-"):
                 return verify_pair(*args)
             return self.verify_fixture_pair(*args)
 
         self.verifier.side_effect = verify_until_windows
-        with self.assertRaisesRegex(ValueError, "Windows package verification is gated"):
-            self.verify()
+        verify_transport = portable_windows.verify_transport
+        run = subprocess.run
+
+        def captured_transport(*args):
+            def capture(*command, **kwargs):
+                return run(*command, stderr=subprocess.PIPE, **kwargs)
+
+            with patch.object(subprocess, "run", capture):
+                return verify_transport(*args)
+
+        with patch.object(portable_windows, "verify_transport", captured_transport):
+            with self.assertRaises(subprocess.CalledProcessError) as refused:
+                self.verify()
+        self.assertIn("verify", refused.exception.cmd)
+        self.assertIn(b"unsupported ZIP central directory envelope", refused.exception.stderr)
 
     def candidate_fixture(self):
         folder = self.work / "release"
