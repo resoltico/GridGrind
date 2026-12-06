@@ -28,11 +28,12 @@ public final class ProductInfo {
   }
 
   /** Returns structured help with the shared parser and workflow surface. */
-  public static CliHelpReport helpReport(CliCommand.HelpTopic topic) {
+  public static CliHelpReport helpReport(CliCommand.HelpTopic topic, String command) {
     Objects.requireNonNull(topic, "topic must not be null");
     String version = version();
     return new CliHelpReport(
         ProtocolVersion.CURRENT,
+        command,
         topic.name(),
         version,
         description(),
@@ -42,10 +43,11 @@ public final class ProductInfo {
   }
 
   /** Returns the structured product version and documentation references. */
-  public static CliVersionReport versionReport() {
+  public static CliVersionReport versionReport(String command) {
     String version = version();
     return new CliVersionReport(
         ProtocolVersion.CURRENT,
+        command,
         version,
         description(),
         documentRef(version),

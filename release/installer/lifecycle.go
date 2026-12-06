@@ -93,9 +93,9 @@ func (l locations) newPublic(generationPath string, mark []byte) ([]publication,
 func (l locations) newSelector(name string) (publication, error) {
 	destination := filepath.Join(l.data, installlayout.Active)
 	if runtime.GOOS == "windows" {
-		return l.stageCommand(l.scratch(), destination, []byte(name+"\n"), "", "", nil)
+		return l.stageCommand(l.transactionWork(), destination, []byte(name+"\n"), "", "", nil)
 	}
-	return l.stageCommand(l.scratch(), destination, nil, filepath.Join(installlayout.Generations, name), "", nil)
+	return l.stageCommand(l.transactionWork(), destination, nil, filepath.Join(installlayout.Generations, name), "", nil)
 }
 
 func (l locations) inspectRoot(s *state) error {
@@ -173,11 +173,11 @@ func (l locations) recoverStage(s *state) error {
 				return err
 			}
 		}
-	} else if err := checkEmptyStage(stage, s.Stage.ID); err == nil {
-		if err := removeOwned(stage, s.Stage.ID); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+		// The stage record also identifies a published generation that has
+		// yet to be assigned an activation record.
+		return nil
+	}
+	if err := discardStage(l.scratch(), s.ScratchID, s.Stage); err != nil {
 		return err
 	}
 	s.Stage, s.StageTarget = object{}, ""
@@ -259,12 +259,12 @@ func (l locations) completeActivation(s *state) error {
 			return err
 		}
 	}
-	return l.registerPath(s)
+	return nil
 }
 
 func (l locations) prune(s *state, output io.Writer) error {
 	for name, release := range s.Installed {
-		if name == s.Active || name == s.Previous {
+		if name == s.Active || name == s.Previous || name == s.StageTarget {
 			continue
 		}
 		err := checkGenerationIdle(l.generation(name))
@@ -295,7 +295,7 @@ func (l locations) refuseOccupiedCommand() error {
 	return nil
 }
 
-func (l locations) begin() (*state, error) {
+func (l locations) begin(dataCreated, binCreated bool) (*state, error) {
 	s, err := l.read()
 	if !errors.Is(err, os.ErrNotExist) {
 		return s, err
@@ -308,7 +308,7 @@ func (l locations) begin() (*state, error) {
 		if entry.Name() == scratchName {
 			return nil, refuseScratch(l.scratch())
 		}
-		if entry.IsDir() && runtime.GOOS == "windows" && l.bin == filepath.Join(l.data, "bin") && entry.Name() == "bin" {
+		if entry.IsDir() && l.privateBin() && entry.Name() == "bin" {
 			continue
 		}
 		return nil, fmt.Errorf("GridGrind data directory contains unowned entry %q", entry.Name())
@@ -327,7 +327,21 @@ func (l locations) begin() (*state, error) {
 	if err != nil {
 		return nil, err
 	}
-	s = &state{Schema: 1, DataID: id, ScratchID: scratchID, Bin: l.bin, Installed: make(map[string]generation)}
+	if err := prepareDirectory(l.transactionWork(), true); err != nil {
+		return nil, err
+	}
+	workID, err := fileIdentity(l.transactionWork())
+	if err != nil {
+		return nil, err
+	}
+	s = &state{Schema: stateSchema, DataID: id, DataCreated: dataCreated,
+		ScratchID: scratchID, TransactionWorkID: workID, Bin: l.bin, Installed: make(map[string]generation)}
+	if binCreated && l.privateBin() {
+		s.PrivateBinID, err = fileIdentity(l.bin)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := l.save(s); err != nil {
 		return nil, err
 	}
@@ -380,10 +394,20 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if err := l.validate(); err != nil {
 		return err
 	}
-	if err := prepareDirectory(l.data, true); err != nil {
+	if err := prepareInstallLockPaths(l.data, l.bin); err != nil {
 		return err
 	}
-	if err := prepareDirectory(l.bin, true); err != nil {
+	unlock, err := lockLocations(l.data, l.bin)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	dataCreated, err := createInstallDirectory(l.data)
+	if err != nil {
+		return err
+	}
+	binCreated, err := createInstallDirectory(l.bin)
+	if err != nil {
 		return err
 	}
 	dataInfo, err := os.Stat(l.data)
@@ -397,15 +421,10 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if os.SameFile(dataInfo, binInfo) {
 		return fmt.Errorf("installation data and command directories are the same directory")
 	}
-	unlock, err := lockLocations(l.data, l.bin)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	if err := l.refuseOldState(); err != nil {
 		return err
 	}
-	s, err := l.begin()
+	s, err := l.begin(dataCreated, binCreated)
 	if err != nil {
 		return err
 	}
@@ -419,6 +438,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	if err := l.inspectRoot(s); err != nil {
+		return err
+	}
+	if err := l.recoverTransactionWork(s); err != nil {
 		return err
 	}
 	if err := l.recoverStage(s); err != nil {
@@ -437,7 +459,11 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 			return fmt.Errorf("different bytes already own GridGrind version %s", pins.Version)
 		}
 	}
-	if _, installed := s.Installed[name]; installed {
+	_, installed := s.Installed[name]
+	if installed && s.StageTarget != name {
+		if err := l.registerPath(s, output); err != nil {
+			return err
+		}
 		if err := l.markInstalled(s, name, mark); err != nil {
 			return err
 		}
@@ -451,10 +477,13 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		}
 		return nil
 	}
-	if err := l.stage(s, file, pins, mark); err != nil {
+	if installed {
+		if err := l.markInstalled(s, name, mark); err != nil {
+			return err
+		}
+	} else if err := l.stage(s, file, pins, mark); err != nil {
 		return err
-	}
-	if len(s.Public) != 0 && len(mark) != 0 {
+	} else if len(s.Public) != 0 && len(mark) != 0 {
 		if err := applyArchiveMark(l.command(), mark); err != nil {
 			return err
 		}
@@ -464,6 +493,7 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	s.Activating, s.Switch = name, switcher
+	s.Stage, s.StageTarget = object{}, ""
 	if len(s.Public) == 0 {
 		s.Public, err = l.newPublic(l.generation(name), mark)
 		if err != nil {
@@ -474,6 +504,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	if err := l.completeActivation(s); err != nil {
+		return err
+	}
+	if err := l.registerPath(s, output); err != nil {
 		return err
 	}
 	if err := l.prune(s, output); err != nil {
@@ -498,5 +531,8 @@ func (l locations) markInstalled(s *state, name string, mark []byte) error {
 			}
 		}
 	}
-	return applyArchiveMark(l.command(), mark)
+	if len(s.Public) != 0 {
+		return applyArchiveMark(l.command(), mark)
+	}
+	return nil
 }

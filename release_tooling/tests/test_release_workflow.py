@@ -37,6 +37,12 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_every_worker_checks_out_only_the_selected_workflow_commit(self):
         for name, job in self.jobs.items():
             with self.subTest(job=name):
+                if "uses: ./.github/workflows/windows-native-rehearsal.yml" in job:
+                    self.assertIn("source-commit: ${{ github.workflow_sha }}", job)
+                    worker = (ROOT / ".github/workflows/windows-native-rehearsal.yml").read_text()
+                    self.assertEqual(worker.count("actions/checkout@"), 1)
+                    self.assertIn("ref: ${{ inputs.source-commit }}\n          persist-credentials: false", worker)
+                    continue
                 self.assertEqual(job.count("actions/checkout@"), 1)
                 self.assertIn("ref: ${{ github.workflow_sha }}\n          persist-credentials: false", job)
 
@@ -77,6 +83,20 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertRaisesRegex(SystemExit, "requires an approved native release producer"),
         ):
             exec(plan, {})
+
+    def test_gated_windows_kits_are_release_prepare_artifacts_outside_publication(self):
+        job = self.jobs["gated-windows"]
+        self.assertIn("if: inputs.operation == 'prepare'", job)
+        self.assertIn("needs: prepare", job)
+        self.assertIn("release-version: ${{ inputs.version }}", job)
+        for field in ("retained-id", "retained-digest", "linux-id", "linux-digest"):
+            self.assertIn(f"${{{{ needs.prepare.outputs.{field} }}}}", job)
+        self.assertNotIn("gated-windows", self.jobs["assemble"])
+        self.assertNotIn("gated-windows", self.jobs["publish"])
+        worker = (ROOT / ".github/workflows/windows-native-rehearsal.yml").read_text()
+        self.assertIn("release_tooling.release_targets fetch-jar", worker)
+        self.assertIn("gated-windows-desktop-kit-", worker)
+        self.assertIn("if: inputs.release-version != ''", worker)
 
     def test_write_token_reaches_only_one_publisher_with_exact_reviewed_inputs(self):
         publish = self.jobs["publish"]

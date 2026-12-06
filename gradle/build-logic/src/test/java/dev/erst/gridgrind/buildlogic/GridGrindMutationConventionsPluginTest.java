@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
@@ -168,10 +170,14 @@ class GridGrindMutationConventionsPluginTest {
   }
 
   private GradleRunner runner(String... arguments) {
+    // The test rewrites fixture sources between builds. Read those changes from disk
+    // instead of depending on file-system notifications reaching the TestKit daemon.
+    var testArguments = new ArrayList<>(List.of("--no-watch-fs"));
+    testArguments.addAll(List.of(arguments));
     return GradleRunner.create()
         .withProjectDir(projectDirectory.toFile())
         .withPluginClasspath()
-        .withArguments(arguments)
+        .withArguments(testArguments)
         .forwardOutput();
   }
 }

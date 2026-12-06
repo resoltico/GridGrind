@@ -30,6 +30,11 @@ func (l locations) removalPreflight(s *state) error {
 	if err := l.inspectRoot(s); err != nil {
 		return err
 	}
+	if s.PrivateBinID != "" {
+		if err := verifyInstallDirectory(l.bin, s.PrivateBinID); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	for _, item := range s.Public {
 		if id, err := fileIdentity(item.Command.Path); err == nil && id != item.Command.ID {
 			return fmt.Errorf("unowned command at %q", item.Command.Path)
@@ -93,6 +98,9 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	if err := l.removalPreflight(s); err != nil {
 		return err
 	}
+	if err := l.recoverTransactionWork(s); err != nil {
+		return err
+	}
 	resumed := s.Removing
 	if !s.Removing {
 		if err := l.recoverStage(s); err != nil {
@@ -137,6 +145,14 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 			return err
 		}
 	}
+	if s.PrivateBinID != "" {
+		if err := removeEmptyInstallDirectory(l.bin, s.PrivateBinID); err != nil {
+			return err
+		}
+	}
+	if err := removeOwned(l.transactionWork(), s.TransactionWorkID); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if err := removeOwned(l.scratch(), s.ScratchID); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -148,10 +164,39 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	if err := removeOwned(record, id); err != nil {
 		return err
 	}
+	if s.DataCreated {
+		if err := removeEmptyInstallDirectory(l.data, s.DataID); err != nil {
+			return err
+		}
+	}
 	if resumed {
 		fmt.Fprintln(output, "GridGrind removal resumed and completed.")
 	} else {
 		fmt.Fprintln(output, "GridGrind was removed.")
 	}
 	return nil
+}
+
+func verifyInstallDirectory(path, recorded string) error {
+	id, err := fileIdentity(path)
+	if err != nil {
+		return err
+	}
+	if id != recorded {
+		return fmt.Errorf("the installed directory has changed at %q", path)
+	}
+	return nil
+}
+
+func removeEmptyInstallDirectory(path, recorded string) error {
+	if err := verifyInstallDirectory(path, recorded); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil || len(entries) != 0 {
+		return err
+	}
+	return removeOwned(path, recorded)
 }

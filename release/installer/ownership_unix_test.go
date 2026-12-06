@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -105,7 +106,7 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 	for _, recorded := range []bool{false, true} {
 		name := "unrecorded"
 		if recorded {
-			name = "recorded-incomplete"
+			name = "replacement"
 		}
 		t.Run(name, func(t *testing.T) {
 			l := testLocations(t)
@@ -127,6 +128,13 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 				record.Stage = object{filepath.Base(stage), id}
 				record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
 				if err := l.save(record); err != nil {
+					t.Fatal(err)
+				}
+				original := filepath.Join(filepath.Dir(l.data), "original-stage")
+				if err := os.Rename(stage, original); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(stage, 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -170,31 +178,178 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 	}
 }
 
-func TestRecoveryRemovesRecordedEmptyStage(t *testing.T) {
+func TestRecoveryRemovesPartialStage(t *testing.T) {
+	for _, operation := range []string{"install", "uninstall"} {
+		t.Run(operation, func(t *testing.T) {
+			l := testLocations(t)
+			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+			next := makeFixture(t, "0.92.0", "original")
+			record, err := l.read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := fileIdentity(stage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record.Stage = object{filepath.Base(stage), id}
+			record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
+			if err := l.save(record); err != nil {
+				t.Fatal(err)
+			}
+			partial := filepath.Join(stage, "runtime", "lib")
+			if err := os.MkdirAll(partial, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(partial, "incomplete"), []byte("partial"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			outside := t.TempDir()
+			sentinel := filepath.Join(outside, "keep")
+			if err := os.WriteFile(sentinel, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, filepath.Join(partial, "link")); err != nil {
+				t.Fatal(err)
+			}
+			if operation == "install" {
+				installFixture(t, l, next)
+				requireVersion(t, l, "0.92.0")
+			} else if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(stage); !os.IsNotExist(err) {
+				t.Fatalf("recorded stage survived: %v", err)
+			}
+			if got, err := os.ReadFile(sentinel); err != nil || string(got) != "keep" {
+				t.Fatalf("recovery changed the symlink target: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestUninstallRemovesOnlyInstallerCreatedDataDirectory(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(map[bool]string{false: "created", true: "preexisting"}[existing], func(t *testing.T) {
+			l := testLocations(t)
+			if existing {
+				if err := os.Mkdir(l.data, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
+			if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			_, err := os.Lstat(l.data)
+			if existing && err != nil || !existing && !os.IsNotExist(err) {
+				t.Fatalf("data directory after removal (preexisting=%t): %v", existing, err)
+			}
+			if _, err := os.Stat(l.bin); err != nil {
+				t.Fatalf("shared bin must remain available: %v", err)
+			}
+		})
+	}
+}
+
+func TestLinkedDirectoryRefusalNamesPhysicalPath(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical := filepath.Join(root, "physical")
+	if err := os.Mkdir(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(physical, link); err != nil {
+		t.Fatal(err)
+	}
+	err = prepareDirectory(filepath.Join(link, "data"), true)
+	if err == nil || !strings.Contains(err.Error(), link) || !strings.Contains(err.Error(), physical) ||
+		!strings.Contains(err.Error(), "physical path") {
+		t.Fatalf("expected linked component and physical path: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(physical, "data")); !os.IsNotExist(err) {
+		t.Fatalf("installer wrote through a link: %v", err)
+	}
+}
+
+func TestInstallationRecordWritesCamelCase(t *testing.T) {
 	l := testLocations(t)
 	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
-	next := makeFixture(t, "0.92.0", "original")
-	record, err := l.read()
+	raw, err := os.ReadFile(filepath.Join(l.data, stateName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, err := os.MkdirTemp(l.scratch(), ".stage-*")
+	var record map[string]any
+	if err := json.Unmarshal(raw, &record); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"schema", "dataId", "pathApplied", "installed"} {
+		if _, ok := record[key]; !ok {
+			t.Errorf("missing %s in %s", key, raw)
+		}
+	}
+	var previous map[string]any
+	if err := json.Unmarshal(raw, &previous); err != nil {
+		t.Fatal(err)
+	}
+	previous["schema"] = 1
+	legacy, err := json.Marshal(previous)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := fileIdentity(stage)
-	if err != nil {
+	if err := os.WriteFile(filepath.Join(l.data, stateName), legacy, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	record.Stage = object{filepath.Base(stage), id}
-	record.StageTarget = installlayout.Generation(next.pins.Version, next.pins.ArchiveSHA)
-	if err := l.save(record); err != nil {
-		t.Fatal(err)
+	if _, err := l.read(); err == nil || !strings.Contains(err.Error(), "unsupported or invalid installation state") {
+		t.Fatalf("old schema must be refused: %v", err)
 	}
+}
 
-	installFixture(t, l, next)
-	requireVersion(t, l, "0.92.0")
-	if _, err := os.Lstat(stage); !os.IsNotExist(err) {
-		t.Fatalf("recorded empty stage was not removed: %v", err)
+func TestUnsafeDataDirectoryDoesNotCreateCommandParents(t *testing.T) {
+	l := testLocations(t)
+	home := filepath.Join(filepath.Dir(l.data), "home")
+	l.bin = filepath.Join(home, ".local", "bin")
+	if err := os.Mkdir(l.data, 0o700); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Chmod(l.data, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil ||
+		!strings.Contains(err.Error(), "unsafe write permissions") {
+		t.Fatalf("unsafe installation should be refused: %v", err)
+	}
+	if _, err := os.Lstat(home); !os.IsNotExist(err) {
+		t.Fatalf("refusal created the command directory or its parents: %v", err)
+	}
+}
+
+func TestTransactionWorkRefusesUnexpectedContentsBeforeCleanup(t *testing.T) {
+	l := testLocations(t)
+	pkg := makeFixture(t, "0.91.0", "original")
+	installFixture(t, l, pkg)
+	dir := l.transactionWork()
+	for _, name := range []string{".record-interrupted", "caller-owned"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("preserve"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := runFixture(t, l, pkg)
+	if err == nil || !strings.Contains(err.Error(), "caller-owned") {
+		t.Fatalf("unexpected work was not refused: %v", err)
+	}
+	for _, name := range []string{".record-interrupted", "caller-owned"} {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != "preserve" {
+			t.Fatalf("work changed before refusal: %q, %v", got, err)
+		}
+	}
+	requireVersion(t, l, "0.91.0")
 }

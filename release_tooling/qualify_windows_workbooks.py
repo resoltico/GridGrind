@@ -17,6 +17,7 @@ from release_tooling.portable_archive import MAX_BYTES, ROOT
 from release_tooling.portable_pair import verify_pair
 from release_tooling.portable_targets import TARGETS, targets_for
 from release_tooling.portable_windows import MODULE, build, pack, snapshot_file
+from release_tooling.release_targets import read_release_input
 
 WINDOWS_TARGET_BY_GOARCH = {TARGETS[name].goarch: name for name in targets_for("windows")}
 SIGNATURE_SCRIPT = ROOT / "scripts/verify-windows-runtime-signatures.ps1"
@@ -148,7 +149,7 @@ def qualify_package(scratch, target, version, jar, jar_sha, evidence=None):
     package = rebuilt / f"gridgrind-{version}"
 
     print(
-        f"{target} ZIP SHA-256 {verified['archiveSha256']}, "
+        f"{target} ZIP {verified['archiveBytes']} bytes, SHA-256 {verified['archiveSha256']}, "
         f"installer SHA-256 {verified['installer']['sha256']}, retained JAR SHA-256 {jar_sha}",
         flush=True,
     )
@@ -181,7 +182,17 @@ def packager_commit():
     return revision
 
 
-def retain_desktop_kit(output, archive, installer, verified, revision):
+def retain_desktop_kit(output, archive, installer, verified, release_input):
+    identity = release_input["identity"]
+    target = verified["target"]
+    revision = packager_commit()
+    if (
+        not TARGETS[target].gated
+        or revision != identity["sourceCommit"]
+        or verified["version"] != identity["version"]
+        or "sha256:" + verified["jarSha256"] != release_input["jar"]["sha256"]
+    ):
+        raise ValueError("The gated desktop kit differs from its retained release inputs")
     output.mkdir()
     try:
         # Recheck the exact bytes after the native suite, including on cross-volume copies.
@@ -196,9 +207,11 @@ def retain_desktop_kit(output, archive, installer, verified, revision):
             checksum_rows.append(f"{expected}  {source.name}\n")
         (output / "SHA256SUMS").write_bytes("".join(sorted(checksum_rows)).encode("ascii"))
         record = {
-            "formatVersion": 1,
+            "formatVersion": 2,
             "role": "windows-desktop-qualification-kit",
             "packagerCommit": revision,
+            "releaseIdentity": identity,
+            "retainedJar": release_input["stage"],
             "nativeWorkbookChecks": "passed",
             "desktopChecks": "pending",
             "package": verified,
@@ -214,19 +227,25 @@ def retain_desktop_kit(output, archive, installer, verified, revision):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("retained", type=Path)
-    parser.add_argument("--desktop-kit", type=Path, help="Retain the tested pair in a new local directory")
+    parser.add_argument("--release-input", type=Path, help="Verified retained release JAR receipt")
+    parser.add_argument("--desktop-kit", type=Path, help="Retain the tested release pair in a new local directory")
     parser.add_argument("--evidence", type=Path, help="Retain the source archive, SBOM, and native qualification logs")
     args = parser.parse_args()
+    if (args.release_input is None) != (args.desktop_kit is None):
+        parser.error("--desktop-kit requires --release-input and vice versa")
     if args.desktop_kit is not None and os.path.lexists(args.desktop_kit):
         parser.error("Choose a new local output directory for --desktop-kit")
     if args.evidence is not None and os.path.lexists(args.evidence):
         parser.error("Choose a new local output directory for --evidence")
-    revision = packager_commit() if args.desktop_kit is not None else None
-    retained = args.retained
-    jar = retained / "gridgrind.jar"
-    jar_sha = sha256(jar)
-    if (retained / "SHA256SUMS").read_text().split() != [jar_sha, "gridgrind.jar"]:
-        raise ValueError("The retained qualification JAR SHA-256 differs")
+    release_input = None
+    if args.release_input is not None:
+        jar, release_input = read_release_input(args.release_input, args.retained)
+        jar_sha = release_input["jar"]["sha256"].removeprefix("sha256:")
+    else:
+        jar = args.retained / "gridgrind.jar"
+        jar_sha = sha256(jar)
+        if (args.retained / "SHA256SUMS").read_text().split() != [jar_sha, "gridgrind.jar"]:
+            raise ValueError("The retained qualification JAR SHA-256 differs")
     with zipfile.ZipFile(jar) as app:
         versions = [
             line.removeprefix("Implementation-Version: ")
@@ -235,6 +254,8 @@ def main():
         ]
     if len(versions) != 1:
         raise ValueError("The retained JAR needs one implementation version")
+    if release_input is not None and versions[0] != release_input["identity"]["version"]:
+        raise ValueError("The retained JAR version differs from the release identity")
     system, arch = subprocess.check_output(["go", "env", "GOOS", "GOARCH"], text=True, cwd=MODULE).splitlines()
     if system != "windows" or arch not in WINDOWS_TARGET_BY_GOARCH:
         raise ValueError("Windows qualification requires native Go on x64 or ARM64")
@@ -243,7 +264,7 @@ def main():
             Path(directory), WINDOWS_TARGET_BY_GOARCH[arch], versions[0], jar, jar_sha, args.evidence
         )
         if args.desktop_kit is not None:
-            retain_desktop_kit(args.desktop_kit, archive, installer, verified, revision)
+            retain_desktop_kit(args.desktop_kit, archive, installer, verified, release_input)
 
 
 if __name__ == "__main__":

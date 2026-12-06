@@ -26,7 +26,7 @@ func checkDirectoryAuthority(fd int) error {
 	}
 }
 
-func checkStickyChildMount(parent, child int) error {
+func checkSameMount(parent, child int) error {
 	var ancestor, descendant unix.Statx_t
 	if err := unix.Statx(parent, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &ancestor); err != nil {
 		return err
@@ -36,7 +36,7 @@ func checkStickyChildMount(parent, child int) error {
 	}
 	if ancestor.Mask&unix.STATX_MNT_ID == 0 || descendant.Mask&unix.STATX_MNT_ID == 0 ||
 		ancestor.Mnt_id != descendant.Mnt_id {
-		return fmt.Errorf("a writable ancestor does not protect a mounted child")
+		return fmt.Errorf("the directory crosses a mount boundary")
 	}
 	return nil
 }

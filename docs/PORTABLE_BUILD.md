@@ -140,11 +140,12 @@ go -C release/installer run . verify \
 
 ### Windows desktop qualification kit
 
-On each native Windows build host, add `--desktop-kit $NewKitDir` to the qualification
-command to retain the tested ZIP, installer, checksums and manifest. Use an absent directory
-outside a clean checkout. Compare each kit's manifest digest with the digest recorded
-separately by its producing job. The desktop qualification issue owns the clean-host matrix
-and the pre-release evidence.
+Use the `gated-windows-desktop-kit-<arch>-<version>-<run>-<attempt>` artifacts from the
+Release workflow's `prepare` operation. Each contains the verified ZIP, installer, checksums
+and a manifest linking the assets to that run's retained release JAR. Verify the manifest
+digest through a separate trusted channel. The native rehearsal exercises the same package
+checks, including independent reconstruction of the Deflate-compressed ZIP. The release
+candidate excludes the gated kits from publication.
 [Windows desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
 
 ## Bootstrap generation

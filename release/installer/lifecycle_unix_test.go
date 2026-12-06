@@ -160,8 +160,50 @@ func TestInterruptedInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireVersion(t, l, "0.91.0")
+	candidateRecord := filepath.Join(filepath.Dir(record.Switch.Temporary), ".record-interrupted")
+	if err := os.WriteFile(candidateRecord, []byte(`{"Schema":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	installFixture(t, l, next)
 	requireVersion(t, l, "0.92.0")
+	if _, err := os.Lstat(candidateRecord); !os.IsNotExist(err) {
+		t.Fatalf("interrupted state write survived recovery: %v", err)
+	}
+}
+
+func TestRetryActivatesGenerationPublishedBeforeActivationRecord(t *testing.T) {
+	for _, prior := range []string{"", "0.91.0"} {
+		t.Run("prior="+prior, func(t *testing.T) {
+			l := testLocations(t)
+			if prior == "" {
+				for _, path := range []string{l.data, l.bin} {
+					if err := prepareDirectory(path, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+			} else {
+				installFixture(t, l, makeFixture(t, prior, "original"))
+			}
+			record, err := l.begin(false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := l.prepareGenerations(record); err != nil {
+				t.Fatal(err)
+			}
+			next := makeFixture(t, "0.92.0", "original")
+			if err := withVerifiedArchive(next.path, next.pins, func(file *os.File, mark []byte) error {
+				return l.stage(record, file, next.pins, mark)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if prior != "" {
+				requireVersion(t, l, prior)
+			}
+			installFixture(t, l, next)
+			requireVersion(t, l, "0.92.0")
+		})
+	}
 }
 
 func TestInterruptedRemoval(t *testing.T) {
@@ -176,6 +218,9 @@ func TestInterruptedRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := l.removePublic(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.transactionWork(), ".record-interrupted"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
