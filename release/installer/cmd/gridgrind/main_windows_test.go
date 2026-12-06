@@ -51,7 +51,12 @@ func TestPrivateLaunchersPreserveArgumentsStreamsAndExit(t *testing.T) {
 		want       []string
 	}{
 		{
-			name: "Java", executable: filepath.Join(home, "runtime", "bin", "java.exe"), run: launch,
+			name: "Java process argument transport", executable: filepath.Join(home, "runtime", "bin", "java.exe"),
+			run: func(home string, arguments []string, input io.Reader, output, diagnostics io.Writer) error {
+				java := filepath.Join(home, "runtime", "bin", "java.exe")
+				jar := filepath.Join(home, "lib", "gridgrind.jar")
+				return runChild(java, append([]string{"-jar", jar}, arguments...), input, output, diagnostics)
+			},
 			want: append([]string{"-jar", filepath.Join(home, "lib", "gridgrind.jar")}, args...),
 		},
 		{

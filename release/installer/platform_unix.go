@@ -297,3 +297,5 @@ func readArchiveMark(*os.File) ([]byte, error) { return nil, nil }
 func applyArchiveMark(string, []byte) error    { return nil }
 func isInUse(error) bool                       { return false }
 func checkGenerationIdle(string) error         { return nil }
+
+func checkStagedJava(string) error { return nil }

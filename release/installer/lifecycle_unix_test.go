@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -184,23 +185,34 @@ func TestInterruptedRemoval(t *testing.T) {
 }
 
 func TestRefusesOldLayout(t *testing.T) {
-	l := testLocations(t)
-	marker := filepath.Join(l.bin, ".gridgrind-install")
-	if err := os.MkdirAll(marker, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := runFixture(t, l, makeFixture(t, "0.91.0", "original")); err == nil || !strings.Contains(err.Error(), marker) {
-		t.Fatalf("old install state: %v", err)
-	}
-	var output bytes.Buffer
-	if err := run([]string{"uninstall", "--data-dir", l.data, "--bin-dir", l.bin}, &output); err == nil || !strings.Contains(err.Error(), marker) {
-		t.Fatalf("old uninstall state: %v", err)
-	}
-	if _, err := os.Lstat(l.data); !os.IsNotExist(err) {
-		t.Fatalf("installer touched data directory: %v", err)
-	}
-	if info, err := os.Stat(marker); err != nil || !info.IsDir() {
-		t.Fatalf("installer touched old state: %v", err)
+	for _, name := range []string{".gridgrind-install", ".gridgrind-install.lock"} {
+		t.Run(name, func(t *testing.T) {
+			l := testLocations(t)
+			marker := filepath.Join(l.bin, name)
+			if err := os.MkdirAll(marker, 0700); err != nil {
+				t.Fatal(err)
+			}
+			_, err := runFixture(t, l, makeFixture(t, "0.91.0", "original"))
+			if err == nil || !strings.Contains(err.Error(), marker) {
+				t.Fatalf("old install state: %v", err)
+			}
+			if runtime.GOOS == "darwin" && !strings.Contains(err.Error(), "install-gridgrind-macos-arm64.sh --uninstall from GridGrind v0.79.0") {
+				t.Fatalf("the refusal omits the original uninstall helper: %v", err)
+			}
+			if runtime.GOOS == "darwin" && name == ".gridgrind-install.lock" && !strings.Contains(err.Error(), "empty lock directory with rmdir") {
+				t.Fatalf("the refusal omits the stale lock remedy: %v", err)
+			}
+			var output bytes.Buffer
+			if err := run([]string{"uninstall", "--data-dir", l.data, "--bin-dir", l.bin}, &output); err == nil || !strings.Contains(err.Error(), marker) {
+				t.Fatalf("old uninstall state: %v", err)
+			}
+			if _, err := os.Lstat(l.data); !os.IsNotExist(err) {
+				t.Fatalf("installer touched data directory: %v", err)
+			}
+			if info, err := os.Stat(marker); err != nil || !info.IsDir() {
+				t.Fatalf("installer touched old state: %v", err)
+			}
+		})
 	}
 }
 
