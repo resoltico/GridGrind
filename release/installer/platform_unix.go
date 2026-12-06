@@ -253,27 +253,30 @@ func pathHint(bin string) string {
 		}
 		return fmt.Sprintf("Run GridGrind by its absolute path.\n%s", shellQuote(command))
 	}
-	profile := "~/.profile"
+	instructions := "Add this line to ~/.profile and start a new login shell."
 	switch shell {
 	case "zsh":
-		profile = "~/.zprofile"
+		instructions = "For interactive zsh, add this line to ~/.zshrc. For non-interactive login zsh, use ~/.zprofile. If ZDOTDIR is set, use the corresponding file there."
 	case "bash":
+		profile := "~/.profile"
 		if home, err := os.UserHomeDir(); err == nil {
 			for _, name := range []string{".bash_profile", ".bash_login"} {
-				if info, err := os.Stat(filepath.Join(home, name)); err == nil && info.Mode().IsRegular() {
+				filename := filepath.Join(home, name)
+				if info, err := os.Stat(filename); err == nil && info.Mode().IsRegular() && unix.Access(filename, unix.R_OK) == nil {
 					profile = "~/" + name
 					break
 				}
 			}
 		}
+		instructions = fmt.Sprintf("For interactive non-login Bash, add this line to ~/.bashrc. For login Bash, use %s if it does not already load the line.", profile)
 	case "fish":
-		profile = "~/.config/fish/config.fish"
+		profile := "~/.config/fish/config.fish"
 		if config := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(config) {
 			profile = filepath.Join(config, "fish", "config.fish")
 		}
 		return fmt.Sprintf("Add this line to %s and open a new terminal.\nfish_add_path %s", profile, fishQuote(bin))
 	}
-	return fmt.Sprintf("Add this line to %s and open a new terminal.\nexport PATH=%s:\"$PATH\"", profile, shellQuote(bin))
+	return fmt.Sprintf("%s\nexport PATH=%s:\"$PATH\"", instructions, shellQuote(bin))
 }
 
 func openArchiveSource(path string) (*os.File, error) {

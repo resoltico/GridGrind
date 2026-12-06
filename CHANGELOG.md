@@ -5,6 +5,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+- POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
+
 ## [0.80.0] - 2026-12-06
 
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).

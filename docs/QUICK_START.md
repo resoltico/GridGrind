@@ -7,6 +7,10 @@ Use the pinned Eclipse Temurin 27 JDK and checked-in Gradle wrapper. The
     ./gradlew :cli:shadowJar
     java -jar cli/build/libs/gridgrind.jar help
 
+For recipe materialization on Linux or macOS, use a UTF-8 locale. Check the encoding with
+`locale charmap`. On Ubuntu 26.04, `export LC_ALL=C.UTF-8` selects a UTF-8 locale. See the
+[CLI filename requirements](CLI.md).
+
 Materialize a published recipe into a new workspace:
 
     java -jar cli/build/libs/gridgrind.jar recipe materialize BUDGET --workspace budget-workspace

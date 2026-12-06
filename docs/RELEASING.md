@@ -83,10 +83,37 @@ delivery. The `prepared-review.json` record binds both artifacts and their inner
 
 Review the downloaded bytes, applicable contracts, platform results, actual test discovery and
 failure controls. Use the downloaded `delivery/assets/gridgrind.jar` in independent runtime
-checks and run controls from the trusted checkout. Record the conditions, observations and
-limits for every required native suite on every selected target. The workflow receipt records
-the checks it replays. The reviewer owns independent acceptance of the complete suite matrix.
+checks and run controls from the trusted checkout. The workflow QA receipt establishes
+preparation evidence. A separate reviewer records the conditions, results and limits for every
+required native suite on every selected target before signing off.
 [Native suite requirements](../release_tooling/release_targets.py)
+
+### Native acceptance checklist
+
+For each candidate, record the exact artifact digests, host conditions, commands, observed
+results and remaining gaps. Use the following checklist for macOS ARM64, Linux x64 and Linux
+ARM64. The evidence column describes the prepared 0.80.0 delivery at `fbb181966a51`.
+
+| Required suite IDs | Evidence and gaps | What closes the gap |
+| --- | --- | --- |
+| A1, A2, A3, A4, A5, A6, A7 and A10 | Each ID has an open evidence gap on all three targets. The repository declares the IDs, but the release tooling and guidance give no per-ID case definitions for them. Hosted installer checks and the independent field lifecycle checks below therefore have no documented assignment to these IDs. | Establish a reviewed case list for each ID. Run every case on each selected target against the sealed bytes and retain its observed result. |
+| A9 | Partial on all three targets. macOS ARM64 hosted checks compared installed, extracted and reference-JDK workbook execution. Linux x64 and Linux ARM64 hosted checks compared installed and direct workbook execution and exercised private-JVM denials. Independent macOS ARM64 and Docker Linux ARM64 checks also produced valid stream and event workbooks. There is no independent Linux x64 workbook result in this review, and the complete A9 case list and passing evidence remain open on every target. | Establish the complete workbook and runtime matrix, then verify every case independently for each target with the sealed JAR and respective launcher/runtime. For Linux x64, obtain a native independent execution record. |
+
+- Match the installer and archive to the seal before running field controls. The 0.80.0
+  independent macOS ARM64 and Linux ARM64 checks exercised install, command launch,
+  identical reinstall, altered-archive refusal and removal.
+- On Linux ARM64, record the locale for recipe materialization. The stock offline fixture
+  rejected publication with no UTF-8 locale and passed with `LC_ALL=C.UTF-8`. Record results
+  and refusals separately from a suite sign-off.
+- Keep Windows out of the selected target set until clean desktop qualification. Both
+  hosted exact-main kits were verified by service digest and inner manifest, and their
+  manifests mark desktop checks pending.
+- After a source fix, obtain authorization for a fresh preparation of the new protected
+  main commit before using any candidate for publication.
+
+[0.80.0 preparation run](https://github.com/resoltico/GridGrind/actions/runs/47605905145) ·
+[Hosted Windows kits](https://github.com/resoltico/GridGrind/actions/runs/47605882418) ·
+[Windows desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
 
 After all required checks pass, create `independent-acceptance.json` with these fields.
 
