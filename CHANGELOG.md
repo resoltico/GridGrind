@@ -5,9 +5,6 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
-- After a first install is refused because the command path is occupied, retry with the same data directory and a different command directory.
-- POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
-
 ## [0.80.0] - 2026-12-06
 
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
@@ -24,6 +21,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Release preparation seals the approved native packages and common artifacts together. Independent QA verifies the sealed delivery before publication can proceed.
 - Container builds use signed Ubuntu Snapshot indexes, can retrieve matching packages from the regular archive, and retry downloads before installation.
 - Release tooling runs as a Python package. CI checks Python, shell, PowerShell, Go and workflow source. Active fuzz runs report the selected harness.
+- After a first install is refused because the command path is occupied, retry with the same data directory and a different command directory.
+- POSIX installers give PATH instructions for Bash and zsh startup modes. The [install guide](docs/PORTABLE_INSTALL.md) explains the UTF-8 locale needed for recipe materialization.
 
 ## [0.79.0] - 2026-12-03
 
