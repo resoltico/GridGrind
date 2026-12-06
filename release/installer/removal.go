@@ -30,6 +30,11 @@ func (l locations) removalPreflight(s *state) error {
 	if err := l.inspectRoot(s); err != nil {
 		return err
 	}
+	if s.PrivateBinID != "" {
+		if err := verifyInstallDirectory(l.bin, s.PrivateBinID); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	for _, item := range s.Public {
 		if id, err := fileIdentity(item.Command.Path); err == nil && id != item.Command.ID {
 			return fmt.Errorf("unowned command at %q", item.Command.Path)
@@ -172,16 +177,22 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	return nil
 }
 
-func removeEmptyInstallDirectory(path, recorded string) error {
+func verifyInstallDirectory(path, recorded string) error {
 	id, err := fileIdentity(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}
 	if id != recorded {
 		return fmt.Errorf("the installed directory has changed at %q", path)
+	}
+	return nil
+}
+
+func removeEmptyInstallDirectory(path, recorded string) error {
+	if err := verifyInstallDirectory(path, recorded); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
 	}
 	entries, err := os.ReadDir(path)
 	if err != nil || len(entries) != 0 {
