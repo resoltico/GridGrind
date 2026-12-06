@@ -93,6 +93,9 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	if err := l.removalPreflight(s); err != nil {
 		return err
 	}
+	if err := l.recoverTransactionWork(s); err != nil {
+		return err
+	}
 	resumed := s.Removing
 	if !s.Removing {
 		if err := l.recoverStage(s); err != nil {
@@ -141,6 +144,9 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 		if err := removeEmptyInstallDirectory(l.bin, s.PrivateBinID); err != nil {
 			return err
 		}
+	}
+	if err := removeOwned(l.transactionWork(), s.TransactionWorkID); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	if err := removeOwned(l.scratch(), s.ScratchID); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
