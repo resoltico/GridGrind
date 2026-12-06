@@ -163,6 +163,10 @@ func openChildDirectory(parent windows.Handle, name string, disposition uint32, 
 }
 
 func checkWindowsDirectory(handle windows.Handle, name string, account *windows.SID, leaf bool) error {
+	return checkWindowsDirectoryAuthority(handle, name, account, leaf, leaf)
+}
+
+func checkWindowsDirectoryAuthority(handle windows.Handle, name string, account *windows.SID, strictWrites, accountOwner bool) error {
 	info, err := windowsFileInfo(handle)
 	if err != nil {
 		return err
@@ -182,7 +186,7 @@ func checkWindowsDirectory(handle windows.Handle, name string, account *windows.
 	if owner == nil {
 		return fmt.Errorf("the installation path has no owner at %q", name)
 	}
-	if leaf && !owner.Equals(account) || !trustedPrincipal(owner, account) {
+	if accountOwner && !owner.Equals(account) || !trustedPrincipal(owner, account) {
 		class := "Windows principal"
 		switch sid := owner.String(); {
 		case strings.HasPrefix(sid, "S-1-5-80-"):
@@ -203,7 +207,7 @@ func checkWindowsDirectory(handle windows.Handle, name string, account *windows.
 		return fmt.Errorf("the installation path has no restrictive access control list at %q", name)
 	}
 	rights := windows.ACCESS_MASK(windows.DELETE | fileDeleteChild | windows.WRITE_DAC | windows.WRITE_OWNER | windows.GENERIC_ALL)
-	if leaf {
+	if strictWrites {
 		rights |= windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.FILE_WRITE_EA |
 			windows.FILE_WRITE_ATTRIBUTES | windows.GENERIC_WRITE
 	}
@@ -212,7 +216,7 @@ func checkWindowsDirectory(handle windows.Handle, name string, account *windows.
 		if err := windows.GetAce(dacl, i, &ace); err != nil {
 			return err
 		}
-		if !leaf && ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
+		if !strictWrites && ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
 			continue
 		}
 		switch ace.Header.AceType {

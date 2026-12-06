@@ -84,7 +84,9 @@ func discardStageObject(handle windows.Handle, account *windows.SID, volume uint
 		return err
 	}
 	if directory {
-		if err := checkWindowsDirectory(handle, path, account, true); err != nil {
+		// Elevated tokens can give new directories to Administrators by
+		// default. Scratch itself is required to belong to the account.
+		if err := checkWindowsDirectoryAuthority(handle, path, account, true, false); err != nil {
 			return err
 		}
 		names, err := file.Readdirnames(-1)
