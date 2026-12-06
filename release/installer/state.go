@@ -59,6 +59,7 @@ type state struct {
 	ScratchID         string                `json:"scratchId"`
 	TransactionWorkID string                `json:"transactionWorkId"`
 	BootstrapTemp     string                `json:"bootstrapTemp"`
+	BootstrapInBin    bool                  `json:"bootstrapInBin,omitempty"`
 	GenerationsID     string                `json:"generationsId"`
 	GenerationsTemp   string                `json:"generationsTemp"`
 	ActiveID          string                `json:"activeId"`
@@ -180,6 +181,9 @@ func (l locations) read() (*state, error) {
 		if err := validateInventory(g.Entries); err != nil {
 			return nil, err
 		}
+	}
+	if s.BootstrapTemp == "" && s.BootstrapInBin {
+		return nil, fmt.Errorf("invalid GridGrind bootstrap location")
 	}
 	if s.BootstrapTemp != "" && (!filepath.IsLocal(s.BootstrapTemp) || filepath.Base(s.BootstrapTemp) != s.BootstrapTemp ||
 		!strings.HasPrefix(s.BootstrapTemp, bootstrapPrefix) || s.GenerationsID != "" || s.GenerationsTemp != "" ||

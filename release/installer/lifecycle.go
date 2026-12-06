@@ -464,9 +464,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 			return err
 		}
 		if name == s.Active {
-			fmt.Fprintf(output, "GridGrind is already installed.\nCommand: %s\n", l.command())
+			l.reportInstall(output, "GridGrind is already installed.")
 		} else {
-			fmt.Fprintf(output, "GridGrind version %s is already retained.\nCommand: %s\n", pins.Version, l.command())
+			l.reportInstall(output, fmt.Sprintf("GridGrind version %s is already retained.", pins.Version))
 		}
 		return nil
 	}
@@ -505,11 +505,15 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 	if err := l.prune(s, output); err != nil {
 		return err
 	}
-	fmt.Fprintf(output, "GridGrind is installed.\nCommand: %s\n", l.command())
+	l.reportInstall(output, "GridGrind is installed.")
+	return nil
+}
+
+func (l locations) reportInstall(output io.Writer, message string) {
+	fmt.Fprintf(output, "%s\nCommand: %s\n", message, l.command())
 	if hint := pathHint(l.bin); hint != "" {
 		fmt.Fprintln(output, hint)
 	}
-	return nil
 }
 
 func (l locations) markInstalled(s *state, name string, mark []byte) error {

@@ -132,7 +132,7 @@ func createInstallDirectory(path string) (bool, error) {
 	var created bool
 	fd, err := openProtectedDirectoryTracking(path, true, true, &created)
 	if err != nil {
-		return false, err
+		return created, err
 	}
 	return created, unix.Close(fd)
 }
@@ -236,6 +236,10 @@ func removeOwned(path, identity string) error {
 		err = unix.Unlinkat(parent, name, unix.AT_REMOVEDIR)
 	}
 	return err
+}
+
+func bootstrapLocationUnavailable(err error) bool {
+	return errors.Is(err, os.ErrPermission) || errors.Is(err, unix.EROFS) || errors.Is(err, unix.EXDEV)
 }
 
 func publishPath(source, target string, replace bool) error {
