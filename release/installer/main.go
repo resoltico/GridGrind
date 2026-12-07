@@ -181,6 +181,11 @@ func exitCode(args []string, output, diagnostics io.Writer) int {
 	ctx := context.Background()
 	if len(args) > 0 && args[0] == "install" {
 		if runtime.GOOS != "windows" {
+			// Receiving SIGPIPE makes writes to stdout return EPIPE. Keep it
+			// separate from signals that cancel the installation.
+			brokenPipe := make(chan os.Signal, 1)
+			signal.Notify(brokenPipe, syscall.SIGPIPE)
+			defer signal.Stop(brokenPipe)
 			signals := make(chan os.Signal, 1)
 			signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 			defer signal.Stop(signals)
@@ -201,7 +206,7 @@ func exitCode(args []string, output, diagnostics io.Writer) int {
 		}
 	}
 	err := run(ctx, args, output)
-	if interrupted, ok := context.Cause(ctx).(installerSignal); ok {
+	if interrupted, ok := err.(installerSignal); ok {
 		fmt.Fprintf(diagnostics, "GridGrind installation interrupted by %s.\n", interrupted)
 		return 128 + int(interrupted)
 	}
@@ -210,6 +215,11 @@ func exitCode(args []string, output, diagnostics io.Writer) int {
 		if errors.As(err, &badUsage) {
 			fmt.Fprintln(diagnostics, err)
 			return 2
+		}
+		var reportFailure installReportError
+		if errors.As(err, &reportFailure) {
+			fmt.Fprintf(diagnostics, "GridGrind completed the installation but could not report the result: %v\n", err)
+			return 1
 		}
 		fmt.Fprintf(diagnostics, "GridGrind operation refused: %v\n", err)
 		return 1

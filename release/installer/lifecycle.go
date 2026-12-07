@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"gridgrind/installer/internal/installlayout"
@@ -195,13 +196,36 @@ func smoke(ctx context.Context, generation string, pins identity) error {
 	if runtime.GOOS == "windows" {
 		launcher = installlayout.Launcher
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, filepath.Join(generation, "bin", launcher), "version", "--format", "structured")
+	command := exec.CommandContext(checkCtx, filepath.Join(generation, "bin", launcher), "version", "--format", "structured")
 	var output bytes.Buffer
 	command.Stdout = &output
 	command.WaitDelay = time.Second
+	// Wait receives the cancellation result before returning from Run.
+	// Keep the cause of the kill separate from an independent launcher failure.
+	var killedFor error
+	kill := command.Cancel
+	command.Cancel = func() error {
+		cause := context.Cause(checkCtx)
+		err := kill()
+		if err == nil {
+			killedFor = cause
+		}
+		return err
+	}
 	if err := command.Run(); err != nil {
+		if err == context.Canceled {
+			return context.Cause(checkCtx)
+		}
+		if interrupted, ok := killedFor.(installerSignal); ok {
+			var failure *exec.ExitError
+			if errors.As(err, &failure) {
+				if status, ok := failure.Sys().(syscall.WaitStatus); ok && status.Signal() == syscall.SIGKILL {
+					return interrupted
+				}
+			}
+		}
 		return fmt.Errorf("staged GridGrind version check: %w", err)
 	}
 	var report struct {
@@ -229,11 +253,15 @@ func (l locations) stage(ctx context.Context, s *state, file *os.File, pins iden
 	if err := extractArchive(file, pins, stage, mark); err != nil {
 		return errors.Join(err, l.recoverStage(s))
 	}
-	if err := smoke(ctx, stage, pins); err != nil {
-		return errors.Join(err, l.recoverStage(s))
+	err = smoke(ctx, stage, pins)
+	if err == nil {
+		err = context.Cause(ctx)
 	}
-	if err := ctx.Err(); err != nil {
-		return errors.Join(err, l.recoverStage(s))
+	if err != nil {
+		if recoveryErr := l.recoverStage(s); recoveryErr != nil {
+			return errors.Join(err, recoveryErr)
+		}
+		return err
 	}
 	entries, err := inventory(stage)
 	if err != nil {
@@ -412,7 +440,7 @@ func installRelease(ctx context.Context, l locations, archive string, pins ident
 }
 
 func installVerifiedRelease(ctx context.Context, l locations, file *os.File, pins identity, mark []byte, output io.Writer) error {
-	if err := ctx.Err(); err != nil {
+	if err := context.Cause(ctx); err != nil {
 		return err
 	}
 	unlock, err := lockInstallLocations(l)
@@ -492,11 +520,9 @@ func installVerifiedRelease(ctx context.Context, l locations, file *os.File, pin
 			return err
 		}
 		if name == s.Active {
-			l.reportInstall(output, "GridGrind is already installed.")
-		} else {
-			l.reportInstall(output, fmt.Sprintf("GridGrind version %s is already retained.", pins.Version))
+			return l.reportInstall(output, "GridGrind is already installed.")
 		}
-		return nil
+		return l.reportInstall(output, fmt.Sprintf("GridGrind version %s is already retained.", pins.Version))
 	}
 	if installed {
 		if err := l.markInstalled(s, name, mark); err != nil {
@@ -508,6 +534,9 @@ func installVerifiedRelease(ctx context.Context, l locations, file *os.File, pin
 		if err := applyArchiveMark(l.command(), mark); err != nil {
 			return err
 		}
+	}
+	if err := context.Cause(ctx); err != nil {
+		return err
 	}
 	switcher, err := l.newSelector(name)
 	if err != nil {
@@ -533,15 +562,21 @@ func installVerifiedRelease(ctx context.Context, l locations, file *os.File, pin
 	if err := l.prune(s, output); err != nil {
 		return err
 	}
-	l.reportInstall(output, "GridGrind is installed.")
-	return nil
+	return l.reportInstall(output, "GridGrind is installed.")
 }
 
-func (l locations) reportInstall(output io.Writer, message string) {
-	fmt.Fprintf(output, "%s\nCommand: %s\n", message, l.command())
-	if hint := pathHint(l.bin); hint != "" {
-		fmt.Fprintln(output, hint)
+type installReportError struct{ error }
+
+func (l locations) reportInstall(output io.Writer, message string) error {
+	if _, err := fmt.Fprintf(output, "%s\nCommand: %s\n", message, l.command()); err != nil {
+		return installReportError{err}
 	}
+	if hint := pathHint(l.bin); hint != "" {
+		if _, err := fmt.Fprintln(output, hint); err != nil {
+			return installReportError{err}
+		}
+	}
+	return nil
 }
 
 func (l locations) markInstalled(s *state, name string, mark []byte) error {

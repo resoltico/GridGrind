@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestInstallerProcess(t *testing.T) {
@@ -23,6 +26,9 @@ func TestInstallerProcess(t *testing.T) {
 		for i, arg := range os.Args {
 			if arg == "--" {
 				os.Args = append(os.Args[:1], os.Args[i+1:]...)
+				if os.Getenv("GRIDGRIND_INSTALLER_TEST_FAIL_OUTPUT") == "1" {
+					os.Exit(exitCode(os.Args[1:], refusingOutput{os.Stdout}, os.Stderr))
+				}
 				main()
 				os.Exit(0)
 			}
@@ -96,6 +102,161 @@ func TestSignalReapsHealthCheck(t *testing.T) {
 			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
 				t.Errorf("health-check child %d was not reaped: %v", pid, err)
 			}
+			s, err := l.read()
+			if err != nil || s.Active != "" || s.Activating != "" {
+				t.Fatalf("interrupted install recorded activation: %v, %v", s, err)
+			}
+			if _, err := os.Lstat(l.command()); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("interrupted install published a command: %v", err)
+			}
+			installFixture(t, l, makeFixture(t, "0.80.0", "retry"))
+			requireVersion(t, l, "0.80.0")
 		})
 	}
+}
+
+// The writer blocks on the real pipe first, then reports a failure to the CLI.
+type refusingOutput struct{ io.Writer }
+
+func (w refusingOutput) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	if err != nil {
+		return n, err
+	}
+	return n, errors.New("test output failure")
+}
+
+func fullOutputPipe(t *testing.T) (*os.File, *os.File, int) {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { reader.Close(); writer.Close() })
+	fd := int(writer.Fd())
+	if err := unix.SetNonblock(fd, true); err != nil {
+		t.Fatal(err)
+	}
+	var filled int
+	for _, size := range []int{4096, 1} {
+		block := bytes.Repeat([]byte{'x'}, size)
+		for {
+			n, err := unix.Write(fd, block)
+			if errors.Is(err, unix.EAGAIN) {
+				break
+			}
+			if errors.Is(err, unix.EINTR) {
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			filled += n
+		}
+	}
+	if err := unix.SetNonblock(fd, false); err != nil {
+		t.Fatal(err)
+	}
+	return reader, writer, filled
+}
+
+func TestInstallStatusAfterActivation(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		signal     syscall.Signal
+		failOutput bool
+	}{
+		{name: "no signal"},
+		{name: "SIGTERM", signal: syscall.SIGTERM},
+		{name: "SIGINT", signal: syscall.SIGINT},
+		{name: "output failure and SIGTERM", signal: syscall.SIGTERM, failOutput: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := makeFixture(t, "0.80.0", "activated")
+			l := testLocations(t)
+			command := installerProcess(t, fixture.pins, "install", "--archive", fixture.path, "--data-dir", l.data, "--bin-dir", l.bin)
+			reader, writer, filled := fullOutputPipe(t)
+			var diagnostics bytes.Buffer
+			command.Stdout, command.Stderr = writer, &diagnostics
+			if test.failOutput {
+				command.Env = append(command.Env, "GRIDGRIND_INSTALLER_TEST_FAIL_OUTPUT=1")
+			}
+			if err := command.Start(); err != nil {
+				t.Fatal(err)
+			}
+			writer.Close()
+			defer func() {
+				if command.ProcessState == nil {
+					_ = command.Process.Kill()
+					_ = command.Wait()
+				}
+			}()
+			var usable bool
+			for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+				s, err := l.read()
+				if err == nil && s.Active != "" && s.Activating == "" && s.Stage.Path == "" {
+					out, err := exec.Command(l.command(), "version").Output()
+					if err == nil && strings.TrimSpace(string(out)) == "GridGrind 0.80.0" {
+						usable = true
+						break
+					}
+				}
+			}
+			if !usable {
+				t.Fatal("installation did not become usable while stdout was blocked")
+			}
+			if test.signal != 0 {
+				if err := command.Process.Signal(test.signal); err != nil {
+					t.Fatal(err)
+				}
+				// Give the signal handler time to receive the signal before stdout drains.
+				time.Sleep(150 * time.Millisecond)
+			}
+			stdout, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = command.Wait()
+			if len(stdout) < filled || !strings.HasPrefix(string(stdout[filled:]), "GridGrind is installed.\n") {
+				t.Errorf("missing success output after the pipe was drained")
+			}
+			if test.failOutput {
+				var failure *exec.ExitError
+				if !errors.As(err, &failure) || failure.ExitCode() != 1 || !strings.Contains(diagnostics.String(), "completed the installation but could not report the result: test output failure") {
+					t.Errorf("expected the output failure, got %v: %s", err, &diagnostics)
+				}
+			} else if err != nil || diagnostics.Len() != 0 {
+				t.Errorf("expected successful install, got %v: %s", err, &diagnostics)
+			}
+			requireVersion(t, l, "0.80.0")
+		})
+	}
+}
+
+func TestClosedStdoutReportsCompletedInstall(t *testing.T) {
+	fixture := makeFixture(t, "0.80.0", "closed-stdout")
+	l := testLocations(t)
+	command := installerProcess(t, fixture.pins, "install", "--archive", fixture.path, "--data-dir", l.data, "--bin-dir", l.bin)
+
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var diagnostics bytes.Buffer
+	command.Stdout, command.Stderr = writer, &diagnostics
+	err = command.Run()
+	var failure *exec.ExitError
+	if !errors.As(err, &failure) || failure.ExitCode() != 1 {
+		t.Errorf("expected exit 1 for closed stdout, got %v: %s", err, &diagnostics)
+	}
+	if message := diagnostics.String(); !strings.Contains(message, "GridGrind completed the installation but could not report the result") ||
+		!strings.Contains(message, syscall.EPIPE.Error()) {
+		t.Errorf("expected the completion diagnostic and broken-pipe error, got %q", message)
+	}
+	requireVersion(t, l, "0.80.0")
 }

@@ -16,7 +16,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
 - Installers verify archives in private staging, refuse unowned files and switch the active version atomically. Repeating install or uninstall recovers interrupted staging.
 - The installer updates state from the preceding published release for its target. Updates retain the active and previous versions. See the [install guide](docs/PORTABLE_INSTALL.md).
-- On POSIX, interrupts and termination signals end the staged health check. On Windows, the staged health check exits with the installer.
+- On POSIX, SIGINT and SIGTERM end the staged health check. After a completed install, late signals preserve success and a closed stdout pipe reports an output error.
+- On Windows, the staged health check exits with the installer.
 - When another GridGrind installer is busy, wait for it to finish before retrying.
 - Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
 - Uninstall removes empty data directories created by the installer. Shared bin directories are preserved.
