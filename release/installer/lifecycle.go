@@ -17,7 +17,7 @@ import (
 	"gridgrind/installer/internal/installlayout"
 )
 
-var errInstallationBusy = errors.New("Another GridGrind installer is operating on this location or a related installation. Retry after it finishes.")
+const errInstallationBusy = operationRefusal("Another GridGrind installer is operating on this location or a related installation. Retry after it finishes.")
 
 func (l locations) generation(name string) string {
 	return filepath.Join(l.data, installlayout.Generations, name)

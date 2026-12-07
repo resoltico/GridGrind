@@ -166,12 +166,12 @@ func (l locations) refuseState(header stateHeader, problem error) error {
 		command = fmt.Sprintf("Inspect the command path recorded as %q.", (locations{bin: header.Bin}).command())
 	}
 	if header.Schema > 0 && header.Schema < stateSchema {
-		return fmt.Errorf("The GridGrind installation at %q uses older state schema %d. %s Run uninstall with the installer that created it, then retry.", l.data, header.Schema, command)
+		return operationRefusal(fmt.Sprintf("The GridGrind installation at %q uses older state schema %d. %s Run uninstall with the installer that created it, then retry.", l.data, header.Schema, command))
 	}
 	if header.Schema > stateSchema {
-		return fmt.Errorf("The GridGrind installation at %q uses newer state schema %d. %s Use the newer installer that created this state.", l.data, header.Schema, command)
+		return operationRefusal(fmt.Sprintf("The GridGrind installation at %q uses newer state schema %d. %s Use the newer installer that created this state.", l.data, header.Schema, command))
 	}
-	return fmt.Errorf("The GridGrind installation state at %q is damaged or unreadable. %s Verify which files belong to this installation, then remove those files and the command link by hand before retrying. Record error: %v.", l.data, command, problem)
+	return operationRefusal(fmt.Sprintf("The GridGrind installation state at %q is damaged or unreadable. %s Verify which files belong to this installation, then remove those files and the command link by hand before retrying. Record error: %v.", l.data, command, problem))
 }
 
 func (l locations) read() (*state, error) {
@@ -188,11 +188,16 @@ func (l locations) read() (*state, error) {
 	if err := input.Decode(&record); err != nil {
 		return nil, l.refuseState(stateHeader{}, err)
 	}
-	var header stateHeader
-	if err := json.Unmarshal(record, &header); err != nil {
-		header.Schema = 0
-		return nil, l.refuseState(header, err)
+	var rawHeader struct {
+		Schema json.RawMessage `json:"schema"`
+		Bin    json.RawMessage `json:"bin"`
 	}
+	if err := json.Unmarshal(record, &rawHeader); err != nil {
+		return nil, l.refuseState(stateHeader{}, err)
+	}
+	var header stateHeader
+	_ = json.Unmarshal(rawHeader.Schema, &header.Schema)
+	_ = json.Unmarshal(rawHeader.Bin, &header.Bin)
 	if _, err := input.Token(); err != io.EOF {
 		header.Schema = 0
 		return nil, l.refuseState(header, errors.New("unexpected bytes after the GridGrind installation record"))

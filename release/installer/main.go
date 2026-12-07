@@ -32,6 +32,11 @@ type usageError string
 
 func (e usageError) Error() string { return string(e) }
 
+// operationRefusal contains the complete user-facing explanation of a refusal.
+type operationRefusal string
+
+func (e operationRefusal) Error() string { return string(e) }
+
 func options(args []string, allowed ...string) (map[string]string, error) {
 	out := make(map[string]string)
 	for len(args) > 0 {
