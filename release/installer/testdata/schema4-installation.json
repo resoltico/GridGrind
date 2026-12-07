@@ -1,0 +1,86 @@
+{
+  "format": "gridgrind-installation",
+  "schema": 4,
+  "dataId": "@ID:data@",
+  "scratchId": "@ID:scratch@",
+  "transactionWorkId": "@ID:transaction@",
+  "bootstrapTemp": "",
+  "generationsId": "@ID:generations@",
+  "generationsTemp": "",
+  "activeId": "@ID:selector@",
+  "bin": "@BIN@",
+  "active": "0.80.0-@ARCHIVE@",
+  "previous": "",
+  "activating": "",
+  "switch": {
+    "temporary": "@DATA@/.installation-work/.transaction/.gridgrind-publish-selector",
+    "command": {
+      "path": "@DATA@/active",
+      "id": "@ID:selector@"
+    }
+  },
+  "stage": {
+    "path": "",
+    "id": ""
+  },
+  "stageTarget": "",
+  "installed": {
+    "0.80.0-@ARCHIVE@": {
+      "pins": {
+        "target": "@TARGET@",
+        "version": "0.80.0",
+        "bytes": 614,
+        "archiveSha256": "@ARCHIVE@",
+        "jarSha256": "@JAR@"
+      },
+      "entries": [
+        {
+          "path": ".",
+          "id": "@ENTRY:.@"
+        },
+        {
+          "path": "bin",
+          "id": "@ENTRY:bin@"
+        },
+        {
+          "path": "bin/gridgrind",
+          "id": "@ENTRY:bin/gridgrind@"
+        },
+        {
+          "path": "lib",
+          "id": "@ENTRY:lib@"
+        },
+        {
+          "path": "lib/gridgrind.jar",
+          "id": "@ENTRY:lib/gridgrind.jar@"
+        },
+        {
+          "path": "runtime",
+          "id": "@ENTRY:runtime@"
+        },
+        {
+          "path": "runtime/bin",
+          "id": "@ENTRY:runtime/bin@"
+        },
+        {
+          "path": "runtime/bin/java",
+          "id": "@ENTRY:runtime/bin/java@"
+        }
+      ]
+    }
+  },
+  "public": [
+    {
+      "temporary": "@BIN@/.gridgrind-publish-command",
+      "command": {
+        "path": "@BIN@/gridgrind",
+        "id": "@ID:command@"
+      }
+    }
+  ],
+  "path": null,
+  "pathApplied": false,
+  "removing": false,
+  "dataCreated": true,
+  "privateBinId": ""
+}

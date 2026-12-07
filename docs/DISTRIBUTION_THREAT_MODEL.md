@@ -17,9 +17,15 @@ Hostile same-account processes, abrupt power-loss durability, and bypass of ente
 
 Uninstall can remove an empty data directory created by the installer if its identity matches the record. The same rule applies to the private Windows bin directory inside that data directory. Shared bin directories and pre-existing directories are preserved.
 
+## Installation state compatibility
+
+For each target, an installer reads and updates state written by the immediately preceding published release of this installer for that target. The commitment begins with the first published standalone installer. The reader requires the declared installation record format as well as a supported schema. It refuses the GridGrind v0.79.0 layout and earlier unpublished formats with recovery instructions, including earlier candidate records whose schema number matches. A failed schema check grants no authority to use paths or ownership claims from the record.
+
 ## Interrupted archive staging
 
 The recorded stage directory establishes ownership of its whole subtree while its identity matches the installation record and it lies inside the identity-matched scratch directory protected for the installing account. Scratch must be account-owned and deny writes by other accounts, including through POSIX mode bits and platform access controls. Recovery may discard an incomplete stage by anchoring every removal to handles opened from the verified scratch and stage directories. It never follows symbolic links or reparse points or crosses filesystem or volume boundaries.
+
+On POSIX, the installer stops and reaps the staged health check on an interrupt or termination signal. A hard kill can leave that health check running until it exits. Recovery can discard the incomplete stage even while the check runs. The check only reads its private staged runtime and JAR, writes no installation state, and cannot activate the stage. On Windows, a kill-on-close job binds the health check and its descendants to the installer lifetime.
 
 A replaced recorded stage is preserved and reported. A completed stage keeps its generation inventory and follows the normal publication and removal rules.
 

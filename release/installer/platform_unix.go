@@ -137,25 +137,29 @@ func createInstallDirectory(path string) (bool, error) {
 	return created, unix.Close(fd)
 }
 
-func prepareInstallLockPaths(data, bin string) error {
-	if err := prepareDirectory(data, false); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	parent, err := openProtectedDirectory(filepath.Dir(data), true, false)
-	if err != nil {
-		return err
-	}
-	if err := unix.Close(parent); err != nil {
-		return err
-	}
-	return prepareDirectory(bin, true)
+func lockInstallLocations(l locations) (func(), error) {
+	return lockDirectories(l, true)
 }
 
 func lockLocations(data, bin string) (func(), error) {
+	return lockDirectories(locations{data: data, bin: bin}, false)
+}
+
+func lockDirectory(fd int, role, path string) error {
+	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EWOULDBLOCK) {
+			return errInstallationBusy
+		}
+		return fmt.Errorf("lock %s %q: %w", role, path, err)
+	}
+	return nil
+}
+
+func lockDirectories(l locations, installing bool) (_ func(), result error) {
 	// Lock the data parent, which survives removal of the install root. The
 	// bin lock also serializes distinct data roots with the same command path.
-	dataParent := filepath.Dir(data)
-	dataFD, err := openProtectedDirectory(dataParent, false, false)
+	dataParent := filepath.Dir(l.data)
+	dataFD, err := openProtectedDirectory(dataParent, installing, false)
 	if err != nil {
 		return nil, err
 	}
@@ -166,31 +170,33 @@ func lockLocations(data, bin string) (func(), error) {
 		}
 		_ = unix.Close(dataFD)
 	}
-	if bin != "" {
-		binFD, err = openProtectedDirectory(bin, false, true)
-		if err != nil {
+	defer func() {
+		if result != nil {
 			unlock()
+		}
+	}()
+	if err := lockDirectory(dataFD, "installation parent", dataParent); err != nil {
+		return nil, err
+	}
+	if installing {
+		if err := l.checkExistingState(); err != nil {
+			return nil, err
+		}
+	}
+	if l.bin != "" {
+		binFD, err = openProtectedDirectory(l.bin, installing, true)
+		if err != nil {
 			return nil, err
 		}
 		var left, right unix.Stat_t
 		if err := errors.Join(unix.Fstat(dataFD, &left), unix.Fstat(binFD, &right)); err != nil {
-			unlock()
 			return nil, err
 		}
 		if left.Dev == right.Dev && left.Ino == right.Ino {
 			_ = unix.Close(binFD)
 			binFD = -1
-		}
-	}
-
-	if err := unix.Flock(dataFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		unlock()
-		return nil, fmt.Errorf("lock installation parent %q: %w", dataParent, err)
-	}
-	if binFD >= 0 {
-		if err := unix.Flock(binFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-			unlock()
-			return nil, fmt.Errorf("lock command directory %q: %w", bin, err)
+		} else if err := lockDirectory(binFD, "command directory", l.bin); err != nil {
+			return nil, err
 		}
 	}
 	return unlock, nil
@@ -340,3 +346,5 @@ func isInUse(error) bool                       { return false }
 func checkGenerationIdle(string) error         { return nil }
 
 func checkStagedJava(string) error { return nil }
+
+func bindInstallerLifetime() error { return nil }

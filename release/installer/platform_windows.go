@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"gridgrind/installer/internal/launcherargs"
+	"gridgrind/installer/internal/processjob"
 )
 
 const (
@@ -43,9 +44,19 @@ func privateSecurity(account *windows.SID) (*windows.SECURITY_DESCRIPTOR, error)
 	return windows.SecurityDescriptorFromString("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)")
 }
 
-// Windows locks the installing account with a named mutex.
-func prepareInstallLockPaths(_, _ string) error { return nil }
+func lockInstallLocations(l locations) (func(), error) {
+	unlock, err := lockLocations(l.data, l.bin)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.checkExistingState(); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
 
+// Windows locks the installing account with a named mutex.
 func lockLocations(_, _ string) (func(), error) {
 	account, err := currentAccount()
 	if err != nil {
@@ -72,7 +83,13 @@ func lockLocations(_, _ string) (func(), error) {
 	if err != nil || (wait != windows.WAIT_OBJECT_0 && wait != windows.WAIT_ABANDONED) {
 		windows.CloseHandle(handle)
 		runtime.UnlockOSThread()
-		return nil, errors.New("another operation owns the GridGrind installation")
+		if wait == uint32(windows.WAIT_TIMEOUT) && err == nil {
+			return nil, errInstallationBusy
+		}
+		if err != nil {
+			return nil, fmt.Errorf("wait for the GridGrind installer mutex: %w", err)
+		}
+		return nil, fmt.Errorf("unexpected result waiting for the GridGrind installer mutex: %d", wait)
 	}
 	return func() {
 		windows.ReleaseMutex(handle)
@@ -453,3 +470,5 @@ func checkGenerationIdle(name string) error {
 func checkStagedJava(generation string) error {
 	return launcherargs.Check(filepath.Join(generation, "lib", "gridgrind.jar"))
 }
+
+func bindInstallerLifetime() error { return processjob.BindCurrentProcess() }

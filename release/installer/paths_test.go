@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,7 +13,7 @@ import (
 func TestRelativeLocationFlagsAreRefused(t *testing.T) {
 	for _, flag := range []string{"--data-dir", "--bin-dir"} {
 		t.Run(flag, func(t *testing.T) {
-			err := run([]string{"uninstall", flag, filepath.Join("relative", "gridgrind")}, io.Discard)
+			err := run(context.Background(), []string{"uninstall", flag, filepath.Join("relative", "gridgrind")}, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), flag) || !strings.Contains(err.Error(), "absolute") {
 				t.Fatalf("expected an absolute-path usage error for %s: %v", flag, err)
 			}
@@ -35,7 +36,7 @@ func TestLocationFlagsRefuseParentComponents(t *testing.T) {
 			if flag == "--bin-dir" {
 				args = append(args, "--data-dir", root)
 			}
-			err := run(args, io.Discard)
+			err := run(context.Background(), args, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), flag) || !strings.Contains(err.Error(), "parent") {
 				t.Fatalf("expected a parent-component usage error for %s: %v", flag, err)
 			}

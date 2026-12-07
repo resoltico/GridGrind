@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -29,11 +30,11 @@ func TestInstallerConventionalArguments(t *testing.T) {
 	} {
 		t.Run(test.flag, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := run([]string{test.flag}, &out); err != nil || out.String() != test.want {
+			if err := run(context.Background(), []string{test.flag}, &out); err != nil || out.String() != test.want {
 				t.Fatalf("output=%q, error=%v. Want %q", out.String(), err, test.want)
 			}
 			out.Reset()
-			if err := run([]string{test.flag, "uninstall"}, &out); err == nil || out.Len() != 0 {
+			if err := run(context.Background(), []string{test.flag, "uninstall"}, &out); err == nil || out.Len() != 0 {
 				t.Fatalf("combined flags: output=%q error=%v", out.String(), err)
 			}
 		})

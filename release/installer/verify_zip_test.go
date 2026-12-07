@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -115,11 +116,11 @@ func TestBoundCommandAcceptsBothNativeArchitectures(t *testing.T) {
 			args := []string{"verify", "--archive", name, "--target", target, "--version", "1.0.0", "--bytes", fmt.Sprint(len(data)),
 				"--sha256", fmt.Sprintf("%x", sha256.Sum256(data)), "--jar-sha256", fmt.Sprintf("%x", sha256.Sum256(jar))}
 			var output bytes.Buffer
-			if err := run(args, &output); err != nil || !strings.Contains(output.String(), target) {
+			if err := run(context.Background(), args, &output); err != nil || !strings.Contains(output.String(), target) {
 				t.Fatalf("got %q, error %v", output.String(), err)
 			}
 			args[10] = strings.Repeat("0", 64)
-			if err := run(args, &output); err == nil || !strings.Contains(err.Error(), "archive length or SHA-256") {
+			if err := run(context.Background(), args, &output); err == nil || !strings.Contains(err.Error(), "archive length or SHA-256") {
 				t.Fatalf("wrong archive digest returned %v", err)
 			}
 		})

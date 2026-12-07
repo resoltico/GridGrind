@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestRecoverEmptyCandidateBeforeJournal(t *testing.T) {
 			if operation == "install" {
 				installFixture(t, l, pkg)
 				requireVersion(t, l, "0.91.0")
-			} else if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+			} else if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Lstat(stranded); !os.IsNotExist(err) {

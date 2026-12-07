@@ -1,18 +1,19 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-
-	"gridgrind/installer/internal/systemcrt"
+	"syscall"
 )
 
 // Set by the producer after freezing and verifying the package.
@@ -28,6 +29,11 @@ const usage = `GridGrind installer
 type usageError string
 
 func (e usageError) Error() string { return string(e) }
+
+// operationRefusal contains the complete user-facing explanation of a refusal.
+type operationRefusal string
+
+func (e operationRefusal) Error() string { return string(e) }
 
 func options(args []string, allowed ...string) (map[string]string, error) {
 	out := make(map[string]string)
@@ -78,7 +84,7 @@ func sealedIdentity() (identity, error) {
 	return pins, nil
 }
 
-func run(args []string, output io.Writer) error {
+func run(ctx context.Context, args []string, output io.Writer) error {
 	if len(args) == 1 {
 		switch args[0] {
 		case "--help", "-h":
@@ -158,22 +164,55 @@ func run(args []string, output io.Writer) error {
 	if !install {
 		return uninstallRelease(locations, flags["--bin-dir"] != "", output)
 	}
-	if runtime.GOOS == "windows" {
-		if err := systemcrt.Check(); err != nil {
-			return err
-		}
-	}
-	return installRelease(locations, flags["--archive"], pins, output)
+	return installRelease(ctx, locations, flags["--archive"], pins, output)
 }
 
+// Keep the received signal as the cancellation cause so the command can
+// report its numeric exit status without interpreting OS signal text.
+type installerSignal syscall.Signal
+
+func (s installerSignal) Error() string { return syscall.Signal(s).String() }
+
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	os.Exit(exitCode(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func exitCode(args []string, output, diagnostics io.Writer) int {
+	ctx := context.Background()
+	if len(args) > 0 && args[0] == "install" {
+		if runtime.GOOS != "windows" {
+			signals := make(chan os.Signal, 1)
+			signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+			defer signal.Stop(signals)
+			cancellable, cancel := context.WithCancelCause(ctx)
+			defer cancel(nil)
+			go func() {
+				select {
+				case received := <-signals:
+					cancel(installerSignal(received.(syscall.Signal)))
+				case <-cancellable.Done():
+				}
+			}()
+			ctx = cancellable
+		}
+		if err := bindInstallerLifetime(); err != nil {
+			fmt.Fprintf(diagnostics, "Cannot bind the GridGrind health check to the installer lifetime: %v\n", err)
+			return 1
+		}
+	}
+	err := run(ctx, args, output)
+	if interrupted, ok := context.Cause(ctx).(installerSignal); ok {
+		fmt.Fprintf(diagnostics, "GridGrind installation interrupted by %s.\n", interrupted)
+		return 128 + int(interrupted)
+	}
+	if err != nil {
 		var badUsage usageError
 		if errors.As(err, &badUsage) {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
+			fmt.Fprintln(diagnostics, err)
+			return 2
 		}
-		fmt.Fprintf(os.Stderr, "GridGrind operation refused: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(diagnostics, "GridGrind operation refused: %v\n", err)
+		return 1
 	}
+	return 0
 }
