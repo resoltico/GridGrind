@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gridgrind/installer/internal/installlayout"
+	"gridgrind/installer/internal/systemcrt"
 )
 
 const errInstallationBusy = operationRefusal("Another GridGrind installer is operating on this location or a related installation. Retry after it finishes.")
@@ -400,6 +401,11 @@ func installRelease(ctx context.Context, l locations, archive string, pins ident
 	if err := l.checkExistingState(); err != nil {
 		return err
 	}
+	if runtime.GOOS == "windows" {
+		if err := systemcrt.Check(); err != nil {
+			return err
+		}
+	}
 	return withVerifiedArchive(archive, pins, func(file *os.File, mark []byte) error {
 		return installVerifiedRelease(ctx, l, file, pins, mark, output)
 	})
@@ -409,17 +415,11 @@ func installVerifiedRelease(ctx context.Context, l locations, file *os.File, pin
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := prepareInstallLockPaths(l.data, l.bin); err != nil {
-		return err
-	}
-	unlock, err := lockLocations(l.data, l.bin)
+	unlock, err := lockInstallLocations(l)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if err := l.checkExistingState(); err != nil {
-		return err
-	}
 	dataCreated, err := createInstallDirectory(l.data)
 	if err != nil {
 		return err

@@ -19,7 +19,7 @@ Uninstall can remove an empty data directory created by the installer if its ide
 
 ## Installation state compatibility
 
-For each target, an installer reads and updates state written by the immediately preceding published release of this installer for that target. The commitment begins with the first published standalone installer. GridGrind v0.79.0's layout and unsupported unpublished candidate schemas are refused with recovery instructions. A failed schema check grants no authority to use paths or ownership claims from the record.
+For each target, an installer reads and updates state written by the immediately preceding published release of this installer for that target. The commitment begins with the first published standalone installer. The reader requires the declared installation record format as well as a supported schema. It refuses the GridGrind v0.79.0 layout and earlier unpublished formats with recovery instructions, including earlier candidate records whose schema number matches. A failed schema check grants no authority to use paths or ownership claims from the record.
 
 ## Interrupted archive staging
 

@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -73,4 +75,96 @@ func TestStateRefusalDoesNotWrite(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDamagedOwnershipDoesNotRemoveInstallation(t *testing.T) {
+	fixture := makeFixture(t, "0.80.0", "incomplete-record")
+	for _, tc := range []struct {
+		field string
+		value json.RawMessage
+	}{
+		{"dataCreated", nil},
+		{"switch", nil},
+		{"public", nil},
+		{"dataCreated", json.RawMessage("null")},
+		{"switch", json.RawMessage("{}")},
+		{"public", json.RawMessage("null")},
+	} {
+		t.Run(tc.field+"/"+string(tc.value), func(t *testing.T) {
+			l := testLocations(t)
+			installFixture(t, l, fixture)
+			path := filepath.Join(l.data, stateName)
+			record, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(record, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if tc.value == nil {
+				delete(fields, tc.field)
+			} else {
+				fields[tc.field] = tc.value
+			}
+			damaged, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, damaged, 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := installerProcess(t, fixture.pins, "uninstall", "--data-dir", l.data).CombinedOutput()
+			if failure, ok := err.(interface{ ExitCode() int }); !ok || failure.ExitCode() != 1 || !strings.Contains(string(got), "damaged or unreadable") {
+				t.Errorf("uninstall should refuse the damaged record: %v\n%s", err, got)
+			}
+			if raw, err := os.ReadFile(path); err != nil || !bytes.Equal(raw, damaged) {
+				t.Errorf("uninstall changed the installation record: %v", err)
+			}
+			requireVersion(t, l, "0.80.0")
+		})
+	}
+}
+
+func TestRefusesEarlierCandidateWithSchema4(t *testing.T) {
+	l := testLocations(t)
+	fixture := makeFixture(t, "0.80.0", "earlier")
+	installFixture(t, l, fixture)
+	path := filepath.Join(l.data, stateName)
+	record, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(record, &fields); err != nil {
+		t.Fatal(err)
+	}
+	// The earlier published-to-CI candidate wrote schema 4 without a format.
+	delete(fields, "format")
+	priorRecord, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, priorRecord, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"install", "uninstall"} {
+		args := []string{action, "--data-dir", l.data, "--bin-dir", l.bin}
+		if action == "install" {
+			args = append(args, "--archive", fixture.path)
+		}
+		out, err := installerProcess(t, fixture.pins, args...).CombinedOutput()
+		if failure, ok := err.(interface{ ExitCode() int }); !ok || failure.ExitCode() != 1 {
+			t.Errorf("%s must refuse the earlier format: %v\n%s", action, err, out)
+		}
+		for _, want := range []string{"earlier unpublished state format", l.data, l.command(), "installer that created it"} {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("%s missing %q in %s", action, want, out)
+			}
+		}
+	}
+	if raw, err := os.ReadFile(path); err != nil || !bytes.Equal(raw, priorRecord) {
+		t.Errorf("the earlier candidate's state changed: %v", err)
+	}
+	requireVersion(t, l, "0.80.0")
 }

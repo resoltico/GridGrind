@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sort"
 	"strings"
@@ -18,6 +19,7 @@ import (
 
 const (
 	stateSchema = 4
+	stateFormat = "gridgrind-installation"
 	stateName   = "installation.json"
 	scratchName = ".installation-work"
 )
@@ -55,6 +57,7 @@ type pathChange struct {
 }
 
 type state struct {
+	Format            string                `json:"format"`
 	Schema            int                   `json:"schema"`
 	DataID            string                `json:"dataId"`
 	ScratchID         string                `json:"scratchId"`
@@ -168,10 +171,13 @@ func (l locations) refuseState(header stateHeader, problem error) error {
 	if header.Schema > 0 && header.Schema < stateSchema {
 		return operationRefusal(fmt.Sprintf("The GridGrind installation at %q uses older state schema %d. %s Run uninstall with the installer that created it, then retry.", l.data, header.Schema, command))
 	}
+	if problem == errCandidateState {
+		return operationRefusal(fmt.Sprintf("The GridGrind installation at %q uses an earlier unpublished state format. %s Run uninstall with the installer that created it, then retry.", l.data, command))
+	}
 	if header.Schema > stateSchema {
 		return operationRefusal(fmt.Sprintf("The GridGrind installation at %q uses newer state schema %d. %s Use the newer installer that created this state.", l.data, header.Schema, command))
 	}
-	return operationRefusal(fmt.Sprintf("The GridGrind installation state at %q is damaged or unreadable. %s Verify which files belong to this installation, then remove those files and the command link by hand before retrying. Record error: %v.", l.data, command, problem))
+	return operationRefusal(fmt.Sprintf("The GridGrind installation state at %q is damaged or unreadable. %s Inspect the data directory and command link. Remove only entries you have verified belong to this installation, by hand, before retrying. Record error: %v.", l.data, command, problem))
 }
 
 func (l locations) read() (*state, error) {
@@ -214,10 +220,48 @@ func (l locations) read() (*state, error) {
 	if s.Schema != stateSchema || s.DataID == "" || s.ScratchID == "" || s.TransactionWorkID == "" || s.Installed == nil || !filepath.IsAbs(s.Bin) {
 		return nil, l.refuseState(header, errors.New("missing or invalid required installation fields"))
 	}
+	if err := validateRecordFields(record); err != nil {
+		return nil, l.refuseState(header, err)
+	}
 	if err := l.validateState(&s); err != nil {
 		return nil, l.refuseState(header, err)
 	}
 	return &s, nil
+}
+
+var errCandidateState = errors.New("earlier unpublished installation record")
+
+func validateRecordFields(record []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(record, &fields); err != nil {
+		return err
+	}
+	// The writer emits every field except those explicitly tagged omitempty.
+	// JSON otherwise treats missing or null scalar fields as valid zero values.
+	recordType := reflect.TypeFor[state]()
+	for field := range recordType.Fields() {
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if name == "format" {
+			continue
+		}
+		raw, present := fields[name]
+		if !present && options == "omitempty" {
+			continue
+		}
+		kind := field.Type.Kind()
+		if !present || (bytes.Equal(raw, []byte("null")) && kind != reflect.Pointer && kind != reflect.Slice) {
+			return fmt.Errorf("missing or null installation field %q", name)
+		}
+	}
+	format, present := fields["format"]
+	if !present {
+		return errCandidateState
+	}
+	var name string
+	if err := json.Unmarshal(format, &name); err != nil || name != stateFormat {
+		return errors.New("invalid installation record format")
+	}
+	return nil
 }
 
 func (l locations) validateState(s *state) error {
@@ -275,7 +319,7 @@ func (l locations) validateState(s *state) error {
 	if runtime.GOOS == "windows" {
 		publicPaths = []string{filepath.Join(l.bin, installlayout.Binding), l.command()}
 	}
-	if len(s.Public) != 0 && len(s.Public) != len(publicPaths) {
+	if (len(s.Public) != 0 || s.Active != "" || s.Activating != "") && len(s.Public) != len(publicPaths) {
 		return fmt.Errorf("invalid public command inventory")
 	}
 	for index, item := range s.Public {
@@ -283,7 +327,7 @@ func (l locations) validateState(s *state) error {
 			return fmt.Errorf("invalid GridGrind command publication")
 		}
 	}
-	if s.Switch.Command.ID != "" && !validPublication(s.Switch, filepath.Join(l.data, installlayout.Active), l.transactionWork()) {
+	if (s.Switch != (publication{}) || s.Active != "" || s.Activating != "") && !validPublication(s.Switch, filepath.Join(l.data, installlayout.Active), l.transactionWork()) {
 		return fmt.Errorf("invalid GridGrind selector publication")
 	}
 	if s.Path != nil && runtime.GOOS != "windows" {
@@ -313,6 +357,7 @@ func (l locations) writeState(s *state, work string, replace bool) error {
 	}
 	name := file.Name()
 	defer os.Remove(name)
+	s.Format = stateFormat
 	err = json.NewEncoder(file).Encode(s)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
