@@ -80,7 +80,11 @@ func withVerifiedArchive(name string, pins identity, use func(*os.File, []byte) 
 	if err != nil {
 		return fmt.Errorf("prepare private archive storage: %w", err)
 	}
-	defer func() { result = errors.Join(result, frozen.Close()) }()
+	defer func() {
+		if closeErr := frozen.Close(); closeErr != nil {
+			result = errors.Join(result, closeErr)
+		}
+	}()
 	hash := sha256.New()
 	size, err := io.Copy(io.MultiWriter(frozen, hash), io.LimitReader(input, pins.Bytes+1))
 	if err != nil {
