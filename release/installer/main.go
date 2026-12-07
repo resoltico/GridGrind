@@ -171,7 +171,15 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 // report its numeric exit status without interpreting OS signal text.
 type installerSignal syscall.Signal
 
-func (s installerSignal) Error() string { return syscall.Signal(s).String() }
+func (s installerSignal) Error() string {
+	switch syscall.Signal(s) {
+	case syscall.SIGINT:
+		return "SIGINT"
+	case syscall.SIGTERM:
+		return "SIGTERM"
+	}
+	return fmt.Sprintf("signal %d", int(s))
+}
 
 func main() {
 	os.Exit(exitCode(os.Args[1:], os.Stdout, os.Stderr))

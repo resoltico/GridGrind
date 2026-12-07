@@ -5,9 +5,10 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
-## [0.80.0] - 2026-12-06
+## [0.80.0] - 2026-12-07
 
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
+- This release publishes portable packages for Apple Silicon macOS and Linux x64 and ARM64. Windows packages await [desktop qualification](https://github.com/resoltico/GridGrind/issues/280).
 - Refusals for unsupported installation records identify the data directory, name the recorded command when readable, and give update or removal instructions.
 - Update strict response readers for `VALIDATE_STEP`, which identifies the step, operation and target when run or doctor reports an operation or target authority denial.
 - Use `install --archive FILE` and `uninstall`. Pass absolute physical paths for `--data-dir` and `--bin-dir`. The installer reports linked components and the physical path to use.

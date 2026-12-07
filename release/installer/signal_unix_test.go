@@ -54,9 +54,10 @@ func TestSignalReapsHealthCheck(t *testing.T) {
 	for _, test := range []struct {
 		signal syscall.Signal
 		code   int
+		name   string
 	}{
-		{syscall.SIGTERM, 143},
-		{syscall.SIGINT, 130},
+		{syscall.SIGTERM, 143, "SIGTERM"},
+		{syscall.SIGINT, 130, "SIGINT"},
 	} {
 		t.Run(test.signal.String(), func(t *testing.T) {
 			pidFile := filepath.Join(t.TempDir(), "health.pid")
@@ -98,6 +99,9 @@ func TestSignalReapsHealthCheck(t *testing.T) {
 			var exit *exec.ExitError
 			if err := command.Wait(); !errors.As(err, &exit) || exit.ExitCode() != test.code {
 				t.Errorf("installer exit: %v, want %d\n%s", err, test.code, &output)
+			}
+			if want := "GridGrind installation interrupted by " + test.name + ".\n"; !strings.Contains(output.String(), want) {
+				t.Errorf("installer diagnostics %q do not contain %q", &output, want)
 			}
 			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
 				t.Errorf("health-check child %d was not reaped: %v", pid, err)
