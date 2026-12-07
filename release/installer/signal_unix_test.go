@@ -232,3 +232,31 @@ func TestInstallStatusAfterActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestClosedStdoutReportsCompletedInstall(t *testing.T) {
+	fixture := makeFixture(t, "0.80.0", "closed-stdout")
+	l := testLocations(t)
+	command := installerProcess(t, fixture.pins, "install", "--archive", fixture.path, "--data-dir", l.data, "--bin-dir", l.bin)
+
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var diagnostics bytes.Buffer
+	command.Stdout, command.Stderr = writer, &diagnostics
+	err = command.Run()
+	var failure *exec.ExitError
+	if !errors.As(err, &failure) || failure.ExitCode() != 1 {
+		t.Errorf("expected exit 1 for closed stdout, got %v: %s", err, &diagnostics)
+	}
+	if message := diagnostics.String(); !strings.Contains(message, "GridGrind completed the installation but could not report the result") ||
+		!strings.Contains(message, syscall.EPIPE.Error()) {
+		t.Errorf("expected the completion diagnostic and broken-pipe error, got %q", message)
+	}
+	requireVersion(t, l, "0.80.0")
+}

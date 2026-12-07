@@ -181,6 +181,11 @@ func exitCode(args []string, output, diagnostics io.Writer) int {
 	ctx := context.Background()
 	if len(args) > 0 && args[0] == "install" {
 		if runtime.GOOS != "windows" {
+			// Receiving SIGPIPE makes writes to stdout return EPIPE. Keep it
+			// separate from signals that cancel the installation.
+			brokenPipe := make(chan os.Signal, 1)
+			signal.Notify(brokenPipe, syscall.SIGPIPE)
+			defer signal.Stop(brokenPipe)
 			signals := make(chan os.Signal, 1)
 			signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 			defer signal.Stop(signals)
