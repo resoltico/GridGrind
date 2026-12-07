@@ -8,14 +8,17 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 ## [0.80.0] - 2026-12-06
 
 - Before upgrading a v0.79.0 macOS install, remove it with that release's installer and `--uninstall`. The new installer refuses the old state. See the [install guide](docs/PORTABLE_INSTALL.md).
-- Remove earlier 0.80.0 rehearsal installations with the installer from their own run. The current installer requires a newer installation record.
+- Refusals for unsupported installation records identify the data directory, name the recorded command when readable, and give update or removal instructions.
 - Update strict response readers for `VALIDATE_STEP`, which identifies the step, operation and target when run or doctor reports an operation or target authority denial.
 - Use `install --archive FILE` and `uninstall`. Pass absolute physical paths for `--data-dir` and `--bin-dir`. The installer reports linked components and the physical path to use.
 - If neither the data parent nor the bin directory can stage a first install on the data volume, use a writable child directory on that volume as `--data-dir`.
 - Portable install state lives in a data directory apart from the command. Windows adds the command directory to the user PATH and removes its own entry during uninstall.
 - Linux x64 and ARM64 portable packages bundle Temurin Java 27 and use the same install, update and removal commands as macOS.
 - Installers verify archives in private staging, refuse unowned files and switch the active version atomically. Repeating install or uninstall recovers interrupted staging.
-- Updates retain the active and previous versions. Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
+- The installer updates state from the preceding published release for its target. Updates retain the active and previous versions. See the [install guide](docs/PORTABLE_INSTALL.md).
+- On POSIX, interrupts and termination signals end the staged health check. On Windows, the staged health check exits with the installer.
+- When another GridGrind installer is busy, wait for it to finish before retrying.
+- Windows retries pruning versions in use. Uninstall distinguishes removal, an empty location, a refusal and resumed cleanup.
 - Uninstall removes empty data directories created by the installer. Shared bin directories are preserved.
 - Windows PATH edits preserve the existing registry type, unrelated entries and terminators. If an edit would lose information, installation can complete with manual PATH instructions.
 - macOS installers use a target-specific ad-hoc signature identifier. Download the executable over command-line HTTPS.
