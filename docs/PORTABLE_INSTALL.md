@@ -130,17 +130,18 @@ To update in place from the immediately preceding published release for your tar
 installer for the desired version with its matching archive. If you skip releases, update one
 release at a time or uninstall with the installer that created the installation before installing
 the desired version. The standalone installer refuses the v0.79.0 layout and state from
-earlier unpublished candidates that lack the supported installation record format. Follow the refusal's removal or update instructions.
-Installation keeps the active and previous versions. On Windows, pruning reports older versions held open
-by a process and retries on a later operation. Reinstalling the same active archive reports
-that GridGrind is already installed. An archive with different bytes cannot replace a recorded
-version.
+earlier unpublished candidates that lack the supported installation record format. Follow the
+refusal's removal or update instructions. Installation keeps the active and previous versions.
+On Windows, pruning reports older versions held open by a process and retries on a later
+operation. Reinstalling the same active archive reports that GridGrind is already installed.
+An archive with different bytes cannot replace a recorded version.
 
 Use `--data-dir DIR` and `--bin-dir DIR` on install to choose custom locations. Both flags
 require absolute physical paths that your account owns and other accounts cannot modify.
 Spell out the intended directory without parent components (`..`). If a component is a symbolic
-link or Windows reparse point, use its physical path. Repeat any custom location flags when updating. For uninstall, pass the custom data directory.
-The installer reads the bin directory from the installation record.
+link or Windows reparse point, use its physical path. Repeat any custom location flags when
+updating. For uninstall, pass the custom data directory. The installer reads the bin directory
+from the installation record.
 
 For a first install, GridGrind prepares its ownership record in the data parent. If that parent
 is read-only or on another filesystem, it can use the protected command directory. At least one
