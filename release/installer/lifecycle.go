@@ -17,6 +17,8 @@ import (
 	"gridgrind/installer/internal/installlayout"
 )
 
+var errInstallationBusy = errors.New("Another GridGrind installer is operating on this location or a related installation. Retry after it finishes.")
+
 func (l locations) generation(name string) string {
 	return filepath.Join(l.data, installlayout.Generations, name)
 }
@@ -184,7 +186,7 @@ func (l locations) recoverStage(s *state) error {
 	return l.save(s)
 }
 
-func smoke(generation string, pins identity) error {
+func smoke(ctx context.Context, generation string, pins identity) error {
 	if err := checkStagedJava(generation); err != nil {
 		return err
 	}
@@ -192,11 +194,12 @@ func smoke(generation string, pins identity) error {
 	if runtime.GOOS == "windows" {
 		launcher = installlayout.Launcher
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, filepath.Join(generation, "bin", launcher), "version", "--format", "structured")
 	var output bytes.Buffer
 	command.Stdout = &output
+	command.WaitDelay = time.Second
 	if err := command.Run(); err != nil {
 		return fmt.Errorf("staged GridGrind version check: %w", err)
 	}
@@ -209,7 +212,7 @@ func smoke(generation string, pins identity) error {
 	return nil
 }
 
-func (l locations) stage(s *state, file *os.File, pins identity, mark []byte) error {
+func (l locations) stage(ctx context.Context, s *state, file *os.File, pins identity, mark []byte) error {
 	stage, err := os.MkdirTemp(l.transactionWork(), ".stage-*")
 	if err != nil {
 		return err
@@ -225,7 +228,10 @@ func (l locations) stage(s *state, file *os.File, pins identity, mark []byte) er
 	if err := extractArchive(file, pins, stage, mark); err != nil {
 		return errors.Join(err, l.recoverStage(s))
 	}
-	if err := smoke(stage, pins); err != nil {
+	if err := smoke(ctx, stage, pins); err != nil {
+		return errors.Join(err, l.recoverStage(s))
+	}
+	if err := ctx.Err(); err != nil {
 		return errors.Join(err, l.recoverStage(s))
 	}
 	entries, err := inventory(stage)
@@ -371,17 +377,36 @@ func (l locations) prepareGenerations(s *state) error {
 	return l.save(s)
 }
 
-func installRelease(l locations, archive string, pins identity, output io.Writer) error {
+func (l locations) checkExistingState() error {
+	if err := prepareDirectory(l.data, false); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	_, err := l.read()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func installRelease(ctx context.Context, l locations, archive string, pins identity, output io.Writer) error {
 	if err := l.refuseOldState(); err != nil {
 		return err
 	}
+	if err := l.validate(); err != nil {
+		return err
+	}
+	if err := l.checkExistingState(); err != nil {
+		return err
+	}
 	return withVerifiedArchive(archive, pins, func(file *os.File, mark []byte) error {
-		return installVerifiedRelease(l, file, pins, mark, output)
+		return installVerifiedRelease(ctx, l, file, pins, mark, output)
 	})
 }
 
-func installVerifiedRelease(l locations, file *os.File, pins identity, mark []byte, output io.Writer) error {
-	if err := l.validate(); err != nil {
+func installVerifiedRelease(ctx context.Context, l locations, file *os.File, pins identity, mark []byte, output io.Writer) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := prepareInstallLockPaths(l.data, l.bin); err != nil {
@@ -392,6 +417,9 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		return err
 	}
 	defer unlock()
+	if err := l.checkExistingState(); err != nil {
+		return err
+	}
 	dataCreated, err := createInstallDirectory(l.data)
 	if err != nil {
 		return err
@@ -474,7 +502,7 @@ func installVerifiedRelease(l locations, file *os.File, pins identity, mark []by
 		if err := l.markInstalled(s, name, mark); err != nil {
 			return err
 		}
-	} else if err := l.stage(s, file, pins, mark); err != nil {
+	} else if err := l.stage(ctx, s, file, pins, mark); err != nil {
 		return err
 	} else if len(s.Public) != 0 && len(mark) != 0 {
 		if err := applyArchiveMark(l.command(), mark); err != nil {

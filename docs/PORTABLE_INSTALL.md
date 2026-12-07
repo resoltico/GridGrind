@@ -126,8 +126,12 @@ together with the launcher.
 Run the installer with `--help` or `-h` for usage, or with `--version` to print
 the embedded GridGrind version and target. Use each flag on its own.
 
-To update, run the matching installer for the desired version with its archive. Installation
-keeps the active and previous versions. On Windows, pruning reports older versions held open
+To update in place from the immediately preceding published release for your target, run the
+installer for the desired version with its matching archive. If you skip releases, update one
+release at a time or uninstall with the installer that created the installation before installing
+the desired version. The standalone installer refuses the v0.79.0 layout and unsupported
+unpublished candidate schemas. Follow the refusal's removal or update instructions.
+Installation keeps the active and previous versions. On Windows, pruning reports older versions held open
 by a process and retries on a later operation. Reinstalling the same active archive reports
 that GridGrind is already installed. An archive with different bytes cannot replace a recorded
 version.

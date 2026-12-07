@@ -185,11 +185,17 @@ func lockLocations(data, bin string) (func(), error) {
 
 	if err := unix.Flock(dataFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		unlock()
+		if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, errInstallationBusy
+		}
 		return nil, fmt.Errorf("lock installation parent %q: %w", dataParent, err)
 	}
 	if binFD >= 0 {
 		if err := unix.Flock(binFD, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			unlock()
+			if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EWOULDBLOCK) {
+				return nil, errInstallationBusy
+			}
 			return nil, fmt.Errorf("lock command directory %q: %w", bin, err)
 		}
 	}
@@ -340,3 +346,5 @@ func isInUse(error) bool                       { return false }
 func checkGenerationIdle(string) error         { return nil }
 
 func checkStagedJava(string) error { return nil }
+
+func bindInstallerLifetime() error { return nil }

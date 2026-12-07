@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"gridgrind/installer/internal/launcherargs"
+	"gridgrind/installer/internal/processjob"
 )
 
 const (
@@ -72,7 +73,13 @@ func lockLocations(_, _ string) (func(), error) {
 	if err != nil || (wait != windows.WAIT_OBJECT_0 && wait != windows.WAIT_ABANDONED) {
 		windows.CloseHandle(handle)
 		runtime.UnlockOSThread()
-		return nil, errors.New("another operation owns the GridGrind installation")
+		if wait == uint32(windows.WAIT_TIMEOUT) && err == nil {
+			return nil, errInstallationBusy
+		}
+		if err != nil {
+			return nil, fmt.Errorf("wait for the GridGrind installer mutex: %w", err)
+		}
+		return nil, fmt.Errorf("unexpected result waiting for the GridGrind installer mutex: %d", wait)
 	}
 	return func() {
 		windows.ReleaseMutex(handle)
@@ -453,3 +460,5 @@ func checkGenerationIdle(name string) error {
 func checkStagedJava(generation string) error {
 	return launcherargs.Check(filepath.Join(generation, "lib", "gridgrind.jar"))
 }
+
+func bindInstallerLifetime() error { return processjob.BindCurrentProcess() }

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -58,7 +59,7 @@ func TestRefusesCopiedInstallationRecord(t *testing.T) {
 	if err := os.WriteFile(copyRecord, record, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"uninstall", "--data-dir", copy.data}, io.Discard); err == nil || !strings.Contains(err.Error(), "does not match its installation record") {
+	if err := run(context.Background(), []string{"uninstall", "--data-dir", copy.data}, io.Discard); err == nil || !strings.Contains(err.Error(), "does not match its installation record") {
 		t.Fatalf("copied installation record: %v", err)
 	}
 	if data, err := os.ReadFile(copyRecord); err != nil || string(data) != string(record) {
@@ -87,7 +88,9 @@ func TestInterruptedRemovalRefusesForeignEntry(t *testing.T) {
 	if err := os.WriteFile(foreign, []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	remove := func() error { return run([]string{"uninstall", "--data-dir", l.data}, io.Discard) }
+	remove := func() error {
+		return run(context.Background(), []string{"uninstall", "--data-dir", l.data}, io.Discard)
+	}
 	if err := remove(); err == nil || !strings.Contains(err.Error(), "unowned") {
 		t.Fatalf("resumed removal with a foreign entry: %v", err)
 	}
@@ -167,7 +170,7 @@ func TestRecoveryPreservesUnprovedScratchAndActiveCommand(t *testing.T) {
 			}
 			_, err = runFixture(t, l, next)
 			checkRefusal("install", err)
-			checkRefusal("uninstall", run([]string{"uninstall", "--data-dir", l.data}, io.Discard))
+			checkRefusal("uninstall", run(context.Background(), []string{"uninstall", "--data-dir", l.data}, io.Discard))
 
 			kept := filepath.Join(filepath.Dir(l.data), "saved-work")
 			if err := os.Rename(stage, kept); err != nil {
@@ -223,7 +226,7 @@ func TestRecoveryRemovesPartialStage(t *testing.T) {
 			if operation == "install" {
 				installFixture(t, l, next)
 				requireVersion(t, l, "0.92.0")
-			} else if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+			} else if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Lstat(stage); !os.IsNotExist(err) {
@@ -246,7 +249,7 @@ func TestUninstallRemovesOnlyInstallerCreatedDataDirectory(t *testing.T) {
 				}
 			}
 			installFixture(t, l, makeFixture(t, "0.91.0", "original"))
-			if err := run([]string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
+			if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			_, err := os.Lstat(l.data)
@@ -311,7 +314,7 @@ func TestInstallationRecordWritesCamelCase(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(l.data, stateName), legacy, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.read(); err == nil || !strings.Contains(err.Error(), "unsupported or invalid installation state") {
+	if _, err := l.read(); err == nil || (!strings.Contains(err.Error(), "older state schema 1") || !strings.Contains(err.Error(), "installer that created it")) {
 		t.Fatalf("old schema must be refused: %v", err)
 	}
 }

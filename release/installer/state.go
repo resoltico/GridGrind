@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,69 +153,117 @@ func (l locations) validate() error {
 	return nil
 }
 
+// The header is diagnostic only. Paths from an unsupported or damaged
+// record are never used to open, modify or remove files.
+type stateHeader struct {
+	Schema int    `json:"schema"`
+	Bin    string `json:"bin"`
+}
+
+func (l locations) refuseState(header stateHeader, problem error) error {
+	command := fmt.Sprintf("Inspect the requested command path %q.", l.command())
+	if filepath.IsAbs(header.Bin) {
+		command = fmt.Sprintf("Inspect the command path recorded as %q.", (locations{bin: header.Bin}).command())
+	}
+	if header.Schema > 0 && header.Schema < stateSchema {
+		return fmt.Errorf("The GridGrind installation at %q uses older state schema %d. %s Run uninstall with the installer that created it, then retry.", l.data, header.Schema, command)
+	}
+	if header.Schema > stateSchema {
+		return fmt.Errorf("The GridGrind installation at %q uses newer state schema %d. %s Use the newer installer that created this state.", l.data, header.Schema, command)
+	}
+	return fmt.Errorf("The GridGrind installation state at %q is damaged or unreadable. %s Verify which files belong to this installation, then remove those files and the command link by hand before retrying. Record error: %v.", l.data, command, problem)
+}
+
 func (l locations) read() (*state, error) {
 	file, err := openArchiveSource(filepath.Join(l.data, stateName))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, err
+	}
+	if err != nil {
+		return nil, l.refuseState(stateHeader{}, err)
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(file)
+	input := json.NewDecoder(file)
+	var record json.RawMessage
+	if err := input.Decode(&record); err != nil {
+		return nil, l.refuseState(stateHeader{}, err)
+	}
+	var header stateHeader
+	if err := json.Unmarshal(record, &header); err != nil {
+		header.Schema = 0
+		return nil, l.refuseState(header, err)
+	}
+	if _, err := input.Token(); err != io.EOF {
+		header.Schema = 0
+		return nil, l.refuseState(header, errors.New("unexpected bytes after the GridGrind installation record"))
+	}
+	if header.Schema > 0 && header.Schema != stateSchema {
+		return nil, l.refuseState(header, nil)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(record))
 	decoder.DisallowUnknownFields()
 	var s state
-	if err := decoder.Decode(&s); err != nil || s.Schema != stateSchema || s.TransactionWorkID == "" || s.Installed == nil || !filepath.IsAbs(s.Bin) {
-		return nil, fmt.Errorf("unsupported or invalid installation state at %q", l.data)
+	if err := decoder.Decode(&s); err != nil {
+		return nil, l.refuseState(header, err)
 	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return nil, fmt.Errorf("unexpected bytes after the GridGrind installation record")
+	if s.Schema != stateSchema || s.DataID == "" || s.ScratchID == "" || s.TransactionWorkID == "" || s.Installed == nil || !filepath.IsAbs(s.Bin) {
+		return nil, l.refuseState(header, errors.New("missing or invalid required installation fields"))
 	}
+	if err := l.validateState(&s); err != nil {
+		return nil, l.refuseState(header, err)
+	}
+	return &s, nil
+}
+
+func (l locations) validateState(s *state) error {
 	id, err := fileIdentity(l.data)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if id != s.DataID {
-		return nil, fmt.Errorf("the GridGrind data directory does not match its installation record")
+		return fmt.Errorf("the GridGrind data directory does not match its installation record")
 	}
 	for name, g := range s.Installed {
 		if !g.Pins.valid() || name != installlayout.Generation(g.Pins.Version, g.Pins.ArchiveSHA) {
-			return nil, fmt.Errorf("invalid GridGrind generation %q", name)
+			return fmt.Errorf("invalid GridGrind generation %q", name)
 		}
 		if err := validateInventory(g.Entries); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if s.BootstrapTemp == "" && s.BootstrapInBin {
-		return nil, fmt.Errorf("invalid GridGrind bootstrap location")
+		return fmt.Errorf("invalid GridGrind bootstrap location")
 	}
 	if s.BootstrapTemp != "" && (!filepath.IsLocal(s.BootstrapTemp) || filepath.Base(s.BootstrapTemp) != s.BootstrapTemp ||
 		!strings.HasPrefix(s.BootstrapTemp, bootstrapPrefix) || s.GenerationsID != "" || s.GenerationsTemp != "" ||
 		s.Stage.Path != "" || len(s.Installed) != 0 || s.Removing || len(s.Public) != 0 ||
 		s.Path != nil || s.PathApplied || s.ActiveID != "" || s.Switch != (publication{})) {
-		return nil, fmt.Errorf("invalid GridGrind bootstrap record")
+		return fmt.Errorf("invalid GridGrind bootstrap record")
 	}
 	for _, name := range []string{s.Active, s.Previous, s.Activating, s.StageTarget} {
 		if name != "" && !installlayout.ValidGeneration(name) {
-			return nil, fmt.Errorf("unknown GridGrind generation name %q", name)
+			return fmt.Errorf("unknown GridGrind generation name %q", name)
 		}
 	}
 	if (s.Stage.Path == "") != (s.Stage.ID == "") || (s.Stage.Path == "") != (s.StageTarget == "") ||
 		s.GenerationsTemp != "" && (s.GenerationsID == "" || s.GenerationsTemp == s.Stage.Path) {
-		return nil, fmt.Errorf("incomplete GridGrind stage record")
+		return fmt.Errorf("incomplete GridGrind stage record")
 	}
 	for _, name := range []string{s.Stage.Path, s.GenerationsTemp} {
 		if name != "" && (filepath.Base(name) != name || !provisionalStageName(name)) {
-			return nil, fmt.Errorf("invalid GridGrind stage name")
+			return fmt.Errorf("invalid GridGrind stage name")
 		}
 	}
 	l.bin = s.Bin
 	if err := l.validate(); err != nil {
-		return nil, err
+		return err
 	}
 	if s.PrivateBinID != "" && !l.privateBin() {
-		return nil, fmt.Errorf("invalid private command directory in the GridGrind installation record")
+		return fmt.Errorf("invalid private command directory in the GridGrind installation record")
 	}
 	for _, name := range []string{s.Active, s.Previous, s.Activating} {
 		if _, ok := s.Installed[name]; name != "" && !ok {
-			return nil, fmt.Errorf("unrecorded selected generation %q", name)
+			return fmt.Errorf("unrecorded selected generation %q", name)
 		}
 	}
 	publicPaths := []string{l.command()}
@@ -222,20 +271,20 @@ func (l locations) read() (*state, error) {
 		publicPaths = []string{filepath.Join(l.bin, installlayout.Binding), l.command()}
 	}
 	if len(s.Public) != 0 && len(s.Public) != len(publicPaths) {
-		return nil, fmt.Errorf("invalid public command inventory")
+		return fmt.Errorf("invalid public command inventory")
 	}
 	for index, item := range s.Public {
 		if !validPublication(item, publicPaths[index], l.bin) {
-			return nil, fmt.Errorf("invalid GridGrind command publication")
+			return fmt.Errorf("invalid GridGrind command publication")
 		}
 	}
 	if s.Switch.Command.ID != "" && !validPublication(s.Switch, filepath.Join(l.data, installlayout.Active), l.transactionWork()) {
-		return nil, fmt.Errorf("invalid GridGrind selector publication")
+		return fmt.Errorf("invalid GridGrind selector publication")
 	}
 	if s.Path != nil && runtime.GOOS != "windows" {
-		return nil, fmt.Errorf("unexpected Windows PATH record")
+		return fmt.Errorf("unexpected Windows PATH record")
 	}
-	return &s, nil
+	return nil
 }
 
 func validPublication(item publication, destination, temporaryDirectory string) bool {

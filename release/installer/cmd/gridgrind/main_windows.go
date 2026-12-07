@@ -11,11 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"gridgrind/installer/internal/installlayout"
 	"gridgrind/installer/internal/launcherargs"
+	"gridgrind/installer/internal/processjob"
 	"gridgrind/installer/internal/systemcrt"
 )
 
@@ -41,27 +41,6 @@ func runChild(executable string, arguments []string, input io.Reader, output, di
 	command := exec.Command(executable, arguments...)
 	command.Stdin, command.Stdout, command.Stderr = input, output, diagnostics
 	return command.Run()
-}
-
-func bindProcessLifetime() error {
-	job, err := windows.CreateJobObject(nil, nil)
-	if err != nil {
-		return err
-	}
-	var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits)))
-	if err == nil {
-		err = windows.AssignProcessToJobObject(job, windows.CurrentProcess())
-	}
-	if err != nil {
-		return errors.Join(err, windows.CloseHandle(job))
-	}
-	// This anonymous, non-inheritable handle belongs to the dispatcher process
-	// until it exits. Windows closes it even on forced termination. Assigning
-	// the dispatcher before creating Java puts the child in the job at creation.
-	return nil
 }
 
 func openOrdinary(path string, directory bool, sharing uint32) (*os.File, error) {
@@ -214,7 +193,7 @@ func main() {
 	if generation != nil {
 		defer generation.Close()
 	}
-	if err := bindProcessLifetime(); err != nil {
+	if err := processjob.BindCurrentProcess(); err != nil {
 		fmt.Fprintln(os.Stderr, "Cannot bind the GridGrind JVM to the launcher lifetime:", err)
 		os.Exit(1)
 	}

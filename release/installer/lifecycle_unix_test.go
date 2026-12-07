@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -25,6 +26,11 @@ type fixturePackage struct {
 }
 
 func makeFixture(t *testing.T, version, edition string) fixturePackage {
+	java := fmt.Sprintf("#!/bin/sh\nif [ \"$#\" = 5 ]; then printf '%%s\\n' '{\"version\":\"%s\"}'; else printf '%%s\\n' 'GridGrind %s'; fi\n", version, version)
+	return makeFixtureWithJava(t, version, edition, java)
+}
+
+func makeFixtureWithJava(t *testing.T, version, edition, java string) fixturePackage {
 	t.Helper()
 	var contents bytes.Buffer
 	compressed := gzip.NewWriter(&contents)
@@ -51,7 +57,6 @@ func makeFixture(t *testing.T, version, edition string) fixturePackage {
 	writeItem(root+"/lib/gridgrind.jar", 0644, tar.TypeReg, jar)
 	writeItem(root+"/runtime", 0755, tar.TypeDir, "")
 	writeItem(root+"/runtime/bin", 0755, tar.TypeDir, "")
-	java := fmt.Sprintf("#!/bin/sh\nif [ \"$#\" = 5 ]; then printf '%%s\\n' '{\"version\":\"%s\"}'; else printf '%%s\\n' 'GridGrind %s'; fi\n", version, version)
 	writeItem(root+"/runtime/bin/java", 0755, tar.TypeReg, java)
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
@@ -89,7 +94,7 @@ func runFixture(t *testing.T, l locations, fixture fixturePackage) (string, erro
 	packagePins = string(pins)
 	defer func() { packagePins = old }()
 	var output bytes.Buffer
-	err = run([]string{"install", "--archive", fixture.path, "--data-dir", l.data, "--bin-dir", l.bin}, &output)
+	err = run(context.Background(), []string{"install", "--archive", fixture.path, "--data-dir", l.data, "--bin-dir", l.bin}, &output)
 	return output.String(), err
 }
 
@@ -131,7 +136,7 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 	for _, expected := range []string{"GridGrind was removed.\n", "GridGrind is not installed.\n"} {
 		var output bytes.Buffer
-		if err := run([]string{"uninstall", "--data-dir", l.data}, &output); err != nil || output.String() != expected {
+		if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, &output); err != nil || output.String() != expected {
 			t.Fatalf("uninstall: %v, %q", err, &output)
 		}
 	}
@@ -146,7 +151,7 @@ func TestInterruptedInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = withVerifiedArchive(next.path, next.pins, func(file *os.File, mark []byte) error {
-		return l.stage(record, file, next.pins, mark)
+		return l.stage(context.Background(), record, file, next.pins, mark)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +207,7 @@ func TestRetryActivatesGenerationPublishedBeforeActivationRecord(t *testing.T) {
 			}
 			next := makeFixture(t, "0.92.0", "original")
 			if err := withVerifiedArchive(next.path, next.pins, func(file *os.File, mark []byte) error {
-				return l.stage(record, file, next.pins, mark)
+				return l.stage(context.Background(), record, file, next.pins, mark)
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -233,7 +238,7 @@ func TestInterruptedRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := run([]string{"uninstall", "--data-dir", l.data}, &output); err != nil || !strings.Contains(output.String(), "resumed and completed") {
+	if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, &output); err != nil || !strings.Contains(output.String(), "resumed and completed") {
 		t.Fatalf("%v %q", err, &output)
 	}
 }
@@ -257,7 +262,7 @@ func TestRefusesOldLayout(t *testing.T) {
 				t.Fatalf("the refusal omits the stale lock remedy: %v", err)
 			}
 			var output bytes.Buffer
-			if err := run([]string{"uninstall", "--data-dir", l.data, "--bin-dir", l.bin}, &output); err == nil || !strings.Contains(err.Error(), marker) {
+			if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data, "--bin-dir", l.bin}, &output); err == nil || !strings.Contains(err.Error(), marker) {
 				t.Fatalf("old uninstall state: %v", err)
 			}
 			if _, err := os.Lstat(l.data); !os.IsNotExist(err) {
@@ -279,7 +284,7 @@ func TestRefusesForeignEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	if err := run([]string{"uninstall", "--data-dir", l.data}, &output); err == nil || !strings.Contains(err.Error(), "unowned") {
+	if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, &output); err == nil || !strings.Contains(err.Error(), "unowned") {
 		t.Fatalf("foreign removal: %v", err)
 	}
 	requireVersion(t, l, "0.91.0")
@@ -336,7 +341,7 @@ func TestInstallWithReadOnlyDataParent(t *testing.T) {
 	})
 	installFixture(t, l, makeFixture(t, "0.91.0", "original"))
 	requireVersion(t, l, "0.91.0")
-	if err := run([]string{"uninstall", "--data-dir", l.data}, &bytes.Buffer{}); err != nil {
+	if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(l.data)
@@ -381,7 +386,7 @@ func TestBootstrapRecoveryUsesRecordedBinBelowReadOnlyDataParent(t *testing.T) {
 	if source != l.bootstrapPath(s) {
 		t.Fatalf("bootstrap source changed after loading the record: %q", source)
 	}
-	if err := run([]string{"uninstall", "--data-dir", l.data}, &bytes.Buffer{}); err != nil {
+	if err := run(context.Background(), []string{"uninstall", "--data-dir", l.data}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(source); !os.IsNotExist(err) {

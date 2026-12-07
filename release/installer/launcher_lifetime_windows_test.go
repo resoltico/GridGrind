@@ -130,3 +130,56 @@ func waitForForcedLauncherExit(t *testing.T, command *exec.Cmd, descendants ...w
 		t.Fatalf("launcher did not report forced process termination: %v", err)
 	}
 }
+
+func TestInstallerHealthCheckLifetime(t *testing.T) {
+	switch os.Getenv("GRIDGRIND_INSTALLER_JOB_TEST") {
+	case "health-check":
+		time.Sleep(time.Minute)
+		return
+	case "installer":
+		if err := bindInstallerLifetime(); err != nil {
+			t.Fatal(err)
+		}
+		child := exec.Command(os.Args[0], "-test.run=^TestInstallerHealthCheckLifetime$")
+		child.Env = append(os.Environ(), "GRIDGRIND_INSTALLER_JOB_TEST=health-check")
+		if err := child.Run(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	image, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	installer := exec.Command(image, "-test.run=^TestInstallerHealthCheckLifetime$")
+	installer.Env = append(os.Environ(), "GRIDGRIND_INSTALLER_JOB_TEST=installer")
+	log, err := os.Create(filepath.Join(t.TempDir(), "installer.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	installer.Stdout, installer.Stderr = log, log
+	if err := installer.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if installer.ProcessState == nil {
+			_ = installer.Process.Kill()
+			_ = installer.Wait()
+		}
+	}()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(30 * time.Millisecond) {
+		child, _, err := observedChild(uint32(installer.Process.Pid), image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if child != 0 {
+			defer windows.CloseHandle(child)
+			waitForForcedLauncherExit(t, installer, child)
+			return
+		}
+	}
+	diagnostics, _ := os.ReadFile(log.Name())
+	t.Fatalf("the installer's health-check child was not observed\n%s", diagnostics)
+}
