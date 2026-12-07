@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-
-	"gridgrind/installer/internal/systemcrt"
 )
 
 // Set by the producer after freezing and verifying the package.
@@ -166,11 +164,6 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	if !install {
 		return uninstallRelease(locations, flags["--bin-dir"] != "", output)
 	}
-	if runtime.GOOS == "windows" {
-		if err := systemcrt.Check(); err != nil {
-			return err
-		}
-	}
 	return installRelease(ctx, locations, flags["--archive"], pins, output)
 }
 
@@ -187,19 +180,21 @@ func main() {
 func exitCode(args []string, output, diagnostics io.Writer) int {
 	ctx := context.Background()
 	if len(args) > 0 && args[0] == "install" {
-		signals := make(chan os.Signal, 1)
-		signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-		defer signal.Stop(signals)
-		cancellable, cancel := context.WithCancelCause(ctx)
-		defer cancel(nil)
-		go func() {
-			select {
-			case received := <-signals:
-				cancel(installerSignal(received.(syscall.Signal)))
-			case <-cancellable.Done():
-			}
-		}()
-		ctx = cancellable
+		if runtime.GOOS != "windows" {
+			signals := make(chan os.Signal, 1)
+			signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+			defer signal.Stop(signals)
+			cancellable, cancel := context.WithCancelCause(ctx)
+			defer cancel(nil)
+			go func() {
+				select {
+				case received := <-signals:
+					cancel(installerSignal(received.(syscall.Signal)))
+				case <-cancellable.Done():
+				}
+			}()
+			ctx = cancellable
+		}
 		if err := bindInstallerLifetime(); err != nil {
 			fmt.Fprintf(diagnostics, "Cannot bind the GridGrind health check to the installer lifetime: %v\n", err)
 			return 1

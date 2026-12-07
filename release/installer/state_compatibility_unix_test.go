@@ -6,18 +6,19 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
+
+	"gridgrind/installer/internal/installlayout"
 )
 
-// Keep this expectation independent of stateSchema. Schema 4 is the first
-// publication boundary. Preserve a schema 4 fixture and its reader when
-// changing the writer after publication.
 func TestSchema4InstallationUpdatesInPlace(t *testing.T) {
 	l := testLocations(t)
-	installFixture(t, l, makeFixture(t, "0.80.0", "schema-4"))
-	path := filepath.Join(l.data, "installation.json")
-	record, err := os.ReadFile(path)
-	if err != nil {
+	first := makeFixture(t, "0.80.0", "schema-4")
+	installFixture(t, l, first)
+	record := bindSchema4Record(t, l, first.pins)
+	if err := os.WriteFile(filepath.Join(l.data, "installation.json"), record, 0600); err != nil {
 		t.Fatal(err)
 	}
 	var fixture struct {
@@ -46,4 +47,49 @@ func TestSchema4InstallationUpdatesInPlace(t *testing.T) {
 	if id, err := fileIdentity(l.command()); err != nil || id != command {
 		t.Fatalf("update replaced the public command: %q, %v", id, err)
 	}
+}
+
+// The fixture is a complete record captured after running install with
+// makeFixture. Bind its paths, object identities and package pins to the
+// test's filesystem. The JSON structure comes from the captured record
+// independently of the current writer.
+func bindSchema4Record(t *testing.T, l locations, pins identity) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/schema4-installation.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	generation := l.generation(installlayout.Generation(pins.Version, pins.ArchiveSHA))
+	paths := map[string]string{
+		"data": l.data, "scratch": l.scratch(), "transaction": l.transactionWork(),
+		"generations": l.generation(""), "selector": filepath.Join(l.data, "active"), "command": l.command(),
+	}
+	values := map[string]string{
+		"DATA": l.data, "BIN": l.bin, "ARCHIVE": pins.ArchiveSHA, "JAR": pins.JarSHA, "TARGET": pins.Target,
+	}
+	pattern := regexp.MustCompile(`@([^@]+)@`)
+	return []byte(pattern.ReplaceAllStringFunc(string(raw), func(marker string) string {
+		key := strings.Trim(marker, "@")
+		value, ok := values[key]
+		if !ok {
+			kind, name, _ := strings.Cut(key, ":")
+			path := paths[name]
+			if kind == "ENTRY" {
+				path = filepath.Join(generation, name)
+			}
+			if path == "" {
+				t.Fatalf("unknown schema 4 fixture marker %q", marker)
+			}
+			id, err := fileIdentity(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			value = id
+		}
+		quoted, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(quoted[1 : len(quoted)-1])
+	}))
 }

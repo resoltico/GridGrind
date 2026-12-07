@@ -39,8 +39,16 @@ func TestInstallReportsLockContention(t *testing.T) {
 		}
 	}
 	const want = "Another GridGrind installer is operating on this location or a related installation. Retry after it finishes."
-	got, err := installerProcess(t, fixture.pins, args...).CombinedOutput()
-	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || strings.TrimSpace(string(got)) != fmt.Sprintf("GridGrind operation refused: %s", want) {
-		t.Fatalf("concurrent install: %v\n%s", err, got)
+	for _, bin := range []string{l.bin, filepath.Join(filepath.Dir(l.bin), "other", "bin")} {
+		args[len(args)-1] = bin
+		got, err := installerProcess(t, fixture.pins, args...).CombinedOutput()
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || strings.TrimSpace(string(got)) != fmt.Sprintf("GridGrind operation refused: %s", want) {
+			t.Errorf("concurrent install: %v\n%s", err, got)
+		}
+		if bin != l.bin {
+			if _, err := os.Lstat(filepath.Dir(bin)); !os.IsNotExist(err) {
+				t.Errorf("the contending installer changed command paths before locking the data parent: %v", err)
+			}
+		}
 	}
 }
