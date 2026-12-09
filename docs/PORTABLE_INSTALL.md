@@ -129,6 +129,18 @@ adding the bin directory to your `PATH`. Type the `.cmd` extension, because Wind
 `gridgrind.exe` for a bare `gridgrind`. The script starts the bundled Java, which BellSoft
 signs, with the GridGrind JAR. Running it is your decision about that PC's policy.
 
+`cmd.exe` reads the script's arguments as a command line, so quote any path that contains
+`&`, `|`, `<`, `>`, `^` or `%`. PowerShell does not add those quotes for you. Scripts and
+agents should instead call the bundled Java directly, which passes every argument as typed:
+
+```powershell
+& "$Home\gridgrind-<version>\runtime\bin\java.exe" -jar "$Home\gridgrind-<version>\lib\gridgrind.jar" version
+```
+
+Extract the package to a folder whose path uses only characters of your Windows ANSI code
+page, such as `C:\GridGrind`. The bundled Java cannot start from other folders, which can
+include folders under a user profile whose name uses other characters.
+
 ## Update and remove
 
 Run the installer with `--help` or `-h` for usage, or with `--version` to print

@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
@@ -584,8 +583,7 @@ func (l locations) markInstalled(s *state, name string, mark []byte) error {
 		return nil
 	}
 	for _, entry := range s.Installed[name].Entries {
-		switch strings.ToLower(filepath.Ext(entry.Path)) {
-		case ".exe", ".dll", ".jar":
+		if executableMaterial(entry.Path) {
 			if err := applyArchiveMark(filepath.Join(l.generation(name), entry.Path), mark); err != nil {
 				return err
 			}

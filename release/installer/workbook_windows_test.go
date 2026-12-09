@@ -554,7 +554,8 @@ func testSealedMarkedArchive(t *testing.T, installer, archive, generation string
 	}
 	launcher := filepath.Join(installData, "bin", "gridgrind.exe")
 	java := filepath.Join(installData, "generations", generation, "runtime", "bin", "java.exe")
-	for _, path := range []string{source, launcher, java} {
+	script := filepath.Join(installData, "generations", generation, "bin", "gridgrind.cmd")
+	for _, path := range []string{source, launcher, java, script} {
 		got, err := os.ReadFile(path + archiveZoneStream)
 		if err != nil || !bytes.Equal(got, mark) {
 			t.Fatalf("the mark was not preserved on %q: %v", path, err)

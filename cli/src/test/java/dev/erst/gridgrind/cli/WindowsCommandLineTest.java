@@ -3,8 +3,10 @@ package dev.erst.gridgrind.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -165,5 +167,48 @@ class WindowsCommandLineTest {
 
     assertEquals(
         List.of("run"), assertInstanceOf(WindowsCommandLine.Arguments.class, outcome).values());
+  }
+
+  @Test
+  void alignsManyExpandedArgumentsWithoutCombinatorialSearch() {
+    // Twelve narrowed arguments, each expanded by the launcher to the same 40 matching names.
+    List<String> names = new ArrayList<>();
+    for (int index = 0; index < 40; index++) {
+      names.add(String.format("x%d.json", index % 10));
+    }
+    StringBuilder command = new StringBuilder(JAVA + " -jar " + JAR);
+    List<String> delivered = new ArrayList<>();
+    List<String> expected = new ArrayList<>();
+    for (int argument = 0; argument < 12; argument++) {
+      command.append(' ').append(CJK).append(".json");
+      delivered.addAll(names);
+      expected.add(CJK + ".json");
+    }
+
+    var outcome =
+        assertTimeoutPreemptively(
+            Duration.ofSeconds(5),
+            () ->
+                WindowsCommandLine.recover(
+                    delivered.toArray(String[]::new),
+                    command.toString(),
+                    WindowsCommandLineTest::cp1252,
+                    1252));
+
+    assertEquals(expected, assertInstanceOf(WindowsCommandLine.Arguments.class, outcome).values());
+  }
+
+  @Test
+  void matchesWildcardsLikeTheLauncherInLinearTime() {
+    assertTrue(WindowsCommandLine.matchesExpansion("*.json", "a.json"));
+    assertTrue(WindowsCommandLine.matchesExpansion("a*b*c", "aXXbYYc"));
+    assertTrue(WindowsCommandLine.matchesExpansion("**", ""));
+    assertFalse(WindowsCommandLine.matchesExpansion("a*b", "aXXc"));
+    assertFalse(WindowsCommandLine.matchesExpansion("?", ""));
+    String name = "a".repeat(200);
+    assertFalse(
+        assertTimeoutPreemptively(
+            Duration.ofSeconds(5),
+            () -> WindowsCommandLine.matchesExpansion("*a*a*a*a*a*a*a*a*a*a*b", name)));
   }
 }

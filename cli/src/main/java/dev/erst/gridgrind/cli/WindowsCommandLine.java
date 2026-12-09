@@ -2,12 +2,15 @@ package dev.erst.gridgrind.cli;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * Recovers the arguments that the Windows Java launcher narrowed to the active ANSI code page.
@@ -69,48 +72,70 @@ final class WindowsCommandLine {
     if (narrowed.equals(originals)) {
       return new Arguments(received);
     }
-    Set<List<String>> results = new LinkedHashSet<>();
-    align(originals, narrowed, received, 0, 0, new ArrayList<>(), results);
+    Set<List<String>> results = new Alignment(originals, narrowed, received).suffixes(0, 0);
     return results.size() == 1 ? new Arguments(results.iterator().next()) : new Refused(codePage);
   }
 
-  private static void align(
-      List<String> originals,
-      List<String> narrowed,
-      List<String> received,
-      int next,
-      int consumed,
-      List<String> chosen,
-      Set<List<String>> results) {
-    if (results.size() > 1) {
-      return;
+  /**
+   * The distinct argument lists that explain the delivered arguments, at most two of each, memoized
+   * by position so the search stays polynomial however many file names the launcher expanded.
+   */
+  @SuppressWarnings("PMD.UseConcurrentHashMap") // Each recovery owns its memo on one thread.
+  private static final class Alignment {
+    private final List<String> originals;
+    private final List<String> narrowed;
+    private final List<String> received;
+    private final Map<Integer, Set<List<String>>> memo = new HashMap<>();
+
+    Alignment(List<String> originals, List<String> narrowed, List<String> received) {
+      this.originals = originals;
+      this.narrowed = narrowed;
+      this.received = received;
     }
-    if (next == originals.size()) {
-      if (consumed == received.size()) {
-        results.add(List.copyOf(chosen));
+
+    /**
+     * Returns up to two distinct results for originals from {@code next} and delivered from {@code
+     * consumed}.
+     */
+    Set<List<String>> suffixes(int next, int consumed) {
+      int key = next * (received.size() + 1) + consumed;
+      Set<List<String>> known = memo.get(key);
+      if (known != null) {
+        return known;
       }
-      return;
-    }
-    String text = originals.get(next);
-    String pattern = narrowed.get(next);
-    boolean lossy = !pattern.equals(text);
-    int mark = chosen.size();
-    if (consumed < received.size()
-        && (received.get(consumed).equals(pattern) || received.get(consumed).equals(text))) {
-      chosen.add(lossy ? text : received.get(consumed));
-      align(originals, narrowed, received, next + 1, consumed + 1, chosen, results);
-      chosen.subList(mark, chosen.size()).clear();
-    }
-    for (int end = consumed + 1;
-        end <= received.size() && matchesExpansion(pattern, received.get(end - 1));
-        end++) {
-      if (lossy) {
-        chosen.add(text);
+      Set<List<String>> results = new LinkedHashSet<>();
+      if (next == originals.size()) {
+        if (consumed == received.size()) {
+          results.add(List.of());
+        }
       } else {
-        chosen.addAll(received.subList(consumed, end));
+        String text = originals.get(next);
+        String pattern = narrowed.get(next);
+        boolean lossy = !pattern.equals(text);
+        if (consumed < received.size()
+            && (received.get(consumed).equals(pattern) || received.get(consumed).equals(text))) {
+          extend(
+              results, lossy ? List.of(text) : List.of(received.get(consumed)), next, consumed + 1);
+        }
+        for (int end = consumed + 1;
+            results.size() < 2
+                && end <= received.size()
+                && matchesExpansion(pattern, received.get(end - 1));
+            end++) {
+          extend(results, lossy ? List.of(text) : received.subList(consumed, end), next, end);
+        }
       }
-      align(originals, narrowed, received, next + 1, end, chosen, results);
-      chosen.subList(mark, chosen.size()).clear();
+      memo.put(key, results);
+      return results;
+    }
+
+    private void extend(Set<List<String>> results, List<String> head, int next, int end) {
+      for (List<String> suffix : suffixes(next + 1, end)) {
+        if (results.size() > 1) {
+          return;
+        }
+        results.add(Stream.concat(head.stream(), suffix.stream()).toList());
+      }
     }
   }
 
@@ -128,27 +153,36 @@ final class WindowsCommandLine {
     }
     return pattern.substring(0, patternSlash + 1).equals(name.substring(0, nameSlash + 1))
         && glob(
-            fileName.codePoints().toArray(),
-            0,
-            name.substring(nameSlash + 1).codePoints().toArray(),
-            0);
+            fileName.codePoints().toArray(), name.substring(nameSlash + 1).codePoints().toArray());
   }
 
-  private static boolean glob(int[] pattern, int p, int[] name, int n) {
-    if (p == pattern.length) {
-      return n == name.length;
-    }
-    if (pattern[p] == '*') {
-      for (int skip = n; skip <= name.length; skip++) {
-        if (glob(pattern, p + 1, name, skip)) {
-          return true;
-        }
+  /** Matches {@code ?} and {@code *} in time proportional to the product of the lengths. */
+  private static boolean glob(int[] pattern, int[] name) {
+    int p = 0;
+    int n = 0;
+    int star = -1;
+    int resume = 0;
+    while (n < name.length) {
+      if (p < pattern.length && pattern[p] == '*') {
+        star = p;
+        p++;
+        resume = n;
+      } else if (p < pattern.length
+          && (pattern[p] == '?' || sameIgnoringCase(pattern[p], name[n]))) {
+        p++;
+        n++;
+      } else if (star >= 0) {
+        p = star + 1;
+        resume++;
+        n = resume;
+      } else {
+        return false;
       }
-      return false;
     }
-    return n < name.length
-        && (pattern[p] == '?' || sameIgnoringCase(pattern[p], name[n]))
-        && glob(pattern, p + 1, name, n + 1);
+    while (p < pattern.length && pattern[p] == '*') {
+      p++;
+    }
+    return p == pattern.length;
   }
 
   private static boolean sameIgnoringCase(int left, int right) {

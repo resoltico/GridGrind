@@ -179,11 +179,20 @@ func (e *extractor) member(name string, directory bool, mode os.FileMode, bytes 
 	if closeErr != nil {
 		return closeErr
 	}
-	switch strings.ToLower(filepath.Ext(relative)) {
-	case ".exe", ".dll", ".jar":
-		return applyArchiveMark(filepath.Join(e.root.Name(), relative), e.mark)
-	default:
+	if !executableMaterial(relative) {
 		return nil
+	}
+	return applyArchiveMark(filepath.Join(e.root.Name(), relative), e.mark)
+}
+
+// executableMaterial reports whether Windows can run or load the package file, so it keeps the
+// archive's download provenance.
+func executableMaterial(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".exe", ".dll", ".jar", ".cmd":
+		return true
+	default:
+		return false
 	}
 }
 
