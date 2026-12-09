@@ -17,6 +17,7 @@ from release_tooling.installer_build import CRT_LINK, MODULE, compile_go, packag
 from release_tooling.installer_build import go_tool as go_tool
 from release_tooling.portable_archive import (
     MAX_BYTES,
+    ROOT,
     SHA,
     VERSION,
     encoded,
@@ -27,6 +28,7 @@ from release_tooling.portable_targets import TARGETS, asset_names, targets_for
 from release_tooling.windows_redist_preflight import check_archive, require_system_crt
 
 ROLE = "windows-package-rehearsal"
+SCRIPT_LAUNCHER = ROOT / "release/portable-windows/gridgrind.cmd"
 
 
 def ordinary(info):
@@ -139,6 +141,7 @@ def package(tool, target, version, jar, jar_sha, vendor_dir, work):
     runtime_identity = liberica_inputs.snapshot_runtime(target, vendor_dir, vendor, image / "runtime")
     crt_floor = runtime_identity["crtMinimum"]
     win_build(tool, target, image / "bin/gridgrind.exe", "./cmd/gridgrind", "-ldflags", f"-X {CRT_LINK}={crt_floor}")
+    shutil.copyfile(SCRIPT_LAUNCHER, image / "bin/gridgrind.cmd")
     archive_name, _ = asset_names(version, target)
     archive = work / archive_name
     pack(image, archive)

@@ -113,6 +113,7 @@ class WindowsPackageTest(unittest.TestCase):
             self.assertEqual(package.read(root + "/runtime/bin/java.exe"), b"java fixture")
             self.assertEqual(package.read(root + "/legal/LICENSE"), b"GridGrind fixture LICENSE")
             launcher_flags = json.loads(package.read(root + "/bin/gridgrind.exe"))[-1]
+            self.assertEqual(package.read(root + "/bin/gridgrind.cmd"), windows.SCRIPT_LAUNCHER.read_bytes())
         link_flags = json.loads(installer.read_bytes())[-1]
         self.assertEqual(link_flags.count("-X "), 2)
         self.assertIn(f"-X {windows.CRT_LINK}=14.44.35211.0", link_flags)

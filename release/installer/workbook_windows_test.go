@@ -18,7 +18,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"gridgrind/installer/internal/launcherargs"
 )
 
 func privateWorkbookParent(t *testing.T) string {
@@ -219,17 +218,10 @@ func observeUnicodeRequest(t *testing.T, launcher, workspace, request, grant str
 	var diagnostics bytes.Buffer
 	command.Stderr = &diagnostics
 	result, err := command.Output()
-	if err == nil && bytes.Equal(result, asciiResult) {
-		t.Logf("Windows ANSI code page %d. CJK request outcome matches the ASCII control.", codePage)
-		return
+	if err != nil || !bytes.Equal(result, asciiResult) {
+		t.Fatalf("Unexpected CJK request result on Windows ANSI code page %d: %v\n%s\n%s", codePage, err, result, &diagnostics)
 	}
-	var exit *exec.ExitError
-	if codePage != launcherargs.UTF8CodePage && errors.As(err, &exit) && exit.ExitCode() == 1 &&
-		len(result) == 0 && strings.TrimSpace(diagnostics.String()) == launcherargs.Refusal(codePage) {
-		t.Logf("Windows ANSI code page %d. GridGrind refused the CJK argument before launching Java.", codePage)
-		return
-	}
-	t.Fatalf("Unexpected CJK request result on Windows ANSI code page %d: %v\n%s\n%s", codePage, err, result, &diagnostics)
+	t.Logf("Windows ANSI code page %d. CJK request outcome matches the ASCII control.", codePage)
 }
 
 func qualifyResponseFiles(t *testing.T, launcher string) {

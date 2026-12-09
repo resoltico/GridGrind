@@ -111,8 +111,10 @@ The default data directory is `%LOCALAPPDATA%\Programs\GridGrind`. The command i
 `PATH` if needed. Open a new terminal and run `gridgrind version`. A verified ZIP with
 Mark-of-the-Web is accepted. Its mark is preserved on executable material, and Windows policy
 can deny launching the installer or installed command.
-The launcher refuses a JAR path or argument that would change when converted to the active
-Windows ANSI code page.
+The launcher refuses an installation path that would change when converted to the active
+Windows ANSI code page, because the bundled Java cannot start from it. Arguments keep their
+full Unicode text. GridGrind refuses an argument only when it cannot tell which text you
+typed, for example when a wildcard such as `*` sits beside text outside that code page.
 
 ## Run without installing
 
@@ -120,6 +122,12 @@ Extract the complete package into a directory your account owns. On macOS or Lin
 `gridgrind-<version>/bin/gridgrind` by its path. On Windows, call
 `gridgrind-<version>\bin\gridgrind.exe`. Keep the runtime and JAR in the extracted directory
 together with the launcher.
+
+Windows with Smart App Control enforced blocks the unsigned `gridgrind.exe` and installer.
+On such a PC, extract the package and call `bin\gridgrind.cmd` instead, by its path or by
+adding the bin directory to your `PATH`. Type the `.cmd` extension, because Windows prefers
+`gridgrind.exe` for a bare `gridgrind`. The script starts the bundled Java, which BellSoft
+signs, with the GridGrind JAR. Running it is your decision about that PC's policy.
 
 ## Update and remove
 
