@@ -7,6 +7,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Windows packages add `bin\gridgrind.cmd` where Smart App Control blocks the unsigned `gridgrind.exe`; scripts should call the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
+- CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).
 
 ## [0.80.0] - 2026-12-07
 

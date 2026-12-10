@@ -127,8 +127,22 @@ jobs:
           version: v0.39.1
           driver: docker
 
+      - name: Restore pinned product build layers
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/container-build-cache
+          key: container-build-product-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'release/container-runtime.properties') }}
+
       - name: Run Docker smoke separately so branch protection keeps an honest Docker-specific gate
-        run: ./gradlew containerTest
+        run: ./gradlew containerTest -PcontainerBuildCache="$RUNNER_TEMP/container-build-cache"
+
+      - name: Save pinned product build layers from the default branch
+        if: steps.build-cache.outputs.cache-hit != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/container-build-cache
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Retain failed containerTest diagnostics
         if: failure()
@@ -211,8 +225,22 @@ jobs:
           version: v0.39.1
           driver: docker
 
+      - name: Restore pinned contributor build layers
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/container-build-cache
+          key: container-build-contributor-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'release/container-runtime.properties') }}
+
       - name: Validate the committed contributor devcontainer surface
-        run: ./gradlew devcontainerTest
+        run: ./gradlew devcontainerTest -PcontainerBuildCache="$RUNNER_TEMP/container-build-cache"
+
+      - name: Save pinned contributor build layers from the default branch
+        if: steps.build-cache.outputs.cache-hit != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/container-build-cache
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Retain failed devcontainerTest diagnostics
         if: failure()

@@ -150,6 +150,12 @@ jobs:
         env:
           GOPROXY: https://proxy.golang.org|direct
         run: go test -count=1 -v ./...
+      - name: Restore pinned workbook image build layers
+        id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/container-build-cache
+          key: container-build-workbook-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'release/container-runtime.properties') }}
       - name: Build and verify the lifecycle and workbooks on native ext4
         env:
           GOPROXY: https://proxy.golang.org|direct
@@ -158,10 +164,22 @@ jobs:
         run: |
           set -euo pipefail
           docker pull "$FIXTURE_IMAGE"
-          docker buildx build --load --target java-runtime --tag "$WORKBOOK_IMAGE" .
+          cache="$RUNNER_TEMP/container-build-cache"
+          if [ -f "$cache/index.json" ]; then
+            cache_options=(--cache-from "type=local,src=$cache")
+          else
+            cache_options=(--cache-to "type=local,mode=max,ignore-error=true,dest=$cache")
+          fi
+          docker buildx build --load "${cache_options[@]}" --target java-runtime --tag "$WORKBOOK_IMAGE" .
           python3 -B -m release_tooling.prepare_linux_target --jar-stage "$RUNNER_TEMP/lifecycle-jar" \
             --jar-sha256 "$JAR_SHA256" --source-commit "$SOURCE_COMMIT" --target "$GRIDGRIND_TARGET" \
             --image "$FIXTURE_IMAGE" --workbook-image "$WORKBOOK_IMAGE" --work "$RUNNER_TEMP/linux-lifecycle"
+      - name: Save pinned workbook image build layers from the default branch
+        if: steps.build-cache.outputs.cache-hit != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/container-build-cache
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
       - name: Rehearse exact ARM64 assets with executable and non-executable temporary mounts
         if: matrix.target == 'linux-arm64'
         run: |
