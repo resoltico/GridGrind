@@ -175,9 +175,26 @@ final class DockerFixture implements AutoCloseable {
     if (!ownsImage) throw new IllegalStateException("Cannot rebuild an externally owned image");
     List<String> arguments =
         new ArrayList<>(List.of("buildx", "build", "--progress=plain", "--load", "--tag", image));
+    arguments.addAll(buildCacheOptions(System.getProperty("gridgrind.container.buildCache", "")));
     arguments.addAll(options);
     arguments.add(context.toString());
     assertSuccess(command(timeout.toSeconds(), arguments.toArray(String[]::new)));
+  }
+
+  /**
+   * Imports a filled local BuildKit cache directory, or fills an empty one, so that CI can reuse
+   * pinned build layers instead of downloading them again. A cache only speeds up the build:
+   * BuildKit reuses a layer only when its inputs match, and a failed export never fails it.
+   */
+  static List<String> buildCacheOptions(String setting) {
+    if (setting.isEmpty()) return List.of();
+    Path directory = Path.of(setting);
+    if (!directory.isAbsolute() || setting.contains(","))
+      throw new IllegalArgumentException(
+          "containerBuildCache must be an absolute path without commas: " + setting);
+    return Files.isRegularFile(directory.resolve("index.json"))
+        ? List.of("--cache-from", "type=local,src=" + directory)
+        : List.of("--cache-to", "type=local,mode=max,ignore-error=true,dest=" + directory);
   }
 
   String createVolume() throws java.io.IOException, InterruptedException {

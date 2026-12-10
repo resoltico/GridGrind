@@ -316,6 +316,7 @@ for (suite in listOf("container", "devcontainer")) {
             systemProperty("gridgrind.container.image", borrowedImage)
             systemProperty("gridgrind.container.platform", providers.gradleProperty("containerPlatform").orElse("").get())
         }
+        systemProperty("gridgrind.container.buildCache", providers.gradleProperty("containerBuildCache").orElse("").get())
         systemProperty("gridgrind.repository", rootProject.projectDir.absolutePath)
         extensions.configure<org.gradle.testing.jacoco.plugins.JacocoTaskExtension> { isEnabled = false }
         outputs.upToDateWhen { false }

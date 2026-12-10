@@ -39,8 +39,9 @@ Explicit additional suites are:
     ./gradlew mutationReport
 
 Container suites use anonymous Docker client configuration and the active local engine.
-They own their temporary images, containers and volumes. They are excluded from normal test
-and coverage prerequisites. Mutation and coverage reports are advisory, without score thresholds.
+They own their temporary images, containers and volumes. `-PcontainerBuildCache=DIR` names an
+absolute BuildKit cache directory: a filled one is imported, an empty one is filled. They are
+excluded from normal test and coverage prerequisites. Mutation and coverage reports are advisory, without score thresholds.
 Active fuzzing is described in [FUZZING.md](./FUZZING.md); ordinary check includes all committed
 seed inputs and generator/invariant regressions.
 
@@ -65,6 +66,9 @@ The aggregate Gate requires successful deterministic checks, distribution source
 detection. It accepts a skipped contributor-container check only when the successful change
 detector reports `changed=false`. The deterministic job does not install Docker build tooling.
 CI and advisory mutation jobs restore Gradle caches read-only outside the default branch.
+Docker jobs restore container build layers keyed by the Dockerfile and runtime inputs, and save
+them only from the default branch. Builds then reach the Ubuntu snapshot only when those
+inputs change or the cache expires; releases always build without it.
 Setup-gradle removes unused user-home cache entries before a permitted cache save, including
 after a failed build. Failed deterministic, Docker and contributor-container checks retain
 their diagnostic reports for seven days. Advisory mutation starts with absent reports and
