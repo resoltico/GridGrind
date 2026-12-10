@@ -121,3 +121,19 @@ func TestTarExtractionChecksJarAndGzipTrailer(t *testing.T) {
 		})
 	}
 }
+
+func TestExecutableMaterialKeepsProvenanceOnRunnableFiles(t *testing.T) {
+	for path, want := range map[string]bool{
+		"bin/gridgrind.exe":          true,
+		"bin/GRIDGRIND.CMD":          true,
+		"runtime/bin/server/jvm.dll": true,
+		"lib/gridgrind.jar":          true,
+		"legal/LICENSE":              false,
+		"runtime/conf/security":      false,
+		"bin/gridgrind.cmd.txt":      false,
+	} {
+		if got := executableMaterial(path); got != want {
+			t.Errorf("executableMaterial(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

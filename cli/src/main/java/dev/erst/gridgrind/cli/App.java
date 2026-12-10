@@ -25,11 +25,29 @@ public final class App {
     this.exitHandler = Objects.requireNonNull(exitHandler, "exitHandler must not be null");
   }
 
-  /** Entry point: creates an App with production defaults and runs the CLI. */
+  /**
+   * Entry point: recovers the host arguments, then creates an App with production defaults and runs
+   * the CLI.
+   */
   @SuppressWarnings({"PMD.UseProperClassLoader", "PMD.UnusedLocalVariable"})
   // The shipped provider belongs to App, never an embedding TCCL; logging is a close-only owner.
   public static void main(String[] args) {
     var diagnostics = new dev.erst.gridgrind.cli.io.CliDiagnosticChannel(System.err);
+    String[] arguments;
+    switch (hostArguments(args)) {
+      case WindowsCommandLine.Arguments recovered ->
+          arguments = recovered.values().toArray(String[]::new);
+      case WindowsCommandLine.Refused refused -> {
+        try {
+          diagnostics.writeFrame(
+              refused.message().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+          // The exit code still reports the refusal when stderr is unavailable.
+        }
+        System.exit(2);
+        return;
+      }
+    }
     String threshold;
     try {
       threshold =
@@ -38,15 +56,15 @@ public final class App {
     } catch (dev.erst.gridgrind.cli.logging.StandaloneLoggingRefusal refusal) {
       int code =
           dev.erst.gridgrind.cli.command.CliStandaloneFailureSupport.emit(
-              args, System.out, diagnostics, refusal);
+              arguments, System.out, diagnostics, refusal);
       if (code != 0) System.exit(code);
       return;
     } catch (Throwable failure) {
       int code =
           CliUnexpectedFailureSupport.emit(
-              args,
-              CliPathArguments.responsePathHint(args),
-              CliArguments.prettyJsonHint(args),
+              arguments,
+              CliPathArguments.responsePathHint(arguments),
+              CliArguments.prettyJsonHint(arguments),
               System.out,
               diagnostics,
               failure);
@@ -60,20 +78,30 @@ public final class App {
             App.class.getClassLoader(), threshold, diagnostics)) {
       invocationStarted = true;
       new App(new ProductionCliFactory(), result::set)
-          .run(args, System.in, System.out, diagnostics);
+          .run(arguments, System.in, System.out, diagnostics);
     } catch (Throwable failure) {
       if (invocationStarted) result.set(1);
       else
         result.set(
             CliUnexpectedFailureSupport.emit(
-                args,
-                CliPathArguments.responsePathHint(args),
-                CliArguments.prettyJsonHint(args),
+                arguments,
+                CliPathArguments.responsePathHint(arguments),
+                CliArguments.prettyJsonHint(arguments),
                 System.out,
                 diagnostics,
                 failure));
     }
     if (result.get() != 0) System.exit(result.get());
+  }
+
+  /**
+   * Returns the caller's arguments. On Windows they come from the process's UTF-16 command line,
+   * because the Java launcher narrows {@code main}'s arguments to the ANSI code page.
+   */
+  private static WindowsCommandLine.Outcome hostArguments(String[] args) {
+    return System.getProperty("os.name", "").startsWith("Windows")
+        ? WindowsCommandLineCalls.recoverProcessArguments(args)
+        : new WindowsCommandLine.Arguments(java.util.List.of(args));
   }
 
   void run(String... args) {

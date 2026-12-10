@@ -25,11 +25,12 @@ func launch(home string, arguments []string, input io.Reader, output, diagnostic
 	}
 	java := filepath.Join(home, "runtime", "bin", "java.exe")
 	jar := filepath.Join(home, "lib", "gridgrind.jar")
-	javaArguments := append([]string{"-jar", jar}, arguments...)
-	if err := launcherargs.Check(javaArguments...); err != nil {
+	// The JAR recovers GridGrind's arguments from the UTF-16 command line; Java cannot start
+	// from a JAR path that the ANSI conversion changes.
+	if err := launcherargs.Check(jar); err != nil {
 		return err
 	}
-	return runChild(java, javaArguments, input, output, diagnostics)
+	return runChild(java, append([]string{"-jar", jar}, arguments...), input, output, diagnostics)
 }
 
 func dispatch(home string, arguments []string, input io.Reader, output, diagnostics io.Writer) error {

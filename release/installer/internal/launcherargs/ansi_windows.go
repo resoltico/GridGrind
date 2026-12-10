@@ -1,5 +1,5 @@
-// Package launcherargs checks that the signed Windows Java launcher will receive
-// the same text that GridGrind passes to it.
+// Package launcherargs checks that the bundled Windows Java launcher will receive
+// a path unchanged by its conversion to the active ANSI code page.
 package launcherargs
 
 import (
