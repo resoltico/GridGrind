@@ -32,6 +32,46 @@ class DestinationWriterLockTest {
   }
 
   @Test
+  void otherProcessCannotAcquireAfterVerificationOrLocalContention() throws Exception {
+    Path lockFile = root.resolve(".output.xlsx.gridgrind-lock");
+    Path contenderSource = root.resolve("LockContender.java");
+    Files.writeString(
+        contenderSource,
+        """
+        import java.nio.file.*;
+        import java.nio.channels.*;
+        public class LockContender {
+          public static void main(String[] args) throws Exception {
+            try (FileChannel channel = FileChannel.open(Path.of(args[0]), StandardOpenOption.WRITE);
+                FileLock lock = channel.tryLock()) {
+              System.out.println(lock == null ? "BUSY" : "ACQUIRED");
+            }
+          }
+        }
+        """);
+    try (RequestPathBinding binding = RequestPathBinding.bindWriteTarget("output.xlsx", root);
+        DestinationWriterLock ignored = DestinationWriterLock.acquire(binding)) {
+      assertThrows(
+          DestinationWriterBusyException.class, () -> DestinationWriterLock.acquire(binding));
+      Process contender =
+          new ProcessBuilder(
+                  Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                  contenderSource.toString(),
+                  lockFile.toString())
+              .redirectErrorStream(true)
+              .start();
+      try (var output = contender.inputReader()) {
+        assertTrue(contender.waitFor(15, TimeUnit.SECONDS));
+        assertEquals("BUSY", output.readLine());
+        assertEquals(0, contender.exitValue());
+      } finally {
+        contender.destroyForcibly();
+      }
+    }
+    assertFalse(Files.exists(lockFile));
+  }
+
+  @Test
   @SuppressWarnings(
       "PMD.ControlFlowInTest") // A failed assertion must still kill the holder process.
   void killedHolderLeavesAFileThatTheNextWriterReclaims() throws Exception {

@@ -151,6 +151,8 @@ update. A writer that begins after an earlier commit may read the new state and 
 Edits by other programs inside the reverification-to-commit window remain outside this guarantee.
 The lock is `.<destination leaf>.gridgrind-lock`; for leaves too long to fit the filesystem's
 entry limit with that suffix, its name uses a SHA-256 digest of the leaf instead.
+On POSIX, the writer keeps the lock and its verification descriptor open until publication
+finishes. A subsequent writer can reclaim a lock file left by a dead process.
 
 NOT_ATTEMPTED means the final mutation primitive was never invoked. NOT_PUBLISHED proves that
 this run did not commit; COLLISION_OBSERVED records occupancy at a refused rename or create-only primitive,

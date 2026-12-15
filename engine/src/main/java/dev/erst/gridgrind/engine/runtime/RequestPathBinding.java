@@ -111,6 +111,11 @@ final class RequestPathBinding implements AutoCloseable {
         Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
   }
 
+  RequestPathTopology.Identity siblingIdentity(Path siblingName) throws IOException {
+    return RequestPathTopology.identityOf(
+        parentDirectory().stream(), siblingName, siblingPath(siblingName), false);
+  }
+
   /** Opens the published leaf through the retained parent after its intentional replacement. */
   InputStream openPublishedInputStream() throws IOException {
     return Channels.newInputStream(openPublishedReadChannel());

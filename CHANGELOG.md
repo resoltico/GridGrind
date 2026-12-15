@@ -34,7 +34,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - A `--secrets-provider` file is an invalid argument for run and doctor.
 - Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
 - Literal `_xHHHH_` sequences survive save and reopen in cell text and comments, including across rich-text runs, and display as authored in chart titles.
-- Concurrent GridGrind writers to one workbook destination cannot overwrite a stale snapshot; busy writers report NOT_ATTEMPTED and can retry.
+- GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report NOT_ATTEMPTED and can retry.
 - Refused workbook renames report NOT_PUBLISHED and remove private staging. Retry after releasing the destination lock or making it writable.
 - Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
 - The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
