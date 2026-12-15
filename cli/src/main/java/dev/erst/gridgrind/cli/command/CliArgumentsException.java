@@ -1,38 +1,41 @@
 package dev.erst.gridgrind.cli.command;
 
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /** Signals an unrecognized or malformed CLI argument. */
 final class CliArgumentsException extends IllegalArgumentException {
   private static final long serialVersionUID = 1L;
 
   private final String argument;
-  private final boolean unsupportedOption;
+  private final ArgumentFailure failure;
 
   CliArgumentsException(String argument, String message) {
-    super(message);
-    this.argument = Objects.requireNonNull(argument, "argument must not be null");
-    this.unsupportedOption = false;
+    this(argument, message, ArgumentFailure.USAGE);
   }
 
   CliArgumentsException(String argument, String message, Throwable cause) {
-    super(message, cause);
-    this.argument = Objects.requireNonNull(argument, "argument must not be null");
-    this.unsupportedOption = false;
+    this(argument, message, ArgumentFailure.USAGE, cause);
   }
 
-  private CliArgumentsException(String argument, String message, boolean unsupportedOption) {
-    super(message);
+  CliArgumentsException(String argument, String message, ArgumentFailure failure) {
+    this(argument, message, failure, null);
+  }
+
+  CliArgumentsException(
+      String argument, String message, ArgumentFailure failure, @Nullable Throwable cause) {
+    super(message, cause);
     this.argument = Objects.requireNonNull(argument, "argument must not be null");
-    this.unsupportedOption = unsupportedOption;
+    this.failure = Objects.requireNonNull(failure, "failure must not be null");
   }
 
   static CliArgumentsException unsupportedOption(String argument, String command) {
-    return new CliArgumentsException(argument, command + " does not allow " + argument, true);
+    return new CliArgumentsException(
+        argument, command + " does not allow " + argument, ArgumentFailure.UNSUPPORTED_OPTION);
   }
 
-  boolean unsupportedOption() {
-    return unsupportedOption;
+  ArgumentFailure failure() {
+    return failure;
   }
 
   String argument() {

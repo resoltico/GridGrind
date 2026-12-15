@@ -51,6 +51,17 @@ class CliArgumentsTest {
   }
 
   @Test
+  void refusesAResponsePathWithoutAFileName() {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {"schema", "request", "--response", temp.getRoot().toString()}));
+    assertTrue(failure.getMessage().contains("must name a file"));
+  }
+
+  @Test
   void malformedHelpAndAssignedOptionGetActionableHints() {
     assertTrue(
         assertThrows(CliArgumentsException.class, () -> CliArguments.parse(new String[] {"/?"}))
@@ -71,9 +82,11 @@ class CliArgumentsTest {
   void windowsDeviceNamesAreRefusedBeforeOutput(String name) {
     org.junit.jupiter.api.Assumptions.assumeTrue(
         System.getProperty("os.name").startsWith("Windows"));
-    assertThrows(
-        CliArgumentsException.class,
-        () -> CliArguments.parse(new String[] {"schema", "request", "--response", name}));
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () -> CliArguments.parse(new String[] {"schema", "request", "--response", name}));
+    assertTrue(failure.getMessage().contains("must not name a Windows device"));
   }
 
   @Test

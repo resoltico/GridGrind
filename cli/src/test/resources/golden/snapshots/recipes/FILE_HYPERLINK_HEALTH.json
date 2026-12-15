@@ -1126,7 +1126,7 @@
         },
         "message" : "Asset-backed recipes require recipe materialize FILE_HYPERLINK_HEALTH --workspace <new-directory>.",
         "recovery" : "CHANGE_REQUEST",
-        "resolution" : "Use gridgrind recipe list for IDs, or gridgrind recipe match for a goal.",
+        "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
       "protocolVersion" : 1,

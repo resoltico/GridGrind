@@ -152,9 +152,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     assertEquals(java.util.Optional.of("--request"), parseArgumentsContext(failure).argumentName());
     assertEquals("Missing value for --request", failure.primaryProblem().message());
     assertEquals(
-        "Provide a readable request JSON file, or use --request - with an explicit"
-            + " --execution-root.",
-        failure.primaryProblem().resolution());
+        "Supply a value immediately after the option.", failure.primaryProblem().resolution());
   }
 
   @Test

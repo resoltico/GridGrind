@@ -22,8 +22,13 @@ operands of its command. Structured output identifies these commands with
 
 Commands and options are separate arguments. Quote search text containing spaces. Recipe IDs
 use the uppercase IDs from recipe list. Duplicate, unknown or command-inapplicable options fail.
+The `INVALID_ARGUMENTS` resolution describes the applicable correction. For example, a file
+request with `--execution-root` tells you to remove it, while a stdin request without one asks
+you to provide it.
 The format option is restricted to help, version and license; other commands already produce
-JSON. Pretty changes JSON indentation. Output goes to stdout unless response names a file.
+JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
+or leave it out to write to stdout. A filesystem root or a reserved Windows device name is
+refused before output.
 
 ## Windows shells
 

@@ -56,7 +56,8 @@ final class DoctorCommand {
           CommandErrors.invalidArguments(
               "doctor",
               Optional.of("--secrets-provider"),
-              "--secrets-provider must name a directory"),
+              "--secrets-provider must name a directory",
+              ArgumentFailure.DIRECTORY_REQUIRED),
           prettyJson);
     }
     if (CliPathArguments.isStandardInputPath(command.requestPath())
@@ -68,7 +69,8 @@ final class DoctorCommand {
           CommandErrors.invalidArguments(
               "doctor",
               Optional.of("--execution-root"),
-              PathGuidance.stdinExecutionRootRequiredMessage()),
+              PathGuidance.stdinExecutionRootRequiredMessage(),
+              ArgumentFailure.MISSING_STDIN_ROOT),
           prettyJson);
     }
 

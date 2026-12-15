@@ -64,7 +64,8 @@ final class CatalogCommand {
           command.responsePath(),
           stdout,
           stderr,
-          CommandErrors.invalidArguments("catalog", Optional.of("id"), message),
+          CommandErrors.invalidArguments(
+              "catalog", Optional.of("id"), message, ArgumentFailure.CATALOG_SELECTION),
           prettyJson);
     }
     var lookupValue = GridGrindProtocolCatalog.lookupValueFor(command.lookupId());
@@ -74,7 +75,8 @@ final class CatalogCommand {
           command.responsePath(),
           stdout,
           stderr,
-          CommandErrors.invalidArguments("catalog", Optional.of("id"), message),
+          CommandErrors.invalidArguments(
+              "catalog", Optional.of("id"), message, ArgumentFailure.CATALOG_SELECTION),
           prettyJson);
     }
     return responseWriter.writeRenderedPayload(

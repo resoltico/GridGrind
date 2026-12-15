@@ -56,24 +56,29 @@ public final class CliArguments {
       Option option = Option.forToken(token);
       if (option == Option.DETAILS) {
         if (values.containsKey(option))
-          throw new CliArgumentsException(token, "Duplicate argument: " + token);
+          throw new CliArgumentsException(
+              token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
         values.put(option, "true");
         index++;
         continue;
       }
       if (option == Option.PRETTY) {
-        if (pretty) throw new CliArgumentsException(token, "Duplicate argument: " + token);
+        if (pretty)
+          throw new CliArgumentsException(
+              token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
         pretty = true;
         index++;
         continue;
       }
       if (values.containsKey(option)) {
-        throw new CliArgumentsException(token, "Duplicate argument: " + token);
+        throw new CliArgumentsException(
+            token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
       }
       int valueIndex = CliPathArguments.nextValueIndex(args, index, token);
       String value = args[valueIndex];
       if (value.startsWith("--"))
-        throw new CliArgumentsException(token, "Missing value for " + token);
+        throw new CliArgumentsException(
+            token, "Missing value for " + token, ArgumentFailure.MISSING_VALUE);
       values.put(option, CliPathArguments.requireNonBlankValue(token, value, token.substring(2)));
       index = valueIndex + 1;
     }
@@ -168,8 +173,9 @@ public final class CliArguments {
         Option.TEMP_ROOT,
         Option.SECRETS_PROVIDER,
         Option.RESPONSE);
-    require(values, Option.REQUEST, primary);
-    if ("run".equals(primary)) require(values, Option.GRANT, primary);
+    require(values, Option.REQUEST, primary, ArgumentFailure.MISSING_REQUEST);
+    if ("run".equals(primary))
+      require(values, Option.GRANT, primary, ArgumentFailure.MISSING_GRANT);
     Optional<Path> request = path(values, Option.REQUEST);
     Optional<Path> executionRoot = path(values, Option.EXECUTION_ROOT);
     Optional<Path> grant = path(values, Option.GRANT);
@@ -221,7 +227,7 @@ public final class CliArguments {
     if (operands.size() != 2) throw unexpected("recipe " + action, operands);
     if ("materialize".equals(action)) {
       allow("recipe materialize", values, Option.WORKSPACE);
-      require(values, Option.WORKSPACE, "recipe materialize");
+      require(values, Option.WORKSPACE, "recipe materialize", ArgumentFailure.RECIPE_WORKSPACE);
       return new CliCommand.RecipeMaterialize(
           operands.get(1), path(values, Option.WORKSPACE).orElseThrow());
     }
@@ -261,9 +267,10 @@ public final class CliArguments {
                 option == Option.REQUEST));
   }
 
-  private static void require(Map<Option, String> values, Option option, String command) {
+  private static void require(
+      Map<Option, String> values, Option option, String command, ArgumentFailure failure) {
     if (!values.containsKey(option)) {
-      throw new CliArgumentsException(option.token, command + " requires " + option.token);
+      throw new CliArgumentsException(option.token, command + " requires " + option.token, failure);
     }
   }
 

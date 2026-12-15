@@ -125,7 +125,10 @@ final class RunCommand {
           stdout,
           stderr,
           CommandErrors.invalidArguments(
-              "run", Optional.of("--secrets-provider"), "--secrets-provider must name a directory"),
+              "run",
+              Optional.of("--secrets-provider"),
+              "--secrets-provider must name a directory",
+              ArgumentFailure.DIRECTORY_REQUIRED),
           redactor,
           prettyJson);
     }
@@ -214,7 +217,10 @@ final class RunCommand {
 
   private static CommandError stdinPayloadConflict() {
     return CommandErrors.invalidArguments(
-        "run", Optional.of("--request"), PathGuidance.standardInputRequiresRequestMessage());
+        "run",
+        Optional.of("--request"),
+        PathGuidance.standardInputRequiresRequestMessage(),
+        ArgumentFailure.CONFLICTING_STDIN);
   }
 
   private int writeError(
@@ -245,6 +251,9 @@ final class RunCommand {
   private static dev.erst.gridgrind.core.result.CommandError stdinExecutionRootFailure(
       String command) {
     return CommandErrors.invalidArguments(
-        command, Optional.of("--execution-root"), PathGuidance.stdinExecutionRootRequiredMessage());
+        command,
+        Optional.of("--execution-root"),
+        PathGuidance.stdinExecutionRootRequiredMessage(),
+        ArgumentFailure.MISSING_STDIN_ROOT);
   }
 }

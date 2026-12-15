@@ -20,7 +20,8 @@ final class CliRenderOptionValidation {
         "--format is only valid with "
             + STRUCTURED_TEXT_COMMANDS
             + "; JSON-native commands already emit JSON and use --pretty when indentation is"
-            + " desired");
+            + " desired",
+        ArgumentFailure.UNSUPPORTED_OPTION);
   }
 
   private static boolean allowsStructuredTextFormat(CliCommand command) {

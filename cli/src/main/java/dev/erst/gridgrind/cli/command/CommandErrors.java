@@ -17,11 +17,11 @@ final class CommandErrors {
   private CommandErrors() {}
 
   static CommandError invalidArguments(String command, Optional<String> argument, String message) {
-    return invalidArguments(command, argument, message, false);
+    return invalidArguments(command, argument, message, ArgumentFailure.USAGE);
   }
 
-  private static CommandError invalidArguments(
-      String command, Optional<String> argument, String message, boolean unsupportedOption) {
+  static CommandError invalidArguments(
+      String command, Optional<String> argument, String message, ArgumentFailure failure) {
     ProblemContext.ParseArguments context =
         new ProblemContext.ParseArguments(
             argument.map(HostArgument::named).orElseGet(HostArgument::unknown));
@@ -33,7 +33,7 @@ final class CommandErrors {
             GridGrindProblemCode.INVALID_ARGUMENTS.recovery(),
             GridGrindProblemCode.INVALID_ARGUMENTS.title(),
             message,
-            ArgumentGuidance.resolution(command, argument, unsupportedOption),
+            failure.resolution(),
             context,
             List.of()));
   }
@@ -80,7 +80,7 @@ final class CommandErrors {
         CommandName.primary(args),
         Optional.of(exception.argument()),
         Objects.requireNonNullElse(exception.getMessage(), "Invalid command-line arguments"),
-        exception.unsupportedOption());
+        exception.failure());
   }
 
   static CommandError reportFor(String[] args, IllegalArgumentException exception) {
