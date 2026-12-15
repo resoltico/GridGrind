@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -101,6 +103,11 @@ func TestWindowsDirectoryAuthority(t *testing.T) {
 	if err := prepareDirectory(data, false); err != nil {
 		t.Fatalf("verify created directory: %v", err)
 	}
+	capability := filepath.Join(root, "capability")
+	createWithACL(t, capability, "(A;OICI;FA;;;S-1-15-3-1)")
+	if err := prepareDirectory(capability, false); err != nil {
+		t.Fatalf("capability ACE must not grant another account authority: %v", err)
+	}
 
 	untrusted := filepath.Join(root, "untrusted")
 	createWithACL(t, untrusted, "(A;OICI;FA;;;WD)")
@@ -118,6 +125,27 @@ func TestWindowsDirectoryAuthority(t *testing.T) {
 	createWithACL(t, inheritOnly, "(A;OICIIO;FA;;;WD)")
 	if err := prepareDirectory(inheritOnly, false); err == nil {
 		t.Fatal("accepted a bin directory that would give Everyone write access to new files")
+	}
+}
+
+func TestMissingArchiveIsReportedBeforeDirectoryAuthority(t *testing.T) {
+	old := packagePins
+	t.Cleanup(func() { packagePins = old })
+	pins, err := json.Marshal(identity{
+		Target: hostTarget(), Version: "0.91.0", Bytes: 1,
+		ArchiveSHA: strings.Repeat("a", 64), JarSHA: strings.Repeat("b", 64),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	packagePins = string(pins)
+	root := t.TempDir()
+	unsafe := filepath.Join(root, "untrusted")
+	createWithACL(t, unsafe, "(A;OICI;FA;;;WD)")
+	missing := filepath.Join(root, "missing.zip")
+	err = run(context.Background(), []string{"install", "--archive", missing, "--data-dir", unsafe}, &bytes.Buffer{})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing archive should be reported first: %v", err)
 	}
 }
 

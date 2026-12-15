@@ -163,6 +163,9 @@ link or Windows reparse point, use its physical path. Repeat any custom location
 updating. For uninstall, pass the custom data directory. The installer reads the bin directory
 from the installation record.
 
+On Windows, an access-control refusal names the account identifier, account name when available,
+affected path, and remedy. A missing or unreadable archive is reported before location checks.
+
 For a first install, GridGrind prepares its ownership record in the data parent. If that parent
 is read-only or on another filesystem, it can use the protected command directory. At least one
 location must be writable and support atomic rename into the data directory. If neither works,
