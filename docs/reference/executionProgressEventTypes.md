@@ -31,7 +31,7 @@ Compact JSONL lifecycle event emitted when one execution phase starts.
       "type" : "SCALAR",
       "scalarType" : "STRING"
     },
-    "enumValues" : [ "PLAN", "VALIDATION", "RESOLVE_INPUTS", "OPEN", "CALCULATION_PREFLIGHT", "CALCULATION_EXECUTION", "STEP", "PERSIST", "CLOSE" ]
+    "enumValues" : [ "PLAN", "VALIDATION", "AUTHORITY", "RESOLVE_INPUTS", "OPEN", "CALCULATION_PREFLIGHT", "CALCULATION_EXECUTION", "STEP", "PERSIST", "CLOSE" ]
   }, {
     "name" : "stepIndex",
     "requirement" : "OPTIONAL",
@@ -83,7 +83,7 @@ Compact JSONL lifecycle event emitted when one execution phase succeeds.
       "type" : "SCALAR",
       "scalarType" : "STRING"
     },
-    "enumValues" : [ "PLAN", "VALIDATION", "RESOLVE_INPUTS", "OPEN", "CALCULATION_PREFLIGHT", "CALCULATION_EXECUTION", "STEP", "PERSIST", "CLOSE" ]
+    "enumValues" : [ "PLAN", "VALIDATION", "AUTHORITY", "RESOLVE_INPUTS", "OPEN", "CALCULATION_PREFLIGHT", "CALCULATION_EXECUTION", "STEP", "PERSIST", "CLOSE" ]
   }, {
     "name" : "stepIndex",
     "requirement" : "OPTIONAL",
@@ -136,7 +136,7 @@ Compact JSONL lifecycle event emitted when one execution phase fails with one cl
       "type" : "SCALAR",
       "scalarType" : "STRING"
     },
-    "enumValues" : [ "PLAN", "VALIDATION", "RESOLVE_INPUTS", "OPEN", "CALCULATION_PREFLIGHT", "CALCULATION_EXECUTION", "STEP", "PERSIST", "CLOSE" ]
+    "enumValues" : [ "PLAN", "VALIDATION", "AUTHORITY", "RESOLVE_INPUTS", "OPEN", "CALCULATION_PREFLIGHT", "CALCULATION_EXECUTION", "STEP", "PERSIST", "CLOSE" ]
   }, {
     "name" : "problemCode",
     "requirement" : "REQUIRED",

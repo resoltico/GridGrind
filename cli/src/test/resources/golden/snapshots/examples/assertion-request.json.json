@@ -13,6 +13,14 @@
     "status" : "SUCCEEDED",
     "timestamp" : "<timestamp>"
   }, {
+    "category" : "AUTHORITY",
+    "status" : "STARTED",
+    "timestamp" : "<timestamp>"
+  }, {
+    "category" : "AUTHORITY",
+    "status" : "SUCCEEDED",
+    "timestamp" : "<timestamp>"
+  }, {
     "category" : "RESOLVE_INPUTS",
     "status" : "STARTED",
     "timestamp" : "<timestamp>"
@@ -153,8 +161,7 @@
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
         "status" : "NOT_REQUESTED"
-      },
-      "policy" : { }
+      }
     },
     "evidence" : {
       "admission" : {
@@ -252,6 +259,14 @@
       "type" : "GET_CELLS"
     } ],
     "journal" : {
+      "authority" : {
+        "status" : "SUCCEEDED",
+        "timing" : {
+          "durationMillis" : "<durationMillis>",
+          "finishedAt" : "<finishedAt>",
+          "startedAt" : "<startedAt>"
+        }
+      },
       "calculation" : {
         "execution" : {
           "status" : "NOT_REQUESTED"

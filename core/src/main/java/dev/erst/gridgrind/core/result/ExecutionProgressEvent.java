@@ -119,6 +119,7 @@ public sealed interface ExecutionProgressEvent
   enum Category {
     PLAN,
     VALIDATION,
+    AUTHORITY,
     RESOLVE_INPUTS,
     OPEN,
     CALCULATION_PREFLIGHT,

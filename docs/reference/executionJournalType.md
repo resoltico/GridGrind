@@ -3,13 +3,14 @@
 
 ## ExecutionJournal
 
-Structured execution telemetry returned on every success and failure response, including validation, input resolution, open, calculation, step, persistence, and close phases.
+Structured execution telemetry returned on every success and failure response, including validation, authority, input resolution, open, calculation, step, persistence, and close phases.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
 | level | REQUIRED | {"type":"SCALAR","scalarType":"STRING"} |  |
 | source | REQUIRED | {"type":"PLAIN_TYPE_GROUP","group":"executionJournalSourceSummaryType"} |  |
 | validation | REQUIRED | {"type":"NESTED_TYPE_GROUP","group":"phaseTypes"} |  |
+| authority | REQUIRED | {"type":"NESTED_TYPE_GROUP","group":"phaseTypes"} |  |
 | inputResolution | REQUIRED | {"type":"NESTED_TYPE_GROUP","group":"phaseTypes"} |  |
 | open | REQUIRED | {"type":"NESTED_TYPE_GROUP","group":"phaseTypes"} |  |
 | calculation | REQUIRED | {"type":"PLAIN_TYPE_GROUP","group":"executionJournalCalculationType"} |  |
@@ -21,7 +22,7 @@ Structured execution telemetry returned on every success and failure response, i
 ```json
 {
   "id" : "ExecutionJournal",
-  "summary" : "Structured execution telemetry returned on every success and failure response, including validation, input resolution, open, calculation, step, persistence, and close phases.",
+  "summary" : "Structured execution telemetry returned on every success and failure response, including validation, authority, input resolution, open, calculation, step, persistence, and close phases.",
   "fields" : [ {
     "name" : "level",
     "requirement" : "REQUIRED",
@@ -40,6 +41,14 @@ Structured execution telemetry returned on every success and failure response, i
     "enumValues" : [ ]
   }, {
     "name" : "validation",
+    "requirement" : "REQUIRED",
+    "shape" : {
+      "type" : "NESTED_TYPE_GROUP",
+      "group" : "phaseTypes"
+    },
+    "enumValues" : [ ]
+  }, {
+    "name" : "authority",
     "requirement" : "REQUIRED",
     "shape" : {
       "type" : "NESTED_TYPE_GROUP",

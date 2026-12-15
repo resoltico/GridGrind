@@ -79,6 +79,7 @@ public final class WorkbookResultSupport {
         ExecutionJournal.Phase.notStarted(),
         ExecutionJournal.Phase.notStarted(),
         ExecutionJournal.Phase.notStarted(),
+        ExecutionJournal.Phase.notStarted(),
         new ExecutionJournal.Calculation(
             ExecutionJournal.Phase.notStarted(), ExecutionJournal.Phase.notStarted()),
         ExecutionJournal.Phase.notStarted(),
@@ -100,9 +101,10 @@ public final class WorkbookResultSupport {
   private static ExecutionJournal.Outcome syntheticOutcome(
       ExecutionJournal.Status status, Optional<GridGrindProblemCode> failureCode) {
     return switch (status) {
-      case SUCCEEDED -> ExecutionJournal.Outcome.succeeded(0, 0, 0);
+      case SUCCEEDED -> ExecutionJournal.Outcome.succeeded(0, 0, Optional.empty());
       case FAILED ->
-          ExecutionJournal.Outcome.failed(0, 0, 0, failureCode.orElseThrow(), Optional.empty());
+          ExecutionJournal.Outcome.failed(
+              0, 0, Optional.empty(), failureCode.orElseThrow(), Optional.empty());
       case NOT_STARTED, NOT_REQUESTED ->
           throw new IllegalArgumentException(
               "synthetic journal outcome does not support " + status);

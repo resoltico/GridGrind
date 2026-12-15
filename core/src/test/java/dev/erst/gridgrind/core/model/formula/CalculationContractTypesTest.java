@@ -177,17 +177,19 @@ class CalculationContractTypesTest {
             preflight,
             execution);
 
-    assertTrue(CalculationReport.notRequested().policy().isDefault());
+    assertTrue(CalculationReport.notRequested().policy().isEmpty());
     assertTrue(
         new CalculationReport(
                 CalculationPolicySpec.defaults(), java.util.Optional.empty(), execution)
             .policy()
-            .isDefault());
+            .isEmpty());
     assertEquals(
         "policy must not be null",
         assertThrows(
                 NullPointerException.class,
-                () -> new CalculationReport(null, java.util.Optional.empty(), execution))
+                () ->
+                    new CalculationReport(
+                        (CalculationPolicySpec) null, java.util.Optional.empty(), execution))
             .getMessage());
     assertEquals(2, report.preflight().orElseThrow().checkedFormulaCount());
     assertTrue(report.execution().markRecalculateOnOpenApplied());

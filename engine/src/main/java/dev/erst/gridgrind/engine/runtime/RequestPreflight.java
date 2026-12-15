@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Sole factory for engine-only prepared execution capabilities, shared by doctor and executor.
@@ -50,18 +51,32 @@ final class RequestPreflight {
   }
 
   static Result verify(Admitted admitted, ExecutionInputBindings bindings) {
-    return verify(admitted, bindings, SourceBackedPlanResolver::resolveStep);
+    return verify(admitted, bindings, SourceBackedPlanResolver::resolveStep, null);
+  }
+
+  static Result verify(
+      Admitted admitted, ExecutionInputBindings bindings, ExecutionJournalRecorder journal) {
+    return verify(admitted, bindings, SourceBackedPlanResolver::resolveStep, journal);
+  }
+
+  private static Result verify(
+      Admitted admitted, ExecutionInputBindings bindings, StepResolver stepResolver) {
+    return verify(admitted, bindings, stepResolver, null);
   }
 
   @SuppressWarnings("PMD.CloseResource")
   // Path and prepared-source owners are registered with the session, including refusal paths.
   private static Result verify(
-      Admitted admitted, ExecutionInputBindings bindings, StepResolver stepResolver) {
+      Admitted admitted,
+      ExecutionInputBindings bindings,
+      StepResolver stepResolver,
+      @Nullable ExecutionJournalRecorder journal) {
     WorkbookPlan request = admitted.plan();
     Optional<RequestIntake> analysis = admitted.intake();
     Objects.requireNonNull(bindings, "bindings must not be null");
     Objects.requireNonNull(stepResolver, "stepResolver must not be null");
     List<GridGrindProblemDetail.Problem> problems = new ArrayList<>();
+    ExecutionJournalRecorder.PhaseHandle authorityPhase = beginAuthority(journal);
     RequestPathAccess pathAccess =
         new RequestPathAccess(
             bindings.workingDirectory(),
@@ -79,9 +94,12 @@ final class RequestPreflight {
       addGrantViolations(request, locatedBindings, problems);
     }
     if (!problems.isEmpty()) {
+      completePhase(authorityPhase, problems);
       return new Result(
           Optional.empty(), DiagnosticOrder.problems(problems), pathAccess.warnings());
     }
+    completePhase(authorityPhase, problems);
+    ExecutionJournalRecorder.PhaseHandle inputResolutionPhase = beginInputResolution(journal);
     Optional<ResolvedPlan> resolvedRequest =
         RequestPreflightInputResolver.resolve(request, locatedBindings, stepResolver, problems);
     HostAcceptanceInputResolver.resolve(request, locatedBindings, problems);
@@ -93,14 +111,34 @@ final class RequestPreflight {
       TemporalInputValidation.validate(
           resolvedRequest.orElseThrow(), source.dateSystem().orElseThrow(), analysis, problems);
     if (!problems.isEmpty()) {
+      completePhase(inputResolutionPhase, problems);
       return new Result(
           Optional.empty(), DiagnosticOrder.problems(problems), pathAccess.warnings());
     }
+    completePhase(inputResolutionPhase, problems);
     locatedBindings.recordExecutionStrategy(source.strategy());
     PreparedRequest prepared =
         new PreparedRequest(resolvedRequest.orElseThrow(), locatedBindings, source);
     bindings.session().prepared(prepared);
     return new Result(Optional.of(prepared), List.of(), pathAccess.warnings());
+  }
+
+  private static ExecutionJournalRecorder.@Nullable PhaseHandle beginAuthority(
+      @Nullable ExecutionJournalRecorder journal) {
+    return journal == null ? null : journal.beginAuthority();
+  }
+
+  private static ExecutionJournalRecorder.@Nullable PhaseHandle beginInputResolution(
+      @Nullable ExecutionJournalRecorder journal) {
+    return journal == null ? null : journal.beginInputResolution();
+  }
+
+  private static void completePhase(
+      ExecutionJournalRecorder.@Nullable PhaseHandle phase,
+      List<GridGrindProblemDetail.Problem> problems) {
+    if (phase == null) return;
+    if (problems.isEmpty()) phase.succeed();
+    else phase.fail(problems.getFirst().code());
   }
 
   static ProblemContext.ResolveInputs resolveInputsContext(

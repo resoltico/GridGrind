@@ -36,8 +36,7 @@
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
           "status" : "NOT_REQUESTED"
-        },
-        "policy" : { }
+        }
       },
       "evidence" : {
         "admission" : {
@@ -135,6 +134,9 @@
         "type" : "GET_CELLS"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "NOT_REQUESTED"
@@ -155,7 +157,6 @@
         },
         "outcome" : {
           "completedStepCount" : 2,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 2,
           "status" : "SUCCEEDED"
         },

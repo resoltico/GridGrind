@@ -1225,6 +1225,7 @@ class ProtocolDefaultingCoverageTest {
               "level": "NORMAL",
               "source": { "type": "NEW" },
               "validation": { "status": "NOT_STARTED" },
+              "authority": { "status": "NOT_STARTED" },
               "inputResolution": { "status": "NOT_STARTED" },
               "open": { "status": "NOT_STARTED" },
               "calculation": {

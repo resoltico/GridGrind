@@ -9,7 +9,7 @@ Execution outcome summary for a successful run.
 | --- | --- | --- | --- |
 | plannedStepCount | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
 | completedStepCount | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
-| durationMillis | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
+| durationMillis | OPTIONAL | {"type":"SCALAR","scalarType":"NUMBER"} |  |
 
 ```json
 {
@@ -33,7 +33,7 @@ Execution outcome summary for a successful run.
     "enumValues" : [ ]
   }, {
     "name" : "durationMillis",
-    "requirement" : "REQUIRED",
+    "requirement" : "OPTIONAL",
     "shape" : {
       "type" : "SCALAR",
       "scalarType" : "NUMBER"
@@ -52,7 +52,7 @@ Execution outcome summary for a failed run, including the canonical failure code
 | --- | --- | --- | --- |
 | plannedStepCount | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
 | completedStepCount | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
-| durationMillis | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
+| durationMillis | OPTIONAL | {"type":"SCALAR","scalarType":"NUMBER"} |  |
 | problemCode | REQUIRED | {"type":"SCALAR","scalarType":"STRING"} |  |
 | failedStep | OPTIONAL | {"type":"PLAIN_TYPE_GROUP","group":"executionJournalFailureStepType"} |  |
 
@@ -78,7 +78,7 @@ Execution outcome summary for a failed run, including the canonical failure code
     "enumValues" : [ ]
   }, {
     "name" : "durationMillis",
-    "requirement" : "REQUIRED",
+    "requirement" : "OPTIONAL",
     "shape" : {
       "type" : "SCALAR",
       "scalarType" : "NUMBER"

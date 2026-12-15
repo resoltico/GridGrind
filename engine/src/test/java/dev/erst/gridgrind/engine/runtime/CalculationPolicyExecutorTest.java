@@ -66,7 +66,7 @@ class CalculationPolicyExecutorTest {
 
     CalculationReport report =
         CalculationPolicyExecutor.notRequestedReport(markRecalculateOnOpen());
-    assertTrue(report.policy().markRecalculateOnOpen());
+    assertTrue(report.policy().orElseThrow().markRecalculateOnOpen());
     assertEquals(CalculationExecutionStatus.NOT_REQUESTED, report.execution().status());
     assertTrue(report.preflight().isEmpty());
   }

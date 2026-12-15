@@ -1722,7 +1722,7 @@
           "$ref" : "#/$defs/dev.erst.gridgrind.core.model.formula.CalculationReport$Preflight"
         }
       },
-      "required" : [ "policy", "execution" ],
+      "required" : [ "execution" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.model.formula.CalculationReport$Execution" : {
@@ -9711,8 +9711,11 @@
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal" : {
       "additionalProperties" : false,
-      "description" : "Structured execution telemetry returned on every success and failure response, including validation, input resolution, open, calculation, step, persistence, and close phases.",
+      "description" : "Structured execution telemetry returned on every success and failure response, including validation, authority, input resolution, open, calculation, step, persistence, and close phases.",
       "properties" : {
+        "authority" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.result.ExecutionJournal$Phase"
+        },
         "calculation" : {
           "$ref" : "#/$defs/dev.erst.gridgrind.core.result.ExecutionJournal$Calculation"
         },
@@ -9748,7 +9751,7 @@
           "$ref" : "#/$defs/dev.erst.gridgrind.core.result.ExecutionJournal$Phase"
         }
       },
-      "required" : [ "level", "source", "validation", "inputResolution", "open", "calculation", "persistencePhase", "close", "steps", "outcome" ],
+      "required" : [ "level", "source", "validation", "authority", "inputResolution", "open", "calculation", "persistencePhase", "close", "steps", "outcome" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal$Calculation" : {
@@ -9840,7 +9843,7 @@
           "const" : "FAILED"
         }
       },
-      "required" : [ "plannedStepCount", "completedStepCount", "durationMillis", "problemCode", "status" ],
+      "required" : [ "plannedStepCount", "completedStepCount", "problemCode", "status" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal$Outcome$Succeeded" : {
@@ -9866,7 +9869,7 @@
           "const" : "SUCCEEDED"
         }
       },
-      "required" : [ "plannedStepCount", "completedStepCount", "durationMillis", "status" ],
+      "required" : [ "plannedStepCount", "completedStepCount", "status" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal$Phase" : {

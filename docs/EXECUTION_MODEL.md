@@ -77,6 +77,11 @@ use. Existing observed media and newly authored operands retain separate contrac
 
 ## Execution
 
+The execution journal records authority checks separately from input resolution. A grant
+denial fails the `authority` phase and leaves `inputResolution` unstarted. `SUMMARY` omits
+timing that was not measured, including the plan outcome duration. Calculation reports omit
+the default policy instead of emitting an empty `policy` object.
+
 Specs carry complete authored choices, patches carry partial updates, reports carry observed
 facts, and resolved types exist where source binding changes the contract. Selectors resolve
 to concrete targets once. Prepared steps retain original authored sources and occurrence locations

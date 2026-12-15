@@ -156,11 +156,10 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
     ProtocolVersion protocolVersion = authoredRequest.protocolVersion();
 
     journal.beginValidation().succeed();
-    ExecutionJournalRecorder.PhaseHandle inputResolutionPhase = journal.beginInputResolution();
-    RequestPreflight.Result preflight = RequestPreflight.verify(admitted, executionBindings);
+    RequestPreflight.Result preflight =
+        RequestPreflight.verify(admitted, executionBindings, journal);
     if (!preflight.problems().isEmpty()) {
       GridGrindProblemDetail.Problem problem = preflight.problems().getFirst();
-      inputResolutionPhase.fail(problem.code());
       return ExecutionResults.failureResponse(
           protocolVersion,
           journal,
@@ -173,7 +172,6 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
     var resolvedPlan = preflight.preparedPlan();
     WorkbookPlan resolvedRequest = resolvedPlan.request();
     ExecutionInputBindings preparedBindings = preflight.preparedBindings();
-    inputResolutionPhase.succeed();
 
     List<RequestWarning> warnings = executionBindings.session().warnings;
     warnings.addAll(GridGrindRequestWarnings.collect(resolvedRequest));

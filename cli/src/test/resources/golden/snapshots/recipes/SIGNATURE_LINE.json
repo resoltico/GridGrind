@@ -223,8 +223,7 @@
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
           "status" : "NOT_REQUESTED"
-        },
-        "policy" : { }
+        }
       },
       "evidence" : {
         "admission" : {
@@ -377,6 +376,9 @@
         "type" : "GET_DRAWING_OBJECTS"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "NOT_REQUESTED"
@@ -397,7 +399,6 @@
         },
         "outcome" : {
           "completedStepCount" : 5,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 5,
           "status" : "SUCCEEDED"
         },

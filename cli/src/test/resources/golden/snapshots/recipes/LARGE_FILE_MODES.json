@@ -809,6 +809,9 @@
         "type" : "GET_SHEET_SUMMARY"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "SUCCEEDED"
@@ -829,7 +832,6 @@
         },
         "outcome" : {
           "completedStepCount" : 6,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 6,
           "status" : "SUCCEEDED"
         },

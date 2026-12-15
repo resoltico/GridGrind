@@ -17,7 +17,7 @@ import java.util.Optional;
         "Structured calculation policy, preflight classification, and execution outcome returned on every success and failure response.",
     displayOrder = 12)
 public record CalculationReport(
-    CalculationPolicySpec policy, Optional<Preflight> preflight, Execution execution) {
+    Optional<CalculationPolicySpec> policy, Optional<Preflight> preflight, Execution execution) {
   public CalculationReport {
     Objects.requireNonNull(policy, "policy must not be null");
     preflight = Objects.requireNonNullElseGet(preflight, Optional::empty);
@@ -32,6 +32,17 @@ public record CalculationReport(
   /** Creates one calculation report with a concrete preflight section. */
   public CalculationReport(CalculationPolicySpec policy, Preflight preflight, Execution execution) {
     this(policy, Optional.of(preflight), execution);
+  }
+
+  /** Omits a default policy, whose fields would otherwise serialize as an empty object. */
+  public CalculationReport(
+      CalculationPolicySpec policy, Optional<Preflight> preflight, Execution execution) {
+    this(
+        Objects.requireNonNull(policy, "policy must not be null").isDefault()
+            ? Optional.empty()
+            : Optional.of(policy),
+        preflight,
+        execution);
   }
 
   /** Returns the default report emitted when calculation was not requested. */

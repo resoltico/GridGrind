@@ -5,6 +5,10 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+### Action required
+
+- Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
+
 ### Changes
 
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
@@ -18,6 +22,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Literal `_xHHHH_` sequences in authored plain and rich cell text, comments and chart titles survive save and reopen, including sequences split across rich-text runs.
 - Concurrent GridGrind writers to one workbook destination cannot overwrite a stale snapshot; busy writers report NOT_ATTEMPTED and can retry.
 - Refused workbook renames report NOT_PUBLISHED and remove private staging. Retry after releasing the destination lock or making it writable.
+- Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
 
 ### Contributors
 

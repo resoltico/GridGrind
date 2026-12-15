@@ -1490,8 +1490,7 @@
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
           "status" : "NOT_REQUESTED"
-        },
-        "policy" : { }
+        }
       },
       "evidence" : {
         "admission" : {
@@ -1591,6 +1590,9 @@
         "type" : "ANALYZE_PIVOT_TABLE_HEALTH"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "NOT_REQUESTED"
@@ -1611,7 +1613,6 @@
         },
         "outcome" : {
           "completedStepCount" : 6,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 6,
           "status" : "SUCCEEDED"
         },
