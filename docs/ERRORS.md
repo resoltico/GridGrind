@@ -367,7 +367,7 @@ JVM heap exhausted
 
 Category: RESOURCE. Recovery: CHECK_ENVIRONMENT.
 
-Use EVENT_READ for inspection or give the JVM more heap before retrying.
+Use EVENT_READ for inspection or raise the heap limit before retrying. With a packaged launcher, set JDK_JAVA_OPTIONS to a JVM option such as -Xmx2g.
 
 ## INTERNAL_ERROR
 

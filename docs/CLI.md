@@ -51,8 +51,8 @@ stdin uses --request - and requires an explicit --execution-root; that option ca
 a file request. Response files cannot overwrite request files. A run requires an explicit grant;
 the grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
-Doctor reports required authority and can perform static diagnosis without a grant. It warns
-when a parsed inline `SET_CELL` formula directly references its own cell. This includes
+Doctor reports required authority and can perform static diagnosis without a grant. The
+`DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly references its own cell. This includes
 containing ranges, whole rows and columns, and explicit qualifiers for the same worksheet.
 The check does not infer a target from a dynamic reference such as `INDIRECT("A1")`.
 For an operation or target authority denial,
@@ -101,7 +101,8 @@ contain no log messages, exception messages, stacks or document snippets. They d
 the workbook outcome. Native and logging-status events share a limit of 32 per invocation;
 one additional `NATIVE_DIAGNOSTIC_LIMIT` frame reports `limit: 32` if more events occur.
 Complete stderr frames are serialized through the invocation's diagnostic channel.
-The JVM may also print non-JSON notices to stderr, including `Picked up JAVA_TOOL_OPTIONS`.
+The JVM may also print non-JSON notices to stderr, including `Picked up JAVA_TOOL_OPTIONS`
+and `NOTE: Picked up JDK_JAVA_OPTIONS`.
 Consumers of diagnostic frames should skip lines that are not JSON objects. In the packaged
 launcher, set `LOG4J_LEVEL` to change the native logging threshold.
 
@@ -109,7 +110,10 @@ Run results admitted for execution have `FAILED` status when host work fails. An
 `INTERNAL_ERROR` cause includes `exceptionType` and the innermost GridGrind `frame`
 (`class#method`). Exception messages and workbook content are suppressed even when a
 failure originates in a component that also rejects invalid inputs. `HEAP_EXHAUSTED`
-recommends `EVENT_READ` for inspection or a larger JVM heap. Formula evaluation stack
+recommends `EVENT_READ` for inspection or a larger JVM heap. For a packaged launcher, set
+`JDK_JAVA_OPTIONS` to a JVM heap option such as `-Xmx2g` in the environment of the process that
+starts GridGrind. In PowerShell, use `$env:JDK_JAVA_OPTIONS = '-Xmx2g'` before running
+`gridgrind`. Formula evaluation stack
 exhaustion reports `FORMULA_EVALUATION_LIMIT`. The request parser refuses more than 128 nested JSON
 containers with `INVALID_JSON`.
 

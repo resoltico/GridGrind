@@ -75,6 +75,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     assertEquals(1, status);
     assertEquals(GridGrindProblemCode.HEAP_EXHAUSTED, response.problem().code());
     assertTrue(response.problem().resolution().contains("EVENT_READ"));
+    assertTrue(response.problem().resolution().contains("JDK_JAVA_OPTIONS"));
     assertFalse(response.problem().message().contains("private allocation state"));
   }
 

@@ -11,11 +11,13 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Remove unknown operation IDs from grant files; the grant reader now refuses them.
 - Choose another name when creating or renaming a worksheet to `History`. Existing sheets named `History` can still be read and edited.
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
-- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and sanitized internal causes with `exceptionType` and the innermost GridGrind `frame`.
+- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, `DESTINATION_BUSY`, and `DESTINATION_UNAVAILABLE`.
+- Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
 - Reduce request JSON nesting to at most 128 containers.
 - Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
 - Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
 - Choose another Windows path if a workbook component is named `CONIN$` or `CONOUT$`. Names with extensions such as `CONOUT$.json` are allowed.
+- Create the response file's parent and any explicit `--temp-root` directory before passing them to GridGrind.
 
 ### Changes
 
@@ -31,7 +33,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 ### Fixed
 
 - Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
-- CLI refuses filesystem roots and Windows device names as response paths. Response parents and explicit scratch directories must exist when used. Help shows complete command options.
+- The CLI refuses filesystem roots and Windows device names as response paths.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - The Windows response writer classifies an existing response file as a destination collision and preserves its contents.
