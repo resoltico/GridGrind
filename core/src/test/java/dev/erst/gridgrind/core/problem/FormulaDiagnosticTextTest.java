@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+/** Checks that diagnostic previews keep complete Unicode grapheme clusters. */
 class FormulaDiagnosticTextTest {
   @Test
   void truncatesLongFormulaAtGraphemeBoundary() {

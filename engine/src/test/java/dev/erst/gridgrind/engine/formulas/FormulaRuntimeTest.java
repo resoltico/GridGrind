@@ -33,25 +33,28 @@ import org.junit.jupiter.api.Test;
 class FormulaRuntimeTest {
   @Test
   void stackOverflowDuringNativeEvaluationBecomesDeclaredFormulaLimit() throws Exception {
-    var evaluator =
-        (org.apache.poi.ss.usermodel.FormulaEvaluator)
-            java.lang.reflect.Proxy.newProxyInstance(
-                org.apache.poi.ss.usermodel.FormulaEvaluator.class.getClassLoader(),
-                new Class<?>[] {org.apache.poi.ss.usermodel.FormulaEvaluator.class},
-                (proxy, method, args) -> {
-                  if (method.getName().startsWith("evaluate")) {
-                    throw new StackOverflowError("native evaluation stack");
-                  }
-                  return null;
-                });
-    try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+    var evaluator = overflowingEvaluator();
+    try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+        var runtime =
+            new FormulaRuntime.PoiExcelFormulaRuntime(
+                evaluator, FormulaContext.from(ResolvedFormulaEnvironment.defaults()), List.of())) {
       var cell = workbook.createSheet("Data").createRow(0).createCell(0);
-      var runtime =
-          new FormulaRuntime.PoiExcelFormulaRuntime(
-              evaluator, FormulaContext.from(ResolvedFormulaEnvironment.defaults()), List.of());
       assertThrows(FormulaEvaluationLimitException.class, () -> runtime.evaluate(cell));
       assertThrows(FormulaEvaluationLimitException.class, () -> runtime.evaluateFormulaCell(cell));
     }
+  }
+
+  private static org.apache.poi.ss.usermodel.FormulaEvaluator overflowingEvaluator() {
+    return (org.apache.poi.ss.usermodel.FormulaEvaluator)
+        java.lang.reflect.Proxy.newProxyInstance(
+            Thread.currentThread().getContextClassLoader(),
+            new Class<?>[] {org.apache.poi.ss.usermodel.FormulaEvaluator.class},
+            (proxy, method, args) -> {
+              if (method.getName().startsWith("evaluate")) {
+                throw new StackOverflowError("native evaluation stack");
+              }
+              return null;
+            });
   }
 
   @org.junit.jupiter.api.io.TempDir Path directory;

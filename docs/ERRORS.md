@@ -129,6 +129,14 @@ Category: FORMULA. Recovery: CHANGE_REQUEST.
 
 Break the circular formula dependency or use a non-evaluating calculation strategy.
 
+## FORMULA_EVALUATION_LIMIT
+
+Formula evaluation exceeded the call stack
+
+Category: RESOURCE. Recovery: CHANGE_REQUEST.
+
+Simplify the formula dependency chain or use a non-evaluating calculation strategy.
+
 ## MISSING_EXTERNAL_WORKBOOK
 
 Missing external workbook
@@ -352,6 +360,14 @@ I/O failure
 Category: IO. Recovery: CHECK_ENVIRONMENT.
 
 Check file paths, permissions, file locks, and disk state before retrying.
+
+## HEAP_EXHAUSTED
+
+JVM heap exhausted
+
+Category: RESOURCE. Recovery: CHECK_ENVIRONMENT.
+
+Use EVENT_READ for inspection or give the JVM more heap before retrying.
 
 ## INTERNAL_ERROR
 

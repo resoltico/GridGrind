@@ -61,10 +61,9 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     Path grant = CliGrantFixtureSupport.noPublication(List.of());
     var stdout = new ByteArrayOutputStream();
     int status =
-        GridGrindCli.forTesting(
-                (ignored, bindings, progress) -> {
-                  throw new OutOfMemoryError("private allocation state");
-                })
+        GridGrindCli.forTesting((ignored, bindings, progress) ->
+                dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure(
+                    new OutOfMemoryError("private allocation state")))
             .run(
                 new String[] {"run", "--request", request.toString(), "--grant", grant.toString()},
                 InputStream.nullInputStream(),
@@ -86,10 +85,9 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     Path grant = CliGrantFixtureSupport.noPublication(List.of());
     var stdout = new ByteArrayOutputStream();
     int status =
-        GridGrindCli.forTesting(
-                (ignored, bindings, progress) -> {
-                  throw new AssertionError("private runtime detail");
-                })
+        GridGrindCli.forTesting((ignored, bindings, progress) ->
+                dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure(
+                    new AssertionError("private runtime detail")))
             .run(
                 new String[] {"run", "--request", request.toString(), "--grant", grant.toString()},
                 InputStream.nullInputStream(),
@@ -461,10 +459,11 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
                 stdout,
                 stderr);
 
-    CommandError failure = commandErrorOnStdout(stdout, stderr);
+    WorkbookResult.Failure failure =
+        assertInstanceOf(
+            WorkbookResult.Failure.class, GridGrindJson.readWorkbookResult(stdout.toByteArray()));
     assertEquals(1, exitCode);
-    assertEquals("run", failure.command());
-    assertInstanceOf(ProblemContext.ReadRequest.class, failure.primaryProblem().context());
+    assertInstanceOf(ProblemContext.ExecuteRequest.class, failure.problem().context());
   }
 
   @Test

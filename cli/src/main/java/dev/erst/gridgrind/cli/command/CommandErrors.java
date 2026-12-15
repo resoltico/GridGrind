@@ -57,7 +57,10 @@ final class CommandErrors {
     Objects.requireNonNull(command, "command must not be null");
     Objects.requireNonNull(exception, "exception must not be null");
     HostContext context = new HostContext("cli");
-    return commandError(command, GridGrindProblems.fromException(exception, context));
+    return commandError(
+        command,
+        GridGrindProblems.fromException(
+            new IllegalStateException("CLI runner failed unexpectedly", exception), context));
   }
 
   private static CommandError commandError(
