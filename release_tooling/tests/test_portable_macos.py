@@ -4,6 +4,7 @@ import gzip
 import io
 import os
 import stat
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -74,6 +75,7 @@ class ArchiveTest(unittest.TestCase):
         with patch.object(archives, "MAX_MEMBERS", 1), self.assertRaisesRegex(ValueError, "inventory limits"):
             archives.archive_members(self.archive(root, ("image/file", tarfile.REGTYPE, 0o644)), "image")
 
+    @unittest.skipIf(sys.platform == "win32", "archive fixture requires POSIX file modes")
     def test_vendor_directory_mode_is_normalized_and_output_mode_is_preserved(self):
         root = ("image", tarfile.DIRTYPE, 0o2755)
         with tempfile.TemporaryDirectory() as temp:

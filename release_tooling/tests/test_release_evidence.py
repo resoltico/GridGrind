@@ -45,7 +45,7 @@ class ReleaseEvidenceTest(unittest.TestCase):
     def write(self, name, contents):
         path = self.payload / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(contents, encoding="utf-8")
+        path.write_text(contents, encoding="utf-8", newline="\n")
         return path
 
     def write_reports(self, path, names):

@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -116,6 +117,7 @@ class CandidateContractTest(unittest.TestCase):
             with self.assertRaisesRegex(c.CandidateError, "Payload"):
                 c.load_delivery(root)
 
+    @unittest.skipIf(sys.platform == "win32", "the complete alias fixture requires symbolic links without elevated privileges")
     def test_payload_symlink_and_hardlink_are_not_file_aliases(self):
         for kind in ("symlink", "hardlink"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
@@ -562,6 +564,7 @@ class CommittedExportProjectionTest(unittest.TestCase):
             finally:
                 os.chdir(before)
 
+    @unittest.skipIf(sys.platform == "win32", "Git export fixture requires POSIX execution and path semantics")
     def test_actual_git_file_ancestor_policy_and_crlf_projection(self):
         with self.repository() as (root, commit, command):
             projection = sources.source_projection(commit)
@@ -612,6 +615,7 @@ class CommittedExportProjectionTest(unittest.TestCase):
             with self.assertRaisesRegex(c.CandidateError, "custom filters"):
                 sources.source_projection(command("rev-parse", "HEAD"))
 
+    @unittest.skipIf(sys.platform == "win32", "Git export fixture requires POSIX execution and path semantics")
     def test_committed_policy_cannot_exclude_required_source_or_near_match_metadata(self):
         for name in (
             "core/src/main/java/Required.java",
@@ -755,6 +759,7 @@ class PreparationDiagnosticsTest(unittest.TestCase):
             self.assertIn("could not be retained", message)
             self.assertNotIn("private filesystem detail", message)
 
+    @unittest.skipIf(sys.platform == "win32", "staging fixture requires symbolic links without elevated privileges")
     def test_refusal_diagnostics_preserve_earlier_evidence_and_refuse_indirect_staging(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -998,6 +1003,7 @@ class InspectionReportTest(unittest.TestCase):
 
 
 class PortableLanePreflightTest(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "candidate preflight fixture uses a POSIX executable")
     def test_candidate_rejects_skipped_portable_tests_before_artifact_assembly(self):
         passed = (
             '<testsuite name="FixtureTest" tests="1" failures="0" errors="0" skipped="0">'

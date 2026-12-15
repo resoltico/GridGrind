@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -20,6 +21,7 @@ QUICK = ROOT / "release/portable-posix/quick-install.sh"
 END = "# End of GridGrind bootstrap\n"
 
 
+@unittest.skipIf(sys.platform == "win32", "bootstrap integration fixtures require POSIX subprocess and shell semantics")
 class BootstrapTest(unittest.TestCase):
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

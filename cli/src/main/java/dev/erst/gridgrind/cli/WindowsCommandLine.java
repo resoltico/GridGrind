@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -59,6 +60,17 @@ final class WindowsCommandLine {
    */
   static Outcome recover(
       String[] delivered, String wideCommandLine, UnaryOperator<String> narrow, int codePage) {
+    return recover(
+        delivered, wideCommandLine, narrow, codePage, WindowsCommandLine::matchesExpansion);
+  }
+
+  /** Allows the alignment's candidate checks to be counted without timing the search. */
+  static Outcome recover(
+      String[] delivered,
+      String wideCommandLine,
+      UnaryOperator<String> narrow,
+      int codePage,
+      BiPredicate<String, String> expansionMatches) {
     Objects.requireNonNull(delivered, "delivered must not be null");
     Objects.requireNonNull(narrow, "narrow must not be null");
     List<String> received = Arrays.asList(delivered);
@@ -72,7 +84,8 @@ final class WindowsCommandLine {
     if (narrowed.equals(originals)) {
       return new Arguments(received);
     }
-    Set<List<String>> results = new Alignment(originals, narrowed, received).suffixes(0, 0);
+    Set<List<String>> results =
+        new Alignment(originals, narrowed, received, expansionMatches).suffixes(0, 0);
     return results.size() == 1 ? new Arguments(results.iterator().next()) : new Refused(codePage);
   }
 
@@ -85,12 +98,18 @@ final class WindowsCommandLine {
     private final List<String> originals;
     private final List<String> narrowed;
     private final List<String> received;
+    private final BiPredicate<String, String> expansionMatches;
     private final Map<Integer, Set<List<String>>> memo = new HashMap<>();
 
-    Alignment(List<String> originals, List<String> narrowed, List<String> received) {
+    Alignment(
+        List<String> originals,
+        List<String> narrowed,
+        List<String> received,
+        BiPredicate<String, String> expansionMatches) {
       this.originals = originals;
       this.narrowed = narrowed;
       this.received = received;
+      this.expansionMatches = expansionMatches;
     }
 
     /**
@@ -120,7 +139,7 @@ final class WindowsCommandLine {
         for (int end = consumed + 1;
             results.size() < 2
                 && end <= received.size()
-                && matchesExpansion(pattern, received.get(end - 1));
+                && expansionMatches.test(pattern, received.get(end - 1));
             end++) {
           extend(results, lossy ? List.of(text) : received.subList(consumed, end), next, end);
         }

@@ -168,6 +168,7 @@ class ConfirmationTest(unittest.TestCase):
                 self.assertEqual(1, len(state["writes"]))
                 uploader.assert_not_called()
 
+    @unittest.skipIf(sys.platform == "win32", "confirmation fixture runs a POSIX executable")
     def test_actual_cli_applied_then_failed_or_stale_latest_does_not_repeat(self):
         for fault in ("normal", "stale", "late-exit"):
             with (

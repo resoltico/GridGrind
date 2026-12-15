@@ -1,6 +1,7 @@
 """Independent controls for the Linux private-JVM denial observations."""
 
 import copy
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,7 @@ CASES = {
 }
 
 
+@unittest.skipIf(sys.platform == "win32", "Linux archive fixtures require POSIX file modes")
 class LinuxDeniedJvmTest(unittest.TestCase):
     def setUp(self):
         self.payload = Path(self.enterContext(tempfile.TemporaryDirectory()))

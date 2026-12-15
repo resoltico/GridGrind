@@ -102,8 +102,11 @@ bash .github/checks/lint.sh go
 pwsh -NoLogo -NoProfile -File .github/checks/powershell.ps1
 ```
 
-Run the release tooling tests from the checkout root. The Go module pins the toolchain for
-the native installer and Windows launcher.
+Run the complete release tooling Python suite from the checkout root on Linux. Windows
+discovery also runs host-independent checks and reports why POSIX fixtures are skipped.
+Run the Go suite on the target host. On Windows the link-refusal tests exercise a directory
+junction on standard accounts and also exercise a symbolic link when the account can create one.
+The Go module pins the toolchain for the native installer and Windows launcher.
 
 ```sh
 python3 -B -m unittest discover -s release_tooling/tests

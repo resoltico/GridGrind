@@ -118,6 +118,7 @@ class ArtifactService:
         shutil.copyfile(self.payload[ident], dest)
 
 
+@unittest.skipIf(sys.platform == "win32", "release join fixtures stage portable archives with POSIX file modes")
 class JoinTest(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))

@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -171,31 +172,47 @@ class WindowsCommandLineTest {
 
   @Test
   void alignsManyExpandedArgumentsWithoutCombinatorialSearch() {
-    // Twelve narrowed arguments, each expanded by the launcher to the same 40 matching names.
+    assertAlignmentWorkBound(12, 40);
+  }
+
+  @Test
+  void boundsTheSearchWhenSeveralArgumentsExpandToTheSameNames() {
+    // Small enough to run the negative control with memoization disabled.
+    assertAlignmentWorkBound(5, 4);
+  }
+
+  private static void assertAlignmentWorkBound(int arguments, int namesPerArgument) {
     List<String> names = new ArrayList<>();
-    for (int index = 0; index < 40; index++) {
+    for (int index = 0; index < namesPerArgument; index++) {
       names.add(String.format("x%d.json", index % 10));
     }
     StringBuilder command = new StringBuilder(JAVA + " -jar " + JAR);
     List<String> delivered = new ArrayList<>();
     List<String> expected = new ArrayList<>();
-    for (int argument = 0; argument < 12; argument++) {
+    for (int argument = 0; argument < arguments; argument++) {
       command.append(' ').append(CJK).append(".json");
       delivered.addAll(names);
       expected.add(CJK + ".json");
     }
 
+    var expansionChecks = new AtomicInteger();
     var outcome =
-        assertTimeoutPreemptively(
-            Duration.ofSeconds(5),
-            () ->
-                WindowsCommandLine.recover(
-                    delivered.toArray(String[]::new),
-                    command.toString(),
-                    WindowsCommandLineTest::cp1252,
-                    1252));
+        WindowsCommandLine.recover(
+            delivered.toArray(String[]::new),
+            command.toString(),
+            WindowsCommandLineTest::cp1252,
+            1252,
+            (pattern, name) -> {
+              expansionChecks.incrementAndGet();
+              return WindowsCommandLine.matchesExpansion(pattern, name);
+            });
 
     assertEquals(expected, assertInstanceOf(WindowsCommandLine.Arguments.class, outcome).values());
+    // For each original argument, a position with k remaining names tests at most k extensions.
+    long count = delivered.size();
+    long bound = arguments * count * (count + 1) / 2;
+    int observed = expansionChecks.get();
+    assertTrue(observed > 0 && observed <= bound, () -> observed + " checks, bound " + bound);
   }
 
   @Test
