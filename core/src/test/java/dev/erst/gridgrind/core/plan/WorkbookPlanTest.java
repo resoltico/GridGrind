@@ -28,6 +28,16 @@ import org.junit.jupiter.api.Test;
 /** Tests for the ordered step-based workbook plan contract. */
 class WorkbookPlanTest {
   @Test
+  void trailingDotExplainsWindowsPathBehavior() {
+    assertTrue(
+        assertThrows(
+                dev.erst.gridgrind.core.problem.InvalidRequestException.class,
+                () -> WorkbookPlan.requireXlsxWorkbookPath("output.xlsx."))
+            .getMessage()
+            .contains("Windows strips a trailing dot"));
+  }
+
+  @Test
   void standardFactoryBuildsDefaultSectionsAndRejectsNullSteps() {
     WorkbookPlan plan =
         WorkbookPlan.standard(

@@ -71,6 +71,8 @@ Drawing reports retain native coordinate units. `DrawingCoordinateReport` distin
 EMU, lexical `Measured` values and VML `Pixels`; named width/height EMU fields keep their stated
 unit. Pattern-match the coordinate instead of assuming every marker offset uses DrawingML units.
 Chart and drawing titles use the closed `ChartReport.Title` forms, including an explicit absent title.
+Authored chart series use a fixed default palette stored in each series, including line colours
+for line charts. The request protocol does not select series colours.
 
 Chart reference caches report stored declarations and physical point order. Their optional counts,
 indices, value text and per-point formats are not filled from live cells or padded into dense arrays.

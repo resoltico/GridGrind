@@ -39,6 +39,9 @@ import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.xddf.usermodel.XDDFColor;
+import org.apache.poi.xddf.usermodel.XDDFLineProperties;
+import org.apache.poi.xddf.usermodel.XDDFSolidFillProperties;
 import org.apache.poi.xddf.usermodel.chart.AxisCrosses;
 import org.apache.poi.xddf.usermodel.chart.AxisPosition;
 import org.apache.poi.xddf.usermodel.chart.BarDirection;
@@ -109,6 +112,10 @@ import org.w3c.dom.NodeList;
 // The unexported adapter owns one complete feature; method count does not split its boundary.
 @SuppressWarnings({"PMD.ExcessiveImports", "PMD.CommentRequired", "PMD.ExcessivePublicCount"})
 public final class ChartAdapter {
+  private static final int[] SERIES_COLORS = {
+    0x4472C4, 0xED7D31, 0x70AD47, 0xA5A5A5, 0xFFC000, 0x5B9BD5
+  };
+
   private ChartAdapter() {}
 
   public static ExcelChartAxisKind axisKind(XDDFChartAxis axis) {
@@ -590,13 +597,27 @@ public final class ChartAdapter {
       XDDFChartData data,
       List<ResolvedChart.Series> definitions,
       @Nullable FormulaRuntime formulaRuntime) {
+    int seriesIndex = 0;
     for (ResolvedChart.Series definition : definitions) {
       XDDFChartData.Series series =
           data.addSeries(
               toCategoryDataSource(sheet, definition.categories(), formulaRuntime),
               toValueDataSource(sheet, definition.values(), formulaRuntime));
       applySeriesTitle(sheet, series, definition.title(), formulaRuntime);
+      applySeriesColor(series, seriesIndex);
+      seriesIndex++;
       applySeriesOptions(series, definition);
+    }
+  }
+
+  private static void applySeriesColor(XDDFChartData.Series series, int index) {
+    int rgb = SERIES_COLORS[index % SERIES_COLORS.length];
+    byte[] color = {(byte) (rgb >>> 16), (byte) (rgb >>> 8), (byte) rgb};
+    series.setFillProperties(new XDDFSolidFillProperties(XDDFColor.from(color)));
+    if (series instanceof XDDFLineChartData.Series
+        || series instanceof XDDFLine3DChartData.Series) {
+      series.setLineProperties(
+          new XDDFLineProperties(new XDDFSolidFillProperties(XDDFColor.from(color))));
     }
   }
 

@@ -345,6 +345,7 @@ public record WorkbookPlan(
   }
 
   private static String actualExtension(String path) {
+    if (path.endsWith(".") || path.endsWith(" ")) return "<trailing dot or space>";
     int lastSeparator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     int lastDot = path.lastIndexOf('.');
     if (lastDot <= lastSeparator || lastDot == path.length() - 1) {

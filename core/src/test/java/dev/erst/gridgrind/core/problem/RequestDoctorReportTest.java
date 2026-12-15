@@ -80,7 +80,8 @@ class RequestDoctorReportTest {
                         true,
                         Optional.empty(),
                         List.of(),
-                        List.of()))
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "valid doctor report cannot contain problems",
@@ -93,7 +94,8 @@ class RequestDoctorReportTest {
                         true,
                         Optional.of(summary),
                         List.of(),
-                        List.of(problem)))
+                        List.of(problem),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "invalid doctor report requires at least one problem",
@@ -106,7 +108,8 @@ class RequestDoctorReportTest {
                         false,
                         Optional.of(summary),
                         List.of(),
-                        List.of()))
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "clean valid doctor report requires INFO severity",
@@ -119,7 +122,8 @@ class RequestDoctorReportTest {
                         true,
                         Optional.of(summary),
                         List.of(),
-                        List.of()))
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "invalid doctor report requires ERROR severity",
@@ -132,7 +136,8 @@ class RequestDoctorReportTest {
                         false,
                         Optional.of(summary),
                         List.of(),
-                        List.of(problem)))
+                        List.of(problem),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "valid doctor report warnings require WARNING severity",
@@ -152,7 +157,8 @@ class RequestDoctorReportTest {
                                 new StepId("step-1"),
                                 "SET_CELL",
                                 "warning")),
-                        List.of()))
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "mutationStepCount + assertionStepCount + inspectionStepCount must equal stepCount",
@@ -210,7 +216,8 @@ class RequestDoctorReportTest {
                         false,
                         Optional.empty(),
                         null,
-                        List.of(problem)))
+                        List.of(problem),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "warnings must not contain nulls",
@@ -234,7 +241,8 @@ class RequestDoctorReportTest {
                                 0,
                                 0)),
                         warningsWithNull,
-                        List.of()))
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
   }
 }

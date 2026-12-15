@@ -8,8 +8,12 @@ import dev.erst.gridgrind.core.problem.PayloadLocation;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.RequestProblemSource;
 import java.nio.file.FileAlreadyExistsException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,6 +45,14 @@ public final class GridGrindProblems {
       dev.erst.gridgrind.core.problem.ProblemContext context,
       @Nullable Throwable cause) {
     Objects.requireNonNull(context, "context must not be null");
+    if (code == GridGrindProblemCode.INTERNAL_ERROR && cause != null) {
+      return problem(
+          code,
+          code.title(),
+          context,
+          List.of(causeFor(cause, code, code.title(), context.type())),
+          null);
+    }
     String publicMessage =
         code == GridGrindProblemCode.INTERNAL_ERROR
             ? code.title()
@@ -115,7 +127,7 @@ public final class GridGrindProblems {
         messagePrefix == null || messagePrefix.isBlank()
             ? publicMessage
             : messagePrefix + ": " + publicMessage;
-    return new GridGrindProblemDetail.ProblemCause(code, message, stage);
+    return causeFor(exception, code, message, stage);
   }
 
   /** Converts an already-built problem into a synthetic cause entry for fallback reporting. */
@@ -160,13 +172,24 @@ public final class GridGrindProblems {
       Throwable exception,
       dev.erst.gridgrind.core.problem.ProblemContext context) {
     return code == GridGrindProblemCode.INTERNAL_ERROR
-            || code == GridGrindProblemCode.WORKBOOK_NOT_OPENABLE
+            || code == GridGrindProblemCode.HEAP_EXHAUSTED
+            || (code == GridGrindProblemCode.WORKBOOK_NOT_OPENABLE
+                && !(exception
+                    instanceof
+                    dev.erst.gridgrind.engine.backend.xssf.WorkbookContentRefusalException))
         ? code.title()
         : messageFor(exception, context);
   }
 
   private static String publicMessageFor(GridGrindProblemCode code, Throwable exception) {
-    return code == GridGrindProblemCode.INTERNAL_ERROR ? code.title() : messageFor(exception);
+    return code == GridGrindProblemCode.INTERNAL_ERROR
+            || code == GridGrindProblemCode.HEAP_EXHAUSTED
+            || (code == GridGrindProblemCode.WORKBOOK_NOT_OPENABLE
+                && !(exception
+                    instanceof
+                    dev.erst.gridgrind.engine.backend.xssf.WorkbookContentRefusalException))
+        ? code.title()
+        : messageFor(exception);
   }
 
   /**
@@ -185,8 +208,34 @@ public final class GridGrindProblems {
     if (exception == null) {
       return List.of();
     }
-    return List.of(
-        new GridGrindProblemDetail.ProblemCause(codeFor(exception), publicMessage, stage));
+    return List.of(causeFor(exception, codeFor(exception), publicMessage, stage));
+  }
+
+  private static GridGrindProblemDetail.ProblemCause causeFor(
+      Throwable exception, GridGrindProblemCode code, String message, String stage) {
+    if (code != GridGrindProblemCode.INTERNAL_ERROR) {
+      return new GridGrindProblemDetail.ProblemCause(code, message, stage);
+    }
+    Throwable innermost = exception;
+    var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+    var chain = new ArrayList<Throwable>();
+    while (seen.add(innermost)) {
+      chain.add(innermost);
+      if (innermost.getCause() == null) break;
+      innermost = innermost.getCause();
+    }
+    Optional<String> frame = Optional.empty();
+    for (int index = chain.size() - 1; index >= 0 && frame.isEmpty(); index--) {
+      for (StackTraceElement element : chain.get(index).getStackTrace()) {
+        if (element.getClassName().startsWith("dev.erst.gridgrind.")) {
+          frame = Optional.of(element.getClassName() + "#" + element.getMethodName());
+          break;
+        }
+      }
+    }
+    if (frame.isEmpty()) frame = Optional.of(GridGrindProblems.class.getName() + "#causeFor");
+    return new GridGrindProblemDetail.ProblemCause(
+        code, message, stage, Optional.of(innermost.getClass().getName()), frame);
   }
 
   private static String simpleName(Throwable exception) {

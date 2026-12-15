@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -101,6 +103,13 @@ func TestWindowsDirectoryAuthority(t *testing.T) {
 	if err := prepareDirectory(data, false); err != nil {
 		t.Fatalf("verify created directory: %v", err)
 	}
+	for _, sid := range []string{"S-1-15-2-2", "S-1-15-3-1"} {
+		capability := filepath.Join(root, sid)
+		createWithACL(t, capability, "(A;OICI;FA;;;"+sid+")")
+		if err := prepareDirectory(capability, false); err != nil {
+			t.Fatalf("AppContainer SID %s must not grant another account authority: %v", sid, err)
+		}
+	}
 
 	untrusted := filepath.Join(root, "untrusted")
 	createWithACL(t, untrusted, "(A;OICI;FA;;;WD)")
@@ -118,6 +127,51 @@ func TestWindowsDirectoryAuthority(t *testing.T) {
 	createWithACL(t, inheritOnly, "(A;OICIIO;FA;;;WD)")
 	if err := prepareDirectory(inheritOnly, false); err == nil {
 		t.Fatal("accepted a bin directory that would give Everyone write access to new files")
+	}
+}
+
+func TestArchiveAccessFailureIsReportedBeforeDirectoryAuthority(t *testing.T) {
+	old := packagePins
+	t.Cleanup(func() { packagePins = old })
+	pins, err := json.Marshal(identity{
+		Target: hostTarget(), Version: "0.91.0", Bytes: 1,
+		ArchiveSHA: strings.Repeat("a", 64), JarSHA: strings.Repeat("b", 64),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	packagePins = string(pins)
+	root := t.TempDir()
+	unsafe := filepath.Join(root, "untrusted")
+	createWithACL(t, unsafe, "(A;OICI;FA;;;WD)")
+	missing := filepath.Join(root, "missing.zip")
+	unreadable := filepath.Join(root, "unreadable.zip")
+	if err := os.WriteFile(unreadable, []byte("archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The held handle prevents the installer from opening this file for reading.
+	handle, err := openWindowsObject(unreadable, windows.GENERIC_WRITE, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := windows.CloseHandle(handle); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, test := range []struct {
+		name, path string
+		want       error
+	}{
+		{"missing", missing, os.ErrNotExist},
+		{"unreadable", unreadable, windows.ERROR_SHARING_VIOLATION},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := run(context.Background(), []string{"install", "--archive", test.path, "--data-dir", unsafe}, io.Discard)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("archive access failure should be reported first: %v", err)
+			}
+		})
 	}
 }
 

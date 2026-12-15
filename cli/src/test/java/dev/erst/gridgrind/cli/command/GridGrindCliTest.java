@@ -29,6 +29,82 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /** Execution and transport integration tests for GridGrindCli command-line invocation. */
 class GridGrindCliTest extends GridGrindCliTestSupport {
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"run", "doctor"})
+  void existingSecretsProviderFileIsAnInvalidArgument(String command) throws IOException {
+    Path request = Files.createTempFile("gridgrind-secrets-request-", ".json");
+    Files.writeString(request, requestJson("{\"type\":\"NEW\"}", "{\"type\":\"NONE\"}", "[]"));
+    Path provider = Files.createTempFile("gridgrind-secrets-provider-", ".txt");
+    var stdout = new ByteArrayOutputStream();
+    int status =
+        new GridGrindCli()
+            .run(
+                new String[] {
+                  command,
+                  "--request",
+                  request.toString(),
+                  "--secrets-provider",
+                  provider.toString()
+                },
+                InputStream.nullInputStream(),
+                stdout,
+                new ByteArrayOutputStream());
+    CommandError response = commandError(stdout.toByteArray());
+    assertEquals(2, status);
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, response.problems().getFirst().code());
+  }
+
+  @Test
+  void exhaustedHeapAfterAdmissionHasFailedResultAndResourceResolution() throws IOException {
+    Path request = Files.createTempFile("gridgrind-heap-request-", ".json");
+    Files.writeString(request, requestJson("{\"type\":\"NEW\"}", "{\"type\":\"NONE\"}", "[]"));
+    Path grant = CliGrantFixtureSupport.noPublication(List.of());
+    var stdout = new ByteArrayOutputStream();
+    int status =
+        GridGrindCli.forTesting((ignored, bindings, progress) ->
+                dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure(
+                    new OutOfMemoryError("private allocation state")))
+            .run(
+                new String[] {"run", "--request", request.toString(), "--grant", grant.toString()},
+                InputStream.nullInputStream(),
+                stdout,
+                new ByteArrayOutputStream());
+    WorkbookResult.Failure response =
+        assertInstanceOf(
+            WorkbookResult.Failure.class, GridGrindJson.readWorkbookResult(stdout.toByteArray()));
+    assertEquals(1, status);
+    assertEquals(GridGrindProblemCode.HEAP_EXHAUSTED, response.problem().code());
+    assertTrue(response.problem().resolution().contains("EVENT_READ"));
+    assertFalse(response.problem().message().contains("private allocation state"));
+  }
+
+  @Test
+  void unexpectedErrorAfterAdmissionIsFailedWithSanitizedCause() throws IOException {
+    Path request = Files.createTempFile("gridgrind-error-request-", ".json");
+    Files.writeString(request, requestJson("{\"type\":\"NEW\"}", "{\"type\":\"NONE\"}", "[]"));
+    Path grant = CliGrantFixtureSupport.noPublication(List.of());
+    var stdout = new ByteArrayOutputStream();
+    int status =
+        GridGrindCli.forTesting((ignored, bindings, progress) ->
+                dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure(
+                    new AssertionError("private runtime detail")))
+            .run(
+                new String[] {"run", "--request", request.toString(), "--grant", grant.toString()},
+                InputStream.nullInputStream(),
+                stdout,
+                new ByteArrayOutputStream());
+    WorkbookResult.Failure response =
+        assertInstanceOf(
+            WorkbookResult.Failure.class, GridGrindJson.readWorkbookResult(stdout.toByteArray()));
+    assertEquals(1, status);
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, response.problem().code());
+    assertEquals(
+        Optional.of(AssertionError.class.getName()),
+        response.problem().causes().getFirst().exceptionType());
+    assertTrue(response.problem().causes().getFirst().frame().isPresent());
+    assertFalse(response.problem().message().contains("private runtime detail"));
+  }
+
   /**
    * Keeps the historical inner-class name stable so incremental test builds do not retain a stale
    * {@code GridGrindCliTest$TrackingInputStream.class} from before the support extraction.
@@ -324,6 +400,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
       throws IOException {
     Path requestPath = workspace.resolve("request.json");
     Path customTempRoot = workspace.resolve("custom-scratch");
+    Files.createDirectories(customTempRoot);
     AtomicReference<Path> observedTempRoot = new AtomicReference<>();
     Files.writeString(
         requestPath, requestJson("{ \"type\": \"NEW\" }", "{ \"type\": \"NONE\" }", "[]"));
@@ -357,7 +434,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void reportsReadRequestFailureWhenTempRootCannotBePrepared() throws IOException {
+  void rejectsTempRootThatIsNotADirectoryBeforeReadingRequest() throws IOException {
     Path workspace = Files.createTempDirectory("gridgrind-cli-temp-root-failure-");
     Path requestPath = workspace.resolve("request.json");
     Path occupiedFile = workspace.resolve("occupied-temp-root");
@@ -383,10 +460,11 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
                 stdout,
                 stderr);
 
-    CommandError failure = commandErrorOnStdout(stdout, stderr);
-    assertEquals(1, exitCode);
-    assertEquals("run", failure.command());
-    assertInstanceOf(ProblemContext.ReadRequest.class, failure.primaryProblem().context());
+    CommandError failure = commandError(stdout.toByteArray());
+    assertEquals(2, exitCode);
+    assertEquals(
+        dev.erst.gridgrind.core.problem.GridGrindProblemCode.INVALID_ARGUMENTS,
+        failure.primaryProblem().code());
   }
 
   @Test
@@ -598,6 +676,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     Path requestPath = Files.createTempFile("gridgrind-request-", ".json");
     Path responsePath =
         Files.createTempDirectory("gridgrind-response-").resolve("nested").resolve("response.json");
+    Files.createDirectories(responsePath.getParent());
 
     Files.writeString(
         requestPath,

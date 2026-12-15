@@ -6,11 +6,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Canonical static effects, footprint, and preconditions for one concrete workbook operation. */
+/** Canonical static effects and preconditions for one concrete workbook operation. */
 public record OperationSemantics(
-    List<OperationEffect> effects,
-    OperationEffectFootprint footprint,
-    List<OperationPrecondition> preconditions) {
+    List<OperationEffect> effects, List<OperationPrecondition> preconditions) {
   public OperationSemantics {
     Objects.requireNonNull(effects, "effects must not be null");
     Set<OperationEffect> uniqueEffects = EnumSet.noneOf(OperationEffect.class);
@@ -21,7 +19,6 @@ public record OperationSemantics(
       throw new IllegalArgumentException("effects must not be empty");
     }
     effects = List.copyOf(new ArrayList<>(uniqueEffects));
-    Objects.requireNonNull(footprint, "footprint must not be null");
     preconditions =
         List.copyOf(Objects.requireNonNull(preconditions, "preconditions must not be null"));
     for (OperationPrecondition precondition : preconditions) {

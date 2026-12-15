@@ -20,7 +20,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -57,7 +56,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -94,7 +92,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -131,7 +128,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -197,7 +193,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -237,7 +232,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_AL
     "typeIds" : [ "NAMED_RANGE_ALL", "NAMED_RANGE_ANY_OF", "NAMED_RANGE_BY_NAMES", "NAMED_RANGE_BY_NAME", "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -275,7 +269,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -313,7 +306,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -363,7 +355,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CEL
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -421,7 +412,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_RECTANGULAR_W
     "typeIds" : [ "RANGE_RECTANGULAR_WINDOW" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -462,7 +452,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -503,7 +492,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_ALL_USED_IN_SHE
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -545,7 +533,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_ALL_USED_IN_SHE
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -584,7 +571,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -622,7 +608,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -660,7 +645,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_ALL_ON_SHEET,
     "typeIds" : [ "RANGE_ALL_ON_SHEET", "RANGE_BY_RANGE", "RANGE_BY_RANGES", "RANGE_RECTANGULAR_WINDOW" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -699,7 +683,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_ALL_ON_SHEET,
     "typeIds" : [ "RANGE_ALL_ON_SHEET", "RANGE_BY_RANGE", "RANGE_BY_RANGES", "RANGE_RECTANGULAR_WINDOW" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -738,7 +721,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -776,7 +758,6 @@ Targets: [TargetSelectorEntry[family=DrawingObjectSelector, typeIds=[DRAWING_OBJ
     "typeIds" : [ "DRAWING_OBJECT_ALL_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -814,7 +795,6 @@ Targets: [TargetSelectorEntry[family=ChartSelector, typeIds=[CHART_ALL_ON_SHEET,
     "typeIds" : [ "CHART_ALL_ON_SHEET", "CHART_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -853,7 +833,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_AL
     "typeIds" : [ "PIVOT_TABLE_ALL", "PIVOT_TABLE_BY_NAME", "PIVOT_TABLE_BY_NAMES", "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -891,7 +870,6 @@ Targets: [TargetSelectorEntry[family=DrawingObjectSelector, typeIds=[DRAWING_OBJ
     "typeIds" : [ "DRAWING_OBJECT_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -930,7 +908,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_ALL, TABLE_BY
     "typeIds" : [ "TABLE_ALL", "TABLE_BY_NAME", "TABLE_BY_NAMES", "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -968,7 +945,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1015,7 +991,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_RECTANGULAR_W
     "typeIds" : [ "RANGE_RECTANGULAR_WINDOW" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1056,7 +1031,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_AL
     "typeIds" : [ "NAMED_RANGE_ALL", "NAMED_RANGE_ANY_OF", "NAMED_RANGE_BY_NAMES", "NAMED_RANGE_BY_NAME", "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1094,7 +1068,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1132,7 +1105,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1170,7 +1142,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1208,7 +1179,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1246,7 +1216,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_ALL, TABLE_BY
     "typeIds" : [ "TABLE_ALL", "TABLE_BY_NAME", "TABLE_BY_NAMES", "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1284,7 +1253,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_AL
     "typeIds" : [ "PIVOT_TABLE_ALL", "PIVOT_TABLE_BY_NAME", "PIVOT_TABLE_BY_NAMES", "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1322,7 +1290,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1360,7 +1327,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_AL
     "typeIds" : [ "NAMED_RANGE_ALL", "NAMED_RANGE_ANY_OF", "NAMED_RANGE_BY_NAMES", "NAMED_RANGE_BY_NAME", "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",
@@ -1398,7 +1364,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "INSPECTION",
     "bodyField" : "query",

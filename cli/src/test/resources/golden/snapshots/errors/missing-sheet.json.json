@@ -9,8 +9,7 @@
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
         "status" : "NOT_REQUESTED"
-      },
-      "policy" : { }
+      }
     },
     "evidence" : {
       "admission" : {
@@ -21,7 +20,6 @@
         "materializedInputs" : [ ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_CELLS"
         } ]
       },
@@ -43,6 +41,9 @@
     },
     "inspections" : [ ],
     "journal" : {
+      "authority" : {
+        "status" : "SUCCEEDED"
+      },
       "calculation" : {
         "execution" : {
           "status" : "NOT_STARTED"
@@ -63,7 +64,6 @@
       },
       "outcome" : {
         "completedStepCount" : 0,
-        "durationMillis" : "<durationMillis>",
         "failedStep" : {
           "failedStepId" : "read",
           "failedStepIndex" : 0

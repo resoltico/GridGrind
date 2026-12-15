@@ -52,6 +52,7 @@ class BuiltInGoogleJavaFormatTest {
           }
         }
         spotless {
+          lineEndings = com.diffplug.spotless.LineEnding.UNIX
           java {
             target 'src/**/*.java'
           }

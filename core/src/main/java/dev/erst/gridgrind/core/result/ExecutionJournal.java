@@ -15,12 +15,13 @@ import java.util.Optional;
 @CatalogType(
     id = "ExecutionJournal",
     summary =
-        "Structured execution telemetry returned on every success and failure response, including validation, input resolution, open, calculation, step, persistence, and close phases.",
+        "Structured execution telemetry returned on every success and failure response, including validation, authority, input resolution, open, calculation, step, persistence, and close phases.",
     displayOrder = 0)
 public record ExecutionJournal(
     ExecutionJournalLevel level,
     SourceSummary source,
     Phase validation,
+    Phase authority,
     Phase inputResolution,
     Phase open,
     Calculation calculation,
@@ -32,6 +33,7 @@ public record ExecutionJournal(
     level = Objects.requireNonNullElse(level, ExecutionJournalLevel.SUMMARY);
     Objects.requireNonNull(source, "source must not be null");
     Objects.requireNonNull(validation, "validation must not be null");
+    Objects.requireNonNull(authority, "authority must not be null");
     Objects.requireNonNull(inputResolution, "inputResolution must not be null");
     Objects.requireNonNull(open, "open must not be null");
     Objects.requireNonNull(calculation, "calculation must not be null");
@@ -251,7 +253,8 @@ public record ExecutionJournal(
     Status status();
 
     /** Creates a succeeded execution outcome. */
-    static Outcome succeeded(int plannedStepCount, int completedStepCount, long durationMillis) {
+    static Outcome succeeded(
+        int plannedStepCount, int completedStepCount, Optional<Long> durationMillis) {
       return new Outcome.Succeeded(plannedStepCount, completedStepCount, durationMillis);
     }
 
@@ -259,7 +262,7 @@ public record ExecutionJournal(
     static Outcome failed(
         int plannedStepCount,
         int completedStepCount,
-        long durationMillis,
+        Optional<Long> durationMillis,
         GridGrindProblemCode failureCode,
         Optional<FailureStep> failedStep) {
       return new Outcome.Failed(
@@ -268,7 +271,7 @@ public record ExecutionJournal(
 
     /** Execution finished successfully. */
     @Variant(id = "SUCCEEDED", summary = "Execution outcome summary for a successful run.")
-    record Succeeded(int plannedStepCount, int completedStepCount, long durationMillis)
+    record Succeeded(int plannedStepCount, int completedStepCount, Optional<Long> durationMillis)
         implements Outcome {
       public Succeeded {
         validateExecutionOutcomeCounts(plannedStepCount, completedStepCount, durationMillis);
@@ -288,7 +291,7 @@ public record ExecutionJournal(
     record Failed(
         int plannedStepCount,
         int completedStepCount,
-        long durationMillis,
+        Optional<Long> durationMillis,
         GridGrindProblemCode problemCode,
         Optional<FailureStep> failedStep)
         implements Outcome {
@@ -369,13 +372,14 @@ public record ExecutionJournal(
   }
 
   private static void validateExecutionOutcomeCounts(
-      int plannedStepCount, int completedStepCount, long durationMillis) {
+      int plannedStepCount, int completedStepCount, Optional<Long> durationMillis) {
     if (plannedStepCount < 0) {
       throw new IllegalArgumentException("plannedStepCount must be >= 0");
     }
     if (completedStepCount < 0 || completedStepCount > plannedStepCount) {
       throw new IllegalArgumentException("completedStepCount must be >= 0 and <= plannedStepCount");
     }
-    requireNonNegativeDuration(durationMillis);
+    Objects.requireNonNull(durationMillis, "durationMillis must not be null")
+        .ifPresent(ExecutionJournal::requireNonNegativeDuration);
   }
 }

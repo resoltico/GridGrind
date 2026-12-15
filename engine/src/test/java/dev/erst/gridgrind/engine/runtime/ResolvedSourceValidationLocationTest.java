@@ -37,7 +37,7 @@ class ResolvedSourceValidationLocationTest {
   @TempDir Path root;
 
   @Test
-  void selectorComparisonsDoNotAcquireTheCellWriteLengthRestriction() throws Exception {
+  void resolvedTextValuesEnforceTheCellLengthRestriction() throws Exception {
     byte[] bytes = "x".repeat(32768).getBytes(StandardCharsets.UTF_8);
     var grant =
         new ExecutionGrant(
@@ -51,12 +51,9 @@ class ResolvedSourceValidationLocationTest {
     var bindings = new ExecutionInputBindings(root, root.resolve("scratch"), bytes, grant);
     var original = new CellValueSpec.Text(new TextSourceSpec.Stdin());
     try (AutoCloseable _ = () -> bindings.closeRunResources()) {
-      var comparison =
-          assertInstanceOf(
-              CellValueSpec.Text.class,
-              SourceBackedPlanResolver.resolveCellInput(original, bindings));
-      assertEquals(
-          32768, assertInstanceOf(TextSourceSpec.Inline.class, comparison.value()).text().length());
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> SourceBackedPlanResolver.resolveCellInput(original, bindings));
       assertThrows(
           IllegalArgumentException.class,
           () -> SourceBackedPlanResolver.resolveCellWriteInput(original, bindings));
@@ -101,7 +98,7 @@ class ResolvedSourceValidationLocationTest {
     return switch (kind) {
       case "LONG_TEXT" -> "x".repeat(32768);
       case "LONG_RICH" -> "x".repeat(20000);
-      case "FORMULA" -> "=1+1";
+      case "FORMULA" -> "\u0000";
       default -> "\u0000";
     };
   }

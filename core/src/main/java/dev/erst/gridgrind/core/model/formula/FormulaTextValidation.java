@@ -12,10 +12,9 @@ public final class FormulaTextValidation {
     String normalized =
         requireNonBlank(
             formula, fieldName, message -> new InvalidFormulaInputException(message, fieldName));
-    if (normalized.startsWith("=")) {
-      throw new InvalidFormulaInputException(
-          fieldName + " must be an OOXML formula body and must not begin with =", fieldName);
-    }
+    if (normalized.startsWith("=")) normalized = normalized.substring(1);
+    if (normalized.isBlank())
+      throw new InvalidFormulaInputException(fieldName + " must not be blank", fieldName);
     if (normalized.startsWith("{=") && normalized.endsWith("}")) {
       throw new InvalidFormulaInputException(
           fieldName + " must be scalar; use SET_ARRAY_FORMULA for an array formula", fieldName);
@@ -34,21 +33,34 @@ public final class FormulaTextValidation {
     return normalized;
   }
 
+  /** Validates a formula body after authored leading-equals normalization. */
+  public static String requireCanonicalNormalFormulaBody(String formula, String fieldName) {
+    if (formula.startsWith("="))
+      throw new InvalidFormulaInputException(fieldName + " still begins with =", fieldName);
+    return requireNormalFormulaBody(formula, fieldName);
+  }
+
   /** Validates opaque {@code RAW_FORMULA} character data without interpreting formula syntax. */
   public static String requireRawFormulaBody(String formula, String fieldName) {
     String normalized =
         requireNonBlank(
             formula, fieldName, message -> new InvalidRawFormulaTextException(message, fieldName));
-    if (normalized.startsWith("=")) {
-      throw new InvalidRawFormulaTextException(
-          fieldName + " must be an OOXML formula body and must not begin with =", fieldName);
-    }
+    if (normalized.startsWith("=")) normalized = normalized.substring(1);
+    if (normalized.isBlank())
+      throw new InvalidRawFormulaTextException(fieldName + " must not be blank", fieldName);
     try {
       requireXml10CharacterData(normalized);
     } catch (InvalidRawFormulaTextException invalid) {
       throw new InvalidRawFormulaTextException(invalid.publicMessage(), fieldName, invalid);
     }
     return normalized;
+  }
+
+  /** Validates opaque OOXML formula character data after input normalization. */
+  public static String requireCanonicalRawFormulaBody(String formula, String fieldName) {
+    if (formula.startsWith("="))
+      throw new InvalidRawFormulaTextException(fieldName + " still begins with =", fieldName);
+    return requireRawFormulaBody(formula, fieldName);
   }
 
   /** Rejects every Unicode code point that XML 1.0 forbids in character data. */

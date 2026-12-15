@@ -62,7 +62,7 @@ final class SourceBackedStructuredInputResolver {
             failure, run.text(), bindings.lastInputOrigin(run.text()))) throw failure;
       }
     }
-    return changed ? List.copyOf(resolvedRuns) : runs;
+    return exceeded ? runs : changed ? List.copyOf(resolvedRuns) : runs;
   }
 
   private static RichTextRunSpec resolveRichTextRun(

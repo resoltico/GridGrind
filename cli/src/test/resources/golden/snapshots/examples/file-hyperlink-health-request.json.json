@@ -368,9 +368,9 @@
         }
       }, {
         "address" : "A3",
-        "displayValue" : "Absolute checklist URI",
+        "displayValue" : "Checklist file",
         "hyperlink" : {
-          "path" : "/tmp/quarterly close/checklist.xlsx",
+          "path" : "support/checklist.xlsx",
           "type" : "FILE"
         },
         "style" : {
@@ -423,11 +423,11 @@
         "type" : "TEXT",
         "value" : {
           "type" : "TEXT",
-          "value" : "Absolute checklist URI"
+          "value" : "Checklist file"
         }
       }, {
         "address" : "B3",
-        "displayValue" : "file:///tmp/quarterly%20close/checklist.xlsx",
+        "displayValue" : "support/checklist.xlsx",
         "style" : {
           "alignment" : {
             "horizontalAlignment" : "GENERAL",
@@ -478,7 +478,7 @@
         "type" : "TEXT",
         "value" : {
           "type" : "TEXT",
-          "value" : "file:///tmp/quarterly%20close/checklist.xlsx"
+          "value" : "support/checklist.xlsx"
         }
       }, {
         "address" : "A4",
@@ -631,13 +631,13 @@
           "title" : "File hyperlink targets a missing path"
         }, {
           "code" : "HYPERLINK_MISSING_FILE_TARGET",
-          "evidence" : [ "/tmp/quarterly close/checklist.xlsx", "/tmp/quarterly close/checklist.xlsx" ],
+          "evidence" : [ "support/checklist.xlsx", "<workspace>/recipe/generated-workbooks", "<workspace>/recipe/generated-workbooks/support/checklist.xlsx" ],
           "location" : {
             "address" : "A3",
             "sheetName" : "Links",
             "type" : "CELL"
           },
-          "message" : "Resolved file hyperlink path does not exist: /tmp/quarterly close/checklist.xlsx",
+          "message" : "Resolved relative file hyperlink path does not exist against workbook directory <workspace>/recipe/generated-workbooks: <workspace>/recipe/generated-workbooks/support/checklist.xlsx",
           "severity" : "ERROR",
           "title" : "File hyperlink targets a missing path"
         } ],
@@ -674,8 +674,7 @@
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
         "status" : "NOT_REQUESTED"
-      },
-      "policy" : { }
+      }
     },
     "evidence" : {
       "admission" : {
@@ -691,31 +690,24 @@
         } ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "ENSURE_SHEET"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_RANGE"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_HYPERLINK"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_HYPERLINK"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_HYPERLINK"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_HYPERLINKS"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "ANALYZE_HYPERLINK_HEALTH"
         } ]
       },
@@ -745,7 +737,7 @@
       }, {
         "address" : "A3",
         "hyperlink" : {
-          "path" : "/tmp/quarterly close/checklist.xlsx",
+          "path" : "support/checklist.xlsx",
           "type" : "FILE"
         }
       }, {
@@ -774,13 +766,13 @@
           "title" : "File hyperlink targets a missing path"
         }, {
           "code" : "HYPERLINK_MISSING_FILE_TARGET",
-          "evidence" : [ "/tmp/quarterly close/checklist.xlsx", "/tmp/quarterly close/checklist.xlsx" ],
+          "evidence" : [ "support/checklist.xlsx", "<workspace>/recipe/generated-workbooks", "<workspace>/recipe/generated-workbooks/support/checklist.xlsx" ],
           "location" : {
             "address" : "A3",
             "sheetName" : "Links",
             "type" : "CELL"
           },
-          "message" : "Resolved file hyperlink path does not exist: /tmp/quarterly close/checklist.xlsx",
+          "message" : "Resolved relative file hyperlink path does not exist against workbook directory <workspace>/recipe/generated-workbooks: <workspace>/recipe/generated-workbooks/support/checklist.xlsx",
           "severity" : "ERROR",
           "title" : "File hyperlink targets a missing path"
         } ],
@@ -795,6 +787,9 @@
       "type" : "ANALYZE_HYPERLINK_HEALTH"
     } ],
     "journal" : {
+      "authority" : {
+        "status" : "SUCCEEDED"
+      },
       "calculation" : {
         "execution" : {
           "status" : "NOT_REQUESTED"
@@ -815,7 +810,6 @@
       },
       "outcome" : {
         "completedStepCount" : 7,
-        "durationMillis" : "<durationMillis>",
         "plannedStepCount" : 7,
         "status" : "SUCCEEDED"
       },
@@ -873,7 +867,7 @@
           "kind" : "CELL",
           "label" : "Cell Links!A3"
         } ],
-        "stepId" : "step-04-absolute-file-link",
+        "stepId" : "step-04-checklist-file-link",
         "stepIndex" : 3,
         "stepKind" : "MUTATION",
         "stepType" : "SET_HYPERLINK"

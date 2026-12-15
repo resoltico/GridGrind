@@ -84,9 +84,12 @@ class CellValuePreparationTest {
             MutationPreparation.toResolvedCellWrite(formulaCell("SUM(B2:B4)")));
     assertEquals("SUM(B2:B4)", formulaValue.value());
 
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> MutationPreparation.toResolvedCellWrite(formulaCell("=SUM(B2:B4)")));
+    assertEquals(
+        "SUM(B2:B4)",
+        assertInstanceOf(
+                ResolvedFormula.class,
+                MutationPreparation.toResolvedCellWrite(formulaCell("=SUM(B2:B4)")))
+            .value());
 
     ResolvedRawFormula rawFormulaValue =
         assertInstanceOf(

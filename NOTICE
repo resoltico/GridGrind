@@ -35,7 +35,7 @@ PATENTS.md describes the patent posture and the limits of that description. It
 is informational and is not an additional license or patent grant.
 
 ================================================================================
-Apache POI 6.0.0 (poi, poi-ooxml, poi-ooxml-lite, poi-ooxml-full)
+Apache POI 6.0.1 (poi, poi-ooxml, poi-ooxml-lite, poi-ooxml-full)
 ================================================================================
 
 Apache POI
@@ -191,7 +191,7 @@ Copyright 2010-2012 CS Systèmes d'Information
 Other Apache License 2.0 Components
 ================================================================================
 
-Jackson Databind 3.3.0, Jackson Core 3.3.0, and Jackson Annotations 2.23
+Jackson Databind 3.3.1, Jackson Core 3.3.1, and Jackson Annotations 2.23
 Copyright 2007- Tatu Saloranta, tatu.saloranta@iki.fi
 https://github.com/FasterXML/jackson
 
@@ -908,7 +908,7 @@ BSD-3-Clause. GridGrind redistributes this binary under those terms.
 
 Jakarta Activation is a trademark of the Eclipse Foundation.
 
-Jakarta XML Binding API 4.0.5 (jakarta.xml.bind-api)
+Jakarta XML Binding API 4.0.6 (jakarta.xml.bind-api)
 Copyright (c) 2017, 2018 Oracle and/or its affiliates. All rights reserved.
 https://github.com/jakartaee/jaxb-api
 

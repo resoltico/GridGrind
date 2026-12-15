@@ -9,8 +9,7 @@
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
         "status" : "NOT_REQUESTED"
-      },
-      "policy" : { }
+      }
     },
     "evidence" : {
       "admission" : {
@@ -35,6 +34,9 @@
     },
     "inspections" : [ ],
     "journal" : {
+      "authority" : {
+        "status" : "SUCCEEDED"
+      },
       "calculation" : {
         "execution" : {
           "status" : "NOT_STARTED"
@@ -55,7 +57,6 @@
       },
       "outcome" : {
         "completedStepCount" : 0,
-        "durationMillis" : "<durationMillis>",
         "plannedStepCount" : 0,
         "problemCode" : "WORKBOOK_NOT_FOUND",
         "status" : "FAILED"

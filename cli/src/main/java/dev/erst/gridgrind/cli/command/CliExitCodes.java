@@ -22,7 +22,7 @@ public final class CliExitCodes {
     Objects.requireNonNull(commandError, "commandError must not be null");
     return switch (commandError.primaryProblem().category()) {
       case ARGUMENTS, REQUEST -> 2;
-      default -> 1;
+      case ASSERTION, FORMULA, RESOURCE, SECURITY, IO, INTERNAL -> 1;
     };
   }
 

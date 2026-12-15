@@ -74,6 +74,14 @@ class GridGrindCliRecipeDiscoveryContractTest extends GridGrindCliTestSupport {
   }
 
   @Test
+  void recipeDetailsNameRequiredSecretIds() throws IOException {
+    JsonNode output = runRecipeCatalogLookup("PACKAGE_SECURITY_INSPECTION");
+    assertEquals(
+        "source-open-password",
+        output.path("requestProfile").path("requiredSecretIds").get(0).asString());
+  }
+
+  @Test
   void printRecipeKeywordMatchReturnsPublishedIntentTagsWhenNothingMatches() throws IOException {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
 

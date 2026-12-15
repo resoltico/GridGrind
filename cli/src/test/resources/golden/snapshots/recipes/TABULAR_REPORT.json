@@ -36,6 +36,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_TABLE", "AUTO_SIZE_COLUMNS" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 7
       },
@@ -1005,8 +1006,7 @@
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
           "status" : "NOT_REQUESTED"
-        },
-        "policy" : { }
+        }
       },
       "evidence" : {
         "admission" : {
@@ -1017,31 +1017,24 @@
           "materializedInputs" : [ ],
           "operations" : [ {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "ENSURE_SHEET"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "SET_RANGE"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "SET_TABLE"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "AUTO_SIZE_COLUMNS"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_CELLS"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_TABLES"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_WORKBOOK_SUMMARY"
           } ]
         },
@@ -1139,6 +1132,9 @@
         }
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "NOT_REQUESTED"
@@ -1159,7 +1155,6 @@
         },
         "outcome" : {
           "completedStepCount" : 7,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 7,
           "status" : "SUCCEEDED"
         },

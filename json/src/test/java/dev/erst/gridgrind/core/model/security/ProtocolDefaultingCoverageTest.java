@@ -183,7 +183,8 @@ class ProtocolDefaultingCoverageTest {
                 new RequestDoctorReport.Summary(
                     "NEW", "NONE", "FULL_XSSF", "DO_NOT_CALCULATE", false, false, 0, 0, 0, 0)),
             List.of(),
-            List.of());
+            List.of(),
+            Optional.empty());
 
     assertEquals(new CalculationStrategySpec.DoNotCalculate(), calculation.strategy());
     assertFalse(calculation.markRecalculateOnOpen());
@@ -1225,6 +1226,7 @@ class ProtocolDefaultingCoverageTest {
               "level": "NORMAL",
               "source": { "type": "NEW" },
               "validation": { "status": "NOT_STARTED" },
+              "authority": { "status": "NOT_STARTED" },
               "inputResolution": { "status": "NOT_STARTED" },
               "open": { "status": "NOT_STARTED" },
               "calculation": {

@@ -57,7 +57,9 @@ Secret references are resolved by the trusted host and separately allowed by the
 The CLI file provider reads each no-follow leaf through EOF, rejecting more than 65,536 bytes
 and malformed UTF-8. File size is only an early hint; growth cannot bypass the actual read limit.
 Diagnostic redaction covers authored secret-capable input. Encrypted package plaintext and
-run scratch have explicit owners and cleanup lifetimes. Native execution uses a private provider realm for each invocation, with fixed en-US rendering
+run scratch have explicit owners and cleanup lifetimes.
+
+Native execution uses a private provider realm for each invocation, with fixed en-US rendering
 and a UTC civil-date bridge. Embedding host locale, time zone and provider settings remain owned
 by the host. Run-owned native scratch stays within its admitted private root. Cleanup failures retain an existing primary problem and completed execution evidence.
 
@@ -76,6 +78,11 @@ snapshot. These controls do not certify a renderer's visual output or bound all 
 use. Existing observed media and newly authored operands retain separate contracts.
 
 ## Execution
+
+The execution journal records authority checks separately from input resolution. A grant
+denial fails the `authority` phase and leaves `inputResolution` unstarted. `SUMMARY` omits
+timing that was not measured, including the plan outcome duration. Calculation reports omit
+the default policy instead of emitting an empty `policy` object.
 
 Specs carry complete authored choices, patches carry partial updates, reports carry observed
 facts, and resolved types exist where source binding changes the contract. Selectors resolve
@@ -136,13 +143,28 @@ final artifact. The destination parent and ancestors must remain trusted and sta
 pathname-based commit; descriptor-relative reads and topology rechecks do not close the final
 pathname scheduling gap. Unsupported required primitives fail closed.
 
+GridGrind holds a per-destination sibling lock from before destination reverification through
+commit. A concurrent writer that reaches the lock while it is held reports NOT_ATTEMPTED with
+DESTINATION_BUSY. A writer whose earlier destination snapshot became stale also reports
+NOT_ATTEMPTED. Thus writers competing from one original destination cannot both publish a lost
+update. A writer that begins after an earlier commit may read the new state and publish later.
+Edits by other programs inside the reverification-to-commit window remain outside this guarantee.
+The lock is `.<destination leaf>.gridgrind-lock`; for leaves too long to fit the filesystem's
+entry limit with that suffix, its name uses a SHA-256 digest of the leaf instead.
+On POSIX, the writer keeps the lock and its verification descriptor open until publication
+finishes. A subsequent writer can reclaim a lock file left by a dead process.
+
 NOT_ATTEMPTED means the final mutation primitive was never invoked. NOT_PUBLISHED proves that
-this run did not commit; COLLISION_OBSERVED records occupancy at a qualified create-only primitive,
+this run did not commit; COLLISION_OBSERVED records occupancy at a refused rename or create-only primitive,
 not the destination's later state. PUBLISHED requires verified complete content and file-sync
 evidence, with directory-sync evidence reported separately. UNCERTAIN preserves whether the
 primitive returned successfully and requires inspection before retrying. Identical destination
 bytes alone never establish this run's commit. Cleanup and optional progress failures cannot erase
 known publication occurrence or completed assertion and inspection results.
+Definite access-denied, sharing, busy and collision refusals return NOT_PUBLISHED with
+DESTINATION_UNAVAILABLE and permit retry after the destination is available. The private sibling
+is deleted after these refusals. If the commit call gives an ambiguous result, publication
+remains UNCERTAIN and a private staging sibling may remain for inspection.
 Response publication is separate from workbook publication; if it fails, the already-rendered
 primary payload can fall back to stdout with a structured stderr notice.
 

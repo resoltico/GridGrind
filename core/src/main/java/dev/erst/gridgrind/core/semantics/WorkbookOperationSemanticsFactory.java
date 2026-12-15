@@ -15,7 +15,6 @@ final class WorkbookOperationSemanticsFactory {
     }
     return new OperationSemantics(
         metadata.profile().effects(),
-        metadata.profile().footprint(),
         Arrays.stream(metadata.preconditions())
             .map(WorkbookOperationSemanticsFactory::precondition)
             .toList());

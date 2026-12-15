@@ -36,7 +36,12 @@ final class RequestScalarTokens {
       numeric(number.value(), type);
     } catch (NumberFormatException | ArithmeticException invalid) {
       problems.add(
-          new RequestMalformedScalar(path, RequestJavaTypes.numericExpectation(type), offset));
+          new RequestMalformedScalar(
+              path,
+              "protocolVersion".equals(path)
+                  ? "the integer " + dev.erst.gridgrind.core.vocabulary.ProtocolVersion.NUMBER
+                  : RequestJavaTypes.numericExpectation(type),
+              offset));
     }
   }
 

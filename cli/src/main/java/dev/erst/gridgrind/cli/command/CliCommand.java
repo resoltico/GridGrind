@@ -65,10 +65,21 @@ public sealed interface CliCommand
     }
   }
 
-  /** Requests the minimal fail-closed authority document. */
-  public record TemplateGrant(Optional<Path> responsePath) implements CliCommand {
+  /** Requests fail-closed authority or a draft derived from a request file. */
+  public record TemplateGrant(Optional<Path> forRequestPath, Optional<Path> responsePath)
+      implements CliCommand {
     public TemplateGrant {
+      Objects.requireNonNull(forRequestPath, "forRequestPath must not be null");
       Objects.requireNonNull(responsePath, "responsePath must not be null");
+      if (forRequestPath.isPresent()
+          && responsePath.isPresent()
+          && forRequestPath
+              .orElseThrow()
+              .toAbsolutePath()
+              .normalize()
+              .equals(responsePath.orElseThrow().toAbsolutePath().normalize())) {
+        throw new IllegalArgumentException("--response must differ from --for");
+      }
     }
   }
 

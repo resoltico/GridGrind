@@ -20,6 +20,7 @@ import dev.erst.gridgrind.engine.backend.xssf.WorkbookNotFoundException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookNotOpenableException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookPasswordRequiredException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookSecurityException;
+import dev.erst.gridgrind.engine.formulas.FormulaEvaluationLimitException;
 import dev.erst.gridgrind.engine.formulas.InvalidFormulaException;
 import dev.erst.gridgrind.engine.formulas.MissingExternalWorkbookException;
 import dev.erst.gridgrind.engine.formulas.UnregisteredUserDefinedFunctionException;
@@ -66,6 +67,8 @@ final class GridGrindProblemCodeClassifier {
       case InvalidFormulaInputException _ -> GridGrindProblemCode.INVALID_FORMULA;
       case InvalidRawFormulaTextException _ -> GridGrindProblemCode.INVALID_FORMULA_TEXT;
       case InvalidFormulaException _ -> GridGrindProblemCode.INVALID_FORMULA;
+      case FormulaEvaluationLimitException _ -> GridGrindProblemCode.FORMULA_EVALUATION_LIMIT;
+      case OutOfMemoryError _ -> GridGrindProblemCode.HEAP_EXHAUSTED;
       case UnsupportedFormulaConstructException _ ->
           GridGrindProblemCode.UNSUPPORTED_FORMULA_CONSTRUCT;
       case MissingExternalWorkbookException _ -> GridGrindProblemCode.MISSING_EXTERNAL_WORKBOOK;
@@ -81,17 +84,24 @@ final class GridGrindProblemCodeClassifier {
       case InvalidSigningConfigurationException _ ->
           GridGrindProblemCode.INVALID_SIGNING_CONFIGURATION;
       case WorkbookSecurityException _ -> GridGrindProblemCode.WORKBOOK_SECURITY_ERROR;
-      case WorkbookPublicationException publication ->
-          publication.publication()
-                  instanceof
-                  dev.erst.gridgrind.core.result.WorkbookResultPersistence.PublicationOutcome
-                      .Uncertain
-              ? GridGrindProblemCode.PUBLICATION_UNCERTAIN
-              : GridGrindProblemCode.IO_ERROR;
+      case WorkbookPublicationException publication -> publicationCode(publication);
       case IOException _ -> GridGrindProblemCode.IO_ERROR;
       case IllegalArgumentException _ -> GridGrindProblemCode.INVALID_REQUEST;
       case DateTimeException _ -> GridGrindProblemCode.INVALID_REQUEST;
       default -> GridGrindProblemCode.INTERNAL_ERROR;
+    };
+  }
+
+  private static GridGrindProblemCode publicationCode(WorkbookPublicationException publication) {
+    if (publication.publication()
+        instanceof
+        dev.erst.gridgrind.core.result.WorkbookResultPersistence.PublicationOutcome.Uncertain) {
+      return GridGrindProblemCode.PUBLICATION_UNCERTAIN;
+    }
+    return switch (Objects.requireNonNull(publication.getCause())) {
+      case DestinationWriterBusyException _ -> GridGrindProblemCode.DESTINATION_BUSY;
+      case DestinationPublicationRefusedException _ -> GridGrindProblemCode.DESTINATION_UNAVAILABLE;
+      default -> GridGrindProblemCode.IO_ERROR;
     };
   }
 }

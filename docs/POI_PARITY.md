@@ -1,8 +1,12 @@
 # Apache POI parity
 
-GridGrind uses Apache POI 6.0.0 for its workbook backend. It has a scoped behavioral parity
+GridGrind uses Apache POI 6.0.1 for its workbook backend. It has a scoped behavioral parity
 suite for the modeled `.xlsx` contract. It does not claim complete coverage of the POI API,
 every OOXML structure, or Microsoft Excel. Macros are one exclusion, not the sole exclusion.
+
+GridGrind preserves literal `_xHHHH_` sequences in authored cell and comment text, including
+across rich-text runs. Chart titles store literal DrawingML text, which GridGrind reads directly
+because POI 6.0.1's chart title getter decodes these sequences.
 
 ## What the evidence establishes
 
@@ -43,6 +47,8 @@ the ledger and probe implementations own the detailed evidence.
 | Pivot tables | Readback/health, range/name/table-backed authoring, replacement/deletion and preservation | The modeled pivot contract; no certification of every Excel pivot feature or refresh result. |
 | Large-sheet modes | Event-reader summaries and append-oriented streaming authoring | EVENT_READ can validate eligible existing sources without XSSF materialization; other admitted plans require full views. STREAMING_WRITE is restricted NEW-workbook authoring; observations and publication checks can require XSSF. Interleaved mutation/observation selects FULL_XSSF. See [Execution model](EXECUTION_MODEL.md). |
 | Package security | Password handling, strong AGILE encryption, signature inspection, unsigned output and signing | Explicit grants and security dispositions; broader observed encryption state is not all authorable. |
+
+Authored cell, comment and chart-title text preserves literal `_xHHHH_` sequences across save and reopen, including rich-text run boundaries.
 | Other file formats and VBA | Outside the GridGrind product contract | `.xls`/`.xlsb` content and `.xlsm` filenames are rejected; there is no VBA authoring or execution interface. |
 
 The `.xlsx` contract does not certify that a renamed or externally authored OOXML package is

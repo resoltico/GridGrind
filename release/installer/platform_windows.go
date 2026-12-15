@@ -242,7 +242,7 @@ func checkWindowsDirectoryAuthority(handle windows.Handle, name string, account 
 		case strings.HasPrefix(sid, "S-1-5-32-"):
 			class = "built-in Windows group"
 		}
-		return fmt.Errorf("the installation path has an untrusted owner at %q (%s)", name, class)
+		return fmt.Errorf("the installation path has an untrusted owner %s at %q (%s); choose a directory owned by your account", principalLabel(owner), name, class)
 	}
 
 	dacl, _, err := security.DACL()
@@ -270,6 +270,9 @@ func checkWindowsDirectoryAuthority(handle windows.Handle, name string, account 
 			continue
 		case windows.ACCESS_ALLOWED_ACE_TYPE:
 			sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+			if capabilityPrincipal(sid) {
+				continue
+			}
 			if ace.Mask&rights == 0 || trustedPrincipal(sid, account) {
 				continue
 			}
@@ -278,10 +281,28 @@ func checkWindowsDirectoryAuthority(handle windows.Handle, name string, account 
 			if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 && sid.IsWellKnown(windows.WinCreatorOwnerSid) {
 				continue
 			}
+			return fmt.Errorf("the installation path may be modified by %s at %q; choose a directory that grants write access only to your account and Windows administrators", principalLabel(sid), name)
 		}
-		return fmt.Errorf("the installation path may be modified by another account at %q", name)
+		return fmt.Errorf("the installation path has an unsupported access entry at %q; choose a private directory", name)
 	}
 	return nil
+}
+
+func capabilityPrincipal(sid *windows.SID) bool {
+	name := sid.String()
+	return strings.HasPrefix(name, "S-1-15-2-") || strings.HasPrefix(name, "S-1-15-3-")
+}
+
+func principalLabel(sid *windows.SID) string {
+	label := sid.String()
+	account, domain, _, err := sid.LookupAccount("")
+	if err != nil {
+		return label
+	}
+	if domain != "" {
+		account = domain + `\` + account
+	}
+	return label + " (" + account + ")"
 }
 
 func trustedPrincipal(sid, account *windows.SID) bool {

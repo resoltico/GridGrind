@@ -25,6 +25,7 @@ final class ExecutionJournalRecorder {
   private final long planStartNanos;
   private final List<ExecutionJournal.Step> steps = new ArrayList<>();
   private ExecutionJournal.Phase validation = ExecutionJournal.Phase.notStarted();
+  private ExecutionJournal.Phase authority = ExecutionJournal.Phase.notStarted();
   private ExecutionJournal.Phase inputResolution = ExecutionJournal.Phase.notStarted();
   private ExecutionJournal.Phase open = ExecutionJournal.Phase.notStarted();
   private ExecutionJournal.Calculation calculation =
@@ -67,6 +68,11 @@ final class ExecutionJournalRecorder {
   PhaseHandle beginValidation() {
     return new PhaseHandle(
         ExecutionProgressEvent.Category.VALIDATION, null, null, phase -> validation = phase);
+  }
+
+  PhaseHandle beginAuthority() {
+    return new PhaseHandle(
+        ExecutionProgressEvent.Category.AUTHORITY, null, null, phase -> authority = phase);
   }
 
   PhaseHandle beginOpen() {
@@ -140,6 +146,7 @@ final class ExecutionJournalRecorder {
         level,
         source,
         validation,
+        authority,
         inputResolution,
         open,
         calculation,
@@ -176,6 +183,7 @@ final class ExecutionJournalRecorder {
         level,
         source,
         validation,
+        authority,
         inputResolution,
         open,
         calculation,
@@ -296,8 +304,8 @@ final class ExecutionJournalRecorder {
     return level != ExecutionJournalLevel.SUMMARY;
   }
 
-  private long outcomeDurationMillis() {
-    return recordsTiming() ? elapsedMillis(planStartNanos) : 0L;
+  private Optional<Long> outcomeDurationMillis() {
+    return recordsTiming() ? Optional.of(elapsedMillis(planStartNanos)) : Optional.empty();
   }
 
   /** Mutable handle that completes one top-level or nested execution phase exactly once. */

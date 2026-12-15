@@ -16,8 +16,9 @@ Choose a [published release](https://github.com/resoltico/GridGrind/releases) th
 files for your target. The following macOS and Linux commands use the executable installer
 `install-gridgrind-<target>`. To install the published v0.79.0 macOS package, follow its
 [original installation guide](https://github.com/resoltico/GridGrind/blob/v0.79.0/docs/PORTABLE_MACOS.md).
-Windows packages are for qualification until the
-[desktop evidence is complete](https://github.com/resoltico/GridGrind/issues/280).
+On Windows, the zip and `bin\gridgrind.cmd` route in the [quick start](QUICK_START.md) works
+without running an unsigned installer. The installer is an alternative; Windows App Control
+may block unsigned executable files.
 
 ## macOS and Linux
 
@@ -162,6 +163,9 @@ Spell out the intended directory without parent components (`..`). If a componen
 link or Windows reparse point, use its physical path. Repeat any custom location flags when
 updating. For uninstall, pass the custom data directory. The installer reads the bin directory
 from the installation record.
+
+On Windows, an access-control refusal names the account identifier, account name when available,
+affected path, and remedy. A missing or unreadable archive is reported before location checks.
 
 For a first install, GridGrind prepares its ownership record in the data parent. If that parent
 is read-only or on another filesystem, it can use the protected command directory. At least one

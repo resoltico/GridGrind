@@ -10,7 +10,6 @@ import dev.erst.gridgrind.core.plan.AssertionResult;
 import dev.erst.gridgrind.core.plan.CellAssertion;
 import dev.erst.gridgrind.core.plan.CellSelector;
 import dev.erst.gridgrind.core.semantics.OperationEffect;
-import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.vocabulary.CellAddress;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
 import dev.erst.gridgrind.core.vocabulary.StepId;
@@ -40,8 +39,7 @@ class WorkbookExecutionEvidenceTest {
   @Test
   void evidenceStatesRetainDistinctEstablishedFailedAndPreservationFacts() {
     WorkbookExecutionEvidence.Operation operation =
-        new WorkbookExecutionEvidence.Operation(
-            "SET_CELL", List.of(OperationEffect.CELLS), OperationEffectFootprint.TARGET_BOUNDED);
+        new WorkbookExecutionEvidence.Operation("SET_CELL", List.of(OperationEffect.CELLS));
     WorkbookExecutionEvidence.MaterializedInput input =
         new WorkbookExecutionEvidence.MaterializedInput("SOURCE", "input.xlsx", 3, "0".repeat(64));
     AssertionResult.Passed passed =
@@ -95,9 +93,7 @@ class WorkbookExecutionEvidenceTest {
   void evidenceRejectsEmptyInvalidOrSelfContradictoryClaims() {
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            new WorkbookExecutionEvidence.Operation(
-                "SET_CELL", List.of(), OperationEffectFootprint.TARGET_BOUNDED));
+        () -> new WorkbookExecutionEvidence.Operation("SET_CELL", List.of()));
     assertThrows(
         IllegalArgumentException.class,
         () ->

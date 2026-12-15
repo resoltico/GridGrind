@@ -70,6 +70,14 @@ public final class FormulaAdapter {
 
   public List<CalculationReport.FormulaCapability> assessAllCapabilities() {
     formulaRuntime.clearCachedResults();
+    try {
+      return formulaRuntime.reuseCachedResults(this::assessWorkbook);
+    } finally {
+      formulaRuntime.clearCachedResults();
+    }
+  }
+
+  private List<CalculationReport.FormulaCapability> assessWorkbook() {
     List<CalculationReport.FormulaCapability> assessments = new ArrayList<>();
     for (Sheet sheet : workbook) {
       for (Row row : sheet) {
@@ -80,7 +88,6 @@ public final class FormulaAdapter {
         }
       }
     }
-    formulaRuntime.clearCachedResults();
     return List.copyOf(assessments);
   }
 

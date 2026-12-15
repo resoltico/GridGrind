@@ -4,6 +4,7 @@ import dev.erst.gridgrind.core.result.WorkbookResultSupport;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Deterministic problem payloads returned for unsuccessful executions. */
 public interface GridGrindProblemDetail {
@@ -40,6 +41,15 @@ public interface GridGrindProblemDetail {
 
     /** Projects this problem into one secondary diagnostic at its classified stage. */
     public ProblemCause asCause() {
+      if (code == GridGrindProblemCode.INTERNAL_ERROR && !causes.isEmpty()) {
+        ProblemCause diagnostic = causes.getFirst();
+        return new ProblemCause(
+            code,
+            title + ": " + message,
+            context.type(),
+            diagnostic.exceptionType(),
+            diagnostic.frame());
+      }
       return new ProblemCause(code, title + ": " + message, context.type());
     }
 
@@ -61,11 +71,23 @@ public interface GridGrindProblemDetail {
   }
 
   /** Individual GridGrind-classified diagnostic entries preserved for troubleshooting. */
-  record ProblemCause(GridGrindProblemCode code, String message, String stage) {
+  record ProblemCause(
+      GridGrindProblemCode code,
+      String message,
+      String stage,
+      Optional<String> exceptionType,
+      Optional<String> frame) {
+    /** Creates a cause without internal exception diagnostics. */
+    public ProblemCause(GridGrindProblemCode code, String message, String stage) {
+      this(code, message, stage, Optional.empty(), Optional.empty());
+    }
+
     public ProblemCause {
       Objects.requireNonNull(code, "code must not be null");
       Objects.requireNonNull(message, "message must not be null");
       Objects.requireNonNull(stage, "stage must not be null");
+      Objects.requireNonNull(exceptionType, "exceptionType must not be null");
+      Objects.requireNonNull(frame, "frame must not be null");
       TextValidation.requireNonBlank(message, "message");
       TextValidation.requireNonBlank(stage, "stage");
     }

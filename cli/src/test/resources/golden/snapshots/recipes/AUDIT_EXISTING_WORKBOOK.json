@@ -36,6 +36,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ ],
         "sourceType" : "EXISTING",
         "stepCount" : 5
       },
@@ -90,8 +91,7 @@
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
           "status" : "NOT_REQUESTED"
-        },
-        "policy" : { }
+        }
       },
       "evidence" : {
         "admission" : {
@@ -107,23 +107,18 @@
           } ],
           "operations" : [ {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_WORKBOOK_SUMMARY"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_COMMENTS"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_DRAWING_OBJECTS"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_FORMULA_SURFACE"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "ANALYZE_WORKBOOK_FINDINGS"
           } ]
         },
@@ -255,6 +250,9 @@
         "type" : "ANALYZE_WORKBOOK_FINDINGS"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "NOT_REQUESTED"
@@ -275,7 +273,6 @@
         },
         "outcome" : {
           "completedStepCount" : 5,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 5,
           "status" : "SUCCEEDED"
         },
@@ -439,7 +436,7 @@
         },
         "message" : "Asset-backed recipes require recipe materialize AUDIT_EXISTING_WORKBOOK --workspace <new-directory>.",
         "recovery" : "CHANGE_REQUEST",
-        "resolution" : "Use gridgrind recipe list for IDs, or gridgrind recipe match for a goal.",
+        "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
       "protocolVersion" : 1,

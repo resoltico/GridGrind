@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.assertNoPrivatePublicationSibling;
+import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.assertRetainedPrivatePublicationSibling;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.commitAtomically;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.verifiedStage;
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
@@ -13,6 +14,7 @@ import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.result.WorkbookResultPersistence.PublicationOutcome;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactWriteDisposition;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -70,7 +72,7 @@ class RequestPathPublicationTest {
   }
 
   @Test
-  void preservesOverwriteDestinationWhenAtomicPublicationDoesNotBegin() throws Exception {
+  void retainsPrivateSiblingWhenOverwriteOccurrenceIsUncertain() throws Exception {
     Path staged = Files.write(root.resolve("staged.xlsx"), new byte[] {6, 7, 8});
     Path destination = Files.write(root.resolve("source.xlsx"), new byte[] {1, 2, 3, 4});
 
@@ -90,6 +92,36 @@ class RequestPathPublicationTest {
           assertInstanceOf(PublicationOutcome.Uncertain.class, attempt.outcome());
       assertEquals(
           PublicationOutcome.CommitObservation.NOT_ESTABLISHED, outcome.commitObservation());
+    }
+
+    assertArrayEquals(new byte[] {1, 2, 3, 4}, Files.readAllBytes(destination));
+    assertRetainedPrivatePublicationSibling(root, new byte[] {6, 7, 8});
+  }
+
+  @Test
+  void removesPrivateSiblingWhenTheRenameDefinitelyRefusedPublication() throws Exception {
+    Path staged = Files.write(root.resolve("staged.xlsx"), new byte[] {6, 7, 8});
+    Path destination = Files.write(root.resolve("source.xlsx"), new byte[] {1, 2, 3, 4});
+
+    try (RequestPathBinding binding = RequestPathBinding.bindWriteTarget("source.xlsx", root)) {
+      FailedPublicationAttempt attempt =
+          assertInstanceOf(
+              FailedPublicationAttempt.class,
+              new RequestPathPublication((source, target, disposition) ->
+                  raiseInjectedFailure(
+                      new DestinationPublicationRefusedException(
+                          "synthetic access refusal",
+                          false,
+                          new AccessDeniedException(target.toString()))))
+                  .publish(
+                      binding,
+                      staged,
+                      WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      verifiedStage()));
+
+      assertEquals(
+          new PublicationOutcome.NotPublished(PublicationOutcome.DestinationState.PRESERVED),
+          attempt.outcome());
     }
 
     assertArrayEquals(new byte[] {1, 2, 3, 4}, Files.readAllBytes(destination));
@@ -212,7 +244,7 @@ class RequestPathPublicationTest {
     }
 
     assertArrayEquals(new byte[] {6, 7, 8}, Files.readAllBytes(destination));
-    assertNoPrivatePublicationSibling(root);
+    assertRetainedPrivatePublicationSibling(root, new byte[] {6, 7, 8});
   }
 
   @Test

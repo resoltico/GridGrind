@@ -166,6 +166,9 @@ def qualify_package(scratch, target, version, jar, jar_sha, evidence=None):
         },
     )
     require_workbook_pass(workbook)
+    from release_tooling.publication_race import race
+
+    race(package / "bin" / "gridgrind.exe", 50, scratch / "publication-race")
     crt_refusal = verify_microsoft_dll_refusal(target, vendor, package, scratch / "rejected.zip")
     if evidence is not None:
         retain_runtime_evidence(evidence, target, vendor, verified, signatures, workbook, crt_refusal)

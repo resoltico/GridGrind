@@ -377,8 +377,8 @@
           "type" : "integer"
         },
         "holeSize" : {
-          "maximum" : 90.0,
-          "minimum" : 1.0,
+          "maximum" : 90,
+          "minimum" : 1,
           "type" : "integer"
         },
         "series" : {
@@ -519,7 +519,7 @@
       "properties" : {
         "declaredCount" : {
           "maximum" : 4294967295,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         },
         "formatCode" : {
@@ -547,7 +547,7 @@
         },
         "index" : {
           "maximum" : 4294967295,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         },
         "valueText" : {
@@ -751,7 +751,7 @@
       "properties" : {
         "declaredCount" : {
           "maximum" : 4294967295,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         },
         "points" : {
@@ -773,7 +773,7 @@
       "properties" : {
         "index" : {
           "maximum" : 4294967295,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         },
         "valueText" : {
@@ -1186,16 +1186,16 @@
           "type" : "string"
         },
         "heightEmu" : {
-          "maximum" : 2.72730423169E+13,
-          "minimum" : 0.0,
+          "maximum" : 27273042316900,
+          "minimum" : 0,
           "type" : "integer"
         },
         "type" : {
           "const" : "ABSOLUTE"
         },
         "widthEmu" : {
-          "maximum" : 2.72730423169E+13,
-          "minimum" : 0.0,
+          "maximum" : 27273042316900,
+          "minimum" : 0,
           "type" : "integer"
         },
         "x" : {
@@ -1220,16 +1220,16 @@
           "$ref" : "#/$defs/dev.erst.gridgrind.core.model.drawing.DrawingMarkerReport"
         },
         "heightEmu" : {
-          "maximum" : 2.72730423169E+13,
-          "minimum" : 0.0,
+          "maximum" : 27273042316900,
+          "minimum" : 0,
           "type" : "integer"
         },
         "type" : {
           "const" : "ONE_CELL"
         },
         "widthEmu" : {
-          "maximum" : 2.72730423169E+13,
-          "minimum" : 0.0,
+          "maximum" : 27273042316900,
+          "minimum" : 0,
           "type" : "integer"
         }
       },
@@ -1274,8 +1274,8 @@
           "const" : "EMU"
         },
         "value" : {
-          "maximum" : 2.72730423169E+13,
-          "minimum" : -2.72730423296E+13,
+          "maximum" : 27273042316900,
+          "minimum" : -27273042329600,
           "type" : "integer"
         }
       },
@@ -1308,7 +1308,7 @@
         },
         "value" : {
           "maximum" : 2147483647,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         }
       },
@@ -1321,7 +1321,7 @@
       "properties" : {
         "columnIndex" : {
           "maximum" : 2147483647,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         },
         "dx" : {
@@ -1332,7 +1332,7 @@
         },
         "rowIndex" : {
           "maximum" : 2147483647,
-          "minimum" : 0.0,
+          "minimum" : 0,
           "type" : "integer"
         }
       },
@@ -1722,7 +1722,7 @@
           "$ref" : "#/$defs/dev.erst.gridgrind.core.model.formula.CalculationReport$Preflight"
         }
       },
-      "required" : [ "policy", "execution" ],
+      "required" : [ "execution" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.model.formula.CalculationReport$Execution" : {
@@ -1769,7 +1769,7 @@
           "type" : "string"
         },
         "problemCode" : {
-          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "IO_ERROR", "INTERNAL_ERROR" ],
+          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "FORMULA_EVALUATION_LIMIT", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "DESTINATION_BUSY", "DESTINATION_UNAVAILABLE", "IO_ERROR", "HEAP_EXHAUSTED", "INTERNAL_ERROR" ],
           "type" : "string"
         }
       },
@@ -5809,7 +5809,7 @@
     },
     "dev.erst.gridgrind.core.model.value.CellValueSpec$Formula" : {
       "additionalProperties" : false,
-      "description" : "Write one Excel formula from an inline, file-backed, or standard-input text source. Formula text is the OOXML <f> body: it must not begin with = and is parsed by Apache POI.",
+      "description" : "Write one Excel formula from an inline, file-backed, or standard-input text source. One leading = is removed before the OOXML <f> body is parsed by Apache POI.",
       "properties" : {
         "type" : {
           "const" : "FORMULA"
@@ -5842,7 +5842,7 @@
     },
     "dev.erst.gridgrind.core.model.value.CellValueSpec$RawFormula" : {
       "additionalProperties" : false,
-      "description" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty, must not begin with =, and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
+      "description" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty after removing one leading = and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
       "properties" : {
         "type" : {
           "const" : "RAW_FORMULA"
@@ -8472,7 +8472,7 @@
           "type" : "array"
         },
         "code" : {
-          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "IO_ERROR", "INTERNAL_ERROR" ],
+          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "FORMULA_EVALUATION_LIMIT", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "DESTINATION_BUSY", "DESTINATION_UNAVAILABLE", "IO_ERROR", "HEAP_EXHAUSTED", "INTERNAL_ERROR" ],
           "type" : "string"
         },
         "context" : {
@@ -8499,7 +8499,13 @@
       "additionalProperties" : false,
       "properties" : {
         "code" : {
-          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "IO_ERROR", "INTERNAL_ERROR" ],
+          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "FORMULA_EVALUATION_LIMIT", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "DESTINATION_BUSY", "DESTINATION_UNAVAILABLE", "IO_ERROR", "HEAP_EXHAUSTED", "INTERNAL_ERROR" ],
+          "type" : "string"
+        },
+        "exceptionType" : {
+          "type" : "string"
+        },
+        "frame" : {
           "type" : "string"
         },
         "message" : {
@@ -9425,7 +9431,7 @@
       "description" : "Non-fatal authored-plan warning surfaced at the response root.",
       "properties" : {
         "code" : {
-          "enum" : [ "UNQUOTED_SHEET_NAME_IN_FORMULA", "NON_PORTABLE_ABSOLUTE_PATH", "UTF8_BOM_IGNORED", "PROGRESS_SINK_FAILED", "FORMULA_NOT_EVALUATED" ],
+          "enum" : [ "UNQUOTED_SHEET_NAME_IN_FORMULA", "DIRECT_SELF_REFERENCE", "NON_PORTABLE_ABSOLUTE_PATH", "UTF8_BOM_IGNORED", "PROGRESS_SINK_FAILED", "FORMULA_NOT_EVALUATED" ],
           "type" : "string"
         },
         "location" : {
@@ -9711,8 +9717,11 @@
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal" : {
       "additionalProperties" : false,
-      "description" : "Structured execution telemetry returned on every success and failure response, including validation, input resolution, open, calculation, step, persistence, and close phases.",
+      "description" : "Structured execution telemetry returned on every success and failure response, including validation, authority, input resolution, open, calculation, step, persistence, and close phases.",
       "properties" : {
+        "authority" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.result.ExecutionJournal$Phase"
+        },
         "calculation" : {
           "$ref" : "#/$defs/dev.erst.gridgrind.core.result.ExecutionJournal$Calculation"
         },
@@ -9748,7 +9757,7 @@
           "$ref" : "#/$defs/dev.erst.gridgrind.core.result.ExecutionJournal$Phase"
         }
       },
-      "required" : [ "level", "source", "validation", "inputResolution", "open", "calculation", "persistencePhase", "close", "steps", "outcome" ],
+      "required" : [ "level", "source", "validation", "authority", "inputResolution", "open", "calculation", "persistencePhase", "close", "steps", "outcome" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal$Calculation" : {
@@ -9774,7 +9783,7 @@
           "type" : "string"
         },
         "code" : {
-          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "IO_ERROR", "INTERNAL_ERROR" ],
+          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "FORMULA_EVALUATION_LIMIT", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "DESTINATION_BUSY", "DESTINATION_UNAVAILABLE", "IO_ERROR", "HEAP_EXHAUSTED", "INTERNAL_ERROR" ],
           "type" : "string"
         },
         "message" : {
@@ -9833,14 +9842,14 @@
           "type" : "integer"
         },
         "problemCode" : {
-          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "IO_ERROR", "INTERNAL_ERROR" ],
+          "enum" : [ "INVALID_ARGUMENTS", "INVALID_JSON", "INVALID_AUTHORITY", "INVALID_ENCODING", "INVALID_REQUEST_SHAPE", "INVALID_REQUEST", "NUMBER_NOT_REPRESENTABLE", "PATH_ESCAPES_ROOT", "ASSERTION_FAILED", "PRESERVATION_FAILED", "INVALID_CELL_ADDRESS", "INVALID_RANGE_ADDRESS", "INVALID_FORMULA", "INVALID_FORMULA_TEXT", "UNSUPPORTED_FORMULA_CONSTRUCT", "CIRCULAR_FORMULA_REFERENCE", "FORMULA_EVALUATION_LIMIT", "MISSING_EXTERNAL_WORKBOOK", "UNREGISTERED_USER_DEFINED_FUNCTION", "UNSUPPORTED_FORMULA", "WORKBOOK_NOT_FOUND", "INVALID_WORKBOOK_CONTENT", "UNSUPPORTED_WORKBOOK_CONTENT", "INPUT_SOURCE_NOT_FOUND", "INPUT_SOURCE_UNAVAILABLE", "INPUT_SOURCE_IO_ERROR", "SHEET_NOT_FOUND", "NAMED_RANGE_NOT_FOUND", "CELL_NOT_FOUND", "WORKBOOK_NOT_OPENABLE", "SOURCE_PATH_IS_DIRECTORY", "OUTPUT_PATH_IS_DIRECTORY", "OUTPUT_PATH_ALREADY_EXISTS", "WORKBOOK_PASSWORD_REQUIRED", "INVALID_WORKBOOK_PASSWORD", "ENCRYPTION_SOURCE_NOT_ENCRYPTED", "ENCRYPTION_SOURCE_NOT_PRESERVABLE", "INVALID_SIGNING_CONFIGURATION", "WORKBOOK_SECURITY_ERROR", "UNSAFE_PATH_ACCESS", "AUTHORITY_DENIED", "PUBLICATION_UNCERTAIN", "DESTINATION_BUSY", "DESTINATION_UNAVAILABLE", "IO_ERROR", "HEAP_EXHAUSTED", "INTERNAL_ERROR" ],
           "type" : "string"
         },
         "status" : {
           "const" : "FAILED"
         }
       },
-      "required" : [ "plannedStepCount", "completedStepCount", "durationMillis", "problemCode", "status" ],
+      "required" : [ "plannedStepCount", "completedStepCount", "problemCode", "status" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal$Outcome$Succeeded" : {
@@ -9866,7 +9875,7 @@
           "const" : "SUCCEEDED"
         }
       },
-      "required" : [ "plannedStepCount", "completedStepCount", "durationMillis", "status" ],
+      "required" : [ "plannedStepCount", "completedStepCount", "status" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.ExecutionJournal$Phase" : {
@@ -10200,15 +10209,11 @@
           },
           "type" : "array"
         },
-        "footprint" : {
-          "enum" : [ "TARGET_BOUNDED", "CONSERVATIVE_WORKBOOK_WIDE" ],
-          "type" : "string"
-        },
         "operationId" : {
           "type" : "string"
         }
       },
-      "required" : [ "operationId", "effects", "footprint" ],
+      "required" : [ "operationId", "effects" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.WorkbookExecutionEvidence$Presentational" : {
@@ -10485,8 +10490,8 @@
           "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.GridGrindProblemDetail$Problem"
         },
         "protocolVersion" : {
-          "maximum" : 1.0,
-          "minimum" : 1.0,
+          "maximum" : 1,
+          "minimum" : 1,
           "type" : "integer"
         },
         "status" : {
@@ -10534,8 +10539,8 @@
           "type" : "string"
         },
         "protocolVersion" : {
-          "maximum" : 1.0,
-          "minimum" : 1.0,
+          "maximum" : 1,
+          "minimum" : 1,
           "type" : "integer"
         },
         "status" : {

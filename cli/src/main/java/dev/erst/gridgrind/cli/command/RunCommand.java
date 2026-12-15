@@ -115,6 +115,24 @@ final class RunCommand {
           prettyJson);
     }
 
+    if (command.secretsProviderPath().isPresent()
+        && java.nio.file.Files.exists(
+            command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        && !java.nio.file.Files.isDirectory(
+            command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return responseWriter.writeCommandError(
+          command.responsePath(),
+          stdout,
+          stderr,
+          CommandErrors.invalidArguments(
+              "run",
+              Optional.of("--secrets-provider"),
+              "--secrets-provider must name a directory",
+              ArgumentFailure.DIRECTORY_REQUIRED),
+          redactor,
+          prettyJson);
+    }
+
     Optional<CliResponseReservation> reservation;
     try {
       reservation =
@@ -165,20 +183,27 @@ final class RunCommand {
             stderr,
             CliAuthorityFailureSupport.commandError("run", failure.authorityPath(), failure),
             prettyJson);
+      } catch (Error failureCause) {
+        WorkbookResult failure =
+            CliExecutionFailureSupport.failureBeforeExecution(admitted.plan(), failureCause);
+        int exit = CliExitCodes.forWorkbookResult(failure);
+        return reserved == null
+            ? responseWriter.write(
+                Optional.empty(), stdout, stderr, failure, exit, redactor, prettyJson)
+            : responseWriter.writeReserved(
+                reserved, stdout, stderr, failure, exit, redactor, prettyJson);
       } catch (IOException exception) {
-        if (reserved == null) {
-          return CliRequestReadFailureSupport.write(
-              responseWriter,
-              "run",
-              command.requestPath(),
-              command.responsePath(),
-              stdout,
-              stderr,
-              exception,
-              requestRedactor,
-              prettyJson);
-        }
         result = CliExecutionFailureSupport.failureBeforeExecution(admitted.plan(), exception);
+      }
+      if (result instanceof WorkbookResult.Failure failure
+          && failure.problem().code()
+              == dev.erst.gridgrind.core.problem.GridGrindProblemCode.HEAP_EXHAUSTED) {
+        int exit = CliExitCodes.forWorkbookResult(failure);
+        return reserved == null
+            ? responseWriter.write(
+                Optional.empty(), stdout, stderr, failure, exit, redactor, prettyJson)
+            : responseWriter.writeReserved(
+                reserved, stdout, stderr, failure, exit, redactor, prettyJson);
       }
       result = CliResponseWriter.withTransportWarnings(result, analysis);
       int exit = CliExitCodes.forWorkbookResult(result);
@@ -192,7 +217,10 @@ final class RunCommand {
 
   private static CommandError stdinPayloadConflict() {
     return CommandErrors.invalidArguments(
-        "run", Optional.of("--request"), PathGuidance.standardInputRequiresRequestMessage());
+        "run",
+        Optional.of("--request"),
+        PathGuidance.standardInputRequiresRequestMessage(),
+        ArgumentFailure.CONFLICTING_STDIN);
   }
 
   private int writeError(
@@ -223,6 +251,9 @@ final class RunCommand {
   private static dev.erst.gridgrind.core.result.CommandError stdinExecutionRootFailure(
       String command) {
     return CommandErrors.invalidArguments(
-        command, Optional.of("--execution-root"), PathGuidance.stdinExecutionRootRequiredMessage());
+        command,
+        Optional.of("--execution-root"),
+        PathGuidance.stdinExecutionRootRequiredMessage(),
+        ArgumentFailure.MISSING_STDIN_ROOT);
   }
 }

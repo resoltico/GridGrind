@@ -30,7 +30,8 @@ class SecondaryFailureRetentionTest {
     assertSame(cleanup, failed.problem());
     assertFacts(prior, failed);
     assertEquals(
-        new ExecutionJournal.Outcome.Failed(2, 2, 47, cleanup.code(), Optional.empty()),
+        new ExecutionJournal.Outcome.Failed(
+            2, 2, Optional.of(47L), cleanup.code(), Optional.empty()),
         failed.journal().outcome());
     assertEquals(prior.journal().steps(), failed.journal().steps());
     assertSame(prior.journal().close(), failed.journal().close());
@@ -44,7 +45,8 @@ class SecondaryFailureRetentionTest {
     var failedStep = new ExecutionJournal.FailureStep(2, new StepId("later"));
     var journal =
         journal(
-            new ExecutionJournal.Outcome.Failed(3, 2, 51, primary.code(), Optional.of(failedStep)),
+            new ExecutionJournal.Outcome.Failed(
+                3, 2, Optional.of(51L), primary.code(), Optional.of(failedStep)),
             ExecutionJournal.Phase.succeededWithoutTiming());
     var prior =
         new WorkbookResult.Failure(
@@ -70,11 +72,13 @@ class SecondaryFailureRetentionTest {
     assertSame(prior.evidence(), failed.evidence());
     var updatedClose =
         journal(
-            new ExecutionJournal.Outcome.Failed(3, 2, 63, cleanup.code(), Optional.empty()),
+            new ExecutionJournal.Outcome.Failed(
+                3, 2, Optional.of(63L), cleanup.code(), Optional.empty()),
             ExecutionJournal.Phase.failedWithoutTiming());
     var retained = WorkbookResults.withSecondaryFailure(prior, cleanup, updatedClose);
     assertEquals(
-        new ExecutionJournal.Outcome.Failed(3, 2, 63, primary.code(), Optional.of(failedStep)),
+        new ExecutionJournal.Outcome.Failed(
+            3, 2, Optional.of(63L), primary.code(), Optional.of(failedStep)),
         retained.journal().outcome());
   }
 
@@ -83,7 +87,8 @@ class SecondaryFailureRetentionTest {
     var prior = completed();
     var cleanup = problem(GridGrindProblemCode.INTERNAL_ERROR, "first cleanup failure");
     var close = ExecutionJournal.Phase.failedWithoutTiming();
-    var completedClose = journal(new ExecutionJournal.Outcome.Succeeded(2, 2, 59), close);
+    var completedClose =
+        journal(new ExecutionJournal.Outcome.Succeeded(2, 2, Optional.of(59L)), close);
     WorkbookResult.Failure failed =
         WorkbookResults.withSecondaryFailure(prior, cleanup, completedClose);
     for (int index = 0; index < 20; index++) {
@@ -94,7 +99,8 @@ class SecondaryFailureRetentionTest {
     assertFacts(prior, failed);
     assertSame(close, failed.journal().close());
     assertEquals(
-        new ExecutionJournal.Outcome.Failed(2, 2, 59, cleanup.code(), Optional.empty()),
+        new ExecutionJournal.Outcome.Failed(
+            2, 2, Optional.of(59L), cleanup.code(), Optional.empty()),
         failed.journal().outcome());
     assertEquals(cleanup.message(), failed.problem().message());
     assertEquals(8, failed.problem().causes().size());
@@ -126,7 +132,7 @@ class SecondaryFailureRetentionTest {
         ProtocolVersion.CURRENT,
         Optional.of(new PlanId("run")),
         journal(
-            new ExecutionJournal.Outcome.Succeeded(2, 2, 47),
+            new ExecutionJournal.Outcome.Succeeded(2, 2, Optional.of(47L)),
             ExecutionJournal.Phase.succeededWithoutTiming()),
         CalculationReport.notRequested(),
         new WorkbookResultPersistence.PersistenceOutcome.SavedAs("output.xlsx", publication),
@@ -144,6 +150,7 @@ class SecondaryFailureRetentionTest {
     return new ExecutionJournal(
         ExecutionJournalLevel.SUMMARY,
         new ExecutionJournal.SourceSummary(Optional.of("NEW"), Optional.empty()),
+        phase,
         phase,
         phase,
         phase,

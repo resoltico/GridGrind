@@ -29,14 +29,34 @@ import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbooks;
 import dev.erst.gridgrind.engine.formulas.InvalidFormulaException;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Verifies formula-origin tracking without evaluating ordinary or opaque formula cells. */
 class FormulaOriginTrackerTest {
   @Test
-  void plansEveryCoordinateForOffsetSetAndClearRanges() throws Exception {
+  void valueOnlyRangeHasNoFormulaWrites() throws Exception {
+    FormulaOriginTracker tracker = new FormulaOriginTracker();
+    try (XssfWorkbook workbook = XssfWorkbooks.create()) {
+      FormulaOriginTracker.FormulaWrites writes =
+          tracker.plannedWrites(
+              workbook,
+              new ResolvedStep(
+                  new RangeSelector.ByRange(new SheetName("Ops"), new RangeRef("A1:B2")),
+                  new ResolvedMutationAction.SetRange(
+                      List.of(
+                          List.of(
+                              new dev.erst.gridgrind.core.model.value.ResolvedCellText("a"),
+                              new dev.erst.gridgrind.core.model.value.ResolvedCellText("b")),
+                          List.of(
+                              new dev.erst.gridgrind.core.model.value.ResolvedCellText("c"),
+                              new dev.erst.gridgrind.core.model.value.ResolvedCellText("d"))))));
+      assertTrue(writes.cells().isEmpty());
+    }
+  }
+
+  @Test
+  void plansOnlyFormulaCoordinatesAndNoClearWrites() throws Exception {
     FormulaOriginTracker tracker = new FormulaOriginTracker();
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
       FormulaOriginTracker.FormulaWrites setWrites =
@@ -70,19 +90,10 @@ class FormulaOriginTrackerTest {
               new FormulaOriginTracker.CellCoordinate(
                   "Ops", new dev.erst.gridgrind.core.vocabulary.CellAddress("B2")),
               new FormulaOriginTracker.CellCoordinate(
-                  "Ops", new dev.erst.gridgrind.core.vocabulary.CellAddress("C2")),
-              new FormulaOriginTracker.CellCoordinate(
-                  "Ops", new dev.erst.gridgrind.core.vocabulary.CellAddress("B3")),
-              new FormulaOriginTracker.CellCoordinate(
                   "Ops", new dev.erst.gridgrind.core.vocabulary.CellAddress("C3")));
       assertEquals(expected, setWrites.cells().keySet());
-      assertEquals(expected, clearWrites.cells().keySet());
-      assertEquals(
-          Set.of(
-              new FormulaOriginTracker.CellCoordinate(
-                  "Ops", new dev.erst.gridgrind.core.vocabulary.CellAddress("D5"))),
-          clearArrayWrites.cells().keySet());
-      assertTrue(clearArrayWrites.cells().values().stream().allMatch(Optional::isEmpty));
+      assertTrue(clearWrites.cells().isEmpty());
+      assertTrue(clearArrayWrites.cells().isEmpty());
     }
   }
 

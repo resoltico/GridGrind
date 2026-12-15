@@ -1,7 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -80,6 +79,7 @@ class CliStandardInputAdmissionTest {
   private void assertIntakePrecedence(
       String command, boolean planUsesStdin, boolean occupiedResponse) throws IOException {
     var scratch = root.resolve("unused-scratch");
+    Files.createDirectories(scratch);
     var response = root.resolve("occupied.json");
     var args =
         new ArrayList<>(
@@ -127,13 +127,16 @@ class CliStandardInputAdmissionTest {
       assertEquals("original response", Files.readString(response));
       assertTrue(stderr.size() > 0);
     }
-    assertFalse(Files.exists(scratch));
+    try (var retained = Files.list(scratch)) {
+      assertTrue(retained.findAny().isEmpty());
+    }
   }
 
   private void assertConflict(String command, String request, String policy, String label)
       throws IOException {
     var grant = Files.writeString(root.resolve(label + ".json"), GRANT.formatted(policy));
     var scratch = root.resolve(label + "-scratch");
+    Files.createDirectories(scratch);
     var response = root.resolve(label + "-response.json");
     var stdout = new ByteArrayOutputStream();
     int exit =
@@ -159,7 +162,9 @@ class CliStandardInputAdmissionTest {
     assertEquals("run".equals(command) ? 2 : 1, exit);
     assertEquals(0, stdout.size());
     assertTrue(Files.readString(response).contains("STANDARD_INPUT-authored values require"));
-    assertFalse(Files.exists(scratch));
+    try (var retained = Files.list(scratch)) {
+      assertTrue(retained.findAny().isEmpty());
+    }
   }
 
   @ParameterizedTest

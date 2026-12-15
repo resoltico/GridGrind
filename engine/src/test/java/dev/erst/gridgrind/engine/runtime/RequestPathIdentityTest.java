@@ -14,6 +14,19 @@ class RequestPathIdentityTest {
   @TempDir Path root;
 
   @Test
+  @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+  void windowsGrantMatchesTheCanonicalParentAndAsciiLeafCase() throws Exception {
+    Files.createDirectory(root.resolve("Mixed Directory"));
+    RequestPathIdentity identity = new RequestPathIdentity(root);
+    Path requested = identity.resolve("Mixed Directory/case.xlsx");
+    assertTrue(identity.matchesGrant(root.resolve("MIXED DIRECTORY/CASE.XLSX"), requested));
+    assertFalse(identity.matchesGrant(root.resolve("Other Directory/CASE.XLSX"), requested));
+    Path unicode = identity.resolve("Mixed Directory/報告.xlsx");
+    assertTrue(identity.matchesGrant(root.resolve("MIXED DIRECTORY/報告.XLSX"), unicode));
+    assertFalse(identity.matchesGrant(root.resolve("MIXED DIRECTORY/報各.XLSX"), unicode));
+  }
+
+  @Test
   void exactHardlinksRemainDifferentResourcesAndUnusedGrantsStayInert() throws Exception {
     Path first = Files.writeString(root.resolve("First.txt"), "one");
     Path second = Files.createLink(root.resolve("Second.txt"), first);

@@ -13,6 +13,14 @@
     "status" : "SUCCEEDED",
     "timestamp" : "<timestamp>"
   }, {
+    "category" : "AUTHORITY",
+    "status" : "STARTED",
+    "timestamp" : "<timestamp>"
+  }, {
+    "category" : "AUTHORITY",
+    "status" : "SUCCEEDED",
+    "timestamp" : "<timestamp>"
+  }, {
     "category" : "RESOLVE_INPUTS",
     "status" : "STARTED",
     "timestamp" : "<timestamp>"
@@ -153,8 +161,7 @@
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
         "status" : "NOT_REQUESTED"
-      },
-      "policy" : { }
+      }
     },
     "evidence" : {
       "admission" : {
@@ -165,31 +172,24 @@
         "materializedInputs" : [ ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "ENSURE_SHEET"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_CELL"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_CELL"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "EXPECT_CELL_VALUE"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "EXPECT_CELL_VALUE"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "EXPECT_ANALYSIS_MAX_SEVERITY"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_CELLS"
         } ]
       },
@@ -252,6 +252,14 @@
       "type" : "GET_CELLS"
     } ],
     "journal" : {
+      "authority" : {
+        "status" : "SUCCEEDED",
+        "timing" : {
+          "durationMillis" : "<durationMillis>",
+          "finishedAt" : "<finishedAt>",
+          "startedAt" : "<startedAt>"
+        }
+      },
       "calculation" : {
         "execution" : {
           "status" : "NOT_REQUESTED"

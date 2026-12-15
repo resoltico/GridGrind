@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.backend.xssf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.model.chart.ChartAxisSpec;
@@ -28,6 +29,9 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
 /** End-to-end coverage for every modeled chart family in the engine surface. */
 class ExcelChartFamilyCoverageTest {
@@ -75,7 +79,9 @@ class ExcelChartFamilyCoverageTest {
                       Optional.of(90),
                       Optional.of(40),
                       categoryAxes(),
-                      List.of(series("Plan", "A2:A4", "B2:B4", null, null, null, null)))));
+                      List.of(
+                          series("Plan", "A2:A4", "B2:B4", null, null, null, null),
+                          series("Actual", "A2:A4", "C2:C4", null, null, null, null)))));
       sheet
           .drawings()
           .setChart(
@@ -214,6 +220,7 @@ class ExcelChartFamilyCoverageTest {
 
       List<ChartReport> charts = sheet.drawings().charts();
       assertEquals(13, charts.size());
+      assertSeriesHaveExplicitColors(sheet);
 
       ChartReport.Area area =
           ExcelChartTestSupport.singlePlot(
@@ -311,6 +318,47 @@ class ExcelChartFamilyCoverageTest {
                   "ScatterOps".equals(snapshot.name())
                       && snapshot.plotTypeTokens().equals(List.of("SCATTER"))));
     }
+  }
+
+  private static void assertSeriesHaveExplicitColors(XssfSheet sheet) {
+    String chartNamespace = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    String drawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    for (var chart : sheet.xssfSheet().getDrawingPatriarch().getCharts()) {
+      NodeList series = chart.getCTChart().getPlotArea().getDomNode().getChildNodes();
+      for (int plotIndex = 0; plotIndex < series.getLength(); plotIndex++) {
+        Node plot = series.item(plotIndex);
+        if (!(plot instanceof Element plotElement)) continue;
+        NodeList plotSeries = plotElement.getElementsByTagNameNS(chartNamespace, "ser");
+        for (int index = 0; index < plotSeries.getLength(); index++) {
+          Element shape = directChild((Element) plotSeries.item(index), chartNamespace, "spPr");
+          assertNotNull(shape, "series shape in " + plot.getLocalName());
+          Element fill = directChild(shape, drawingNamespace, "solidFill");
+          assertNotNull(fill, "series fill in " + plot.getLocalName());
+          assertNotNull(
+              directChild(fill, drawingNamespace, "srgbClr"),
+              "series RGB colour in " + plot.getLocalName());
+          if ("lineChart".equals(plot.getLocalName())
+              || "line3DChart".equals(plot.getLocalName())) {
+            Element line = directChild(shape, drawingNamespace, "ln");
+            assertNotNull(line, "series line in " + plot.getLocalName());
+            Element lineFill = directChild(line, drawingNamespace, "solidFill");
+            assertNotNull(lineFill, "series line fill in " + plot.getLocalName());
+            assertNotNull(
+                directChild(lineFill, drawingNamespace, "srgbClr"),
+                "series line RGB colour in " + plot.getLocalName());
+          }
+        }
+      }
+    }
+  }
+
+  private static Element directChild(Element parent, String namespace, String name) {
+    for (Node child = parent.getFirstChild(); child != null; child = child.getNextSibling()) {
+      if (child instanceof Element element
+          && namespace.equals(element.getNamespaceURI())
+          && name.equals(element.getLocalName())) return element;
+    }
+    return null;
   }
 
   private static ResolvedChart chart(

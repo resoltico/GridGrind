@@ -432,6 +432,10 @@ class ExecutionJournalCoverageTest {
             .isEmpty());
 
     ExecutionJournal normal = completedJournal(ExecutionJournalLevel.NORMAL, selectionStep);
+    assertTrue(
+        assertInstanceOf(ExecutionJournal.Outcome.Succeeded.class, normal.outcome())
+            .durationMillis()
+            .isPresent());
     ExecutionJournal.Step normalStep = normal.steps().getFirst();
     assertEquals(2, normalStep.resolvedTargets().size());
     assertEquals("Sheet Budget", normalStep.resolvedTargets().getFirst().label());
@@ -441,6 +445,10 @@ class ExecutionJournalCoverageTest {
             .isPresent());
 
     ExecutionJournal verbose = completedJournal(ExecutionJournalLevel.VERBOSE, selectionStep);
+    assertTrue(
+        assertInstanceOf(ExecutionJournal.Outcome.Succeeded.class, verbose.outcome())
+            .durationMillis()
+            .isPresent());
     assertTrue(
         assertInstanceOf(ExecutionJournal.Phase.Succeeded.class, verbose.steps().getFirst().phase())
             .timing()
@@ -478,6 +486,16 @@ class ExecutionJournalCoverageTest {
     assertArrayEquals(
         GridGrindJsonOutput.writeWorkbookResultBytes(firstResponse),
         GridGrindJsonOutput.writeWorkbookResultBytes(secondResponse));
+    assertFalse(
+        new String(
+                GridGrindJsonOutput.writeWorkbookResultBytes(firstResponse),
+                java.nio.charset.StandardCharsets.UTF_8)
+            .contains("\"durationMillis\""));
+    assertFalse(
+        new String(
+                GridGrindJsonOutput.writeWorkbookResultBytes(firstResponse),
+                java.nio.charset.StandardCharsets.UTF_8)
+            .contains("\"policy\""));
   }
 
   private static WorkbookPlan verbosePlan() {

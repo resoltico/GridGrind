@@ -31,6 +31,12 @@ then review each snapshot diff. Primary outcomes are shared across launchers; ca
 IDs and previews are normalized only after independent persisted-artifact checks. Authored IDs,
 unexpected frames and additional primary output remain visible.
 
+The Linux and native Windows publication race gate checks the persisted writer cells and
+compares the final workbook digest with the commit evidence. If both writers publish, the gate
+requires the second writer to have read the first writer's published workbook, as proved by
+the source and publication digests. Validated sequential pairs count toward the attempt budget.
+The gate requires 50 pairs with one publication and one refusal in at most 100 attempts.
+
 Explicit additional suites are:
 
     ./gradlew containerTest

@@ -388,12 +388,10 @@ public record Limit(
           "`sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel"
               + " character ':' at position 4: Bad:Name`",
           List.of("sheetName"),
-          "The 31-character ceiling and reserved-character rules are Excel hard limits. GridGrind"
-              + " validates\n"
-              + "them at request parse time so the error is structured and reported before any"
-              + " workbook work\n"
-              + "begins, instead of surfacing a raw Apache POI sheet-creation exception later in"
-              + " execution.");
+          "Excel limits sheet names to 31 characters, restricts the allowed characters, and"
+              + " reserves `History` in every letter case. GridGrind validates authored names"
+              + " while parsing the request and reports a structured error before workbook work"
+              + " begins.");
 
   /** Column Width. */
   public static final Limit COLUMN_WIDTH =
@@ -543,21 +541,18 @@ public record Limit(
           "GridGrind",
           MAX_ZIP_ENTRY_SIZE
               + " decompressed bytes per entry; minimum inflate ratio "
-              + MIN_ZIP_INFLATE_RATIO,
-          List.of("IO_ERROR", "WORKBOOK_NOT_OPENABLE"),
+              + MIN_ZIP_INFLATE_RATIO
+              + "; InputStream record allocation cap 100000000 bytes",
+          List.of("WORKBOOK_NOT_OPENABLE"),
           "",
           List.of("All xlsx workbook open operations"),
-          "GridGrind configures POI's ZipSecureFile with a 100 MiB expanded-entry limit and a"
-              + " minimum\n"
-              + "compressed-to-expanded byte ratio of 0.01. POI applies its ratio check after its"
-              + " small-entry\n"
-              + "grace threshold. POI 6 reports threshold violations as IOException; workbook-open"
-              + " wrappers\n"
-              + "can add context. The failure is IO_ERROR on the observed workbook/worksheet paths"
-              + " or\n"
-              + "WORKBOOK_NOT_OPENABLE when content-type parsing wraps the failure. These are"
-              + " per-entry decompression controls, not an aggregate package-size,\n"
-              + "heap-memory or execution-time quota.");
+          "GridGrind opens plain workbooks through an InputStream. POI's 100,000,000-byte"
+              + " in-memory record allocation cap can fail first with RecordFormatException."
+              + " GridGrind also configures a 100 MiB expanded ZIP-entry limit and a minimum"
+              + " compressed-to-expanded ratio of 0.01. ZIP checks can fail with IOException"
+              + " (Zip bomb detected). Qualified source-load failures report"
+              + " WORKBOOK_NOT_OPENABLE. These per-entry controls do not bound aggregate package"
+              + " size, heap memory or execution time.");
 
   /** DDE Rejection in All Formula Inputs. */
   public static final Limit DDE_REJECTION_IN_ALL_FORMULA_INPUTS =
@@ -949,7 +944,7 @@ public record Limit(
               "INSERT_COLUMNS",
               "DELETE_COLUMNS",
               "SHIFT_COLUMNS"),
-          "Direct POI 6.0.0 shift probes leave table, sheet-autofilter and data-validation"
+          "Direct POI 6.0.1 shift probes leave table, sheet-autofilter and data-validation"
               + " references at\n"
               + "their original ranges. GridGrind rebuilds data validations for row and column"
               + " insertion, but\n"
@@ -1129,7 +1124,8 @@ public record Limit(
           "Host authority",
           "ExecutionGrant.maxInputSnapshotBytes (0..9223372036854775807 bytes)",
           List.of("INVALID_REQUEST"),
-          "Host input snapshot byte budget exceeded",
+          "Host input snapshot byte budget exceeded for {source}: observed source size at least"
+              + " {size} bytes; budget {budget} bytes",
           List.of(
               "source",
               "formulaEnvironment",

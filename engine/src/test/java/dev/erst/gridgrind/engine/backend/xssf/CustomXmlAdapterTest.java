@@ -72,6 +72,7 @@ class CustomXmlAdapterTest {
 
   @Test
   void importsXmlIntoExistingCustomXmlMappingAndSupportsReadCommands() throws IOException {
+    String literal = "_x0041_ _x000D_ _x005F_ _xZZZZ_";
     try (XssfWorkbook workbook = CustomXmlWorkbookSamples.openSimpleCustomXmlWorkbook()) {
       workbook
           .customXml()
@@ -79,7 +80,9 @@ class CustomXmlAdapterTest {
               new ResolvedCustomXmlImport(
                   new CustomXmlMappingLocator(
                       java.util.Optional.empty(), java.util.Optional.of("CORSO_mapping")),
-                  "<CORSO><NOME>Grid</NOME><DOCENTE>Grind</DOCENTE><TUTOR>Agent</TUTOR>"
+                  "<CORSO><NOME>"
+                      + literal
+                      + "</NOME><DOCENTE>Grind</DOCENTE><TUTOR>Agent</TUTOR>"
                       + "<CDL>Ops</CDL><DURATA>5</DURATA><ARGOMENTO>Audit</ARGOMENTO>"
                       + "<PROGETTO>Parity</PROGETTO><CREDITI>10</CREDITI></CORSO>"));
 
@@ -88,7 +91,7 @@ class CustomXmlAdapterTest {
               .sheet("Foglio1")
               .cells()
               .window(new dev.erst.gridgrind.core.vocabulary.CellAddress("A1"), 1, 3);
-      assertEquals("Grid", window.rows().getFirst().cells().get(0).displayValue().orElseThrow());
+      assertEquals(literal, window.rows().getFirst().cells().get(0).displayValue().orElseThrow());
       assertEquals("Grind", window.rows().getFirst().cells().get(1).displayValue().orElseThrow());
       assertEquals("Agent", window.rows().getFirst().cells().get(2).displayValue().orElseThrow());
 
@@ -121,7 +124,7 @@ class CustomXmlAdapterTest {
       assertEquals("maps", mappings.stepId().value());
       assertEquals(1, mappings.mappings().size());
       assertEquals("export", exported.stepId().value());
-      assertTrue(exported.export().xml().contains("<NOME>Grid</NOME>"));
+      assertTrue(exported.export().xml().contains("<NOME>" + literal + "</NOME>"));
     }
   }
 

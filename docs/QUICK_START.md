@@ -1,6 +1,15 @@
 # Quick start
 
-After [installing a portable package](PORTABLE_INSTALL.md), run `gridgrind` by name:
+On Windows, extract the matching portable zip, then run `bin\gridgrind.cmd` inside the
+extracted `gridgrind-<version>` directory. From that directory, add its `bin` folder to the
+current PowerShell session's PATH:
+
+```powershell
+$env:Path = "$(Join-Path $PWD bin);$env:Path"
+```
+
+The [portable installer](PORTABLE_INSTALL.md) is an alternative. On macOS and Linux, follow
+that guide to install a bundled-Java package. Then run `gridgrind` by name:
 
     gridgrind help
 
@@ -19,13 +28,12 @@ For recipe materialization on Linux or macOS, use a UTF-8 locale. Check the enco
 Materialize a published recipe into a new workspace:
 
     gridgrind recipe materialize BUDGET --workspace budget-workspace
-    gridgrind template grant --response budget-workspace/grant.json
+    gridgrind template grant --for budget-workspace/budget-request.json --response budget-workspace/grant.json
     gridgrind recipe show BUDGET --details
 
-Edit grant.json to permit the recipe's exact operation IDs, read resources, workbook target
-scope and SAVE_AS output path/collision policy. Set the required `maxInputSnapshotBytes`
-allowance for file and standard-input acquisition; the template starts at zero. It authorizes
-no operations until edited.
+Review the derived [grant and secret-provider settings](GRANTS_AND_SECRETS.md), especially the
+snapshot byte budget, paths and publication target. `template grant` without `--for` emits a
+fail-closed grant that authorizes no operations.
 Then diagnose and execute:
 
     gridgrind doctor --request budget-workspace/budget-request.json --grant budget-workspace/grant.json
@@ -49,7 +57,7 @@ publication creates a new file; choose a fresh response path on each run.
 The portable packages for Apple Silicon macOS and native Linux x64 and ARM64 bundle
 Java. Use the [portable install guide](PORTABLE_INSTALL.md) to choose the matching
 installer and archive, run `gridgrind` by name, or remove it offline. The guide also
-covers Windows desktop qualification.
+covers the Windows installer alternative.
 
 ## Container
 

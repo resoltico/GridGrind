@@ -59,6 +59,10 @@ public final class RecipeWorkspacePublisher {
           "Workspace parent does not exist: " + absolute.getParent(), exception);
     } catch (AtomicMoveNotSupportedException exception) {
       throw unsupportedParent(absolute, exception);
+    } catch (java.nio.file.FileSystemException exception) {
+      throw new RecipeWorkspacePublicationException(
+          "Workspace could not be published: " + absolute + "; " + exception.getReason(),
+          exception);
     }
   }
 

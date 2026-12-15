@@ -658,6 +658,7 @@ class WorkbookResultTest {
             successPhase,
             successPhase,
             successPhase,
+            successPhase,
             new ExecutionJournal.Calculation(successPhase, successPhase),
             successPhase,
             successPhase,
@@ -679,7 +680,7 @@ class WorkbookResultTest {
             ExecutionJournal.Outcome.failed(
                 1,
                 0,
-                22,
+                java.util.Optional.of(22L),
                 GridGrindProblemCode.ASSERTION_FAILED,
                 java.util.Optional.of(
                     new ExecutionJournal.FailureStep(0, new StepId("assert-total")))));

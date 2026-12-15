@@ -6,6 +6,10 @@ import com.sun.net.httpserver.HttpServer;
 import dev.erst.gridgrind.core.plan.ResolvedInspectionStep;
 import dev.erst.gridgrind.core.plan.WorkbookIntrospectionQuery;
 import dev.erst.gridgrind.core.plan.WorkbookSelector;
+import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
+import dev.erst.gridgrind.core.problem.ProblemContext;
+import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces;
+import dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces;
 import dev.erst.gridgrind.core.problem.WorkbookContentIssue;
 import dev.erst.gridgrind.core.vocabulary.StepId;
 import dev.erst.gridgrind.engine.backend.eventread.EventWorkbookReader;
@@ -19,9 +23,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.ParserConfigurationException;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.poi.ooxml.POIXMLException;
+import org.apache.poi.util.RecordFormatException;
 import org.apache.xmlbeans.XmlException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -84,6 +93,155 @@ class WorkbookSourceXmlRefusalsTest {
     assertInstanceOf(
         UnexpectedNativeContentException.class,
         assertDoesNotThrow(() -> WorkbookSourceXmlRefusals.translate(unknown)));
+  }
+
+  @Test
+  void knownPackageShapeAndExpansionFailuresAreDeclared() throws IOException {
+    for (Exception failure :
+        List.of(
+            new RecordFormatException("private allocation details"),
+            new POIXMLException(
+                "OOXML file structure broken/invalid - core document '/xl/workbook.xml' not found."),
+            new POIXMLException(new IOException("Zip bomb detected! private entry")))) {
+      var refusal =
+          assertInstanceOf(
+              WorkbookContentRefusalException.class, WorkbookSourceXmlRefusals.translate(failure));
+      assertEquals(
+          dev.erst.gridgrind.core.problem.GridGrindProblemCode.WORKBOOK_NOT_OPENABLE,
+          refusal.issue().problemCode());
+      assertFalse(refusal.getMessage().contains("private"));
+    }
+    Path empty = root.resolve("empty.xlsx");
+    Files.createFile(empty);
+    assertThrows(
+        WorkbookNotOpenableException.class,
+        () -> XssfWorkbooks.open(empty, WorkbookTempFileFactory.rooted(root.resolve("scratch"))));
+  }
+
+  @Test
+  void malformedPackageCorpusNeverReportsInternalFailure() throws IOException {
+    checkMalformedPackageCorpus();
+  }
+
+  private void checkMalformedPackageCorpus() throws IOException {
+    Path valid = workbook("corpus-valid.xlsx", SHEET);
+    Path empty = Files.createFile(root.resolve("corpus-empty.xlsx"));
+    Path truncated = root.resolve("corpus-truncated.xlsx");
+    Files.write(truncated, java.util.Arrays.copyOf(Files.readAllBytes(valid), 12));
+    Path missingCore = withoutEntry(valid, "xl/workbook.xml", "corpus-missing-core.xlsx");
+    Path missingTypes = withoutEntry(valid, "[Content_Types].xml", "corpus-missing-types.xlsx");
+    Path nested = root.resolve("corpus-nested.xlsx");
+    try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(nested))) {
+      zip.putNextEntry(new ZipEntry("inner.xlsx"));
+      zip.write(Files.readAllBytes(valid));
+      zip.closeEntry();
+    }
+    Path badRatio =
+        workbook(
+            "corpus-bad-ratio.xlsx",
+            SHEET.replace("</worksheet>", " ".repeat(2_000_000) + "</worksheet>"));
+    Path oversized = oversizedSheet(valid);
+    Path duplicate = root.resolve("corpus-duplicate.xlsx");
+    try (ZipFile source = new ZipFile(valid.toFile());
+        var target = new ZipArchiveOutputStream(duplicate)) {
+      var entries = source.entries();
+      while (entries.hasMoreElements()) {
+        copyZipEntry(source, target, entries.nextElement());
+      }
+      copyZipEntry(source, target, source.getEntry("xl/workbook.xml"));
+    }
+
+    for (Path source :
+        List.of(
+            empty, truncated, missingCore, missingTypes, nested, badRatio, oversized, duplicate)) {
+      Exception failure =
+          assertThrows(
+              Exception.class,
+              () -> {
+                try (var ignored =
+                    XssfWorkbooks.open(
+                        source, WorkbookTempFileFactory.rooted(root.resolve("scratch")))) {
+                  fail("Malformed source opened: " + source.getFileName());
+                }
+              });
+      var problem =
+          dev.erst.gridgrind.engine.api.GridGrindProblems.fromException(
+              failure, openWorkbookContext(source));
+      assertNotEquals(GridGrindProblemCode.INTERNAL_ERROR, problem.code(), source.toString());
+      if (source.equals(missingCore)
+          || source.equals(badRatio)
+          || source.equals(oversized)
+          || source.equals(duplicate)
+          || source.equals(empty)) {
+        assertEquals(GridGrindProblemCode.WORKBOOK_NOT_OPENABLE, problem.code(), source.toString());
+      }
+      if (source.equals(missingCore)) {
+        assertTrue(problem.message().contains("missing its core workbook part"));
+      }
+      if (source.equals(badRatio) || source.equals(oversized)) {
+        assertTrue(problem.message().contains("exceeds a native reader size"));
+      }
+    }
+  }
+
+  private static void copyZipEntry(ZipFile source, ZipArchiveOutputStream target, ZipEntry entry)
+      throws IOException {
+    target.putArchiveEntry(new ZipArchiveEntry(entry.getName()));
+    try (var contents = source.getInputStream(entry)) {
+      contents.transferTo(target);
+    }
+    target.closeArchiveEntry();
+  }
+
+  private static ProblemContext.OpenWorkbook openWorkbookContext(Path source) {
+    return new ProblemContext.OpenWorkbook(
+        ProblemContextRequestSurfaces.RequestShape.unknown(),
+        ProblemContextWorkbookSurfaces.WorkbookReference.existingFile(source.toString()),
+        java.util.Optional.empty());
+  }
+
+  private Path oversizedSheet(Path source) throws IOException {
+    Path target = root.resolve("corpus-oversized.xlsx");
+    byte[] spaces = new byte[8192];
+    java.util.Arrays.fill(spaces, (byte) ' ');
+    try (ZipInputStream input = new ZipInputStream(Files.newInputStream(source));
+        ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(target))) {
+      ZipEntry entry = input.getNextEntry();
+      while (entry != null) {
+        output.putNextEntry(zipEntry(entry.getName()));
+        if ("xl/worksheets/sheet1.xml".equals(entry.getName())) {
+          output.write(SHEET.replace("</worksheet>", "").getBytes(StandardCharsets.UTF_8));
+          for (int index = 0; index < 12_900; index++) output.write(spaces);
+          output.write("</worksheet>".getBytes(StandardCharsets.UTF_8));
+        } else {
+          input.transferTo(output);
+        }
+        output.closeEntry();
+        entry = input.getNextEntry();
+      }
+    }
+    return target;
+  }
+
+  private Path withoutEntry(Path source, String removed, String name) throws IOException {
+    Path target = root.resolve(name);
+    try (ZipInputStream input = new ZipInputStream(Files.newInputStream(source));
+        ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(target))) {
+      ZipEntry entry = input.getNextEntry();
+      while (entry != null) {
+        if (!entry.getName().equals(removed)) {
+          output.putNextEntry(zipEntry(entry.getName()));
+          input.transferTo(output);
+          output.closeEntry();
+        }
+        entry = input.getNextEntry();
+      }
+    }
+    return target;
+  }
+
+  private static ZipEntry zipEntry(String name) {
+    return new ZipEntry(name);
   }
 
   @Test

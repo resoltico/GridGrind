@@ -25,16 +25,21 @@ final class CliExecutionArgumentValidation {
     Objects.requireNonNull(responsePath, "responsePath must not be null");
     if (requestAndResponseSharePath(requestPath, responsePath)) {
       throw new CliArgumentsException(
-          "--response", "--request and --response must not point to the same path");
+          "--response",
+          "--request and --response must not point to the same path",
+          ArgumentFailure.RESPONSE_COLLISION);
     }
     if (stdinRequestMissingExecutionRoot(requestPath, executionRootPath)) {
       throw new CliArgumentsException(
-          "--execution-root", PathGuidance.stdinExecutionRootRequiredMessage());
+          "--execution-root",
+          PathGuidance.stdinExecutionRootRequiredMessage(),
+          ArgumentFailure.MISSING_STDIN_ROOT);
     }
     if (fileRequestConflictsWithExecutionRoot(requestPath, executionRootPath)) {
       throw new CliArgumentsException(
           "--execution-root",
-          "--execution-root cannot be combined with --request because the request file directory already owns request-root resolution");
+          "--execution-root cannot be combined with --request because the request file directory already owns request-root resolution",
+          ArgumentFailure.FILE_REQUEST_WITH_ROOT);
     }
   }
 

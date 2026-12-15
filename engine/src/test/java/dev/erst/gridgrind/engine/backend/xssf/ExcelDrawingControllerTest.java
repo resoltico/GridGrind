@@ -494,6 +494,7 @@ class ExcelDrawingControllerTest {
 
   @Test
   void chartAuthoringSupportsMultiPlotComboCharts() throws IOException {
+    String literal = "_x0041_ _x000D_ _x005F_ _xZZZZ_";
     Path workbookPath = XlsxRoundTrip.newWorkbookPath("gridgrind-chart-combo-authored-");
 
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
@@ -505,7 +506,7 @@ class ExcelDrawingControllerTest {
               new ResolvedChart(
                   "ComboChart",
                   anchor(4, 1, 11, 16),
-                  new ResolvedChartTitle.Text("Roadmap"),
+                  new ResolvedChartTitle.Text(literal),
                   new ChartLegendSpec.Visible(ExcelChartLegendPosition.TOP_RIGHT),
                   ExcelChartDisplayBlanksAs.GAP,
                   true,
@@ -529,7 +530,7 @@ class ExcelDrawingControllerTest {
                                   true)),
                           List.of(
                               new ResolvedChart.Series(
-                                  new ResolvedChartTitle.Text("Plan"),
+                                  new ResolvedChartTitle.Text(literal),
                                   ExcelChartTestSupport.ref("A2:A4"),
                                   ExcelChartTestSupport.ref("B2:B4")))),
                       new ResolvedChart.Line(
@@ -564,6 +565,12 @@ class ExcelDrawingControllerTest {
         XssfWorkbooks.open(workbookPath, ExcelTempFileFactoryTestSupport.tempFileFactory())) {
       ChartReport comboChart = reopened.sheet("Chart").drawings().charts().getFirst();
       assertEquals("ComboChart", comboChart.name());
+      assertEquals(new ChartReport.Title.Text(literal), comboChart.title());
+      var nativeChart =
+          reopened.xssfWorkbook().getSheet("Chart").getDrawingPatriarch().getCharts().getFirst();
+      assertEquals(
+          literal,
+          nativeChart.getCTChart().getTitle().getTx().getRich().getPArray(0).getRArray(0).getT());
       assertEquals(
           List.of("BAR", "LINE"),
           comboChart.plots().stream().map(ExcelDrawingControllerTest::plotToken).toList());
@@ -572,7 +579,7 @@ class ExcelDrawingControllerTest {
       ChartReport.Line linePlot =
           assertInstanceOf(ChartReport.Line.class, comboChart.plots().get(1));
       assertEquals(
-          "Plan",
+          literal,
           assertInstanceOf(ChartReport.Title.Text.class, barPlot.series().getFirst().title())
               .text());
       assertEquals(

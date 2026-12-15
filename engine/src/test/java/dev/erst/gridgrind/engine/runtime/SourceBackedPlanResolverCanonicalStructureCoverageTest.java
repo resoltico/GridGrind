@@ -554,9 +554,7 @@ class SourceBackedPlanResolverCanonicalStructureCoverageTest
     Files.writeString(
         workingDirectory.resolve("raw-formula.txt"), "LAMBDA(x,x+1)(A1)", StandardCharsets.UTF_8);
     Files.writeString(
-        workingDirectory.resolve("invalid-raw-formula.txt"),
-        "=LAMBDA(x,x+1)(A1)",
-        StandardCharsets.UTF_8);
+        workingDirectory.resolve("invalid-raw-formula.txt"), "=", StandardCharsets.UTF_8);
     ExecutionInputBindings bindings =
         ExecutionInputBindingsFixtureSupport.bindings(
             workingDirectory,
@@ -568,11 +566,12 @@ class SourceBackedPlanResolverCanonicalStructureCoverageTest
     TextSourceSpec.Inline stableSource = TextSourceSpec.inline("SUM(A1:A2)");
     assertSame(stableSource, SourceBackedPlanResolver.resolveFormulaSource(stableSource, bindings));
 
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            SourceBackedPlanResolver.resolveFormulaSource(
-                TextSourceSpec.inline("=SUM(B1:B2)"), bindings));
+    assertEquals(
+        "SUM(B1:B2)",
+        ((TextSourceSpec.Inline)
+                SourceBackedPlanResolver.resolveFormulaSource(
+                    TextSourceSpec.inline("=SUM(B1:B2)"), bindings))
+            .text());
 
     assertEquals(
         "SUM(C1:C2)",

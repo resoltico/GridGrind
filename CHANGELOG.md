@@ -5,8 +5,49 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
-- Windows packages add `bin\gridgrind.cmd` where Smart App Control blocks the unsigned `gridgrind.exe`; scripts should call the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
+### Action required
+
+- Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE`; update strict catalog and evidence readers for the removed `effectFootprint` field.
+- Remove unknown operation IDs from grant files; the grant reader now refuses them.
+- Rename any worksheet named `History`; Excel reserves that name, and requests authoring it are now refused at validation.
+- Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
+- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and sanitized internal causes with `exceptionType` and the innermost GridGrind `frame`.
+- Reduce request JSON nesting to at most 128 containers.
+
+### Changes
+
+- Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
+- Formula text accepts one leading `=` and stores the remaining OOXML body.
+- Doctor warns when an inline `SET_CELL` formula directly references its own cell, including references qualified by the current sheet name.
+- Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
+- Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
+- The file hyperlink health example uses a relative checklist path so its generated request is the same on Windows and Unix.
+
+### Fixed
+
+- CLI refuses filesystem roots and Windows device names as response paths. Response parents and explicit scratch directories must exist when used. Help shows complete command options.
+- CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
+- Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
+- The Windows response writer classifies an existing response file as a destination collision and preserves its contents.
+- UTF-16 requests identify PowerShell encoding, noninteger protocol versions name integer 1, long inline text fails early, and trailing-dot paths explain Windows stripping.
+- File grants match canonical NTFS parents and ASCII case differences even in names with non-ASCII text. Denials show request and grant spellings.
+- Malformed secret-reference entries in a grant report the expected `{"id":"secret-id"}` shape.
+- Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
+- Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.
+- A `--secrets-provider` file is an invalid argument for run and doctor.
+- Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
+- Literal `_xHHHH_` sequences survive save and reopen in cell text and comments, including across rich-text runs, and display as authored in chart titles.
+- GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report NOT_ATTEMPTED and can retry.
+- Refused workbook renames report NOT_PUBLISHED and remove private staging. Ambiguous commit errors can leave a private workbook sibling for inspection.
+- Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
+- The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
+- A missing or unreadable Windows archive is reported before installation-directory checks.
+
+### Contributors
+
+- The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
+- Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).
 
 ## [0.80.0] - 2026-12-07
@@ -363,7 +404,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Standardized the packaged discovery contract around `requestFileName` plus `requiredWorkspacePaths`, and realigned the release verifier, operator guidance, and public docs to that explicit example/task portability surface instead of carrying forward stale `suggestedRequestPath` and `requiredPaths` terminology.
 - Made the Docker runtime cache layout arbitrary-user-safe: the image now points `HOME` and `XDG_CACHE_HOME` at writable tmp-backed directories so signature-line and other font-backed authoring flows stay silent under `docker run --user <uid>:<gid>` instead of leaking Fontconfig cache warnings on stderr.
 
-[Unreleased]: https://github.com/resoltico/GridGrind/compare/v0.79.0...HEAD
+[Unreleased]: https://github.com/resoltico/GridGrind/compare/v0.80.0...HEAD
 [0.79.0]: https://github.com/resoltico/GridGrind/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/resoltico/GridGrind/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/resoltico/GridGrind/compare/v0.76.0...v0.77.0

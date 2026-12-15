@@ -2,14 +2,93 @@ package dev.erst.gridgrind.cli.command;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Exercises the adopted command grammar and its input/output ownership boundaries. */
 class CliArgumentsTest {
+  @TempDir Path temp;
+
+  @Test
+  void refusedMaterializationCannotWriteAnAuthoredResponseFile() {
+    assertTrue(
+        CliPathArguments.responsePathHint(
+                new String[] {
+                  "recipe",
+                  "materialize",
+                  "BUDGET",
+                  "--workspace",
+                  "out",
+                  "--response",
+                  "result.json"
+                })
+            .isEmpty());
+  }
+
+  @Test
+  void missingOutputAndScratchParentsAreRefusedWithoutCreation() {
+    Path absent = temp.resolve("absent");
+    assertThrows(
+        CliArgumentsException.class,
+        () ->
+            CliArguments.parse(
+                new String[] {
+                  "schema", "request", "--response", absent.resolve("result.json").toString()
+                }));
+    assertThrows(
+        CliArgumentsException.class,
+        () ->
+            CliArguments.parse(
+                new String[] {
+                  "doctor", "--request", "request.json", "--temp-root", absent.toString()
+                }));
+    assertFalse(Files.exists(absent));
+  }
+
+  @Test
+  void refusesAResponsePathWithoutAFileName() {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {"schema", "request", "--response", temp.getRoot().toString()}));
+    assertTrue(failure.getMessage().contains("must name a file"));
+  }
+
+  @Test
+  void malformedHelpAndAssignedOptionGetActionableHints() {
+    assertTrue(
+        assertThrows(CliArgumentsException.class, () -> CliArguments.parse(new String[] {"/?"}))
+            .getMessage()
+            .contains("gridgrind help"));
+    assertTrue(
+        assertThrows(
+                CliArgumentsException.class,
+                () ->
+                    CliArguments.parse(
+                        new String[] {"schema", "request", "--response=result.json"}))
+            .getMessage()
+            .contains("Use a space"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"NUL", "CON.xlsx", "CON ", "com1.txt", "LPT9", "COM¹", "CONIN$"})
+  void windowsDeviceNamesAreRefusedBeforeOutput(String name) {
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        System.getProperty("os.name").startsWith("Windows"));
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () -> CliArguments.parse(new String[] {"schema", "request", "--response", name}));
+    assertTrue(failure.getMessage().contains("must not name a Windows device"));
+  }
+
   @Test
   void parsesEachCommandWithoutFlagAliases() {
     assertInstanceOf(CliCommand.Help.class, CliArguments.parse(new String[] {"help"}));

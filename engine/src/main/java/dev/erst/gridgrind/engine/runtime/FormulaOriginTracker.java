@@ -12,38 +12,38 @@ import dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.StepRefere
 import dev.erst.gridgrind.core.vocabulary.CellAddress;
 import dev.erst.gridgrind.core.vocabulary.RangeRef;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 /** Tracks request-authored normal-formula cells without evaluating opaque formula content. */
+@SuppressWarnings(
+    "PMD.UseConcurrentHashMap") // One tracker belongs to one sequential request execution.
 final class FormulaOriginTracker {
-  private final Map<CellKey, StepReference> origins = new ConcurrentHashMap<>();
+  private final Map<CellKey, StepReference> origins = new HashMap<>();
 
   FormulaWrites plannedWrites(XssfWorkbook workbook, ResolvedStep step) {
     Objects.requireNonNull(workbook, "workbook must not be null");
     Objects.requireNonNull(step, "step must not be null");
     return switch (step.action()) {
       case ResolvedMutationAction.SetCell setCell ->
-          new FormulaWrites(
-              Map.of(
-                  new CellCoordinate(
-                      ((CellSelector.ByAddress) step.target()).sheetName().value(),
-                      ((CellSelector.ByAddress) step.target()).address()),
-                  formulaFor(setCell.value())));
+          formulaFor(setCell.value())
+              .map(formula ->
+                  new FormulaWrites(
+                      Map.of(
+                          new CellCoordinate(
+                              ((CellSelector.ByAddress) step.target()).sheetName().value(),
+                              ((CellSelector.ByAddress) step.target()).address()),
+                          formula)))
+              .orElseGet(FormulaWrites::none);
       case ResolvedMutationAction.SetRange setRange -> rangeWrites(step, setRange);
       case ResolvedMutationAction.SetArrayFormula setArrayFormula ->
           arrayFormulaWrites(step, setArrayFormula);
-      case CellMutationAction.ClearRange _ -> clearRangeWrites(step);
-      case CellMutationAction.ClearArrayFormula _ ->
-          new FormulaWrites(
-              Map.of(
-                  new CellCoordinate(
-                      ((CellSelector.ByAddress) step.target()).sheetName().value(),
-                      ((CellSelector.ByAddress) step.target()).address()),
-                  Optional.empty()));
+      case CellMutationAction.ClearRange _, CellMutationAction.ClearArrayFormula _ ->
+          FormulaWrites.none();
       case ResolvedMutationAction.AppendRow appendRow -> appendWrites(workbook, step, appendRow);
       default -> FormulaWrites.none();
     };
@@ -54,8 +54,8 @@ final class FormulaOriginTracker {
     Objects.requireNonNull(writes, "writes must not be null");
     Objects.requireNonNull(authoringStep, "authoringStep must not be null");
     pruneStaleOrigins(workbook);
-    for (Map.Entry<CellCoordinate, Optional<String>> entry : writes.cells().entrySet()) {
-      entry.getValue().ifPresent(formula -> recordFormula(entry.getKey(), formula, authoringStep));
+    for (Map.Entry<CellCoordinate, String> entry : writes.cells().entrySet()) {
+      recordFormula(entry.getKey(), entry.getValue(), authoringStep);
     }
   }
 
@@ -82,17 +82,19 @@ final class FormulaOriginTracker {
 
   private FormulaWrites rangeWrites(ResolvedStep step, ResolvedMutationAction.SetRange setRange) {
     RangeRef range = ((RangeSelector.ByRange) step.target()).range();
-    Map<CellCoordinate, Optional<String>> writes = new ConcurrentHashMap<>();
+    Map<CellCoordinate, String> writes = new HashMap<>();
     for (int rowOffset = 0; rowOffset < setRange.rows().size(); rowOffset++) {
       for (int columnOffset = 0;
           columnOffset < setRange.rows().get(rowOffset).size();
           columnOffset++) {
-        writes.put(
-            coordinate(
-                ((RangeSelector.ByRange) step.target()).sheetName().value(),
-                range.firstRow() + rowOffset,
-                range.firstColumn() + columnOffset),
-            formulaFor(setRange.rows().get(rowOffset).get(columnOffset)));
+        if (setRange.rows().get(rowOffset).get(columnOffset) instanceof ResolvedFormula formula) {
+          writes.put(
+              coordinate(
+                  ((RangeSelector.ByRange) step.target()).sheetName().value(),
+                  range.firstRow() + rowOffset,
+                  range.firstColumn() + columnOffset),
+              formula.value());
+        }
       }
     }
     return new FormulaWrites(writes);
@@ -101,7 +103,7 @@ final class FormulaOriginTracker {
   private FormulaWrites arrayFormulaWrites(
       ResolvedStep step, ResolvedMutationAction.SetArrayFormula setArrayFormula) {
     RangeRef range = ((RangeSelector.ByRange) step.target()).range();
-    Map<CellCoordinate, Optional<String>> writes = new ConcurrentHashMap<>();
+    Map<CellCoordinate, String> writes = new HashMap<>();
     IntStream.rangeClosed(range.firstRow(), range.lastRow())
         .forEach(row ->
             IntStream.rangeClosed(range.firstColumn(), range.lastColumn())
@@ -111,23 +113,7 @@ final class FormulaOriginTracker {
                             ((RangeSelector.ByRange) step.target()).sheetName().value(),
                             row,
                             column),
-                        Optional.of(setArrayFormula.formula().formula()))));
-    return new FormulaWrites(writes);
-  }
-
-  private FormulaWrites clearRangeWrites(ResolvedStep step) {
-    RangeRef range = ((RangeSelector.ByRange) step.target()).range();
-    Map<CellCoordinate, Optional<String>> writes = new ConcurrentHashMap<>();
-    IntStream.rangeClosed(range.firstRow(), range.lastRow())
-        .forEach(row ->
-            IntStream.rangeClosed(range.firstColumn(), range.lastColumn())
-                .forEach(column ->
-                    writes.put(
-                        coordinate(
-                            ((RangeSelector.ByRange) step.target()).sheetName().value(),
-                            row,
-                            column),
-                        Optional.empty())));
+                        setArrayFormula.formula().formula())));
     return new FormulaWrites(writes);
   }
 
@@ -138,11 +124,13 @@ final class FormulaOriginTracker {
             .sheet(((SheetSelector.ByName) step.target()).name().value())
             .cells()
             .nextAppendRowIndex();
-    Map<CellCoordinate, Optional<String>> writes = new ConcurrentHashMap<>();
+    Map<CellCoordinate, String> writes = new HashMap<>();
     for (int column = 0; column < appendRow.values().size(); column++) {
-      writes.put(
-          coordinate(((SheetSelector.ByName) step.target()).name().value(), rowIndex, column),
-          formulaFor(appendRow.values().get(column)));
+      if (appendRow.values().get(column) instanceof ResolvedFormula formula) {
+        writes.put(
+            coordinate(((SheetSelector.ByName) step.target()).name().value(), rowIndex, column),
+            formula.value());
+      }
     }
     return new FormulaWrites(writes);
   }
@@ -172,10 +160,10 @@ final class FormulaOriginTracker {
                 .matchesStoredFormula(key.sheetName(), key.address(), key.formula()));
   }
 
-  record FormulaWrites(Map<CellCoordinate, Optional<String>> cells) {
+  record FormulaWrites(Map<CellCoordinate, String> cells) {
     FormulaWrites {
       Objects.requireNonNull(cells, "cells must not be null");
-      cells = Map.copyOf(cells);
+      cells = Collections.unmodifiableMap(cells);
     }
 
     static FormulaWrites none() {

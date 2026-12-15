@@ -136,15 +136,19 @@ class InputSnapshotsTest {
     var snapshots = new InputSnapshots(grant(3, List.of()));
     var bytesRead = new AtomicInteger();
     try (var first = countedInput(new byte[9], bytesRead)) {
-      assertThrows(
-          IllegalArgumentException.class,
-          () -> snapshots.copy(first, OutputStream.nullOutputStream()));
+      var exceeded =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> snapshots.copy(first, OutputStream.nullOutputStream(), "input.bin"));
+      assertTrue(exceeded.getMessage().contains("input.bin"));
+      assertTrue(exceeded.getMessage().contains("at least 4 bytes"));
+      assertTrue(exceeded.getMessage().contains("budget 3 bytes"));
     }
     assertEquals(4, bytesRead.get(), "Only the remaining allowance plus one lookahead is read");
     try (var next = countedInput(new byte[3], bytesRead)) {
       assertThrows(
           IllegalArgumentException.class,
-          () -> snapshots.copy(next, OutputStream.nullOutputStream()));
+          () -> snapshots.copy(next, OutputStream.nullOutputStream(), "next.bin"));
     }
     assertEquals(4, bytesRead.get());
     var opens = new AtomicInteger();
@@ -216,13 +220,15 @@ class InputSnapshotsTest {
           }
         }) {
       assertThrows(
-          IOException.class, () -> snapshots.copy(broken, OutputStream.nullOutputStream()));
+          IOException.class,
+          () -> snapshots.copy(broken, OutputStream.nullOutputStream(), "broken.bin"));
     }
     var nextReads = new AtomicInteger();
     assertThrows(
         IOException.class,
         () ->
-            snapshots.copy(countedInput(new byte[1], nextReads), OutputStream.nullOutputStream()));
+            snapshots.copy(
+                countedInput(new byte[1], nextReads), OutputStream.nullOutputStream(), "next.bin"));
     assertEquals(0, nextReads.get());
     assertEquals(
         1,

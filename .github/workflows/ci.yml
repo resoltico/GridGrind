@@ -46,6 +46,9 @@ jobs:
         # Ordinary checks include deterministic seed replay; active campaigns remain opt-in.
         run: ./check.sh --continue
 
+      - name: Check two-process destination publication races
+        run: python3 -B -m release_tooling.publication_race cli/build/libs/gridgrind.jar
+
       - name: Retain failed check diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

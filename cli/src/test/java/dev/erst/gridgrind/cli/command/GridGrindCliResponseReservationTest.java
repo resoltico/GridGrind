@@ -284,7 +284,7 @@ class GridGrindCliResponseReservationTest {
   }
 
   @Test
-  void bindingConstructionFailureUsesTheAlreadyReservedResponseDescriptor() throws Exception {
+  void invalidTempRootUsesTheResponseDescriptorBeforeBindingConstruction() throws Exception {
     Path tempRootFile = Files.createTempFile(temporaryDirectory, "not-a-directory-", ".tmp");
     Path responsePath = temporaryDirectory.resolve("response.json");
     AtomicInteger executorCalls = new AtomicInteger();
@@ -314,14 +314,12 @@ class GridGrindCliResponseReservationTest {
             new ByteArrayOutputStream(),
             new ByteArrayOutputStream());
 
-    WorkbookResult.Failure failure =
-        assertInstanceOf(
-            WorkbookResult.Failure.class,
-            dev.erst.gridgrind.json.codec.GridGrindJson.readWorkbookResult(
-                Files.readAllBytes(responsePath)));
-    assertEquals(1, exitCode);
+    String response = Files.readString(responsePath);
+    assertEquals(2, exitCode);
     assertEquals(0, executorCalls.get());
-    assertEquals("EXECUTE_REQUEST", failure.problem().context().type());
+    org.junit.jupiter.api.Assertions.assertTrue(response.contains("\"status\":\"REJECTED\""));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        response.contains("\"code\":\"INVALID_ARGUMENTS\""));
   }
 
   private static byte[] validRequestBytes() {

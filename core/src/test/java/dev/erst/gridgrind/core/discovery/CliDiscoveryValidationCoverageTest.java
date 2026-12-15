@@ -198,6 +198,7 @@ class CliDiscoveryValidationCoverageTest {
                         -1,
                         List.of(),
                         List.of(),
+                        List.of(),
                         List.of()))
             .getMessage());
 

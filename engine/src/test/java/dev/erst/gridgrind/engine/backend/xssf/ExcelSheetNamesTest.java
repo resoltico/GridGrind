@@ -15,6 +15,17 @@ class ExcelSheetNamesTest {
   }
 
   @Test
+  void refusesExcelReservedHistoryAtEveryCase() {
+    for (String name : java.util.List.of("History", "history", "HISTORY")) {
+      assertTrue(
+          ExcelSheetNames.violation(name)
+              .orElseThrow()
+              .message("sheetName")
+              .contains("reserved by Excel"));
+    }
+  }
+
+  @Test
   void rejectsReservedCharactersAndEdgeApostrophes() {
     IllegalArgumentException invalidCharacter =
         assertThrows(

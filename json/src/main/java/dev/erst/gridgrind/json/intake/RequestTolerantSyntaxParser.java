@@ -11,8 +11,10 @@ import java.util.Optional;
 
 /** Builds a recoverable request syntax tree while preserving duplicate object members. */
 final class RequestTolerantSyntaxParser {
+  private static final int MAX_NESTING_DEPTH = 128;
   private final RequestSyntaxCursor cursor;
   private final List<RequestStructuralProblem> problems = new ArrayList<>();
+  private int nestingDepth;
 
   RequestTolerantSyntaxParser(RequestUtf8DecodeResult input) {
     cursor = new RequestSyntaxCursor(input);
@@ -20,7 +22,14 @@ final class RequestTolerantSyntaxParser {
 
   RequestSyntaxParseResult parseDocument() {
     cursor.skipWhitespace();
-    RequestJsonNode root = parseValue("");
+    RequestJsonNode root;
+    try {
+      root = parseValue("");
+    } catch (NestingDepthExceeded exceeded) {
+      problem("JSON nesting depth exceeds 128", exceeded.offset(), exceeded.jsonPath());
+      cursor.moveToEnd();
+      root = new RequestJsonInvalid(cursor.byteOffset());
+    }
     cursor.skipWhitespace();
     if (!cursor.atEnd()) {
       problem("Unexpected token after the root JSON value", cursor.position(), "");
@@ -36,10 +45,43 @@ final class RequestTolerantSyntaxParser {
       return new RequestJsonInvalid(cursor.byteOffset());
     }
     return switch (cursor.current()) {
-      case '{' -> parseObject(jsonPath);
-      case '[' -> parseArray(jsonPath);
+      case '{' -> parseContainer(jsonPath, true);
+      case '[' -> parseContainer(jsonPath, false);
       default -> RequestJsonScalarReader.read(cursor, problems, jsonPath);
     };
+  }
+
+  private RequestJsonNode parseContainer(String jsonPath, boolean object) {
+    if (nestingDepth >= MAX_NESTING_DEPTH) {
+      throw new NestingDepthExceeded(cursor.position(), jsonPath);
+    }
+    nestingDepth++;
+    try {
+      return object ? parseObject(jsonPath) : parseArray(jsonPath);
+    } finally {
+      nestingDepth--;
+    }
+  }
+
+  /** Signals that request JSON exceeded the supported container nesting depth. */
+  private static final class NestingDepthExceeded extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+    private final int offset;
+    private final String jsonPath;
+
+    private NestingDepthExceeded(int offset, String jsonPath) {
+      super(null, null, false, false);
+      this.offset = offset;
+      this.jsonPath = jsonPath;
+    }
+
+    private int offset() {
+      return offset;
+    }
+
+    private String jsonPath() {
+      return jsonPath;
+    }
   }
 
   @SuppressWarnings(

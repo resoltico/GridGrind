@@ -152,6 +152,7 @@ public final class WorkbookResults {
         journal.level(),
         journal.source(),
         journal.validation(),
+        journal.authority(),
         journal.inputResolution(),
         journal.open(),
         journal.calculation(),

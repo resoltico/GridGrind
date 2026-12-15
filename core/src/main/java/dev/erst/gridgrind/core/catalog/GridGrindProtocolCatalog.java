@@ -43,6 +43,14 @@ public final class GridGrindProtocolCatalog {
       CatalogTypes.PLAIN_TYPE_DESCRIPTORS;
 
   private static final Catalog CATALOG = buildCatalog();
+  private static final java.util.Set<String> OPERATION_IDS =
+      java.util.stream.Stream.of(
+              CATALOG.mutationActionTypes(),
+              CATALOG.assertionTypes(),
+              CATALOG.inspectionQueryTypes())
+          .flatMap(List::stream)
+          .map(TypeEntry::id)
+          .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
   private GridGrindProtocolCatalog() {}
 
@@ -54,6 +62,11 @@ public final class GridGrindProtocolCatalog {
   /** Returns the machine-readable protocol catalog emitted by the CLI discovery command. */
   public static Catalog catalog() {
     return CATALOG;
+  }
+
+  /** Reports whether one id names a workbook operation in the current protocol. */
+  public static boolean isOperationId(String id) {
+    return OPERATION_IDS.contains(id);
   }
 
   /**

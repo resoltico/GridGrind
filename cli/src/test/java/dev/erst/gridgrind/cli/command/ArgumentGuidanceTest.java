@@ -2,20 +2,29 @@ package dev.erst.gridgrind.cli.command;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** Host remediation is assembled at the CLI boundary instead of inferred in core. */
 class ArgumentGuidanceTest {
   @Test
-  void attachesCurrentHostSyntaxToTheRejectedArgument() {
-    var request =
-        CommandErrors.invalidArguments("run", Optional.of("--request"), "Missing request");
-    assertTrue(request.primaryProblem().resolution().contains("--request -"));
-    assertTrue(request.primaryProblem().resolution().contains("--execution-root"));
-    var recipe = CommandErrors.invalidArguments("recipe show", Optional.of("id"), "Unknown recipe");
-    assertTrue(recipe.primaryProblem().resolution().contains("recipe list"));
-    var catalog = CommandErrors.invalidArguments("catalog show", Optional.of("id"), "Unknown id");
-    assertTrue(catalog.primaryProblem().resolution().contains("catalog search"));
+  void suppliesDifferentCorrectionsForTheSameOption() {
+    assertAll(
+        () ->
+            assertEquals(
+                "Remove --execution-root. The request file's directory is already the execution root.",
+                resolution("doctor", "--request", "request.json", "--execution-root", ".")),
+        () ->
+            assertEquals(
+                "Provide the explicit directory used to resolve stdin request paths.",
+                resolution("doctor", "--request", "-")),
+        () ->
+            assertEquals(
+                "Keep only one occurrence of the duplicated option.",
+                resolution("doctor", "--request", "a.json", "--request", "b.json")));
+  }
+
+  private static String resolution(String... args) {
+    var failure = assertThrows(CliArgumentsException.class, () -> CliArguments.parse(args));
+    return CommandErrors.reportFor(args, failure).primaryProblem().resolution();
   }
 }

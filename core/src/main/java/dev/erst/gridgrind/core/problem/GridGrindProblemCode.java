@@ -79,7 +79,7 @@ public enum GridGrindProblemCode {
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,
       "Invalid opaque formula text",
-      "Provide nonempty XML 1.0 formula character data without a leading =."),
+      "Provide nonempty XML 1.0 formula character data; one leading = is removed."),
   UNSUPPORTED_FORMULA_CONSTRUCT(
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,
@@ -91,6 +91,11 @@ public enum GridGrindProblemCode {
       GridGrindProblemRecovery.CHANGE_REQUEST,
       "Circular formula reference",
       "Break the circular formula dependency or use a non-evaluating calculation strategy."),
+  FORMULA_EVALUATION_LIMIT(
+      GridGrindProblemCategory.RESOURCE,
+      GridGrindProblemRecovery.CHANGE_REQUEST,
+      "Formula evaluation exceeded the call stack",
+      "Simplify the formula dependency chain or use a non-evaluating calculation strategy."),
   MISSING_EXTERNAL_WORKBOOK(
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,
@@ -226,11 +231,26 @@ public enum GridGrindProblemCode {
       "Workbook publication state is uncertain",
       "Inspect the destination workbook and its recorded publication evidence before any retry;"
           + " do not rerun the plan blindly."),
+  DESTINATION_BUSY(
+      GridGrindProblemCategory.IO,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "Workbook destination is busy",
+      "Wait for the other GridGrind writer to finish, then retry."),
+  DESTINATION_UNAVAILABLE(
+      GridGrindProblemCategory.IO,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "Workbook destination is unavailable",
+      "Close programs using the destination or make it writable, then retry."),
   IO_ERROR(
       GridGrindProblemCategory.IO,
       GridGrindProblemRecovery.CHECK_ENVIRONMENT,
       "I/O failure",
       "Check file paths, permissions, file locks, and disk state before retrying."),
+  HEAP_EXHAUSTED(
+      GridGrindProblemCategory.RESOURCE,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "JVM heap exhausted",
+      "Use EVENT_READ for inspection or give the JVM more heap before retrying."),
   INTERNAL_ERROR(
       GridGrindProblemCategory.INTERNAL,
       GridGrindProblemRecovery.ESCALATE,

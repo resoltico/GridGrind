@@ -51,6 +51,9 @@ sourceSets.matching { it.name != "main" }.all {
 }
 tasks.withType<Test>().configureEach {
     jvmArgs("--illegal-native-access=deny", "--illegal-final-field-mutation=deny")
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
     if (name != "publicNativeTest" && name != "publicNativeLifetimeTest") {
         classpath = nativeOwnerClasses + classpath
         useJUnitPlatform { excludeTags("native-public", "native-lifetime") }

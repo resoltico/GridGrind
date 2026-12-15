@@ -169,8 +169,18 @@ final class StoredChartReader {
           requireSingleSelection(text, "chart.title.choice", Set.of("strRef", "rich"));
           if (text.isSetStrRef()) return formulaTitle(text.getStrRef());
           if (!text.isSetRich()) return new ChartReport.Title.None();
-          var stored = chart.getTitleText();
-          return new ChartReport.Title.Text(stored == null ? "" : stored.getString());
+          // DrawingML a:t is an XML string. POI's XSSF title getter applies SpreadsheetML
+          // escape decoding to that text, changing literal sequences such as _x0041_ to A.
+          StringBuilder title = new StringBuilder();
+          try (var cursor = text.getRich().newCursor()) {
+            cursor.selectPath(
+                "declare namespace a='http://schemas.openxmlformats.org/drawingml/2006/main'"
+                    + " .//a:t");
+            while (cursor.toNextSelection()) {
+              title.append(cursor.getTextValue());
+            }
+          }
+          return new ChartReport.Title.Text(title.toString());
         });
   }
 

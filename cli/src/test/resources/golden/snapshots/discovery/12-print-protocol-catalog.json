@@ -2,7 +2,6 @@
   "exit" : 0,
   "stderr" : "",
   "stdout" : {
-    "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
     "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
     "fields" : [ {
       "enumValues" : [ ],

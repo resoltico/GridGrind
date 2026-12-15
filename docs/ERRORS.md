@@ -111,7 +111,7 @@ Invalid opaque formula text
 
 Category: FORMULA. Recovery: CHANGE_REQUEST.
 
-Provide nonempty XML 1.0 formula character data without a leading =.
+Provide nonempty XML 1.0 formula character data; one leading = is removed.
 
 ## UNSUPPORTED_FORMULA_CONSTRUCT
 
@@ -128,6 +128,14 @@ Circular formula reference
 Category: FORMULA. Recovery: CHANGE_REQUEST.
 
 Break the circular formula dependency or use a non-evaluating calculation strategy.
+
+## FORMULA_EVALUATION_LIMIT
+
+Formula evaluation exceeded the call stack
+
+Category: RESOURCE. Recovery: CHANGE_REQUEST.
+
+Simplify the formula dependency chain or use a non-evaluating calculation strategy.
 
 ## MISSING_EXTERNAL_WORKBOOK
 
@@ -329,6 +337,22 @@ Category: IO. Recovery: ESCALATE.
 
 Inspect the destination workbook and its recorded publication evidence before any retry; do not rerun the plan blindly.
 
+## DESTINATION_BUSY
+
+Workbook destination is busy
+
+Category: IO. Recovery: CHECK_ENVIRONMENT.
+
+Wait for the other GridGrind writer to finish, then retry.
+
+## DESTINATION_UNAVAILABLE
+
+Workbook destination is unavailable
+
+Category: IO. Recovery: CHECK_ENVIRONMENT.
+
+Close programs using the destination or make it writable, then retry.
+
 ## IO_ERROR
 
 I/O failure
@@ -336,6 +360,14 @@ I/O failure
 Category: IO. Recovery: CHECK_ENVIRONMENT.
 
 Check file paths, permissions, file locks, and disk state before retrying.
+
+## HEAP_EXHAUSTED
+
+JVM heap exhausted
+
+Category: RESOURCE. Recovery: CHECK_ENVIRONMENT.
+
+Use EVENT_READ for inspection or give the JVM more heap before retrying.
 
 ## INTERNAL_ERROR
 

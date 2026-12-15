@@ -90,7 +90,6 @@ final class CatalogTypeEntryFactory {
         noteRefs,
         semantics.map(OperationSemantics::preconditions).orElseGet(List::of),
         semantics.map(OperationSemantics::effects).orElseGet(List::of),
-        semantics.map(value -> Optional.of(value.footprint())).orElseGet(Optional::empty),
         Optional.empty());
   }
 

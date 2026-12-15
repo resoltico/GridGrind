@@ -126,16 +126,29 @@ func qualifyNativeResponse(t *testing.T, launcher, dir string) {
 	if !json.Valid(baseline) {
 		t.Fatalf("version returned invalid JSON: %s", baseline)
 	}
+	responses := filepath.Join(dir, "responses")
+	refused, _ := runNativeCli(t, launcher, dir, 2, "version", "--format", "structured", "--response", "responses/version.json")
+	var failure struct{ Problems []struct{ Code string } }
+	if err := json.Unmarshal(refused, &failure); err != nil || len(failure.Problems) != 1 ||
+		failure.Problems[0].Code != "INVALID_ARGUMENTS" {
+		t.Fatalf("missing response directory did not produce an argument refusal: %s (%v)", refused, err)
+	}
+	if _, err := os.Lstat(responses); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("GridGrind must leave the missing response directory absent: %v", err)
+	}
+	if err := os.Mkdir(responses, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	stdout, _ := runNativeCli(t, launcher, dir, 0, "version", "--format", "structured", "--response", "responses/version.json")
 	if len(stdout) != 0 {
 		t.Fatalf("version with a fresh response emitted primary stdout: %s", stdout)
 	}
-	saved, err := os.ReadFile(filepath.Join(dir, "responses", "version.json"))
+	saved, err := os.ReadFile(filepath.Join(responses, "version.json"))
 	if err != nil || !bytes.Equal(saved, baseline) {
 		t.Fatalf("published response differs from the direct payload: %s (%v)", saved, err)
 	}
 
-	occupied := filepath.Join(dir, "responses", "occupied.json")
+	occupied := filepath.Join(responses, "occupied.json")
 	const competitor = "caller-owned response"
 	writeNativeFixture(t, occupied, []byte(competitor))
 	before, err := os.Stat(occupied)

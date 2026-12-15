@@ -140,6 +140,13 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		if err != nil {
 			return err
 		}
+		archive, err := openArchiveSource(flags["--archive"])
+		if err != nil {
+			return err
+		}
+		if err := archive.Close(); err != nil {
+			return err
+		}
 	}
 	data, bin, err := defaultLocations()
 	if err != nil {

@@ -20,7 +20,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -67,7 +66,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -106,7 +104,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -153,7 +150,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -213,7 +209,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -252,7 +247,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -290,7 +284,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAMES]]].
     "typeIds" : [ "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -337,7 +330,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -394,7 +386,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -449,7 +440,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -496,7 +486,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -534,7 +523,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -571,7 +559,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -610,7 +597,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -658,7 +644,6 @@ Targets: [TargetSelectorEntry[family=ColumnBandSelector, typeIds=[COLUMN_BAND_SP
     "typeIds" : [ "COLUMN_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -708,7 +693,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_SPAN]]].
     "typeIds" : [ "ROW_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -749,7 +733,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_INSERTIO
     "typeIds" : [ "ROW_BAND_INSERTION" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -789,7 +772,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_SPAN]]].
     "typeIds" : [ "ROW_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -838,7 +820,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_SPAN]]].
     "typeIds" : [ "ROW_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -884,7 +865,6 @@ Preconditions: [ColumnEditsBeforeFormulaAuthoring[]].
     "type" : "NO_COLUMN_EDITS_AFTER_FORMULA_AUTHORING"
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -929,7 +909,6 @@ Preconditions: [ColumnEditsBeforeFormulaAuthoring[]].
     "type" : "NO_COLUMN_EDITS_AFTER_FORMULA_AUTHORING"
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -983,7 +962,6 @@ Preconditions: [ColumnEditsBeforeFormulaAuthoring[]].
     "type" : "NO_COLUMN_EDITS_AFTER_FORMULA_AUTHORING"
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1033,7 +1011,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_SPAN]]].
     "typeIds" : [ "ROW_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1083,7 +1060,6 @@ Targets: [TargetSelectorEntry[family=ColumnBandSelector, typeIds=[COLUMN_BAND_SP
     "typeIds" : [ "COLUMN_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1133,7 +1109,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_SPAN]]].
     "typeIds" : [ "ROW_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1174,7 +1149,6 @@ Targets: [TargetSelectorEntry[family=RowBandSelector, typeIds=[ROW_BAND_SPAN]]].
     "typeIds" : [ "ROW_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1223,7 +1197,6 @@ Targets: [TargetSelectorEntry[family=ColumnBandSelector, typeIds=[COLUMN_BAND_SP
     "typeIds" : [ "COLUMN_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1264,7 +1237,6 @@ Targets: [TargetSelectorEntry[family=ColumnBandSelector, typeIds=[COLUMN_BAND_SP
     "typeIds" : [ "COLUMN_BAND_SPAN" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1313,7 +1285,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1363,7 +1334,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1411,7 +1381,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1479,7 +1448,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1581,7 +1549,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1619,7 +1586,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1669,7 +1635,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS]], T
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1724,7 +1689,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1773,7 +1737,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1821,7 +1784,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1866,7 +1828,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS]]].
     "typeIds" : [ "CELL_BY_ADDRESS" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1917,7 +1878,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS]], T
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -1963,7 +1923,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS]], T
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2014,7 +1973,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS]], T
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2063,7 +2021,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS]], T
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2111,7 +2068,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2162,7 +2118,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2219,7 +2174,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2292,7 +2246,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2360,7 +2313,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2465,7 +2417,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2533,7 +2484,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2613,7 +2563,6 @@ Targets: [TargetSelectorEntry[family=DrawingObjectSelector, typeIds=[DRAWING_OBJ
     "typeIds" : [ "DRAWING_OBJECT_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2668,7 +2617,6 @@ Targets: [TargetSelectorEntry[family=DrawingObjectSelector, typeIds=[DRAWING_OBJ
     "typeIds" : [ "DRAWING_OBJECT_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2716,7 +2664,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2771,7 +2718,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_BY
     "typeIds" : [ "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2835,7 +2781,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2880,7 +2825,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_ALL_ON_SHEET,
     "typeIds" : [ "RANGE_ALL_ON_SHEET", "RANGE_BY_RANGE", "RANGE_BY_RANGES", "RANGE_RECTANGULAR_WINDOW" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2928,7 +2872,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE, RAN
     "typeIds" : [ "RANGE_BY_RANGE", "RANGE_BY_RANGES" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -2974,7 +2917,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_ALL_ON_SHEET,
     "typeIds" : [ "RANGE_ALL_ON_SHEET", "RANGE_BY_RANGE", "RANGE_BY_RANGES", "RANGE_RECTANGULAR_WINDOW" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3034,7 +2976,6 @@ Targets: [TargetSelectorEntry[family=RangeSelector, typeIds=[RANGE_BY_RANGE]]].
     "typeIds" : [ "RANGE_BY_RANGE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3081,7 +3022,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3128,7 +3068,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_BY_NAME_ON_SH
     "typeIds" : [ "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3175,7 +3114,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_BY_NAME_ON_SH
     "typeIds" : [ "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3214,7 +3152,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_BY
     "typeIds" : [ "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3288,7 +3225,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_WO
     "typeIds" : [ "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",
@@ -3335,7 +3271,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_WO
     "typeIds" : [ "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-  "effectFootprint" : "CONSERVATIVE_WORKBOOK_WIDE",
   "stepTemplate" : {
     "stepKind" : "MUTATION",
     "bodyField" : "action",

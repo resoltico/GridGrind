@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : true,
         "mutationActionTypes" : [ "ENSURE_SHEET", "APPEND_ROW" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 6
       },
@@ -742,27 +743,21 @@
           "materializedInputs" : [ ],
           "operations" : [ {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "ENSURE_SHEET"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "APPEND_ROW"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "APPEND_ROW"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
             "operationId" : "APPEND_ROW"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_WORKBOOK_SUMMARY"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_SHEET_SUMMARY"
           } ]
         },
@@ -809,6 +804,9 @@
         "type" : "GET_SHEET_SUMMARY"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "SUCCEEDED"
@@ -829,7 +827,6 @@
         },
         "outcome" : {
           "completedStepCount" : 6,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 6,
           "status" : "SUCCEEDED"
         },

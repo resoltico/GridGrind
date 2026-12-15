@@ -43,7 +43,7 @@
       "id" : "LIM-003",
       "messageTemplate" : "`sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel character ':' at position 4: Bad:Name`",
       "problemCodes" : [ "INVALID_REQUEST" ],
-      "rationale" : "The 31-character ceiling and reserved-character rules are Excel hard limits. GridGrind validates\nthem at request parse time so the error is structured and reported before any workbook work\nbegins, instead of surfacing a raw Apache POI sheet-creation exception later in execution.",
+      "rationale" : "Excel limits sheet names to 31 characters, restricts the allowed characters, and reserves `History` in every letter case. GridGrind validates authored names while parsing the request and reports a structured error before workbook work begins.",
       "title" : "Sheet Name Contract",
       "value" : "1..31 characters, with Excel sheet-name syntax"
     }, {
@@ -169,7 +169,7 @@
       "id" : "LIM-016",
       "messageTemplate" : "Product-owned `INSERT_ROWS`, `DELETE_ROWS`, `SHIFT_ROWS`, `INSERT_COLUMNS`, `DELETE_COLUMNS`, or `SHIFT_COLUMNS` message naming the affected structure and sheet",
       "problemCodes" : [ "INVALID_REQUEST" ],
-      "rationale" : "Direct POI 6.0.0 shift probes leave table, sheet-autofilter and data-validation references at\ntheir original ranges. GridGrind rebuilds data validations for row and column insertion, but\nrejects inserts that would move a table or sheet autofilter and rejects affected deletes or\nshifts under the supported structural-edit contract. This does not assert that every native\nedit or every OOXML structure is unsafe.\n\nThe rejection names the affected structure and sheet. Example messages include:\n- `INSERT_ROWS cannot move table 'BudgetTable' on sheet 'Budget'; row structural edits that would move tables are not supported`\n- `DELETE_COLUMNS cannot move sheet autofilter A1:C10 on sheet 'Budget'; column structural edits that would move or truncate sheet autofilters are not supported`",
+      "rationale" : "Direct POI 6.0.1 shift probes leave table, sheet-autofilter and data-validation references at\ntheir original ranges. GridGrind rebuilds data validations for row and column insertion, but\nrejects inserts that would move a table or sheet autofilter and rejects affected deletes or\nshifts under the supported structural-edit contract. This does not assert that every native\nedit or every OOXML structure is unsafe.\n\nThe rejection names the affected structure and sheet. Example messages include:\n- `INSERT_ROWS cannot move table 'BudgetTable' on sheet 'Budget'; row structural edits that would move tables are not supported`\n- `DELETE_COLUMNS cannot move sheet autofilter A1:C10 on sheet 'Budget'; column structural edits that would move or truncate sheet autofilters are not supported`",
       "title" : "Structural Edits That Would Move Unsupported Owned Structures",
       "value" : "Structural inserts are rejected when they would move a table or sheet-owned autofilter; structural deletes and shifts are also rejected when they would move or truncate a data validation"
     }, {
@@ -258,10 +258,10 @@
       "category" : "GridGrind",
       "id" : "LIM-026",
       "messageTemplate" : "",
-      "problemCodes" : [ "IO_ERROR", "WORKBOOK_NOT_OPENABLE" ],
-      "rationale" : "GridGrind configures POI's ZipSecureFile with a 100 MiB expanded-entry limit and a minimum\ncompressed-to-expanded byte ratio of 0.01. POI applies its ratio check after its small-entry\ngrace threshold. POI 6 reports threshold violations as IOException; workbook-open wrappers\ncan add context. The failure is IO_ERROR on the observed workbook/worksheet paths or\nWORKBOOK_NOT_OPENABLE when content-type parsing wraps the failure. These are per-entry decompression controls, not an aggregate package-size,\nheap-memory or execution-time quota.",
+      "problemCodes" : [ "WORKBOOK_NOT_OPENABLE" ],
+      "rationale" : "GridGrind opens plain workbooks through an InputStream. POI's 100,000,000-byte in-memory record allocation cap can fail first with RecordFormatException. GridGrind also configures a 100 MiB expanded ZIP-entry limit and a minimum compressed-to-expanded ratio of 0.01. ZIP checks can fail with IOException (Zip bomb detected). Qualified source-load failures report WORKBOOK_NOT_OPENABLE. These per-entry controls do not bound aggregate package size, heap memory or execution time.",
       "title" : "ZIP Decompression Limits",
-      "value" : "104857600 decompressed bytes per entry; minimum inflate ratio 0.01"
+      "value" : "104857600 decompressed bytes per entry; minimum inflate ratio 0.01; InputStream record allocation cap 100000000 bytes"
     }, {
       "appliesTo" : [ "ArrayFormulaSpec", "DataValidationRuleSpec", "ConditionalFormattingRuleSpec", "ConditionalFormattingThresholdSpec.Formula", "ChartDataSourceSpec.Reference.formula" ],
       "category" : "GridGrind",
@@ -392,7 +392,7 @@
       "appliesTo" : [ "source", "formulaEnvironment", "FILE", "UTF8_FILE", "STANDARD_INPUT", "host acceptance inputs" ],
       "category" : "Host authority",
       "id" : "LIM-041",
-      "messageTemplate" : "Host input snapshot byte budget exceeded",
+      "messageTemplate" : "Host input snapshot byte budget exceeded for {source}: observed source size at least {size} bytes; budget {budget} bytes",
       "problemCodes" : [ "INVALID_REQUEST" ],
       "rationale" : "The host supplies a required finite nonnegative aggregate byte allowance. Reads are charged while snapshotting; a unique admitted snapshot is charged once. Zero permits NEW/inline work with sufficient operation authority. Workbook decompression, native memory, output growth and general scratch capacity are separate concerns; this allowance does not bound end-to-end memory.",
       "title" : "Input Snapshot Bytes",

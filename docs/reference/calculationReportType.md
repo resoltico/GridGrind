@@ -7,7 +7,7 @@ Structured calculation policy, preflight classification, and execution outcome r
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
-| policy | REQUIRED | {"type":"PLAIN_TYPE_GROUP","group":"calculationPolicySpecType"} |  |
+| policy | OPTIONAL | {"type":"PLAIN_TYPE_GROUP","group":"calculationPolicySpecType"} |  |
 | preflight | OPTIONAL | {"type":"PLAIN_TYPE_GROUP","group":"calculationPreflightReportType"} |  |
 | execution | REQUIRED | {"type":"PLAIN_TYPE_GROUP","group":"calculationExecutionReportType"} |  |
 
@@ -17,7 +17,7 @@ Structured calculation policy, preflight classification, and execution outcome r
   "summary" : "Structured calculation policy, preflight classification, and execution outcome returned on every success and failure response.",
   "fields" : [ {
     "name" : "policy",
-    "requirement" : "REQUIRED",
+    "requirement" : "OPTIONAL",
     "shape" : {
       "type" : "PLAIN_TYPE_GROUP",
       "group" : "calculationPolicySpecType"

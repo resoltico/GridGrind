@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.problem.HostContext;
-import dev.erst.gridgrind.core.result.CommandError;
 import dev.erst.gridgrind.core.result.WorkbookResults;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -22,8 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 /** Verifies that fatal failures never fabricate an execution response contract. */
 class GridGrindCliUnexpectedFailureTest extends GridGrindCliTestSupport {
   @Test
-  void executionStartedErrorsProduceRejectedCommandErrorsInsteadOfFabricatedJournals()
-      throws Exception {
+  void executionStartedErrorsProduceFailedResultsWithSanitizedProblems() throws Exception {
     GridGrindCli cli =
         GridGrindCli.forTesting((request, inputs, sink) ->
             raiseInjectedFailure(new AssertionError("secret execution failure")));
@@ -40,12 +38,15 @@ class GridGrindCliUnexpectedFailureTest extends GridGrindCliTestSupport {
             stderr);
 
     assertEquals(1, exitCode);
-    CommandError failure = commandErrorOnStdout(stdout, stderr);
-    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, failure.primaryProblem().code());
-    assertEquals(GridGrindProblemCode.INTERNAL_ERROR.title(), failure.primaryProblem().message());
+    var failure =
+        assertInstanceOf(
+            dev.erst.gridgrind.core.result.WorkbookResult.Failure.class,
+            dev.erst.gridgrind.json.codec.GridGrindJson.readWorkbookResult(stdout.toByteArray()));
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, failure.problem().code());
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR.title(), failure.problem().message());
     assertEquals(
         GridGrindProblemCode.INTERNAL_ERROR.title(),
-        failure.primaryProblem().causes().getFirst().message());
+        failure.problem().causes().getFirst().message());
     assertFalse(stdout.toString(StandardCharsets.UTF_8).contains("secret execution failure"));
     assertEquals("", stderr.toString(StandardCharsets.UTF_8));
   }

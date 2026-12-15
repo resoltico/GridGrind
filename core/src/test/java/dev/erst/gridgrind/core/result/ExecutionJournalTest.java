@@ -22,12 +22,13 @@ class ExecutionJournalTest {
             ExecutionJournal.Phase.notStarted(),
             ExecutionJournal.Phase.notStarted(),
             ExecutionJournal.Phase.notStarted(),
+            ExecutionJournal.Phase.notStarted(),
             new ExecutionJournal.Calculation(
                 ExecutionJournal.Phase.notStarted(), ExecutionJournal.Phase.notStarted()),
             ExecutionJournal.Phase.notStarted(),
             ExecutionJournal.Phase.notStarted(),
             List.of(),
-            ExecutionJournal.Outcome.succeeded(0, 0, 0));
+            ExecutionJournal.Outcome.succeeded(0, 0, Optional.empty()));
 
     assertEquals(ExecutionJournalLevel.NORMAL, journal.level());
   }
@@ -114,16 +115,17 @@ class ExecutionJournalTest {
   void outcomeVariantsValidateCountsAndFailureShape() {
     ExecutionJournal.Outcome.Succeeded succeeded =
         assertInstanceOf(
-            ExecutionJournal.Outcome.Succeeded.class, ExecutionJournal.Outcome.succeeded(2, 2, 10));
+            ExecutionJournal.Outcome.Succeeded.class,
+            ExecutionJournal.Outcome.succeeded(2, 2, Optional.of(10L)));
     assertEquals(2, succeeded.plannedStepCount());
-    assertEquals(10L, succeeded.durationMillis());
+    assertEquals(10L, succeeded.durationMillis().orElseThrow());
     ExecutionJournal.Outcome.Failed failed =
         assertInstanceOf(
             ExecutionJournal.Outcome.Failed.class,
             ExecutionJournal.Outcome.failed(
                 2,
                 1,
-                10,
+                Optional.of(10L),
                 GridGrindProblemCode.INVALID_REQUEST,
                 Optional.of(new ExecutionJournal.FailureStep(1, new StepId("step-2")))));
     assertEquals(GridGrindProblemCode.INVALID_REQUEST, failed.problemCode());
@@ -131,17 +133,20 @@ class ExecutionJournalTest {
     assertEquals(
         "plannedStepCount must be >= 0",
         assertThrows(
-                IllegalArgumentException.class, () -> ExecutionJournal.Outcome.succeeded(-1, 0, 0))
+                IllegalArgumentException.class,
+                () -> ExecutionJournal.Outcome.succeeded(-1, 0, Optional.empty()))
             .getMessage());
     assertEquals(
         "completedStepCount must be >= 0 and <= plannedStepCount",
         assertThrows(
-                IllegalArgumentException.class, () -> ExecutionJournal.Outcome.succeeded(1, 2, 0))
+                IllegalArgumentException.class,
+                () -> ExecutionJournal.Outcome.succeeded(1, 2, Optional.empty()))
             .getMessage());
     assertEquals(
         "completedStepCount must be >= 0 and <= plannedStepCount",
         assertThrows(
-                IllegalArgumentException.class, () -> ExecutionJournal.Outcome.succeeded(1, -1, 0))
+                IllegalArgumentException.class,
+                () -> ExecutionJournal.Outcome.succeeded(1, -1, Optional.empty()))
             .getMessage());
     assertEquals(
         "failedStepIndex must be >= 0",

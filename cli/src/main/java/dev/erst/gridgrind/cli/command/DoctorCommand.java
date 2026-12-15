@@ -44,6 +44,22 @@ final class DoctorCommand {
       OutputStream stderr,
       boolean prettyJson)
       throws IOException {
+    if (command.secretsProviderPath().isPresent()
+        && java.nio.file.Files.exists(
+            command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        && !java.nio.file.Files.isDirectory(
+            command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return responseWriter.writeCommandError(
+          command.responsePath(),
+          stdout,
+          stderr,
+          CommandErrors.invalidArguments(
+              "doctor",
+              Optional.of("--secrets-provider"),
+              "--secrets-provider must name a directory",
+              ArgumentFailure.DIRECTORY_REQUIRED),
+          prettyJson);
+    }
     if (CliPathArguments.isStandardInputPath(command.requestPath())
         && command.executionRootPath().isEmpty()) {
       return responseWriter.writeCommandError(
@@ -53,7 +69,8 @@ final class DoctorCommand {
           CommandErrors.invalidArguments(
               "doctor",
               Optional.of("--execution-root"),
-              PathGuidance.stdinExecutionRootRequiredMessage()),
+              PathGuidance.stdinExecutionRootRequiredMessage(),
+              ArgumentFailure.MISSING_STDIN_ROOT),
           prettyJson);
     }
 
@@ -77,6 +94,12 @@ final class DoctorCommand {
                   analysis,
                   stdin),
               analysis.warnings());
+      if (analysis.completePlan().isPresent()) {
+        report =
+            report.withRequiredAuthority(
+                dev.erst.gridgrind.core.grant.GrantRequirements.forRequest(
+                    analysis.completePlan().orElseThrow()));
+      }
     } catch (InvalidEncodingException
         | InvalidJsonException
         | InvalidRequestShapeException

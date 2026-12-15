@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ "source-open-password" ],
         "sourceType" : "EXISTING",
         "stepCount" : 2
       },
@@ -36,8 +37,7 @@
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
           "status" : "NOT_REQUESTED"
-        },
-        "policy" : { }
+        }
       },
       "evidence" : {
         "admission" : {
@@ -53,11 +53,9 @@
           } ],
           "operations" : [ {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_PACKAGE_SECURITY"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_CELLS"
           } ]
         },
@@ -135,6 +133,9 @@
         "type" : "GET_CELLS"
       } ],
       "journal" : {
+        "authority" : {
+          "status" : "SUCCEEDED"
+        },
         "calculation" : {
           "execution" : {
             "status" : "NOT_REQUESTED"
@@ -155,7 +156,6 @@
         },
         "outcome" : {
           "completedStepCount" : 2,
-          "durationMillis" : "<durationMillis>",
           "plannedStepCount" : 2,
           "status" : "SUCCEEDED"
         },
@@ -259,7 +259,7 @@
         },
         "message" : "Asset-backed recipes require recipe materialize PACKAGE_SECURITY_INSPECTION --workspace <new-directory>.",
         "recovery" : "CHANGE_REQUEST",
-        "resolution" : "Use gridgrind recipe list for IDs, or gridgrind recipe match for a goal.",
+        "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
       "protocolVersion" : 1,

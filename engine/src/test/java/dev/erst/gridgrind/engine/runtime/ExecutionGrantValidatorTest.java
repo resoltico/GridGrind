@@ -29,6 +29,32 @@ class ExecutionGrantValidatorTest {
   @TempDir Path root;
 
   @Test
+  void readDenialNamesRequestedAndGrantedPaths() throws Exception {
+    WorkbookPlan request =
+        WorkbookPlan.standard(
+            new WorkbookPlan.WorkbookSource.ExistingFile("input.xlsx"),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            ExecutionPolicySpec.defaults(),
+            FormulaEnvironmentSpec.empty(),
+            List.of());
+    ExecutionGrant grant =
+        new ExecutionGrant(
+            1024,
+            List.of(new ExecutionGrant.ReadAuthority.File(root.resolve("other.xlsx"))),
+            List.of(),
+            new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
+            new ExecutionGrant.PublicationAuthority.None(),
+            List.of(),
+            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
+    String message =
+        ExecutionGrantValidator.violations(request, grant, new RequestPathIdentity(root))
+            .getFirst()
+            .getMessage();
+    assertTrue(message.contains(root.resolve("input.xlsx").toString()));
+    assertTrue(message.contains(root.resolve("other.xlsx").toString()));
+  }
+
+  @Test
   void acceptsAnExactlyAuthorizedSaveAsPlan() throws Exception {
     WorkbookPlan request = saveAsPlan();
     Path output = root.resolve("report.xlsx");
@@ -70,118 +96,6 @@ class ExecutionGrantValidatorTest {
   }
 
   @Test
-  void rejectsConservativeWorkbookWideMutationUnderASheetScopedGrant() throws Exception {
-    ExecutionGrant grant =
-        new ExecutionGrant(
-            16L * 1024 * 1024,
-            List.of(),
-            List.of("ENSURE_SHEET"),
-            new ExecutionGrant.WorkbookTargetAuthority.SelectedSheets(List.of("Budget")),
-            new ExecutionGrant.PublicationAuthority.SaveAs(
-                root.resolve("report.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
-            List.of(),
-            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
-
-    List<ExecutionAuthorityDeniedException> violations =
-        ExecutionGrantValidator.violations(saveAsPlan(), grant, new RequestPathIdentity(root));
-
-    assertEquals(1, violations.size());
-    assertEquals(
-        "host grant must provide workbook-wide authority for ENSURE_SHEET",
-        violations.getFirst().getMessage());
-  }
-
-  @Test
-  void acceptsTargetBoundReadsWhenTheirSelectorIsContainedInTheGrantedSheets() throws Exception {
-    WorkbookPlan request =
-        WorkbookPlan.standard(
-            new WorkbookPlan.WorkbookSource.New(),
-            new WorkbookPlan.WorkbookPersistence.None(),
-            ExecutionPolicySpec.defaults(),
-            FormulaEnvironmentSpec.empty(),
-            List.of(
-                new dev.erst.gridgrind.core.plan.InspectionStep(
-                    new StepId("summary"),
-                    new SheetSelector.ByName(new SheetName("Budget")),
-                    new dev.erst.gridgrind.core.plan.SheetIntrospectionQuery.GetSheetSummary())));
-    ExecutionGrant grant =
-        new ExecutionGrant(
-            16L * 1024 * 1024,
-            List.of(),
-            List.of("GET_SHEET_SUMMARY"),
-            new ExecutionGrant.WorkbookTargetAuthority.SelectedSheets(List.of("Budget")),
-            new ExecutionGrant.PublicationAuthority.None(),
-            List.of(),
-            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
-
-    assertTrue(
-        ExecutionGrantValidator.violations(request, grant, new RequestPathIdentity(root))
-            .isEmpty());
-  }
-
-  @Test
-  void rejectsTargetBoundReadsWhenTheirSelectorNamesAnUngrantedSheet() throws Exception {
-    WorkbookPlan request =
-        WorkbookPlan.standard(
-            new WorkbookPlan.WorkbookSource.New(),
-            new WorkbookPlan.WorkbookPersistence.None(),
-            ExecutionPolicySpec.defaults(),
-            FormulaEnvironmentSpec.empty(),
-            List.of(
-                new dev.erst.gridgrind.core.plan.InspectionStep(
-                    new StepId("summary"),
-                    new SheetSelector.ByName(new SheetName("Ledger")),
-                    new dev.erst.gridgrind.core.plan.SheetIntrospectionQuery.GetSheetSummary())));
-    ExecutionGrant grant =
-        new ExecutionGrant(
-            16L * 1024 * 1024,
-            List.of(),
-            List.of("GET_SHEET_SUMMARY"),
-            new ExecutionGrant.WorkbookTargetAuthority.SelectedSheets(List.of("Budget")),
-            new ExecutionGrant.PublicationAuthority.None(),
-            List.of(),
-            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
-
-    List<ExecutionAuthorityDeniedException> violations =
-        ExecutionGrantValidator.violations(request, grant, new RequestPathIdentity(root));
-
-    assertEquals(1, violations.size());
-    assertEquals(
-        "host grant does not permit target sheet Ledger for GET_SHEET_SUMMARY",
-        violations.getFirst().getMessage());
-  }
-
-  @Test
-  void rejectsSheetScopedAuthorityWhenTheReadSelectorIsNotExactlyResolved() throws Exception {
-    WorkbookPlan request =
-        WorkbookPlan.standard(
-            new WorkbookPlan.WorkbookSource.New(),
-            new WorkbookPlan.WorkbookPersistence.None(),
-            ExecutionPolicySpec.defaults(),
-            FormulaEnvironmentSpec.empty(),
-            List.of(
-                new dev.erst.gridgrind.core.plan.InspectionStep(
-                    new StepId("summary"),
-                    new SheetSelector.All(),
-                    new dev.erst.gridgrind.core.plan.SheetIntrospectionQuery.GetSheetSummary())));
-    ExecutionGrant grant =
-        new ExecutionGrant(
-            16L * 1024 * 1024,
-            List.of(),
-            List.of("GET_SHEET_SUMMARY"),
-            new ExecutionGrant.WorkbookTargetAuthority.SelectedSheets(List.of("Budget")),
-            new ExecutionGrant.PublicationAuthority.None(),
-            List.of(),
-            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
-
-    assertEquals(
-        "host grant requires an exactly resolved target footprint for GET_SHEET_SUMMARY",
-        ExecutionGrantValidator.violations(request, grant, new RequestPathIdentity(root))
-            .getFirst()
-            .getMessage());
-  }
-
-  @Test
   void rejectsMismatchedSaveAsAndOverwritePublicationAuthorities() throws Exception {
     ExecutionGrant noPublication =
         new ExecutionGrant(
@@ -201,7 +115,9 @@ class ExecutionGrantValidatorTest {
             List.of());
 
     assertEquals(
-        "host grant does not permit SAVE_AS publication to " + root.resolve("report.xlsx"),
+        "host grant does not permit SAVE_AS publication to request path "
+            + root.resolve("report.xlsx")
+            + "; grant path (none)",
         ExecutionGrantValidator.violations(
                 saveAsPlan(), noPublication, new RequestPathIdentity(root))
             .getLast()
@@ -222,7 +138,10 @@ class ExecutionGrantValidatorTest {
             List.of(),
             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
     assertEquals(
-        "host grant does not permit SAVE_AS publication to " + root.resolve("report.xlsx"),
+        "host grant does not permit SAVE_AS publication to request path "
+            + root.resolve("report.xlsx")
+            + "; grant path "
+            + root.resolve("different.xlsx"),
         ExecutionGrantValidator.violations(saveAsPlan(), wrongSaveAs, new RequestPathIdentity(root))
             .getLast()
             .getMessage());
@@ -237,7 +156,10 @@ class ExecutionGrantValidatorTest {
             List.of(),
             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
     assertEquals(
-        "host grant does not permit SAVE_AS publication to " + root.resolve("report.xlsx"),
+        "host grant does not permit SAVE_AS publication to request path "
+            + root.resolve("report.xlsx")
+            + "; grant path "
+            + root.resolve("report.xlsx"),
         ExecutionGrantValidator.violations(
                 saveAsPlan(), wrongCollisionPolicy, new RequestPathIdentity(root))
             .getLast()

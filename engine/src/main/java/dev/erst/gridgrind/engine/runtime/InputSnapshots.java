@@ -42,7 +42,7 @@ final class InputSnapshots {
     try (InputStream input =
         Objects.requireNonNull(opener.open(), "payload opener returned null")) {
       var output = new ByteArrayOutputStream();
-      copyWithLimit(input, output, limit);
+      copyWithLimit(input, output, limit, "STANDARD_INPUT");
       standardInput = ByteBuffer.wrap(output.toByteArray()).asReadOnlyBuffer();
     } catch (IOException | RuntimeException exception) {
       failure = java.util.Optional.of(exception);
@@ -59,21 +59,24 @@ final class InputSnapshots {
     }
   }
 
-  void copy(InputStream input, OutputStream output) throws IOException {
-    copyWithLimit(input, output, java.util.Optional.empty());
+  void copy(InputStream input, OutputStream output, String source) throws IOException {
+    copyWithLimit(input, output, java.util.Optional.empty(), source);
   }
 
-  void copyWithin(InputStream input, OutputStream output, InputSnapshotLimit limit)
+  void copyWithin(InputStream input, OutputStream output, InputSnapshotLimit limit, String source)
       throws IOException {
-    copyWithLimit(input, output, java.util.Optional.of(limit));
+    copyWithLimit(input, output, java.util.Optional.of(limit), source);
   }
 
   private void copyWithLimit(
-      InputStream input, OutputStream output, java.util.Optional<InputSnapshotLimit> limit)
+      InputStream input,
+      OutputStream output,
+      java.util.Optional<InputSnapshotLimit> limit,
+      String source)
       throws IOException {
     requireAcquisitionAvailable();
     try {
-      copyAvailable(input, output, limit);
+      copyAvailable(input, output, limit, Objects.requireNonNull(source));
     } catch (IOException | RuntimeException exception) {
       failure = java.util.Optional.of(exception);
       throw exception;
@@ -81,7 +84,10 @@ final class InputSnapshots {
   }
 
   private void copyAvailable(
-      InputStream input, OutputStream output, java.util.Optional<InputSnapshotLimit> limit)
+      InputStream input,
+      OutputStream output,
+      java.util.Optional<InputSnapshotLimit> limit,
+      String source)
       throws IOException {
     byte[] buffer = new byte[8192];
     long resourceBytes = 0;
@@ -96,13 +102,13 @@ final class InputSnapshots {
       if (read == 0) {
         int next = input.read();
         if (next < 0) return;
-        charge(1);
+        charge(1, source, resourceBytes + 1);
         resourceBytes++;
         long count = resourceBytes;
         limit.ifPresent(bound -> bound.require(count));
         output.write(next);
       } else {
-        charge(read);
+        charge(read, source, resourceBytes + read);
         resourceBytes += read;
         long count = resourceBytes;
         limit.ifPresent(bound -> bound.require(count));
@@ -111,9 +117,9 @@ final class InputSnapshots {
     }
   }
 
-  private void charge(int bytes) {
+  private void charge(int bytes, String source, long observedSourceBytes) {
     long previous = consumed;
-    consumed += Math.min(bytes, grant.maxInputSnapshotBytes() - consumed);
-    grant.requireInputSnapshotBytes(previous, bytes);
+    grant.requireInputSnapshotBytes(previous, bytes, source, observedSourceBytes);
+    consumed += bytes;
   }
 }

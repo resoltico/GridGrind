@@ -322,8 +322,8 @@ class ExcelWorkbookTest {
               new dev.erst.gridgrind.core.model.value.ResolvedCellText("Old"));
       workbook.getOrCreateSheet("Scratch");
 
-      workbook.sheets().renameSheet("Archive", "History");
-      workbook.sheets().moveSheet("History", 0);
+      workbook.sheets().renameSheet("Archive", "Records");
+      workbook.sheets().moveSheet("Records", 0);
       workbook.sheets().deleteSheet("Scratch");
       workbook
           .persistence()
@@ -333,17 +333,17 @@ class ExcelWorkbookTest {
                   .REPLACE_EXISTING,
               ExcelTempFileFactoryTestSupport.tempFileFactory());
 
-      assertEquals(List.of("History", "Budget"), workbook.sheets().sheetNames());
+      assertEquals(List.of("Records", "Budget"), workbook.sheets().sheetNames());
       assertEquals(
           "Old",
           workbook
-              .sheet("History")
+              .sheet("Records")
               .cells()
               .text(new dev.erst.gridgrind.core.vocabulary.CellAddress("A1")));
       assertThrows(SheetNotFoundException.class, () -> workbook.sheet("Archive"));
     }
 
-    assertEquals(List.of("History", "Budget"), XlsxRoundTrip.sheetOrder(workbookPath));
+    assertEquals(List.of("Records", "Budget"), XlsxRoundTrip.sheetOrder(workbookPath));
   }
 
   @Test

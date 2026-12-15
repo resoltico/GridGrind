@@ -1,6 +1,6 @@
 --- org/apache/poi/ss/usermodel/DateUtil.java
 +++ org/apache/poi/ss/usermodel/DateUtil.java
-@@ -1019,7 +1019,8 @@
+@@ -1013,7 +1013,8 @@
          return result;
      }
  
@@ -10,7 +10,7 @@
          TemporalAccessor tmp = dateTimeFormats.parse(WHITESPACE_PATTERN.matcher(str).replaceAll(" "));
          LocalTime time = tmp.query(TemporalQueries.localTime());
          LocalDate date = tmp.query(TemporalQueries.localDate());
-@@ -1027,8 +1028,7 @@
+@@ -1021,8 +1022,7 @@
  
          double tm = 0;
          if(date != null) {

@@ -17,6 +17,11 @@ final class CommandErrors {
   private CommandErrors() {}
 
   static CommandError invalidArguments(String command, Optional<String> argument, String message) {
+    return invalidArguments(command, argument, message, ArgumentFailure.USAGE);
+  }
+
+  static CommandError invalidArguments(
+      String command, Optional<String> argument, String message, ArgumentFailure failure) {
     ProblemContext.ParseArguments context =
         new ProblemContext.ParseArguments(
             argument.map(HostArgument::named).orElseGet(HostArgument::unknown));
@@ -28,7 +33,7 @@ final class CommandErrors {
             GridGrindProblemCode.INVALID_ARGUMENTS.recovery(),
             GridGrindProblemCode.INVALID_ARGUMENTS.title(),
             message,
-            ArgumentGuidance.resolution(command, argument),
+            failure.resolution(),
             context,
             List.of()));
   }
@@ -57,16 +62,10 @@ final class CommandErrors {
     Objects.requireNonNull(command, "command must not be null");
     Objects.requireNonNull(exception, "exception must not be null");
     HostContext context = new HostContext("cli");
-    String message = GridGrindProblemCode.INTERNAL_ERROR.title();
     return commandError(
         command,
-        GridGrindProblems.problem(
-            GridGrindProblemCode.INTERNAL_ERROR,
-            message,
-            context,
-            List.of(
-                new GridGrindProblemDetail.ProblemCause(
-                    GridGrindProblemCode.INTERNAL_ERROR, message, context.type()))));
+        GridGrindProblems.fromException(
+            new IllegalStateException("CLI runner failed unexpectedly", exception), context));
   }
 
   private static CommandError commandError(
@@ -80,7 +79,8 @@ final class CommandErrors {
     return CommandErrors.invalidArguments(
         CommandName.primary(args),
         Optional.of(exception.argument()),
-        Objects.requireNonNullElse(exception.getMessage(), "Invalid command-line arguments"));
+        Objects.requireNonNullElse(exception.getMessage(), "Invalid command-line arguments"),
+        exception.failure());
   }
 
   static CommandError reportFor(String[] args, IllegalArgumentException exception) {

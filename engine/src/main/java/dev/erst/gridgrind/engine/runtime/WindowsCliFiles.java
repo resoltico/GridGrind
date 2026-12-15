@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -15,15 +16,22 @@ public final class WindowsCliFiles {
     return WindowsWorkbookPath.applies(path);
   }
 
-  /** Creates a fully written response without replacing any existing destination. */
+  /**
+   * Creates a fully written response beneath an existing parent without replacing the destination.
+   */
   public static void publishResponse(Path target, InputStream payload) throws IOException {
     WindowsWorkbookPath.validateSpelling(target.toString());
     Path absolute = target.toAbsolutePath().normalize();
     Path drive = Objects.requireNonNull(absolute.getRoot());
-    try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(drive, absolute, true);
+    try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(drive, absolute, false);
         WindowsWorkbookPath.Stage staged = binding.stage(".gridgrind-response-", ".tmp")) {
       staged.writeFrom(payload);
       staged.commit(false);
+    } catch (DestinationPublicationRefusedException refusal) {
+      if (!refusal.collision()) throw refusal;
+      var collision = new FileAlreadyExistsException(absolute.toString());
+      collision.initCause(refusal);
+      throw collision;
     }
   }
 

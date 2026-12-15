@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.render;
 
+import dev.erst.gridgrind.cli.command.CliArguments;
 import java.util.List;
 
 /** Synopsis-first CLI help sections. */
@@ -7,21 +8,7 @@ final class HelpSynopsis {
   private HelpSynopsis() {}
 
   static HelpSurfaceReport.CliSection usage() {
-    return new HelpSurfaceReport.CliSection(
-        "Usage",
-        List.of(
-            "gridgrind run --request <path|-> --grant <path> [--response <path>] [--pretty]",
-            "gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--pretty]",
-            "gridgrind catalog [search <text> | show <group>:<id>] [--response <path>] [--pretty]",
-            "gridgrind schema request|grant|response [--response <path>] [--pretty]",
-            "gridgrind recipe list | show <ID> | match <text> [--response <path>] [--pretty]",
-            "gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]",
-            "gridgrind template request|grant [--response <path>] [--pretty]",
-            "gridgrind help [overview|protocol|guidance] [--format text|structured]",
-            "gridgrind version | license [--format text|structured]",
-            "As the first argument, --help or -h selects help and --version selects version.",
-            "For stdin requests use --request - with --execution-root <directory>.",
-            "Run and doctor also accept --temp-root and --secrets-provider paths."));
+    return new HelpSurfaceReport.CliSection("Usage", CliArguments.usageLines());
   }
 
   static HelpSurfaceReport.CliWorkflowSection workflows() {
@@ -39,9 +26,9 @@ final class HelpSynopsis {
                 "Prepare and authorize",
                 List.of(
                     "Create a request: gridgrind recipe show BUDGET --response budget-request.json",
-                    "Create fail-closed authority: gridgrind template grant --response grant.json",
-                    "Edit the grant to authorize the request's exact resources, targets and"
-                        + " publication.",
+                    "Derive a grant draft: gridgrind template grant --for budget-request.json"
+                        + " --response grant.json",
+                    "Review the draft's resources, snapshot budget, operations and publication.",
                     "Diagnose: gridgrind doctor --request budget-request.json --grant grant.json")),
             new HelpSurfaceReport.WorkflowEntry(
                 "Execute",

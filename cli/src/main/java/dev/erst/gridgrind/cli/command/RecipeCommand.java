@@ -31,7 +31,8 @@ final class RecipeCommand {
           command.responsePath(),
           stdout,
           stderr,
-          CommandErrors.invalidArguments("recipe show", Optional.of("id"), message),
+          CommandErrors.invalidArguments(
+              "recipe show", Optional.of("id"), message, ArgumentFailure.RECIPE_SELECTION),
           prettyJson);
     }
     var resolvedRecipe = recipe.get();
@@ -58,7 +59,8 @@ final class RecipeCommand {
               Optional.of("id"),
               "Asset-backed recipes require recipe materialize "
                   + resolvedRecipe.id()
-                  + " --workspace <new-directory>."),
+                  + " --workspace <new-directory>.",
+              ArgumentFailure.RECIPE_ASSETS),
           prettyJson);
     }
     byte[] requestBytes = GridGrindJsonOutput.writeRequestBytes(resolvedRecipe.plan(), prettyJson);
@@ -81,7 +83,8 @@ final class RecipeCommand {
           CommandErrors.invalidArguments(
               "recipe materialize",
               Optional.of("id"),
-              CliCatalogCommandSupport.unknownRecipeMessage(command.lookupId())),
+              CliCatalogCommandSupport.unknownRecipeMessage(command.lookupId()),
+              ArgumentFailure.RECIPE_SELECTION),
           prettyJson);
     }
     var resolvedRecipe = recipe.orElseThrow();
@@ -97,7 +100,8 @@ final class RecipeCommand {
               "recipe materialize",
               Optional.of("--workspace"),
               Objects.requireNonNullElse(
-                  exception.getMessage(), "Recipe workspace could not be published")),
+                  exception.getMessage(), "Recipe workspace could not be published"),
+              ArgumentFailure.RECIPE_WORKSPACE),
           prettyJson);
     }
     responseWriter.writePayload(Optional.empty(), stdout, stderr, requestBytes, 0);
@@ -141,7 +145,8 @@ final class RecipeCommand {
           CommandErrors.invalidArguments(
               "recipe match",
               Optional.of("text"),
-              Objects.requireNonNullElse(exception.getMessage(), "Invalid keyword query")),
+              Objects.requireNonNullElse(exception.getMessage(), "Invalid keyword query"),
+              ArgumentFailure.RECIPE_SELECTION),
           prettyJson);
     }
   }

@@ -26,6 +26,22 @@ class RecipeWorkspacePublisherTest {
   @TempDir Path parent;
 
   @Test
+  void existingWorkspaceIsADeclaredPublicationRefusal() throws Exception {
+    Recipe recipe = RecipeRegistry.recipeFor("BUDGET").orElseThrow();
+    Path workspace = Files.createDirectory(parent.resolve("occupied-workspace"));
+
+    var refusal =
+        assertThrows(
+            RecipeWorkspacePublicationException.class,
+            () -> RecipeWorkspacePublisher.publish(recipe, workspace, new byte[] {1}));
+
+    assertTrue(refusal.getMessage().contains("Workspace already exists"));
+    try (var files = Files.list(workspace)) {
+      assertTrue(files.findAny().isEmpty());
+    }
+  }
+
+  @Test
   void collisionRemainsPrimaryWhenPrivateStageCleanupAlsoFails() throws Exception {
     Recipe recipe = RecipeRegistry.recipeFor("BUDGET").orElseThrow();
     Path workspace = parent.resolve("occupied-during-commit");

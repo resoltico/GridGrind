@@ -1,5 +1,7 @@
 package dev.erst.gridgrind.cli.command;
 
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,6 +25,11 @@ public final class CliPathArguments {
   /** Returns a safe response target hint without overwriting the request file. */
   public static Optional<Path> responsePathHint(String[] args) {
     Objects.requireNonNull(args, "args must not be null");
+    if (args.length == 0
+        || CommandName.forToken(args[0]).isEmpty()
+        || ("recipe".equals(args[0]) && args.length > 1 && "materialize".equals(args[1]))) {
+      return Optional.empty();
+    }
     try {
       Optional<Path> responsePath = responsePath(args);
       Optional<Path> requestPath = requestPath(args);
@@ -57,14 +64,16 @@ public final class CliPathArguments {
   static int nextValueIndex(String[] args, int flagIndex, String flagName) {
     int valueIndex = flagIndex + 1;
     if (valueIndex >= args.length) {
-      throw new CliArgumentsException(flagName, "Missing value for " + flagName);
+      throw new CliArgumentsException(
+          flagName, "Missing value for " + flagName, ArgumentFailure.MISSING_VALUE);
     }
     return valueIndex;
   }
 
   static String requireNonBlankValue(String flagName, String value, String description) {
     if (value.isBlank()) {
-      throw new CliArgumentsException(flagName, description + " must not be blank");
+      throw new CliArgumentsException(
+          flagName, description + " must not be blank", ArgumentFailure.MISSING_VALUE);
     }
     return value;
   }
@@ -74,9 +83,64 @@ public final class CliPathArguments {
     String normalized = requireNonBlankValue(flagName, value, description);
     if (!allowStandardInput && STANDARD_INPUT_PATH.equals(normalized)) {
       throw new CliArgumentsException(
-          flagName, flagName + " does not allow the standard-input path sentinel '-'");
+          flagName,
+          flagName + " does not allow the standard-input path sentinel '-'",
+          ArgumentFailure.PATH_REQUIRED);
     }
-    return Path.of(normalized);
+    Path path = parsePath(flagName, normalized);
+    if ("--response".equals(flagName)) requireResponseParent(path);
+    if ("--temp-root".equals(flagName) && !Files.isDirectory(path)) {
+      throw new CliArgumentsException(
+          flagName,
+          "--temp-root must name an existing directory",
+          ArgumentFailure.DIRECTORY_REQUIRED);
+    }
+    return path;
+  }
+
+  private static Path parsePath(String flagName, String value) {
+    if (System.getProperty("os.name").startsWith("Windows") && windowsDeviceName(value)) {
+      throw new CliArgumentsException(
+          flagName, flagName + " must not name a Windows device", ArgumentFailure.RESERVED_DEVICE);
+    }
+    try {
+      return Path.of(value);
+    } catch (InvalidPathException invalid) {
+      throw new CliArgumentsException(
+          flagName, flagName + " must name a valid path", ArgumentFailure.INVALID_PATH, invalid);
+    }
+  }
+
+  private static void requireResponseParent(Path path) {
+    Path parent = path.toAbsolutePath().getParent();
+    if (parent == null) {
+      throw new CliArgumentsException(
+          "--response", "--response must name a file", ArgumentFailure.RESPONSE_FILE_REQUIRED);
+    }
+    if (!Files.isDirectory(parent)) {
+      throw new CliArgumentsException(
+          "--response",
+          "--response parent directory must exist",
+          ArgumentFailure.MISSING_RESPONSE_DIRECTORY);
+    }
+  }
+
+  private static boolean windowsDeviceName(String path) {
+    String portable = path.replace('\\', '/');
+    int end = portable.length();
+    while (end > 0 && portable.charAt(end - 1) == '/') end--;
+    int start = portable.lastIndexOf('/', end - 1) + 1;
+    String leaf = portable.substring(start, end);
+    if (start == 0) leaf = leaf.replaceFirst("^[A-Za-z]:", "");
+    String name = leaf.split("[.:]", 2)[0].stripTrailing().toUpperCase(java.util.Locale.ROOT);
+    return "CON".equals(name)
+        || "PRN".equals(name)
+        || "AUX".equals(name)
+        || "NUL".equals(name)
+        || "CONIN$".equals(name)
+        || "CONOUT$".equals(name)
+        || name.matches("COM[1-9¹²³]")
+        || name.matches("LPT[1-9¹²³]");
   }
 
   private static Optional<Path> authoredPath(
@@ -89,7 +153,8 @@ public final class CliPathArguments {
         continue;
       }
       if (value.isPresent()) {
-        throw new CliArgumentsException(flagName, "Duplicate argument: " + flagName);
+        throw new CliArgumentsException(
+            flagName, "Duplicate argument: " + flagName, ArgumentFailure.DUPLICATE_OPTION);
       }
       int valueIndex = nextValueIndex(args, index, flagName);
       value =

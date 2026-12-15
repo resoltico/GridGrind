@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "poiVersion": "6.0.0",
+  "poiVersion": "6.0.1",
   "scenarios": [
     {
       "id": "gridgrind-core-authoring",

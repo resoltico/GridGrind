@@ -491,7 +491,22 @@ class RequestPreflightTest {
 
     List<GridGrindProblemDetail.Problem> denied;
     try (AutoCloseable _ = bindings::closeRunResources) {
-      denied = RequestPreflight.verify(request, bindings).problems();
+      var admitted =
+          assertInstanceOf(
+              dev.erst.gridgrind.engine.api.GridGrindAdmission.Admitted.class,
+              dev.erst.gridgrind.engine.api.GridGrindEngine.admit(request));
+      var journal =
+          ExecutionJournalRecorder.start(request, ExecutionProgressSink.NOOP, temporaryDirectory);
+      journal.beginValidation().succeed();
+      denied = RequestPreflight.verify(admitted, bindings, journal).problems();
+      var result =
+          journal.buildFailure(request.steps().size(), denied.getFirst().code(), null, null);
+      assertEquals(
+          dev.erst.gridgrind.core.result.ExecutionJournal.Status.FAILED,
+          result.authority().status());
+      assertEquals(
+          dev.erst.gridgrind.core.result.ExecutionJournal.Status.NOT_STARTED,
+          result.inputResolution().status());
     }
     assertEquals(
         List.of(GridGrindProblemCode.AUTHORITY_DENIED, GridGrindProblemCode.AUTHORITY_DENIED),

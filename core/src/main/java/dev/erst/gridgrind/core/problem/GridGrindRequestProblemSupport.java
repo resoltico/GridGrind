@@ -37,7 +37,9 @@ public final class GridGrindRequestProblemSupport {
       case DuplicateStepId duplicateStepId ->
           "steps must not contain duplicate stepId values: " + duplicateStepId.value();
       case NonXlsxPath nonXlsxPath ->
-          "path must end in .xlsx (got: '" + nonXlsxPath.actualExtension() + "')";
+          "<trailing dot or space>".equals(nonXlsxPath.actualExtension())
+              ? "path must end in .xlsx; Windows strips a trailing dot or space from file names"
+              : "path must end in .xlsx (got: '" + nonXlsxPath.actualExtension() + "')";
       case FieldValidationProblem fieldValidationProblem -> fieldValidationProblem.message();
       case ActionableInvariantMessage actionableInvariantMessage ->
           actionableInvariantMessage.message();

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.erst.gridgrind.core.plan.*;
 import dev.erst.gridgrind.core.plan.AssertionFailure;
 import dev.erst.gridgrind.core.plan.CellSelector;
+import dev.erst.gridgrind.core.problem.ActionableInvariantMessage;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCategory;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.problem.GridGrindProblemDetail;
@@ -109,6 +110,80 @@ class GridGrindProblemsTest {
     assertEquals(GridGrindProblemCode.INVALID_REQUEST, problem.causes().getFirst().code());
     assertEquals("VALIDATE_REQUEST", problem.causes().getFirst().stage());
     assertSame(context, problem.context());
+  }
+
+  @Test
+  void internalFailuresExposeOnlyTypeAndGridGrindFrame() {
+    var secret = new IllegalStateException("private workbook content");
+    secret.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Executor", "run", "Executor.java", 12),
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Host", "execute", "Host.java", 15),
+          new StackTraceElement("java.lang.Thread", "run", "Thread.java", 1)
+        });
+    var problem =
+        GridGrindProblems.fromException(
+            secret,
+            new ProblemContext.ExecuteRequest(
+                ProblemContextRequestSurfaces.RequestShape.unknown()));
+    var cause = problem.causes().getFirst();
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, problem.code());
+    assertEquals(Optional.of(IllegalStateException.class.getName()), cause.exceptionType());
+    assertEquals(Optional.of("dev.erst.gridgrind.engine.runtime.Executor#run"), cause.frame());
+    assertEquals(cause.exceptionType(), GridGrindProblems.problemCause(problem).exceptionType());
+    assertEquals(cause.frame(), GridGrindProblems.problemCause(problem).frame());
+    assertFalse(cause.message().contains("private workbook content"));
+
+    var nativeCause = new IllegalStateException("private native detail");
+    nativeCause.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement("org.apache.poi.Native", "read", "Native.java", 2)
+        });
+    var wrapper = new UnsupportedOperationException("private wrapper detail", nativeCause);
+    wrapper.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Loader", "open", "Loader.java", 7)
+        });
+    var wrapped =
+        GridGrindProblems.fromException(
+            wrapper,
+            new ProblemContext.ExecuteRequest(
+                ProblemContextRequestSurfaces.RequestShape.unknown()));
+    assertEquals(
+        Optional.of("dev.erst.gridgrind.engine.runtime.Loader#open"),
+        wrapped.causes().getFirst().frame());
+  }
+
+  @Test
+  void explicitInternalErrorsRedactExceptionsThatUsuallyMeanInvalidRequest() {
+    var secret =
+        new InvalidRequestException(
+            new ActionableInvariantMessage(
+                "private workbook content", "private repair detail", Optional.empty()),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            null);
+    secret.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Executor", "close", "Executor.java", 12)
+        });
+    var problem =
+        GridGrindProblems.problem(
+            GridGrindProblemCode.INTERNAL_ERROR,
+            "unexpected cleanup failure",
+            new ProblemContext.ExecuteRequest(ProblemContextRequestSurfaces.RequestShape.unknown()),
+            secret);
+    var cause = problem.causes().getFirst();
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, cause.code());
+    assertEquals(Optional.of(InvalidRequestException.class.getName()), cause.exceptionType());
+    assertEquals(Optional.of("dev.erst.gridgrind.engine.runtime.Executor#close"), cause.frame());
+    assertFalse(cause.message().contains("private workbook content"));
+    assertFalse(problem.resolution().contains("private repair detail"));
   }
 
   @Test

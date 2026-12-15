@@ -147,6 +147,9 @@ class PublishedExamplesExecutionTest {
       RecipeCatalogEntry example, Path workspace) throws IOException {
     GridGrindCli cli = new GridGrindCli();
     Path exampleWorkspace = workspace.resolve(example.id().toLowerCase(java.util.Locale.ROOT));
+    if (example.advisory() != RecipeAdvisory.REQUIRES_EXAMPLE_ASSETS) {
+      Files.createDirectories(exampleWorkspace);
+    }
     Path requestPath = exampleWorkspace.resolve(example.requestFileName());
     int exitCode =
         cli.run(
