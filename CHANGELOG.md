@@ -18,6 +18,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
 - Choose another Windows path if a workbook component is named `CONIN$` or `CONOUT$`. Names with extensions such as `CONOUT$.json` are allowed.
 - Create the response file's parent and any explicit `--temp-root` directory before passing them to GridGrind.
+- Use a directory prefix such as `./-h` for a response file named `-h`. The CLI now treats bare `-h` after `--response` as a missing value.
 
 ### Changes
 
@@ -34,7 +35,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
 - The catalog and [limits reference](docs/LIMITATIONS.md) show the messages emitted for authored media budgets and the shared civil date boundary.
-- The CLI refuses filesystem roots, Windows device names and option tokens as response paths. Argument refusals about the response path go to stdout.
+- The CLI refuses filesystem roots and Windows device names as response paths. Argument refusals about `--response` go to stdout without creating a file.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - The Windows response writer classifies an existing response file as a destination collision and preserves its contents.
