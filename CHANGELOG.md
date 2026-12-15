@@ -11,7 +11,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Remove unknown operation IDs from grant files; the grant reader now refuses them.
 - Rename any worksheet named `History`; Excel reserves that name, and requests authoring it are now refused at validation.
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
-- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and optional `exceptionType` and `frame` cause fields. JSON deeper than 128 containers is refused.
+- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and optional internal cause fields `exceptionType` and `frame` (the innermost GridGrind call).
+- Reduce request JSON nesting to at most 128 containers.
 
 ### Changes
 

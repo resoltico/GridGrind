@@ -221,6 +221,7 @@ public final class GridGrindProblems {
       for (StackTraceElement element : chain.get(index).getStackTrace()) {
         if (element.getClassName().startsWith("dev.erst.gridgrind.")) {
           frame = Optional.of(element.getClassName() + "#" + element.getMethodName());
+          break;
         }
       }
     }

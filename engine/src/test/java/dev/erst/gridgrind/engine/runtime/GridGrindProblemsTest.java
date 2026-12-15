@@ -118,6 +118,8 @@ class GridGrindProblemsTest {
         new StackTraceElement[] {
           new StackTraceElement(
               "dev.erst.gridgrind.engine.runtime.Executor", "run", "Executor.java", 12),
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Host", "execute", "Host.java", 15),
           new StackTraceElement("java.lang.Thread", "run", "Thread.java", 1)
         });
     var problem =
