@@ -296,6 +296,9 @@
         }, {
           "label" : "LIM-052 Date-Time Precision",
           "value" : "millisecond"
+        }, {
+          "label" : "LIM-053 Windows Short Names",
+          "value" : "Existing request paths use stored NTFS names. New entries cannot look like short names."
         } ],
         "label" : "Limits"
       },
