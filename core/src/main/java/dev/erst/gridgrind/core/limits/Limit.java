@@ -1150,7 +1150,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_AUTHORED_MEDIA_BYTES),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "One decoded payload is bounded before media accumulation, encoding, decoding or"
               + " cloning.");
@@ -1166,7 +1166,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_AUTHORED_MEDIA_TOTAL_BYTES),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Every authored occurrence charges, even when a source snapshot or equal bytes are"
               + " reused.");
@@ -1182,7 +1182,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_MEDIA_INSPECTION_BYTES),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Structural inspection includes bounded opaque spans, nested members and repeated"
               + " reads.");
@@ -1198,7 +1198,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_MEDIA_RASTER_PIXELS),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Coded raster and tile storage is bounded; vector coordinate units are not pixels.");
 
@@ -1213,7 +1213,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_MEDIA_EXPANDED_BYTES),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Known expansion is reserved before decoding; failures do not restore the allowance.");
 
@@ -1228,7 +1228,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_MEDIA_STRUCTURE_RECORDS),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Roots, frames, directories, entries and nested records share one bounded counter.");
 
@@ -1243,7 +1243,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_MEDIA_CONTAINER_DEPTH),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Nested image and preview structures cannot reset the request budget.");
 
@@ -1258,7 +1258,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_EPS_SYNTAX_TOKENS),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "PostScript is inspected lexically without executing or expanding operators.");
 
@@ -1273,7 +1273,7 @@ public record Limit(
           "GridGrind",
           String.valueOf(MAX_EPS_SYNTAX_DEPTH),
           List.of("INVALID_REQUEST"),
-          "Authored media exceeds {limit}.",
+          "{fieldName} exceeds media limit {limit}.",
           List.of("SET_PICTURE", "SET_EMBEDDED_OBJECT", "SET_SIGNATURE_LINE"),
           "Lexical container tracking is bounded without executing PostScript.");
 
@@ -1294,10 +1294,11 @@ public record Limit(
               + ".."
               + dev.erst.gridgrind.core.model.value.ExcelDateSystem.MAXIMUM_DATE,
           List.of("INVALID_REQUEST"),
-          "{fieldName} must be within the receiving workbook's supported calendar range.",
+          "{fieldName} must be between {minimum} and {maximum}.",
           List.of("SET_CELL", "SET_RANGE", "APPEND_ROW", "IMPORT_CUSTOM_XML_MAPPING"),
-          "Unsupported civil dates refuse before native mutation; observations retain their raw"
-              + " number and explicit interpretation outcome.");
+          "Unsupported civil dates refuse before native mutation. Dates before the active workbook"
+              + " calendar's minimum report that minimum and date system. Observations retain"
+              + " their raw number and explicit interpretation outcome.");
 
   /** Stable identity of authored DATE_TIME precision. */
   public static final String ID_TEMPORAL_MILLISECOND_PRECISION = "LIM-052";
