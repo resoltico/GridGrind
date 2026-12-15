@@ -10,6 +10,7 @@ reads, operation IDs, workbook-wide target authority, publication target and sec
 also reports these requirements in `requiredAuthority`. `template grant` without `--for` emits
 a fail-closed grant. An unknown operation ID is refused when the grant is read.
 
+File reads include the PKCS#12 file when a request signs its output.
 The draft's `maxInputSnapshotBytes` is an estimate: twice the observed input file bytes, with a
 1 MiB floor when files are named and a 16 MiB floor when standard input is needed. Missing or
 unreadable files contribute zero observed bytes. Set the budget for the actual inputs before

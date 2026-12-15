@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
+import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.plan.AssertionStep;
 import dev.erst.gridgrind.core.plan.InspectionStep;
 import dev.erst.gridgrind.core.plan.MutationStep;
@@ -12,6 +13,7 @@ import dev.erst.gridgrind.core.source.SecretReference;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -47,58 +49,13 @@ final class ExecutionGrantValidator {
   }
 
   private static List<SecretReference> requestedSecretReferences(WorkbookPlan request) {
-    List<SecretReference> references = new ArrayList<>();
-    if (request.source() instanceof WorkbookPlan.WorkbookSource.ExistingFile existingFile) {
-      existingFile
-          .security()
-          .flatMap(dev.erst.gridgrind.core.model.security.OoxmlOpenSecuritySpec::passwordRef)
-          .ifPresent(references::add);
-    }
-    switch (request.persistence()) {
-      case WorkbookPlan.WorkbookPersistence.None _ -> {}
-      case WorkbookPlan.WorkbookPersistence.SaveAs saveAs ->
-          addPersistenceSecrets(saveAs.security(), references);
-      case WorkbookPlan.WorkbookPersistence.Overwrite overwrite ->
-          addPersistenceSecrets(overwrite.security(), references);
-    }
-    for (WorkbookStep step : request.steps()) {
-      if (step instanceof MutationStep mutation) {
-        switch (mutation.action()) {
-          case dev.erst.gridgrind.core.plan.WorkbookMutationAction.SetSheetProtection protection ->
-              protection.passwordRef().ifPresent(references::add);
-          case dev.erst.gridgrind.core.plan.WorkbookMutationAction.SetWorkbookProtection
-                  protection -> {
-            protection.protection().workbookPasswordRef().ifPresent(references::add);
-            protection.protection().revisionsPasswordRef().ifPresent(references::add);
-          }
-          default -> {}
-        }
-      }
-    }
-    return references.stream().distinct().toList();
-  }
-
-  private static void addPersistenceSecrets(
-      java.util.Optional<dev.erst.gridgrind.core.model.security.OoxmlPersistenceSecuritySpec>
-          security,
-      List<SecretReference> references) {
-    security.ifPresent(value -> {
-      switch (value.encryption()) {
-        case dev.erst.gridgrind.core.model.security.OoxmlPersistenceEncryptionSpec.None _ -> {}
-        case dev.erst.gridgrind.core.model.security.OoxmlPersistenceEncryptionSpec.PreserveSource
-                _ -> {}
-        case dev.erst.gridgrind.core.model.security.OoxmlPersistenceEncryptionSpec.Encrypt
-                encrypt ->
-            references.add(encrypt.encryption().passwordRef());
-      }
-      switch (value.signature()) {
-        case dev.erst.gridgrind.core.model.security.OoxmlPersistenceSignatureSpec.None _ -> {}
-        case dev.erst.gridgrind.core.model.security.OoxmlPersistenceSignatureSpec.Sign sign -> {
-          references.add(sign.signature().keystorePasswordRef());
-          sign.signature().keyPasswordRef().ifPresent(references::add);
-        }
-      }
-    });
+    var references = new LinkedHashSet<SecretReference>();
+    RequestInputs.forEach(
+        request,
+        input -> {
+          if (input instanceof RequestInputs.Secret secret) references.add(secret.reference());
+        });
+    return List.copyOf(references);
   }
 
   private static void requireSourceAuthority(

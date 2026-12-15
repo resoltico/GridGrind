@@ -2,6 +2,7 @@ package dev.erst.gridgrind.engine.runtime;
 
 import static dev.erst.gridgrind.engine.runtime.ResolutionIdentity.sameReference;
 
+import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.model.value.CellValueSpec;
 import dev.erst.gridgrind.core.plan.AssertionStep;
 import dev.erst.gridgrind.core.plan.InspectionStep;
@@ -34,7 +35,7 @@ public final class SourceBackedPlanResolver {
 
   /** Returns true when any authored mutation value requires stdin bytes for resolution. */
   public static boolean requiresStandardInput(WorkbookPlan plan) {
-    return SourceBackedInputRequirements.requiresStandardInput(plan);
+    return RequestInputs.requiresStandardInput(plan);
   }
 
   static WorkbookPlan resolve(WorkbookPlan plan, ExecutionInputBindings bindings)

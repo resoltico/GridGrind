@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.fixture.ChartInputFixtures;
+import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.model.chart.ChartLegendSpec;
 import dev.erst.gridgrind.core.model.chart.ChartPlotSpec;
 import dev.erst.gridgrind.core.model.chart.ChartSeriesSpec;
@@ -101,14 +102,13 @@ class ChartSourceBindingTest {
                 TextSourceSpec.inline("<root/>")));
 
     for (ChartPlotSpec plot : standardInputChart.plots()) {
-      assertTrue(SourceBackedInputRequirements.requiresStandardInput(plot));
+      assertTrue(RequestInputs.requiresStandardInput(plot));
     }
-    assertTrue(SourceBackedInputRequirements.requiresStandardInput(standardInputChart));
-    assertTrue(SourceBackedInputRequirements.requiresStandardInput(signatureLineWithStdIn()));
+    assertTrue(RequestInputs.requiresStandardInput(standardInputChart));
+    assertTrue(RequestInputs.requiresStandardInput(signatureLineWithStdIn()));
+    assertFalse(RequestInputs.requiresStandardInput(signatureLineWithInlineBinary()));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(signatureLineWithInlineBinary()));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new SignatureLineSpec(
                 "OpsSignature",
                 ChartInputFixtures.anchor(),
@@ -121,22 +121,22 @@ class ChartSourceBindingTest {
                 java.util.Optional.empty(),
                 java.util.Optional.empty())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CustomXmlImportSpec(
                 new CustomXmlMappingLocator(
                     java.util.Optional.of(1L), java.util.Optional.of("CORSO_mapping")),
                 TextSourceSpec.standardInput())));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CustomXmlImportSpec(
                 new CustomXmlMappingLocator(
                     java.util.Optional.of(1L), java.util.Optional.of("CORSO_mapping")),
                 TextSourceSpec.inline("<root/>"))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetSignatureLine(signatureLineWithStdIn())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.ImportCustomXmlMapping(
                 new CustomXmlImportSpec(
                     new CustomXmlMappingLocator(

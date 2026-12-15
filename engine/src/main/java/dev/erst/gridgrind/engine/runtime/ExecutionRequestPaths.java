@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.model.security.OoxmlEncryptionSpec;
 import dev.erst.gridgrind.core.model.security.OoxmlOpenSecuritySpec;
 import dev.erst.gridgrind.core.model.security.OoxmlPackageSecurityReport;
@@ -231,15 +232,12 @@ final class ExecutionRequestPaths {
 
   private static ResolvedSignature materializeSignature(
       OoxmlSignatureSpec input, ExecutionInputBindings bindings) throws IOException {
+    var file = RequestInputs.signingFile(input);
     try {
       return new ResolvedSignature(
           bindings
               .requestPathAccess()
-              .materializeRead(
-                  input.pkcs12Path(),
-                  "persistence.security.signature.signature.pkcs12Path",
-                  "gridgrind-signing-material-",
-                  ".p12"),
+              .materializeRead(file.path(), file.field(), "gridgrind-signing-material-", ".p12"),
           bindings.resolveSecret(input.keystorePasswordRef()),
           input
               .keyPasswordRef()

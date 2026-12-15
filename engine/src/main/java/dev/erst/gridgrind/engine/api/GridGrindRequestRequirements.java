@@ -8,7 +8,7 @@ public final class GridGrindRequestRequirements {
 
   /** Returns true when host acceptance operands require the bound standard-input payload. */
   public static boolean requiresStandardInput(dev.erst.gridgrind.core.grant.ExecutionGrant grant) {
-    return dev.erst.gridgrind.engine.runtime.SourceBackedInputRequirements.requiresStandardInput(
+    return dev.erst.gridgrind.core.grant.RequestInputs.requiresStandardInput(
         Objects.requireNonNull(grant).acceptancePolicy());
   }
 }
