@@ -40,5 +40,22 @@ is removed. Each file must be at most 65,536 bytes. Symbolic links and nonregula
 refused. Keep this directory outside source control and use access permissions appropriate to
 the account that runs GridGrind.
 
+Doctor checks readable referenced files when you supply `--secrets-provider`. It reports
+`SECRET_TRAILING_LINE_BREAK` for files ending in CR or LF. If a password with that ending fails
+to unlock an encrypted source, the problem names the secret ID and the line break.
+
+To write the value of an existing `BOOK_PASSWORD` environment variable as UTF-8 without a BOM
+or newline, use the following in Windows PowerShell 5.1 or PowerShell 7.
+
+```powershell
+[IO.File]::WriteAllText('secrets\book-key', $env:BOOK_PASSWORD, [Text.UTF8Encoding]::new($false))
+```
+
+From `cmd.exe`, invoke the same writer.
+
+```bat
+powershell.exe -NoProfile -Command "[IO.File]::WriteAllText('secrets\book-key', $env:BOOK_PASSWORD, [Text.UTF8Encoding]::new($false))"
+```
+
 Secret IDs are identifiers, not secret values. Never put passwords in the request, grant,
 command arguments or response file. See [CLI](CLI.md) for the full command grammar.

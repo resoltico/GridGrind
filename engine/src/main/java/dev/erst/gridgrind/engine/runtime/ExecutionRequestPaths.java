@@ -184,10 +184,12 @@ final class ExecutionRequestPaths {
 
   static ResolvedOpenSecurity materializeOpenSecurity(
       @Nullable OoxmlOpenSecuritySpec input, ExecutionInputBindings bindings) {
-    return input == null || input.passwordRef().isEmpty()
-        ? new ResolvedOpenSecurity.Unencrypted()
-        : new ResolvedOpenSecurity.Encrypted(
-            bindings.resolveSecret(input.passwordRef().orElseThrow()));
+    if (input == null || input.passwordRef().isEmpty()) {
+      return new ResolvedOpenSecurity.Unencrypted();
+    }
+    var reference = input.passwordRef().orElseThrow();
+    return new ResolvedOpenSecurity.Encrypted(
+        bindings.resolveSecret(reference), Optional.of(reference));
   }
 
   static ResolvedPersistenceSecurity materializePersistenceSecurity(

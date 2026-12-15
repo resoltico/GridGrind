@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import dev.erst.gridgrind.cli.io.CliExecutionBindingsFactory;
 import dev.erst.gridgrind.cli.io.CliRequestReader;
 import dev.erst.gridgrind.cli.io.CliResponseWriter;
 import dev.erst.gridgrind.cli.render.PathGuidance;
@@ -95,10 +96,17 @@ final class DoctorCommand {
                   stdin),
               analysis.warnings());
       if (analysis.completePlan().isPresent()) {
-        report =
-            report.withRequiredAuthority(
-                dev.erst.gridgrind.core.grant.GrantRequirements.forRequest(
-                    analysis.completePlan().orElseThrow()));
+        var authority =
+            dev.erst.gridgrind.core.grant.GrantRequirements.forRequest(
+                analysis.completePlan().orElseThrow());
+        if (command.secretsProviderPath().isPresent()) {
+          report =
+              appendAnalysisWarnings(
+                  report,
+                  CliExecutionBindingsFactory.secretLineEndingWarnings(
+                      command.secretsProviderPath().orElseThrow(), authority.secretReferences()));
+        }
+        report = report.withRequiredAuthority(authority);
       }
     } catch (InvalidEncodingException
         | InvalidJsonException

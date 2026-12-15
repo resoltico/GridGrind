@@ -7,6 +7,8 @@ import dev.erst.gridgrind.core.problem.PayloadException;
 import dev.erst.gridgrind.core.problem.PayloadLocation;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.RequestProblemSource;
+import dev.erst.gridgrind.core.source.SecretLineEnding;
+import dev.erst.gridgrind.engine.backend.xssf.InvalidWorkbookPasswordException;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -208,7 +210,17 @@ public final class GridGrindProblems {
     if (exception == null) {
       return List.of();
     }
-    return List.of(causeFor(exception, codeFor(exception), publicMessage, stage));
+    var primary = causeFor(exception, codeFor(exception), publicMessage, stage);
+    if (exception instanceof InvalidWorkbookPasswordException password
+        && password.trailingLineBreakReferenceId().isPresent()) {
+      return List.of(
+          primary,
+          new GridGrindProblemDetail.ProblemCause(
+              GridGrindProblemCode.INVALID_WORKBOOK_PASSWORD,
+              SecretLineEnding.message(password.trailingLineBreakReferenceId().orElseThrow()),
+              stage));
+    }
+    return List.of(primary);
   }
 
   private static GridGrindProblemDetail.ProblemCause causeFor(
