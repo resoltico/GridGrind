@@ -45,6 +45,14 @@ public final class GridGrindProblems {
       dev.erst.gridgrind.core.problem.ProblemContext context,
       @Nullable Throwable cause) {
     Objects.requireNonNull(context, "context must not be null");
+    if (code == GridGrindProblemCode.INTERNAL_ERROR && cause != null) {
+      return problem(
+          code,
+          code.title(),
+          context,
+          List.of(causeFor(cause, code, code.title(), context.type())),
+          cause);
+    }
     String publicMessage =
         code == GridGrindProblemCode.INTERNAL_ERROR
             ? code.title()

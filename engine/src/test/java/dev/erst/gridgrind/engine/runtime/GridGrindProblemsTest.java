@@ -157,6 +157,27 @@ class GridGrindProblemsTest {
   }
 
   @Test
+  void explicitInternalErrorsRedactExceptionsThatUsuallyMeanInvalidRequest() {
+    var secret = new IllegalArgumentException("private workbook content");
+    secret.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Executor", "close", "Executor.java", 12)
+        });
+    var problem =
+        GridGrindProblems.problem(
+            GridGrindProblemCode.INTERNAL_ERROR,
+            "unexpected cleanup failure",
+            new ProblemContext.ExecuteRequest(ProblemContextRequestSurfaces.RequestShape.unknown()),
+            secret);
+    var cause = problem.causes().getFirst();
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, cause.code());
+    assertEquals(Optional.of(IllegalArgumentException.class.getName()), cause.exceptionType());
+    assertEquals(Optional.of("dev.erst.gridgrind.engine.runtime.Executor#close"), cause.frame());
+    assertFalse(cause.message().contains("private workbook content"));
+  }
+
+  @Test
   void supportsExplicitProblemsAndSupplementalDiagnostics() {
     ProblemContext context =
         new ProblemContext.WriteResponse(

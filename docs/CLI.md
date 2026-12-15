@@ -89,9 +89,10 @@ launcher, set `LOG4J_LEVEL` to change the native logging threshold.
 
 Run results admitted for execution have `FAILED` status when host work fails. An
 `INTERNAL_ERROR` cause includes `exceptionType` and the innermost GridGrind `frame`
-(`class#method`) without exception messages or workbook content. `HEAP_EXHAUSTED`
-recommends `EVENT_READ` for inspection or a larger JVM heap. Formula evaluation stack exhaustion reports
-`FORMULA_EVALUATION_LIMIT`. The request parser refuses more than 128 nested JSON
+(`class#method`). Exception messages and workbook content are suppressed even when a
+failure originates in a component that also rejects invalid inputs. `HEAP_EXHAUSTED`
+recommends `EVENT_READ` for inspection or a larger JVM heap. Formula evaluation stack
+exhaustion reports `FORMULA_EVALUATION_LIMIT`. The request parser refuses more than 128 nested JSON
 containers with `INVALID_JSON`.
 
 The default native logging threshold is WARN. Set `-Dlog4j2.level=INFO`, `DEBUG`, `TRACE` or
