@@ -14,7 +14,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
-- Literal `_xHHHH_` sequences in authored plain and rich cell text and comments survive save and reopen, including sequences split across rich-text runs.
+- Literal `_xHHHH_` sequences in authored plain and rich cell text, comments and chart titles survive save and reopen, including sequences split across rich-text runs.
 
 ### Contributors
 

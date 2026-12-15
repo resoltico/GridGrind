@@ -11,7 +11,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellRangeAddressList;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFSimpleShape;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -100,6 +104,8 @@ class LiteralUnicodeSequenceRoundTripTest {
   }
 
   @Test
+  @SuppressWarnings(
+      "PMD.CloseResource") // The XssfWorkbook wrapper owns and closes this POI workbook.
   void otherPoiTextFieldsThatDoNotDecodeEscapesStayLiteral() throws Exception {
     Path file = directory.resolve("other-text.xlsx");
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
@@ -141,6 +147,57 @@ class LiteralUnicodeSequenceRoundTripTest {
       assertEquals(LITERAL, properties.getTitle());
       assertEquals(LITERAL, properties.getSubject());
       assertEquals(LITERAL, properties.getDescription());
+    }
+  }
+
+  @Test
+  void shapeAndChartTitlesStayLiteral() throws Exception {
+    Path file = directory.resolve("drawing-text.xlsx");
+    try (XssfWorkbook workbook = XssfWorkbooks.create()) {
+      var sheet = workbook.xssfWorkbook().createSheet("Text");
+      var drawing = sheet.createDrawingPatriarch();
+      XSSFSimpleShape shape =
+          drawing.createSimpleShape(new XSSFClientAnchor(0, 0, 0, 0, 1, 1, 4, 4));
+      shape.setText(LITERAL);
+      var chart = drawing.createChart(new XSSFClientAnchor(0, 0, 0, 0, 5, 1, 10, 8));
+      chart.setTitleText(org.apache.poi.xssf.usermodel.XSSFRichTextString.utfEncode(LITERAL));
+      try (var output = Files.newOutputStream(file)) {
+        workbook.xssfWorkbook().write(output);
+      }
+    }
+    try (XSSFWorkbook reopened = new XSSFWorkbook(file.toFile())) {
+      var drawing = reopened.getSheet("Text").getDrawingPatriarch();
+      assertEquals(
+          LITERAL,
+          drawing.getShapes().stream()
+              .filter(XSSFSimpleShape.class::isInstance)
+              .map(XSSFSimpleShape.class::cast)
+              .findFirst()
+              .orElseThrow()
+              .getText());
+      assertEquals(LITERAL, drawing.getCharts().getFirst().getTitleText().getString());
+    }
+  }
+
+  @Test
+  void tableColumnHeaderStaysLiteral() throws Exception {
+    Path file = directory.resolve("table-text.xlsx");
+    try (XssfWorkbook workbook = XssfWorkbooks.create()) {
+      var sheet = workbook.xssfWorkbook().createSheet("Text");
+      sheet.createRow(0).createCell(0).setCellValue(LITERAL);
+      sheet.createRow(1).createCell(0).setCellValue("value");
+      var table = sheet.createTable(new AreaReference("A1:A2", SpreadsheetVersion.EXCEL2007));
+      table.setName("TextTable");
+      table.setDisplayName("TextTable");
+      table.updateHeaders();
+      try (var output = Files.newOutputStream(file)) {
+        workbook.xssfWorkbook().write(output);
+      }
+    }
+    try (XSSFWorkbook reopened = new XSSFWorkbook(file.toFile())) {
+      var sheet = reopened.getSheet("Text");
+      assertEquals(LITERAL, sheet.getRow(0).getCell(0).getStringCellValue());
+      assertEquals(LITERAL, sheet.getTables().getFirst().getColumns().getFirst().getName());
     }
   }
 }

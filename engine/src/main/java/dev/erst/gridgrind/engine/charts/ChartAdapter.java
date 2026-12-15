@@ -297,7 +297,12 @@ public final class ChartAdapter {
       @Nullable FormulaRuntime formulaRuntime) {
     switch (title) {
       case ChartTitleSpec.None _ -> chart.removeTitle();
-      case ResolvedChartTitle.Text text -> chart.setTitleText(text.text());
+      // POI 6.0.1 does not apply the workbook escape option to rich chart titles
+      // (apache/poi#1410, #1415). Remove when LiteralUnicodeSequenceRoundTripTest passes without
+      // it.
+      case ResolvedChartTitle.Text text ->
+          chart.setTitleText(
+              org.apache.poi.xssf.usermodel.XSSFRichTextString.utfEncode(text.text()));
       case ChartTitleSpec.Formula formula -> {
         CellReference reference =
             resolveSingleCellReference(
