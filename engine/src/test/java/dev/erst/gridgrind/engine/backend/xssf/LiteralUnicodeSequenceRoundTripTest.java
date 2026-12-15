@@ -151,7 +151,7 @@ class LiteralUnicodeSequenceRoundTripTest {
   }
 
   @Test
-  void shapeAndChartTitlesStayLiteral() throws Exception {
+  void shapeTextStaysLiteral() throws Exception {
     Path file = directory.resolve("drawing-text.xlsx");
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
       var sheet = workbook.xssfWorkbook().createSheet("Text");
@@ -159,8 +159,6 @@ class LiteralUnicodeSequenceRoundTripTest {
       XSSFSimpleShape shape =
           drawing.createSimpleShape(new XSSFClientAnchor(0, 0, 0, 0, 1, 1, 4, 4));
       shape.setText(LITERAL);
-      var chart = drawing.createChart(new XSSFClientAnchor(0, 0, 0, 0, 5, 1, 10, 8));
-      chart.setTitleText(org.apache.poi.xssf.usermodel.XSSFRichTextString.utfEncode(LITERAL));
       try (var output = Files.newOutputStream(file)) {
         workbook.xssfWorkbook().write(output);
       }
@@ -175,7 +173,6 @@ class LiteralUnicodeSequenceRoundTripTest {
               .findFirst()
               .orElseThrow()
               .getText());
-      assertEquals(LITERAL, drawing.getCharts().getFirst().getTitleText().getString());
     }
   }
 

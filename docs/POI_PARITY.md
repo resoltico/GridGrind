@@ -4,6 +4,10 @@ GridGrind uses Apache POI 6.0.1 for its workbook backend. It has a scoped behavi
 suite for the modeled `.xlsx` contract. It does not claim complete coverage of the POI API,
 every OOXML structure, or Microsoft Excel. Macros are one exclusion, not the sole exclusion.
 
+GridGrind preserves literal `_xHHHH_` sequences in authored cell and comment text, including
+across rich-text runs. Chart titles store literal DrawingML text, which GridGrind reads directly
+because POI 6.0.1's chart title getter decodes these sequences.
+
 ## What the evidence establishes
 
 The [executable ledger](../engine/src/parityTest/resources/dev/erst/gridgrind/engine/runtime/parity/xssf-parity-ledger.json)
