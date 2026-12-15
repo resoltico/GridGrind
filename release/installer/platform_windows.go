@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"unsafe"
 
@@ -388,8 +389,31 @@ func fileIdentity(name string) (string, error) {
 	return windowsIdentity(info), nil
 }
 
-func removeOwned(name, recorded string) (err error) {
-	handle, err := openWindowsObject(name, windows.DELETE, windows.FILE_SHARE_READ)
+func removeOwned(name, recorded string) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for pause := 50 * time.Millisecond; ; pause = min(pause*2, time.Second) {
+		err := removeOwnedOnce(name, recorded)
+		if !isWindowsDeleteRefusal(err) {
+			return err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return &installationEntryBusy{path: name, cause: err}
+		}
+		time.Sleep(min(pause, remaining))
+	}
+}
+
+func isWindowsDeleteRefusal(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) ||
+		errors.Is(err, windows.ERROR_DELETE_PENDING) ||
+		errors.Is(err, windows.STATUS_SHARING_VIOLATION) ||
+		errors.Is(err, windows.STATUS_DELETE_PENDING) ||
+		errors.Is(err, windows.STATUS_CANNOT_DELETE)
+}
+
+func removeOwnedOnce(name, recorded string) (err error) {
+	handle, err := openWindowsRemovalTarget(name)
 	if err != nil {
 		return err
 	}
@@ -406,6 +430,21 @@ func removeOwned(name, recorded string) (err error) {
 	}
 	disposition := byte(1)
 	return windowsError(windows.NtSetInformationFile(handle, &windows.IO_STATUS_BLOCK{}, &disposition, 1, windows.FileDispositionInformation))
+}
+
+func openWindowsRemovalTarget(name string) (windows.Handle, error) {
+	// CreateFile reports delete-pending and access-denied opens as the same Win32 error.
+	path, err := windows.NewNTUnicodeString(`\??\` + strings.TrimPrefix(extendedWindowsPath(name), `\\?\`))
+	if err != nil {
+		return 0, err
+	}
+	attributes := windows.OBJECT_ATTRIBUTES{ObjectName: path, Attributes: windows.OBJ_CASE_INSENSITIVE}
+	attributes.Length = uint32(unsafe.Sizeof(attributes))
+	var handle windows.Handle
+	err = windows.NtCreateFile(&handle, windows.DELETE|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
+		&attributes, &windows.IO_STATUS_BLOCK{}, nil, windows.FILE_ATTRIBUTE_NORMAL, windows.FILE_SHARE_READ,
+		windows.FILE_OPEN, windows.FILE_OPEN_REPARSE_POINT|windows.FILE_OPEN_FOR_BACKUP_INTENT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	return handle, windowsError(err)
 }
 
 type windowsRename struct {

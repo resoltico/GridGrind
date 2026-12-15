@@ -9,30 +9,39 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE`; update strict catalog and evidence readers for the removed `effectFootprint` field.
 - Remove unknown operation IDs from grant files; the grant reader now refuses them.
-- Rename any worksheet named `History`; Excel reserves that name, and requests authoring it are now refused at validation.
+- Choose another name when creating or renaming a worksheet to `History`. Existing sheets named `History` can still be read and edited.
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
-- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and sanitized internal causes with `exceptionType` and the innermost GridGrind `frame`.
+- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, `DESTINATION_BUSY`, and `DESTINATION_UNAVAILABLE`.
+- Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
 - Reduce request JSON nesting to at most 128 containers.
+- Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
+- Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
+- Choose another Windows path if a workbook component is named `CONIN$` or `CONOUT$`. Names with extensions such as `CONOUT$.json` are allowed.
+- Create the response file's parent and any explicit `--temp-root` directory before passing them to GridGrind.
 
 ### Changes
 
 - Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
-- Formula text accepts one leading `=` and stores the remaining OOXML body.
-- Doctor warns when an inline `SET_CELL` formula directly references its own cell, including references qualified by the current sheet name.
+- Formula and raw formula text accept one leading `=` and store the remaining OOXML body. A second leading `=` reports `INVALID_FORMULA`.
+- Doctor warns when a parsed inline `SET_CELL` formula directly references its cell, including ranges that contain it and whole-row or whole-column references.
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
 - The file hyperlink health example uses a relative checklist path so its generated request is the same on Windows and Unix.
+- Use `--help` or `-h` after a command to show its usage. Help stacks labels above their descriptions in narrow terminals.
 
 ### Fixed
 
-- CLI refuses filesystem roots and Windows device names as response paths. Response parents and explicit scratch directories must exist when used. Help shows complete command options.
+- Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
+- The CLI refuses filesystem roots and Windows device names as response paths.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - The Windows response writer classifies an existing response file as a destination collision and preserves its contents.
 - UTF-16 requests identify PowerShell encoding, noninteger protocol versions name integer 1, long inline text fails early, and trailing-dot paths explain Windows stripping.
 - File grants match canonical NTFS parents and ASCII case differences even in names with non-ASCII text. Denials show request and grant spellings.
-- Malformed secret-reference entries in a grant report the expected `{"id":"secret-id"}` shape.
+- Grant derivation and doctor report the request field when a path escapes the execution root. Grant derivation writes a draft only for contained paths.
+- Draft grants include the PKCS#12 file and its snapshot budget when a request signs its output.
+- Invalid grant member and entry shapes report what the grant schema expects at the identified location.
 - Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
 - Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.
 - A `--secrets-provider` file is an invalid argument for run and doctor.
@@ -40,12 +49,19 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Literal `_xHHHH_` sequences survive save and reopen in cell text and comments, including across rich-text runs, and display as authored in chart titles.
 - GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report NOT_ATTEMPTED and can retry.
 - Refused workbook renames report NOT_PUBLISHED and remove private staging. Ambiguous commit errors can leave a private workbook sibling for inspection.
+- POSIX rename errors reported only as localized text return `UNCERTAIN`. Inspect the destination before retrying.
 - Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
 - The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
 - A missing or unreadable Windows archive is reported before installation-directory checks.
+- The Windows installer names a junction's recorded target when it refuses a linked installation path.
+- Windows uninstall retries transient removal refusals for up to five seconds per entry and names any entry that remains blocked so you can close the program using it and retry.
 
 ### Contributors
 
+- Public CLI tests check the declared problem code and reason for documented workbook request limits.
+- The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.
+- Run the full release-tooling Python suite on Linux. Windows discovery reports why host-specific fixtures are skipped.
+- Windows installer link tests use a directory junction on standard accounts and skip the symlink case when the account lacks permission.
 - The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
 - Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).

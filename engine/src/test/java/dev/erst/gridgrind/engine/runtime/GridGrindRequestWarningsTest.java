@@ -36,7 +36,15 @@ class GridGrindRequestWarningsTest {
         "Budget | A1 | SUM([Other.xlsx]Budget!A1) | false",
         "Budget | A1 | SUM(Other:Budget!A1) | false",
         "Budget | A1 | A1!B2 | false",
-        "Budget | LOG10 | LOG10(2) | false"
+        "Budget | LOG10 | LOG10(2) | false",
+        "Budget | A2 | SUM(A:A) | true",
+        "Budget | B2 | SUM(2:2) | true",
+        "Budget | B2 | SUM(Z9:A1) | true",
+        "Budget | B2 | SUM(Budget!A1:C3) | true",
+        "Budget Review | B2 | SUM('Budget Review'!A:A) | false",
+        "Budget Review | B2 | SUM('Budget Review'!2:2) | true",
+        "Budget | A1 | OFFSET(A2,-1,0) | false",
+        "Budget | A1 | A1+ | false"
       })
   void distinguishesDirectReferencesFromFormulaNames(
       String sheet, String address, String formula, boolean warns) {
@@ -54,6 +62,29 @@ class GridGrindRequestWarningsTest {
             .anyMatch(warning ->
                 warning.code()
                     == dev.erst.gridgrind.core.problem.GridGrindWarningCode.DIRECT_SELF_REFERENCE));
+  }
+
+  @Test
+  void parsesAQualifiedReferenceToASheetIntroducedByALaterStep() {
+    WorkbookPlan plan =
+        request(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            List.of(
+                mutate(
+                    new SheetSelector.ByName(new SheetName("Now")),
+                    new WorkbookMutationAction.EnsureSheet()),
+                mutate(
+                    new CellSelector.ByAddress(new SheetName("Now"), new CellAddress("A1")),
+                    new CellMutationAction.SetCell(formulaCell("'Later'!A1+A1"))),
+                mutate(
+                    new SheetSelector.ByName(new SheetName("Later")),
+                    new WorkbookMutationAction.EnsureSheet())));
+    List<RequestWarning> warnings = GridGrindRequestWarnings.collect(plan);
+    assertEquals(1, warnings.size());
+    assertEquals(
+        dev.erst.gridgrind.core.problem.GridGrindWarningCode.DIRECT_SELF_REFERENCE,
+        warnings.getFirst().code());
   }
 
   @Test

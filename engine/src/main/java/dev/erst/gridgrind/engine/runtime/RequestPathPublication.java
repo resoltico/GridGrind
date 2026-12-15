@@ -267,29 +267,19 @@ public final class RequestPathPublication {
       }
       Files.move(
           source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-    } catch (FileAlreadyExistsException collision) {
-      throw new DestinationPublicationRefusedException(
-          "filesystem refused workbook publication: " + destination, true, collision);
-    } catch (AccessDeniedException refusal) {
-      throw new DestinationPublicationRefusedException(
-          "filesystem refused workbook publication: " + destination, false, refusal);
     } catch (FileSystemException failure) {
-      if (definiteRenameRefusal(failure)) {
-        throw new DestinationPublicationRefusedException(
-            "filesystem refused workbook publication: " + destination, false, failure);
-      }
-      throw failure;
+      throw classifyRenameFailure(destination, failure);
     }
   }
 
-  static boolean definiteRenameRefusal(FileSystemException failure) {
-    if (failure instanceof AccessDeniedException || failure instanceof FileAlreadyExistsException) {
-      return true;
+  static IOException classifyRenameFailure(Path destination, FileSystemException failure) {
+    // The JDK does not expose errno for failures reported only as FileSystemException.
+    boolean collision = failure instanceof FileAlreadyExistsException;
+    if (collision || failure instanceof AccessDeniedException) {
+      return new DestinationPublicationRefusedException(
+          "filesystem refused workbook publication: " + destination, collision, failure);
     }
-    String reason = failure.getReason();
-    return "Operation not permitted".equals(reason)
-        || "Device or resource busy".equals(reason)
-        || "File exists".equals(reason);
+    return failure;
   }
 
   private static void requireQualifiedNoClobberProvider(Path source) throws IOException {

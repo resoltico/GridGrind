@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import dev.erst.gridgrind.core.vocabulary.WindowsDeviceNames;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -132,15 +133,7 @@ public final class CliPathArguments {
     int start = portable.lastIndexOf('/', end - 1) + 1;
     String leaf = portable.substring(start, end);
     if (start == 0) leaf = leaf.replaceFirst("^[A-Za-z]:", "");
-    String name = leaf.split("[.:]", 2)[0].stripTrailing().toUpperCase(java.util.Locale.ROOT);
-    return "CON".equals(name)
-        || "PRN".equals(name)
-        || "AUX".equals(name)
-        || "NUL".equals(name)
-        || "CONIN$".equals(name)
-        || "CONOUT$".equals(name)
-        || name.matches("COM[1-9¹²³]")
-        || name.matches("LPT[1-9¹²³]");
+    return WindowsDeviceNames.isReserved(leaf);
   }
 
   private static Optional<Path> authoredPath(

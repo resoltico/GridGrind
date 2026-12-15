@@ -2,7 +2,7 @@ package dev.erst.gridgrind.core.model.formula;
 
 import java.util.Objects;
 
-/** Signals invalid framing or syntax reserved to GridGrind's parseable formula input. */
+/** Signals invalid formula framing or invalid syntax in parseable formula input. */
 public final class InvalidFormulaInputException extends IllegalArgumentException
     implements FormulaInputException {
   private static final long serialVersionUID = 1L;

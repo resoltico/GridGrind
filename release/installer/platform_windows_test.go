@@ -6,12 +6,16 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -176,12 +180,36 @@ func TestArchiveAccessFailureIsReportedBeforeDirectoryAuthority(t *testing.T) {
 }
 
 func TestLinkedDirectoryRefusalNamesWindowsPhysicalPath(t *testing.T) {
+	t.Run("junction", func(t *testing.T) {
+		checkLinkedDirectoryRefusal(t, func(physical, linked string) error {
+			cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+			cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /v:off /c mklink /J "%GG_TEST_LINK%" "%GG_TEST_TARGET%"`}
+			cmd.Env = append(os.Environ(), "GG_TEST_LINK="+linked, "GG_TEST_TARGET="+physical)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("mklink /J: %w: %s", err, output)
+			}
+			return nil
+		})
+	})
+	t.Run("symlink", func(t *testing.T) {
+		checkLinkedDirectoryRefusal(t, func(physical, linked string) error {
+			err := os.Symlink(physical, linked)
+			if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
+				t.Skip("creating Windows symbolic links requires Developer Mode or SeCreateSymbolicLinkPrivilege")
+			}
+			return err
+		})
+	})
+}
+
+func checkLinkedDirectoryRefusal(t *testing.T, link func(physical, linked string) error) {
+	t.Helper()
 	parent := privateWorkbookParent(t)
 	physical, linked := filepath.Join(parent, "physical"), filepath.Join(parent, "linked")
 	if err := os.Mkdir(physical, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(physical, linked); err != nil {
+	if err := link(physical, linked); err != nil {
 		t.Fatal(err)
 	}
 	err := prepareDirectory(filepath.Join(linked, "data"), true)
@@ -222,6 +250,106 @@ func TestWindowsNoClobberAndSelectorReplace(t *testing.T) {
 	current, err := os.ReadFile(active)
 	if err != nil || string(current) != "new" {
 		t.Fatalf("new reader saw %q: %v", current, err)
+	}
+}
+
+func TestWindowsRemovalRetriesWhileEntryIsHeld(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "held.exe")
+	if err := os.WriteFile(name, []byte("owned"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := fileIdentity(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold, err := openWindowsObject(name, windows.GENERIC_READ, windows.FILE_SHARE_READ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	time.AfterFunc(250*time.Millisecond, func() { closed <- windows.CloseHandle(hold) })
+	removed := removeOwned(name, id)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if removed != nil {
+		t.Fatalf("release during backoff did not allow removal: %v", removed)
+	}
+	if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("entry survived removal: %v", err)
+	}
+}
+
+func TestWindowsRemovalWaitsForPendingDeletion(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "pending.exe")
+	if err := os.WriteFile(name, []byte("owned"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := fileIdentity(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const share = noDeleteShare | windows.FILE_SHARE_DELETE
+	hold, err := openWindowsObject(name, windows.GENERIC_READ, share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleting, err := openWindowsObject(name, windows.DELETE, share)
+	if err != nil {
+		_ = windows.CloseHandle(hold)
+		t.Fatal(err)
+	}
+	disposition := byte(1)
+	marked := windows.NtSetInformationFile(deleting, &windows.IO_STATUS_BLOCK{}, &disposition, 1, windows.FileDispositionInformation)
+	if err := errors.Join(marked, windows.CloseHandle(deleting)); err != nil {
+		_ = windows.CloseHandle(hold)
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	time.AfterFunc(250*time.Millisecond, func() { closed <- windows.CloseHandle(hold) })
+	removed := removeOwned(name, id)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(removed, os.ErrNotExist) {
+		t.Fatalf("expected the pending deletion to finish: %v", removed)
+	}
+}
+
+func TestWindowsUninstallResumesAfterHeldDataDirectory(t *testing.T) {
+	parent := privateWorkbookParent(t)
+	l := locations{data: filepath.Join(parent, "data"), bin: filepath.Join(parent, "bin")}
+	for _, dir := range []string{l.data, l.bin} {
+		if err := prepareDirectory(dir, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := fileIdentity(l.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{Schema: stateSchema, DataID: id, DataCreated: true,
+		Bin: l.bin, Installed: make(map[string]generation)}
+	if err := l.recordBootstrap(s); err != nil {
+		t.Fatal(err)
+	}
+	hold, err := openWindowsObject(l.data, windows.GENERIC_READ, noDeleteShare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := uninstallRelease(l, true, io.Discard)
+	if err := windows.CloseHandle(hold); err != nil {
+		t.Fatal(err)
+	}
+	if refused == nil || !strings.Contains(refused.Error(), strconv.Quote(l.data)) ||
+		!strings.Contains(refused.Error(), "run uninstall again") {
+		t.Errorf("expected a removal refusal naming %q and its remedy: %v", l.data, refused)
+	}
+	if err := uninstallRelease(l, true, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(l.data); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("owned directory survived retry: %v", err)
 	}
 }
 

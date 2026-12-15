@@ -23,22 +23,13 @@ public record CliTransportNotice(
         Reason.RESPONSE_WRITE_FAILED, Destination.STDOUT, Optional.of(responsePath));
   }
 
-  /** Creates the no-execution notice for a response destination that could not be reserved. */
-  public static CliTransportNotice reservationFailure(Reason reason, String responsePath) {
-    return new CliTransportNotice(reason, Destination.NOT_DELIVERED, Optional.of(responsePath));
-  }
-
   /** Stable reason for response-file transport behavior. */
   public enum Reason {
-    RESPONSE_PATH_EXISTS,
-    RESPONSE_PATH_DIRECTORY,
-    RESPONSE_PATH_UNWRITABLE,
     RESPONSE_WRITE_FAILED
   }
 
   /** Destination used for the primary payload after transport routing. */
   public enum Destination {
-    STDOUT,
-    NOT_DELIVERED
+    STDOUT
   }
 }

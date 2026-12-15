@@ -9,6 +9,7 @@ import dev.erst.gridgrind.core.problem.RequestIntake;
 import dev.erst.gridgrind.engine.api.GridGrindAdmission;
 import dev.erst.gridgrind.engine.api.GridGrindEngine;
 import dev.erst.gridgrind.engine.api.GridGrindRequestDoctor;
+import dev.erst.gridgrind.engine.runtime.RequestPathReview;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -70,12 +71,21 @@ final class CliDoctorRequestAnalyzer {
       return standardInputConflict(analysis.requireCompletePlan(), staticReport);
     }
     if (!(decision instanceof GridGrindAdmission.Admitted admitted)
-        || grantPath.isEmpty()
         || requestPath.or(() -> executionRootPath).isEmpty()) {
       return staticReport;
     }
 
     WorkbookPlan request = admitted.plan();
+    var review =
+        RequestPathReview.forPlan(
+            request,
+            CliExecutionBindingsFactory.executionWorkingDirectory(requestPath, executionRootPath));
+    if (!review.problems().isEmpty()) {
+      return RequestDoctorReport.invalid(
+          staticReport.summary(), staticReport.warnings(), review.problems());
+    }
+    if (grantPath.isEmpty()) return staticReport;
+
     CliExecutionBindingsFactory.ManagedRequestInputs bindings;
     try {
       bindings =

@@ -53,7 +53,7 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
   public void apply(ResolvedStep step) throws IOException {
     switch (step.action()) {
       case WorkbookMutationAction.EnsureSheet _ ->
-          ensureSheet(((SheetSelector.ByName) step.target()).name().value());
+          ensureSheet((SheetSelector.ByName) step.target());
       case ResolvedMutationAction.AppendRow action ->
           appendValues(
               requiredSheet(((SheetSelector.ByName) step.target()).name().value()),
@@ -68,8 +68,10 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
     }
   }
 
-  private void ensureSheet(String name) throws IOException {
+  private void ensureSheet(SheetSelector.ByName target) throws IOException {
+    String name = target.name().value();
     if (sheets.containsKey(name)) return;
+    target.name().requireCreatable();
     SXSSFSheet created;
     try {
       created = workbook.createSheet(name);

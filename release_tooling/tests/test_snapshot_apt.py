@@ -41,6 +41,7 @@ sys.exit(100 if scenario == 'install-error' else 0)
 """
 
 
+@unittest.skipIf(sys.platform == "win32", "APT integration fixtures require Linux shell and process semantics")
 class SnapshotAptTest(unittest.TestCase):
     """Use scripted acquisition failures without fetching or installing host packages."""
 

@@ -1,9 +1,10 @@
 package dev.erst.gridgrind.cli.io;
 
-import dev.erst.gridgrind.cli.render.CliTransportNotice;
+import dev.erst.gridgrind.core.problem.ResponseReservationFailure;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -32,21 +33,20 @@ public final class CliResponseReservation implements AutoCloseable {
               StandardOpenOption.WRITE,
               LinkOption.NOFOLLOW_LINKS);
       return new CliResponseReservation(target, channel);
-    } catch (java.nio.file.FileAlreadyExistsException exception) {
-      throw new ResponseReservationException(reservationFailureReason(target), target, exception);
     } catch (IOException exception) {
       throw new ResponseReservationException(
-          CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE, target, exception);
+          reservationFailureReason(target, exception), target, exception);
     }
   }
 
-  private static CliTransportNotice.Reason reservationFailureReason(Path target) {
-    if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-      return CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE;
+  private static ResponseReservationFailure reservationFailureReason(
+      Path target, IOException failure) {
+    if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+      return ResponseReservationFailure.DIRECTORY;
     }
-    return Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)
-        ? CliTransportNotice.Reason.RESPONSE_PATH_DIRECTORY
-        : CliTransportNotice.Reason.RESPONSE_PATH_EXISTS;
+    return failure instanceof FileAlreadyExistsException
+        ? ResponseReservationFailure.EXISTS
+        : ResponseReservationFailure.UNWRITABLE;
   }
 
   /** Writes and forces the response through the already-reserved descriptor. */
@@ -68,26 +68,20 @@ public final class CliResponseReservation implements AutoCloseable {
     channel.close();
   }
 
-  /** Checked reservation failure that preserves one deterministic transport reason. */
+  /** Checked refusal before any workbook execution can start. */
   public static final class ResponseReservationException extends IOException {
     private static final long serialVersionUID = 1L;
 
-    private final CliTransportNotice.Reason reason;
-    private final Path responsePath;
+    private final ResponseReservationFailure reason;
 
     ResponseReservationException(
-        CliTransportNotice.Reason reason, Path responsePath, IOException cause) {
-      super("Could not reserve response path: " + responsePath, cause);
-      this.reason = Objects.requireNonNull(reason, "reason must not be null");
-      this.responsePath = Objects.requireNonNull(responsePath, "responsePath must not be null");
+        ResponseReservationFailure reason, Path responsePath, IOException cause) {
+      super(reason.message(responsePath.toString()), cause);
+      this.reason = reason;
     }
 
-    public CliTransportNotice.Reason reason() {
+    public ResponseReservationFailure reason() {
       return reason;
-    }
-
-    public Path responsePath() {
-      return responsePath;
     }
   }
 }

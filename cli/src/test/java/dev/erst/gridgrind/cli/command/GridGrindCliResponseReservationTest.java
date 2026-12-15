@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.erst.gridgrind.cli.io.CliResponseReservation;
-import dev.erst.gridgrind.cli.render.CliTransportNotice;
 import dev.erst.gridgrind.cli.render.GridGrindCliJson;
+import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
+import dev.erst.gridgrind.core.problem.ResponseReservationFailure;
+import dev.erst.gridgrind.core.result.CommandError;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.core.result.WorkbookResults;
 import java.io.ByteArrayInputStream;
@@ -23,6 +25,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Verifies response-file reservation blocks execution before any workbook side effect. */
@@ -70,17 +74,16 @@ class GridGrindCliResponseReservationTest {
             stdout,
             stderr);
 
-    CliTransportNotice notice =
-        GridGrindCliJson.readBytes(stderr.toByteArray(), CliTransportNotice.class);
-    assertEquals(1, exitCode);
+    assertEquals(2, exitCode);
+    var error = GridGrindCliJson.readBytes(stdout.toByteArray(), CommandError.class);
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, error.primaryProblem().code());
+    assertEquals(
+        "Choose a new --response path or remove the existing file.",
+        error.primaryProblem().resolution());
     assertEquals(0, executorCalls.get());
-    assertEquals("", stdout.toString(StandardCharsets.UTF_8));
+    assertEquals("", stderr.toString(StandardCharsets.UTF_8));
     assertEquals("sentinel\n", Files.readString(responsePath));
     assertFalse(Files.exists(temporaryDirectory.resolve("output.xlsx")));
-    assertEquals(CliTransportNotice.Reason.RESPONSE_PATH_EXISTS, notice.reason());
-    assertEquals(CliTransportNotice.Destination.NOT_DELIVERED, notice.wroteTo());
-    assertEquals(
-        java.util.Optional.of(responsePath.toAbsolutePath().toString()), notice.responsePath());
   }
 
   @Test
@@ -173,15 +176,18 @@ class GridGrindCliResponseReservationTest {
   }
 
   @Test
-  void reservationClassifiesUnwritableParentsAndToleratesAnUnavailableNoticeStream()
-      throws Exception {
+  void reservationClassifiesUnwritableParents() throws Exception {
     Path parentFile = Files.createTempFile(temporaryDirectory, "response-parent-", ".txt");
     CliResponseReservation.ResponseReservationException unwritable =
         assertThrows(
             CliResponseReservation.ResponseReservationException.class,
             () -> CliResponseReservation.reserve(parentFile.resolve("response.json")));
-    assertEquals(CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE, unwritable.reason());
+    assertEquals(ResponseReservationFailure.UNWRITABLE, unwritable.reason());
+  }
 
+  @Test
+  @EnabledOnOs({OS.LINUX, OS.MAC})
+  void reservesNoResponseInAnExistingReadOnlyParent() throws Exception {
     Path readOnlyDirectory = Files.createDirectory(temporaryDirectory.resolve("read-only"));
     Files.setPosixFilePermissions(
         readOnlyDirectory,
@@ -205,30 +211,49 @@ class GridGrindCliResponseReservationTest {
           assertThrows(
               CliResponseReservation.ResponseReservationException.class,
               () -> CliResponseReservation.reserve(readOnlyDirectory.resolve("response.json")));
-      assertEquals(CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE, denied.reason());
+      assertEquals(ResponseReservationFailure.UNWRITABLE, denied.reason());
+      var stdout = new ByteArrayOutputStream();
+      var stderr = new ByteArrayOutputStream();
+      int exitCode = runWithResponse(readOnlyDirectory.resolve("response.json"), stdout, stderr);
+      assertEquals(2, exitCode);
+      var problem =
+          GridGrindCliJson.readBytes(stdout.toByteArray(), CommandError.class).primaryProblem();
+      assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
+      assertEquals(
+          "Choose a writable --response path whose parent directory already exists.",
+          problem.resolution());
+      assertEquals("", stderr.toString(StandardCharsets.UTF_8));
     }
+  }
 
+  @Test
+  void reservationRefusalDoesNotNeedStderr() throws Exception {
     Path responsePath = temporaryDirectory.resolve("existing-response.json");
     Files.writeString(responsePath, "sentinel\n");
     int exitCode =
-        new GridGrindCli()
-            .run(
-                new String[] {
-                  "run",
-                  "--request",
-                  "-",
-                  "--execution-root",
-                  temporaryDirectory.toString(),
-                  "--response",
-                  responsePath.toString(),
-                  "--grant",
-                  CliGrantFixtureSupport.noPublication(java.util.List.of()).toString()
-                },
-                new ByteArrayInputStream(validRequestBytes()),
-                new ByteArrayOutputStream(),
-                failingOutputStream());
-    assertEquals(1, exitCode);
+        runWithResponse(responsePath, new ByteArrayOutputStream(), failingOutputStream());
+    assertEquals(2, exitCode);
     assertEquals("sentinel\n", Files.readString(responsePath));
+  }
+
+  private int runWithResponse(Path response, OutputStream stdout, OutputStream stderr)
+      throws IOException {
+    return new GridGrindCli()
+        .run(
+            new String[] {
+              "run",
+              "--request",
+              "-",
+              "--execution-root",
+              temporaryDirectory.toString(),
+              "--response",
+              response.toString(),
+              "--grant",
+              CliGrantFixtureSupport.noPublication(List.of()).toString()
+            },
+            new ByteArrayInputStream(validRequestBytes()),
+            stdout,
+            stderr);
   }
 
   @Test

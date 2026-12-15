@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.model.chart.ChartTitleSpec;
 import dev.erst.gridgrind.core.model.drawing.CommentSpec;
 import dev.erst.gridgrind.core.model.drawing.EmbeddedObjectSpec;
@@ -234,38 +235,35 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
   @Test
   void helperPredicatesCoverRemainingSourceBackedBranches() throws IOException {
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new AssertionStep(
                 new StepId("assert-owner"),
                 new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
                 new CellAssertion.Value(
                     new dev.erst.gridgrind.core.model.value.CellValue.Text("Owner")))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new InspectionStep(
                 new StepId("inspect-cells"),
                 new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
                 new SheetIntrospectionQuery.GetCells())));
 
+    assertFalse(RequestInputs.requiresStandardInput(new CellValueSpec.NumberValue(1.0d)));
+    assertFalse(RequestInputs.requiresStandardInput(new CellValueSpec.BooleanValue(true)));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(new CellValueSpec.NumberValue(1.0d)));
+        RequestInputs.requiresStandardInput(new CellValueSpec.Date(LocalDate.of(2026, 4, 18))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(new CellValueSpec.BooleanValue(true)));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new CellValueSpec.Date(LocalDate.of(2026, 4, 18))));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellValueSpec.DateTime(LocalDateTime.of(2026, 4, 18, 12, 30))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellValueSpec.RawFormula(TextSourceSpec.inline("LAMBDA(x,x+1)(A1)"))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellValueSpec.RawFormula(TextSourceSpec.standardInput())));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CommentSpec(
                 TextSourceSpec.inline("Ada"),
                 "Ada",
@@ -276,7 +274,7 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                             TextSourceSpec.inline("Ada"), java.util.Optional.empty()))),
                 java.util.Optional.empty())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CommentSpec(
                 TextSourceSpec.inline("Ada"),
                 "Ada",
@@ -288,36 +286,34 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                 java.util.Optional.empty())));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             picture("Logo", inlinePictureData(), twoCellAnchor(), TextSourceSpec.inline("Logo"))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             picture(
                 "Logo",
                 new PictureDataSpec(ExcelPictureFormat.PNG, BinarySourceSpec.standardInput()),
                 twoCellAnchor(),
                 null)));
 
-    assertFalse(SourceBackedInputRequirements.requiresStandardInput(new ChartTitleSpec.None()));
+    assertFalse(RequestInputs.requiresStandardInput(new ChartTitleSpec.None()));
+    assertFalse(RequestInputs.requiresStandardInput(new ChartTitleSpec.Formula("Budget!$A$1")));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new ChartTitleSpec.Formula("Budget!$A$1")));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new ChartTitleSpec.Text(TextSourceSpec.inline("Title"))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new ChartTitleSpec.Text(TextSourceSpec.standardInput())));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             simpleShape("Shape", twoCellAnchor(), "roundRect", TextSourceSpec.inline("Shape"))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             simpleShape("Shape", twoCellAnchor(), "roundRect", null)));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             dataValidation(
                 new DataValidationRuleSpec.ExplicitList(List.of("Open")),
                 false,
@@ -330,7 +326,7 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                     TextSourceSpec.inline("Body"),
                     false))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             dataValidation(
                 new DataValidationRuleSpec.ExplicitList(List.of("Open")),
                 false,
@@ -343,23 +339,23 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                     false))));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DataValidationPromptSpec(
                 TextSourceSpec.inline("Prompt"), TextSourceSpec.inline("Body"), false)));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DataValidationPromptSpec(
                 TextSourceSpec.inline("Prompt"), TextSourceSpec.standardInput(), false)));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DataValidationErrorAlertSpec(
                 ExcelDataValidationErrorStyle.STOP,
                 TextSourceSpec.inline("Alert"),
                 TextSourceSpec.inline("Body"),
                 false)));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DataValidationErrorAlertSpec(
                 ExcelDataValidationErrorStyle.STOP,
                 TextSourceSpec.standardInput(),
@@ -367,14 +363,14 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                 false)));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             printLayoutWithHeader(
                 new HeaderFooterTextSpec(
                     TextSourceSpec.inline("left"),
                     TextSourceSpec.inline("center"),
                     TextSourceSpec.inline("right")))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             printLayoutWithFooter(
                 new HeaderFooterTextSpec(
                     TextSourceSpec.standardInput(),
@@ -382,13 +378,13 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                     TextSourceSpec.inline("")))));
 
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new HeaderFooterTextSpec(
                 TextSourceSpec.inline("left"),
                 TextSourceSpec.inline("center"),
                 TextSourceSpec.inline("right"))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new HeaderFooterTextSpec(
                 TextSourceSpec.inline("left"),
                 TextSourceSpec.inline("center"),

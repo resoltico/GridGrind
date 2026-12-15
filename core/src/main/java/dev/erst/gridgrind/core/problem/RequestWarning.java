@@ -1,6 +1,8 @@
 package dev.erst.gridgrind.core.problem;
 
 import dev.erst.gridgrind.core.metadata.CatalogType;
+import dev.erst.gridgrind.core.source.SecretLineEnding;
+import dev.erst.gridgrind.core.source.SecretReference;
 import dev.erst.gridgrind.core.vocabulary.StepId;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import java.util.Objects;
@@ -48,5 +50,24 @@ public record RequestWarning(
         GridGrindWarningCode.UTF8_BOM_IGNORED,
         new RequestWarningLocation.RequestByteOffset(0),
         "Ignored one leading UTF-8 byte-order mark.");
+  }
+
+  /** Creates the doctor warning for a referenced secret file ending with CR or LF. */
+  public static RequestWarning secretTrailingLineBreak(SecretReference reference) {
+    return new RequestWarning(
+        GridGrindWarningCode.SECRET_TRAILING_LINE_BREAK,
+        new RequestWarningLocation.Execution(),
+        SecretLineEnding.message(reference.id()));
+  }
+
+  /** Creates the warning for a formula that statically references its own cell. */
+  public static RequestWarning directSelfReference(
+      int stepIndex, StepId stepId, String stepType, String sheet, String address) {
+    return new RequestWarning(
+        GridGrindWarningCode.DIRECT_SELF_REFERENCE,
+        stepIndex,
+        stepId,
+        stepType,
+        "Formula directly references its own cell %s!%s.".formatted(sheet, address));
   }
 }

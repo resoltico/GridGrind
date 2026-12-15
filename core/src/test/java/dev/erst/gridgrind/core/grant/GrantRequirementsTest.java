@@ -8,6 +8,10 @@ import dev.erst.gridgrind.core.model.formula.FormulaEnvironmentSpec;
 import dev.erst.gridgrind.core.model.formula.FormulaExternalWorkbookSpec;
 import dev.erst.gridgrind.core.model.formula.FormulaMissingWorkbookPolicy;
 import dev.erst.gridgrind.core.model.security.OoxmlOpenSecuritySpec;
+import dev.erst.gridgrind.core.model.security.OoxmlPersistenceEncryptionSpec;
+import dev.erst.gridgrind.core.model.security.OoxmlPersistenceSecuritySpec;
+import dev.erst.gridgrind.core.model.security.OoxmlPersistenceSignatureSpec;
+import dev.erst.gridgrind.core.model.security.OoxmlSignatureSpec;
 import dev.erst.gridgrind.core.model.value.CellValueSpec;
 import dev.erst.gridgrind.core.plan.CellMutationAction;
 import dev.erst.gridgrind.core.plan.CellSelector;
@@ -26,6 +30,40 @@ import org.junit.jupiter.api.Test;
 
 /** Checks that grant drafts reflect every typed request authority surface. */
 class GrantRequirementsTest {
+  @Test
+  void derivesTheSigningFileAndSecretFromOnePlan() {
+    var secret = new SecretReference("keystore-key");
+    var plan =
+        WorkbookPlan.standard(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.SaveAs(
+                "signed.xlsx",
+                WorkbookPlan.WorkbookPersistence.IfExists.REPLACE,
+                new OoxmlPersistenceSecuritySpec(
+                    new OoxmlPersistenceEncryptionSpec.None(),
+                    new OoxmlPersistenceSignatureSpec.Sign(
+                        OoxmlSignatureSpec.sameKeyPassword(
+                            "signer.p12",
+                            secret,
+                            Optional.empty(),
+                            dev.erst.gridgrind.core.vocabulary.ExcelOoxmlSignatureDigestAlgorithm
+                                .SHA256,
+                            Optional.empty())))),
+            ExecutionPolicySpec.defaults(),
+            FormulaEnvironmentSpec.empty(),
+            List.of());
+    var paths = new java.util.ArrayList<GrantRequirements.DeclaredPath>();
+    var needs = GrantRequirements.forRequest(plan, paths::add);
+    assertEquals(List.of("signer.p12"), needs.readablePaths());
+    assertEquals(List.of(secret), needs.secretReferences());
+    assertEquals(
+        List.of(
+            new GrantRequirements.DeclaredPath(
+                "signer.p12", "persistence.security.signature.signature.pkcs12Path"),
+            new GrantRequirements.DeclaredPath("signed.xlsx", "persistence.path")),
+        paths);
+  }
+
   @Test
   void derivesPathsOperationsSecretsAndPublicationFromOnePlan() {
     var secret = new SecretReference("open-password");

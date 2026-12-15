@@ -5809,7 +5809,7 @@
     },
     "dev.erst.gridgrind.core.model.value.CellValueSpec$Formula" : {
       "additionalProperties" : false,
-      "description" : "Write one Excel formula from an inline, file-backed, or standard-input text source. One leading = is removed before the OOXML <f> body is parsed by Apache POI.",
+      "description" : "Write one Excel formula from an inline, file-backed, or standard-input text source. At most one leading = is allowed and is removed before Apache POI parses the OOXML <f> body.",
       "properties" : {
         "type" : {
           "const" : "FORMULA"
@@ -5842,7 +5842,7 @@
     },
     "dev.erst.gridgrind.core.model.value.CellValueSpec$RawFormula" : {
       "additionalProperties" : false,
-      "description" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty after removing one leading = and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
+      "description" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. At most one leading = is allowed and is removed. The body must be nonempty. XML 1.0-invalid characters report INVALID_FORMULA_TEXT. XML-looking formula string literals are preserved.",
       "properties" : {
         "type" : {
           "const" : "RAW_FORMULA"
@@ -9431,7 +9431,7 @@
       "description" : "Non-fatal authored-plan warning surfaced at the response root.",
       "properties" : {
         "code" : {
-          "enum" : [ "UNQUOTED_SHEET_NAME_IN_FORMULA", "DIRECT_SELF_REFERENCE", "NON_PORTABLE_ABSOLUTE_PATH", "UTF8_BOM_IGNORED", "PROGRESS_SINK_FAILED", "FORMULA_NOT_EVALUATED" ],
+          "enum" : [ "UNQUOTED_SHEET_NAME_IN_FORMULA", "DIRECT_SELF_REFERENCE", "NON_PORTABLE_ABSOLUTE_PATH", "SECRET_TRAILING_LINE_BREAK", "UTF8_BOM_IGNORED", "PROGRESS_SINK_FAILED", "FORMULA_NOT_EVALUATED" ],
           "type" : "string"
         },
         "location" : {

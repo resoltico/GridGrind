@@ -3,6 +3,7 @@
 import hashlib
 import json
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -17,6 +18,7 @@ from release_tooling.portable_targets import asset_names
 from release_tooling.release_candidate import sha_file, write_json
 
 
+@unittest.skipIf(sys.platform == "win32", "workbook evidence fixtures require POSIX file modes")
 class WorkbookEvidenceTest(unittest.TestCase):
     def setUp(self):
         self.payload = Path(self.enterContext(tempfile.TemporaryDirectory()))

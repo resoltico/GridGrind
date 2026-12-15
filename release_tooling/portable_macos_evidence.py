@@ -60,6 +60,14 @@ def refusal(response, command, argument):
     return problem["message"]
 
 
+def verify_occupied_response(response, path="<trial>/occupied.json"):
+    message = refusal(response, "run", "--response")
+    require(
+        message == f"The response file already exists at {path}.",
+        "macOS response refusal did not identify the occupied destination",
+    )
+
+
 def part_digests(parts, required):
     require(
         isinstance(parts, dict) and required <= set(parts) and len(parts) <= 64,
@@ -96,11 +104,7 @@ def verify_comparisons(reference, version):
         "STANDARD_INPUT-authored values require --request <file>" in stdin,
         "macOS stdin refusal did not identify the authority conflict",
     )
-    require(
-        reference["occupied-response"]
-        == {"reason": "RESPONSE_PATH_EXISTS", "wroteTo": "NOT_DELIVERED", "responsePath": "<trial>/occupied.json"},
-        "macOS response refusal did not preserve the occupied destination",
-    )
+    verify_occupied_response(reference["occupied-response"])
     require(
         reference["security"] == {"encryption": "ENCRYPTED", "signature": "VALID"},
         "macOS evidence did not revalidate the signature of the encrypted workbook",

@@ -42,6 +42,14 @@ enum CommandName {
     return Arrays.stream(values()).filter(command -> command.accepts(token)).findFirst();
   }
 
+  static boolean isHelpOption(String token) {
+    return token.startsWith("-") && HELP.accepts(token);
+  }
+
+  CliCommand.HelpTopic helpTopic() {
+    return CliCommand.HelpTopic.valueOf(name());
+  }
+
   static String primary(String[] args) {
     return args.length == 0
         ? HELP.token()

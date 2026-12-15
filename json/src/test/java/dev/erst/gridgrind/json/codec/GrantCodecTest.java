@@ -234,7 +234,31 @@ class GrantCodecTest {
     var failure = assertThrows(InvalidAuthorityException.class, () -> read(document));
     assertEquals(dev.erst.gridgrind.core.problem.AuthorityDocumentIssue.SHAPE, failure.issue());
     org.junit.jupiter.api.Assertions.assertTrue(
-        failure.getMessage().contains("{\"id\":\"secret-id\"}"));
+        failure.getMessage().contains("object with required field id"));
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(
+      value = {
+        "maxInputSnapshotBytes|an integer",
+        "readableResources|an array of objects",
+        "operationIds|an array of strings",
+        "targetAuthority|an object with type WORKBOOK_WIDE",
+        "publicationAuthority|an object with type NONE, OVERWRITE_SOURCE, or SAVE_AS",
+        "allowedSecretReferences|an array of objects",
+        "acceptancePolicy|an object with type MINIMUM_ONLY or REQUIRE_ALL"
+      },
+      delimiter = '|')
+  void reportsTheExpectedShapeOfEachGrantMember(String member, String expected) throws IOException {
+    String document = grant("[]", WORKBOOK, NONE, MINIMUM);
+    var tree =
+        (tools.jackson.databind.node.ObjectNode)
+            tools.jackson.databind.json.JsonMapper.builder().build().readTree(document);
+    tree.put(member, false);
+    var refusal = assertThrows(InvalidAuthorityException.class, () -> read(tree.toString()));
+    assertEquals(member, refusal.documentLocation().jsonPathValue().orElseThrow());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        refusal.getMessage().contains(expected), refusal.getMessage());
   }
 
   @Test

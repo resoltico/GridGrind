@@ -2,8 +2,9 @@
 
 GridGrind accepts an explicit command. Running it without arguments displays overview help.
 Only the commands and options below are accepted. As the first argument, `--help` and
-`-h` select `help`, and `--version` selects `version`. Each accepts the options and
-operands of its command. Structured output identifies these commands with
+`-h` select `help`, and `--version` selects `version`. After a command, place `--help`
+or `-h` in an option position to show that command's usage. An option that takes a value
+still requires its value before another option. Structured output identifies these commands with
 `"command": "help"` or `"command": "version"`.
 
     gridgrind run --request <path|-> --grant <path> [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <path>] [--pretty]
@@ -16,7 +17,7 @@ operands of its command. Structured output identifies these commands with
     gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]
     gridgrind template request [--response <path>] [--pretty]
     gridgrind template grant [--for <request-path>] [--response <path>] [--pretty]
-    gridgrind help [overview|protocol|guidance] [--format text|structured] [--response <path>] [--pretty]
+    gridgrind help [overview|protocol|guidance|command] [--format text|structured] [--response <path>] [--pretty]
     gridgrind version [--format text|structured] [--response <path>] [--pretty]
     gridgrind license [--format text|structured] [--response <path>] [--pretty]
 
@@ -29,10 +30,16 @@ The format option is restricted to help, version and license; other commands alr
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
 or leave it out to write to stdout. A filesystem root or a reserved Windows device name is
 refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
-refuses to recreate either directory if it disappears before use. If a response file already
-exists, the destination collision preserves that file and the CLI uses its output fallback.
+refuses to recreate either directory if it disappears before use. If `run` cannot reserve its
+response file, it writes an `INVALID_ARGUMENTS` problem to stdout and exits 2 before running the
+workbook plan. Choose a new response path or remove the previous response file before retrying.
+Failures writing an already prepared response payload use the output fallback described below.
 
 ## Windows shells
+
+Windows path checks reserve the bare console device names `CONIN$` and `CONOUT$`.
+A name such as `CONOUT$.json` has an extension and is allowed. Legacy DOS devices such
+as `NUL` and `CON` also reserve the corresponding names with extensions.
 
 In Windows PowerShell 5.1, use UTF-8 request and response files instead of pipes or `>`;
 `Out-File` and `>` write UTF-16 by default. Set `$OutputEncoding` to UTF-8 when passing text
@@ -44,9 +51,11 @@ stdin uses --request - and requires an explicit --execution-root; that option ca
 a file request. Response files cannot overwrite request files. A run requires an explicit grant;
 the grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
-Doctor reports required authority and can perform static diagnosis without a grant. It warns
-when an inline `SET_CELL` formula names its own cell with an A1 reference, including quoted
-or unquoted qualifiers for the same worksheet. For an operation or target authority denial,
+Doctor reports required authority and can perform static diagnosis without a grant. The
+`DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly references its own cell. This includes
+containing ranges, whole rows and columns, and explicit qualifiers for the same worksheet.
+The check does not infer a target from a dynamic reference such as `INDIRECT("A1")`.
+For an operation or target authority denial,
 `VALIDATE_STEP` identifies the authored step, operation and target in a run or
 doctor response. Supply a request file when the plan or grant needs a standard-input payload.
 A request document read from stdin consumes that invocation's only stdin channel. A plan that
@@ -92,7 +101,8 @@ contain no log messages, exception messages, stacks or document snippets. They d
 the workbook outcome. Native and logging-status events share a limit of 32 per invocation;
 one additional `NATIVE_DIAGNOSTIC_LIMIT` frame reports `limit: 32` if more events occur.
 Complete stderr frames are serialized through the invocation's diagnostic channel.
-The JVM may also print non-JSON notices to stderr, including `Picked up JAVA_TOOL_OPTIONS`.
+The JVM may also print non-JSON notices to stderr, including `Picked up JAVA_TOOL_OPTIONS`
+and `NOTE: Picked up JDK_JAVA_OPTIONS`.
 Consumers of diagnostic frames should skip lines that are not JSON objects. In the packaged
 launcher, set `LOG4J_LEVEL` to change the native logging threshold.
 
@@ -100,7 +110,10 @@ Run results admitted for execution have `FAILED` status when host work fails. An
 `INTERNAL_ERROR` cause includes `exceptionType` and the innermost GridGrind `frame`
 (`class#method`). Exception messages and workbook content are suppressed even when a
 failure originates in a component that also rejects invalid inputs. `HEAP_EXHAUSTED`
-recommends `EVENT_READ` for inspection or a larger JVM heap. Formula evaluation stack
+recommends `EVENT_READ` for inspection or a larger JVM heap. For a packaged launcher, set
+`JDK_JAVA_OPTIONS` to a JVM heap option such as `-Xmx2g` in the environment of the process that
+starts GridGrind. In PowerShell, use `$env:JDK_JAVA_OPTIONS = '-Xmx2g'` before running
+`gridgrind`. Formula evaluation stack
 exhaustion reports `FORMULA_EVALUATION_LIMIT`. The request parser refuses more than 128 nested JSON
 containers with `INVALID_JSON`.
 

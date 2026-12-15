@@ -6,14 +6,35 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.erst.gridgrind.cli.command.CliCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** Focused unit coverage for CLI-owned help rendering helpers. */
 class GridGrindCliHelpUnitTest {
+  @ParameterizedTest
+  @EnumSource(CliCommand.HelpTopic.class)
+  void helpFitsAn88ColumnTerminalExceptForSingleUnbreakableTokens(CliCommand.HelpTopic topic) {
+    var lines =
+        HelpRenderer.helpText(
+                topic,
+                "0.81.0",
+                "Workbook automation",
+                "https://example.test/docs",
+                "example.test/gridgrind:0.81.0",
+                88)
+            .lines()
+            .filter(line -> line.length() > 88)
+            .filter(line -> line.strip().split("\\s+").length > 1)
+            .toList();
+    assertTrue(lines.isEmpty(), () -> String.join("\n", lines));
+  }
+
   @Test
   void requestTemplateTextRendersUtf8Bytes() {
     assertEquals(
@@ -176,7 +197,7 @@ class GridGrindCliHelpUnitTest {
     assertEquals(88, HelpRenderer.helpTextWidth(null));
     assertEquals(88, HelpRenderer.helpTextWidth(" "));
     assertEquals(88, HelpRenderer.helpTextWidth("wide enough?"));
-    assertEquals(72, HelpRenderer.helpTextWidth("40"));
+    assertEquals(40, HelpRenderer.helpTextWidth("40"));
     assertEquals(91, HelpRenderer.helpTextWidth("91"));
     assertEquals(120, HelpRenderer.helpTextWidth("240"));
   }

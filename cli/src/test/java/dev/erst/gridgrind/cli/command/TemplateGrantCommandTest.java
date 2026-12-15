@@ -1,13 +1,17 @@
 package dev.erst.gridgrind.cli.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.json.codec.GridGrindJson;
+import dev.erst.gridgrind.json.codec.GridGrindJsonOutput;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -17,6 +21,64 @@ import org.junit.jupiter.api.io.TempDir;
 /** Checks the request-derived grant draft and its output ownership. */
 class TemplateGrantCommandTest {
   @TempDir Path root;
+
+  @Test
+  void refusesAResponseDraftWhenPublicationEscapesTheRequestRoot() throws Exception {
+    Path request = escapingRequest();
+    Path draft = root.resolve("grant-draft.json");
+    var output = new ByteArrayOutputStream();
+    int exit =
+        new GridGrindCli()
+            .run(
+                new String[] {
+                  "template", "grant", "--for", request.toString(), "--response", draft.toString()
+                },
+                InputStream.nullInputStream(),
+                output,
+                new ByteArrayOutputStream());
+    assertFalse(Files.exists(draft));
+    assertEquals(2, exit);
+    String result = output.toString(StandardCharsets.UTF_8);
+    assertTrue(result.contains("PATH_ESCAPES_ROOT"));
+    assertTrue(result.contains("persistence.path"));
+  }
+
+  @Test
+  void doctorReportsTheEscapingPublicationFieldWithOrWithoutAuthority() throws Exception {
+    Path request = escapingRequest();
+    Path grant =
+        Files.write(
+            root.resolve("denied-grant.json"),
+            GridGrindJsonOutput.writeGrantBytes(ExecutionGrant.denied(), false));
+    assertEscapingDoctorReport("doctor", "--request", request.toString());
+    assertEscapingDoctorReport(
+        "doctor", "--request", request.toString(), "--grant", grant.toString());
+  }
+
+  private Path escapingRequest() throws java.io.IOException {
+    return Files.writeString(
+        root.resolve("escaping.json"),
+        """
+        {"protocolVersion":1,"source":{"type":"NEW"},
+         "persistence":{"type":"SAVE_AS","path":"../outside.xlsx","ifExists":"REPLACE"},
+         "steps":[{"stepId":"e","target":{"type":"SHEET_BY_NAME","name":"Data"},
+           "action":{"type":"ENSURE_SHEET"}}]}
+        """);
+  }
+
+  private static void assertEscapingDoctorReport(String... args) throws java.io.IOException {
+    var output = new ByteArrayOutputStream();
+    int exit =
+        new GridGrindCli()
+            .run(args, InputStream.nullInputStream(), output, new ByteArrayOutputStream());
+    assertEquals(1, exit);
+    var report = GridGrindJson.readRequestDoctorReport(output.toByteArray());
+    assertFalse(report.valid());
+    assertEquals(
+        dev.erst.gridgrind.core.problem.GridGrindProblemCode.PATH_ESCAPES_ROOT,
+        report.problems().getFirst().code());
+    assertTrue(output.toString(StandardCharsets.UTF_8).contains("persistence.path"));
+  }
 
   @Test
   void derivesReviewableAuthorityForNestedFileInput() throws Exception {

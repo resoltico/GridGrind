@@ -56,9 +56,9 @@ Enforcement: [WorkbookPlan](../core/src/main/java/dev/erst/gridgrind/core/plan/W
 | Limit | 1..31 characters, with Excel sheet-name syntax |
 | Problems | INVALID_REQUEST |
 | Message template | `sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel character ':' at position 4: Bad:Name` |
-| Applies to | sheetName |
+| Applies to | Sheet references, ENSURE_SHEET, RENAME_SHEET, COPY_SHEET |
 
-Excel limits sheet names to 31 characters, restricts the allowed characters, and reserves `History` in every letter case. GridGrind validates authored names while parsing the request and reports a structured error before workbook work begins.
+Excel limits sheet names to 31 characters and restricts the allowed characters. GridGrind refuses `History` in every letter case when creating or renaming a sheet. Requests can reference an existing `History` sheet, and `ENSURE_SHEET` uses that sheet when it already exists.
 
 Enforcement: [ExcelSheetNames](../core/src/main/java/dev/erst/gridgrind/core/vocabulary/ExcelSheetNames.java), [SheetName](../core/src/main/java/dev/erst/gridgrind/core/vocabulary/SheetName.java).
 
@@ -858,3 +858,15 @@ Enforcement: [TemporalSemantics](../core/src/main/java/dev/erst/gridgrind/core/m
 Finer authored precision refuses rather than being silently truncated or rounded.
 
 Enforcement: [TemporalSemantics](../core/src/main/java/dev/erst/gridgrind/core/model/value/TemporalSemantics.java).
+
+## LIM-053 — Windows Short Names
+
+| Field | Value |
+| --- | --- |
+| Category | GridGrind |
+| Limit | Existing request paths use stored NTFS names. New entries cannot look like short names. |
+| Problems | UNSAFE_PATH_ACCESS |
+| Message template |  |
+| Applies to | Windows request-owned file paths |
+
+Use the stored long name for an existing file or directory. GridGrind refuses 8.3 aliases and will not create names shaped like an alias, such as `BUDGET~1.XLS`. Ordinary names containing a tilde, such as `team~share` or `notes~v2.xlsx`, are supported.

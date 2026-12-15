@@ -387,11 +387,11 @@ public record Limit(
           List.of("INVALID_REQUEST"),
           "`sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel"
               + " character ':' at position 4: Bad:Name`",
-          List.of("sheetName"),
-          "Excel limits sheet names to 31 characters, restricts the allowed characters, and"
-              + " reserves `History` in every letter case. GridGrind validates authored names"
-              + " while parsing the request and reports a structured error before workbook work"
-              + " begins.");
+          List.of("Sheet references, ENSURE_SHEET, RENAME_SHEET, COPY_SHEET"),
+          "Excel limits sheet names to 31 characters and restricts the allowed characters."
+              + " GridGrind refuses `History` in every letter case when creating or renaming a"
+              + " sheet. Requests can reference an existing `History` sheet, and"
+              + " `ENSURE_SHEET` uses that sheet when it already exists.");
 
   /** Column Width. */
   public static final Limit COLUMN_WIDTH =
@@ -1313,6 +1313,23 @@ public record Limit(
           List.of("SET_CELL", "SET_RANGE", "APPEND_ROW"),
           "Finer authored precision refuses rather than being silently truncated or rounded.");
 
+  /** Stable identity of the Windows short-name restriction. */
+  public static final String ID_WINDOWS_SHORT_NAMES = "LIM-053";
+
+  public static final Limit WINDOWS_SHORT_NAMES =
+      new Limit(
+          ID_WINDOWS_SHORT_NAMES,
+          "Windows Short Names",
+          "GridGrind",
+          "Existing request paths use stored NTFS names. New entries cannot look like short names.",
+          List.of("UNSAFE_PATH_ACCESS"),
+          "",
+          List.of("Windows request-owned file paths"),
+          "Use the stored long name for an existing file or directory. GridGrind refuses"
+              + " 8.3 aliases and will not create names shaped like an alias, such as"
+              + " `BUDGET~1.XLS`. Ordinary names containing a tilde, such as"
+              + " `team~share` or `notes~v2.xlsx`, are supported.");
+
   private static final List<Limit> ALL =
       List.of(
           CELL_RETURNING_READ_COUNT,
@@ -1367,7 +1384,8 @@ public record Limit(
           EPS_SYNTAX_TOKENS,
           EPS_SYNTAX_DEPTH,
           TEMPORAL_CIVIL_DOMAIN,
-          TEMPORAL_MILLISECOND_PRECISION);
+          TEMPORAL_MILLISECOND_PRECISION,
+          WINDOWS_SHORT_NAMES);
 
   /** Returns every stable limit entry in identifier order. */
   public static List<Limit> all() {

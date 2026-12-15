@@ -166,6 +166,10 @@ from the installation record.
 
 On Windows, an access-control refusal names the account identifier, account name when available,
 affected path, and remedy. A missing or unreadable archive is reported before location checks.
+Install, update and uninstall share one lock per Windows account. Wait for another installer
+operation to finish even if it uses different directories. GridGrind workbook paths on Windows
+must use case-insensitive NTFS directories. If a workbook path traverses a case-sensitive NTFS
+directory, including a parent, GridGrind refuses the path with `UNSAFE_PATH_ACCESS`.
 
 For a first install, GridGrind prepares its ownership record in the data parent. If that parent
 is read-only or on another filesystem, it can use the protected command directory. At least one
@@ -182,6 +186,9 @@ trailing terminators. If the installer cannot edit the current Windows user PATH
 losing information, installation can complete with manual PATH instructions.
 Uninstall removes the empty data directory if the installer created it. Shared bin directories
 are kept. Windows also removes an empty, installer-created bin directory inside the data directory.
+Windows retries sharing violations, pending deletions and Windows cannot-delete errors for up to
+five seconds per entry. If an entry stays blocked, close any program using the reported path and
+run the same uninstall command again.
 
 - `GridGrind was removed.` reports completed removal.
 - `GridGrind is not installed.` reports that no installation was found at the selected location.

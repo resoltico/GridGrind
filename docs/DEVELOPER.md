@@ -102,8 +102,11 @@ bash .github/checks/lint.sh go
 pwsh -NoLogo -NoProfile -File .github/checks/powershell.ps1
 ```
 
-Run the release tooling tests from the checkout root. The Go module pins the toolchain for
-the native installer and Windows launcher.
+Run the complete release tooling Python suite from the checkout root on Linux. Windows
+discovery also runs host-independent checks and reports why POSIX fixtures are skipped.
+Run the Go suite on the target host. On Windows the link-refusal tests exercise a directory
+junction on standard accounts and also exercise a symbolic link when the account can create one.
+The Go module pins the toolchain for the native installer and Windows launcher.
 
 ```sh
 python3 -B -m unittest discover -s release_tooling/tests
@@ -112,6 +115,10 @@ go -C release/installer test -count=1 -v ./...
 
 See the [portable build guide](PORTABLE_BUILD.md) for native package inputs and the
 [release workflow](RELEASING.md) for immutable artifact verification.
+
+The [documented request-limit tests](../cli/src/test/java/dev/erst/gridgrind/cli/command/DocumentedRequestLimitsTest.java)
+exercise the public CLI and match both the problem code and the reason associated with each limit.
+The [limits reference](LIMITATIONS.md) links to the code that enforces each rule.
 
 Each lint gate checks that its tool detects a known defect. The workflow gate uses
 [local runner labels](../.github/actionlint.yaml) while the hosted labels are absent from

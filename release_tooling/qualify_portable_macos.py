@@ -18,6 +18,7 @@ from release_tooling import java27_qualification
 from release_tooling import portable_archive as archives
 from release_tooling import portable_macos as portable
 from release_tooling import prepare_container_sources as vendor_sources
+from release_tooling.portable_macos_evidence import verify_occupied_response
 from release_tooling.portable_workbook_evidence import security_inputs, workbooks
 
 FLAGS = java27_qualification.FLAGS
@@ -187,15 +188,17 @@ def qualification(label, command, runtime, root, evidence, *, launcher):
     archives.require(b"STANDARD_INPUT" in conflict.stdout, "Stdin authority conflict was not the expected refusal")
     evidence_rows["stdin-conflict"] = result(conflict.stdout, root)
     full = java27_qualification.WORKLOADS["full"][0]
-    response = run("occupied-response", [*full, "--response", "occupied.json"], status=1)
+    response = run("occupied-response", [*full, "--response", "occupied.json"], status=2)
     diagnostics = [
         line for line in response.stderr.splitlines() if not line.startswith(b"NOTE: Picked up JDK_JAVA_OPTIONS:")
     ]
-    evidence_rows["occupied-response"] = result(b"\n".join(diagnostics), root)
+    collision = result(response.stdout, root)
+    verify_occupied_response(collision, root / "occupied.json")
+    problem = collision["problems"][0]
+    problem["message"] = problem["message"].replace(str(root), "<trial>", 1)
+    evidence_rows["occupied-response"] = collision
     archives.require(
-        (root / "occupied.json").read_text() == "caller-owned response"
-        and not response.stdout
-        and evidence_rows["occupied-response"]["reason"] == "RESPONSE_PATH_EXISTS",
+        (root / "occupied.json").read_text() == "caller-owned response" and not diagnostics,
         "Occupied response did not preserve the caller-owned file and refusal contract",
     )
     broken = run(

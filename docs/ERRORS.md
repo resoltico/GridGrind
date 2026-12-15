@@ -103,7 +103,7 @@ Invalid formula
 
 Category: FORMULA. Recovery: CHANGE_REQUEST.
 
-Fix the formula syntax or workbook references, then retry.
+Fix the formula syntax or workbook references, then retry. Formula text accepts at most one leading =.
 
 ## INVALID_FORMULA_TEXT
 
@@ -111,7 +111,7 @@ Invalid opaque formula text
 
 Category: FORMULA. Recovery: CHANGE_REQUEST.
 
-Provide nonempty XML 1.0 formula character data; one leading = is removed.
+Provide nonempty XML 1.0 formula character data.
 
 ## UNSUPPORTED_FORMULA_CONSTRUCT
 
@@ -367,7 +367,7 @@ JVM heap exhausted
 
 Category: RESOURCE. Recovery: CHECK_ENVIRONMENT.
 
-Use EVENT_READ for inspection or give the JVM more heap before retrying.
+Use EVENT_READ for inspection or raise the heap limit before retrying. With a packaged launcher, set JDK_JAVA_OPTIONS to a JVM option such as -Xmx2g.
 
 ## INTERNAL_ERROR
 

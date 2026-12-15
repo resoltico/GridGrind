@@ -188,17 +188,32 @@ class CliArgumentsTest {
   }
 
   @Test
-  void refusesHelpAfterAnotherCommandAndUnknownHelpTopics() {
+  void helpOptionsSelectTheCurrentCommandWithoutValidatingItsOperands() {
     assertEquals(
-        "Unknown option: --help",
+        CliArguments.parse(new String[] {"help", "template"}),
+        CliArguments.parse(new String[] {"template", "grant", "--help"}));
+    assertEquals(
+        CliArguments.parse(new String[] {"help", "run"}),
+        CliArguments.parse(new String[] {"run", "-h"}));
+  }
+
+  @Test
+  void helpInAnOptionValuePositionIsStillAMissingValue() {
+    assertEquals(
+        "Missing value for --response",
         assertThrows(
                 CliArgumentsException.class,
-                () -> CliArguments.parse(new String[] {"run", "--help"}))
+                () -> CliArguments.parse(new String[] {"run", "--response", "--help"}))
             .getMessage());
+  }
+
+  @Test
+  void refusesUnknownHelpTopics() {
     assertEquals(
-        "help topic must be overview, protocol, or guidance",
+        "Choose overview, protocol, guidance, or a command name for help.",
         assertThrows(
-                CliArgumentsException.class, () -> CliArguments.parse(new String[] {"help", "run"}))
+                CliArgumentsException.class,
+                () -> CliArguments.parse(new String[] {"help", "unknown"}))
             .getMessage());
   }
 
@@ -316,7 +331,10 @@ class CliArgumentsTest {
     assertThrows(
         CliArgumentsException.class,
         () -> CliArguments.parse(new String[] {"schema", "request", "--format", "text"}));
-    assertThrows(
-        CliArgumentsException.class, () -> CliArguments.parse(new String[] {"help", "version"}));
+    assertEquals(
+        CliCommand.HelpTopic.VERSION,
+        assertInstanceOf(
+                CliCommand.Help.class, CliArguments.parse(new String[] {"help", "version"}))
+            .topic());
   }
 }

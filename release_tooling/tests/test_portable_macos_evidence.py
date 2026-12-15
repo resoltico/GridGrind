@@ -47,11 +47,9 @@ def macos_comparison_fixture(version):
         "recipe-occupied": denied,
         "recipe-files": files,
         "stdin-conflict": conflict,
-        "occupied-response": {
-            "reason": "RESPONSE_PATH_EXISTS",
-            "wroteTo": "NOT_DELIVERED",
-            "responsePath": "<trial>/occupied.json",
-        },
+        "occupied-response": macos_refusal_fixture(
+            "run", "--response", "The response file already exists at <trial>/occupied.json."
+        ),
         "invalid-zip": {**base, "status": "FAILED", "problem": {"code": "WORKBOOK_NOT_OPENABLE"}},
         "security": {"encryption": "ENCRYPTED", "signature": "VALID"},
         "stream-workbook": parts,
@@ -139,7 +137,7 @@ class MacosComparisonTest(unittest.TestCase):
         reference = macos_comparison_fixture("0.80.0")
         changes = (
             ("recipe-files", "custom-xml-assets/custom-xml-update.xml", "6" * 64, "recipe asset differs"),
-            ("occupied-response", "wroteTo", "STDOUT", "response refusal"),
+            ("occupied-response", "command", "version", "Missing macOS refusal"),
             ("security", "signature", "INVALID", "signature of the encrypted workbook"),
             ("font-workbook", "xl/media/image1.png", "6" * 64, "signature preview"),
             ("stream-workbook", "xl/workbook.xml", True, "part digest"),
@@ -150,6 +148,18 @@ class MacosComparisonTest(unittest.TestCase):
                 data[case][key] = value
                 with self.assertRaisesRegex(ValueError, reason):
                     verify_comparisons(data, "0.80.0")
+
+    def test_occupied_response_requires_the_argument_refusal_and_path(self):
+        for invalid in (
+            {"reason": "RESPONSE_PATH_EXISTS", "wroteTo": "NOT_DELIVERED", "responsePath": "<trial>/occupied.json"},
+            macos_refusal_fixture("run", "--response", "The response file already exists at <trial>/other.json."),
+            macos_refusal_fixture("run", "--request", "The response file already exists at <trial>/occupied.json."),
+        ):
+            with self.subTest(witness=invalid):
+                reference = macos_comparison_fixture("0.80.0")
+                reference["occupied-response"] = invalid
+                with self.assertRaisesRegex(ValueError, "macOS refusal|macOS response refusal"):
+                    verify_comparisons(reference, "0.80.0")
 
     def test_native_denial_text_without_the_typed_refusal_is_rejected(self):
         message = "recipe directory publication requires native access"

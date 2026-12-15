@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.model.chart.ChartDataSourceSpec;
 import dev.erst.gridgrind.core.model.chart.ChartLegendSpec;
 import dev.erst.gridgrind.core.model.chart.ChartPlotSpec;
@@ -106,30 +107,30 @@ class RuntimeResidualCoverageTest {
                     Optional.empty(),
                     Optional.empty())));
     for (CellMutationAction action : noInputCellActions) {
-      assertFalse(SourceBackedInputRequirements.requiresStandardInput(action));
+      assertFalse(RequestInputs.requiresStandardInput(action));
     }
 
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellMutationAction.SetCell(
                 new CellValueSpec.Text(TextSourceSpec.standardInput()))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellMutationAction.SetRange(
                 new dev.erst.gridgrind.core.model.value.CellGridSpec.Typed(
                     List.of(List.of(new CellValueSpec.Text(TextSourceSpec.standardInput())))))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellMutationAction.SetComment(
                 CommentSpec.plain(TextSourceSpec.standardInput(), "Ada", false))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellMutationAction.AppendRow(
                 new dev.erst.gridgrind.core.model.value.CellRowSpec.Typed(
                     List.of(new CellValueSpec.Formula(TextSourceSpec.standardInput()))))));
 
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetPicture(
                 new PictureSpec(
                     "Banner",
@@ -137,34 +138,34 @@ class RuntimeResidualCoverageTest {
                     anchor(),
                     Optional.of(TextSourceSpec.inline("Preview"))))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new PictureSpec(
                 "Described Banner",
                 pictureData(BinarySourceSpec.file("banner.png")),
                 anchor(),
                 Optional.of(TextSourceSpec.standardInput()))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new PictureSpec(
                 "Inline Description",
                 pictureData(BinarySourceSpec.file("banner.png")),
                 anchor(),
                 Optional.of(TextSourceSpec.inline("Preview")))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetSignatureLine(
                 signatureLine(Optional.of(pictureData(BinarySourceSpec.standardInput()))))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetChart(
                 chartWithTitle(new ChartTitleSpec.Text(TextSourceSpec.standardInput())))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetShape(
                 new ShapeSpec.SimpleShape(
                     "Callout", anchor(), "rect", Optional.of(TextSourceSpec.standardInput())))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetEmbeddedObject(
                 new EmbeddedObjectSpec(
                     "Attachment",
@@ -175,62 +176,53 @@ class RuntimeResidualCoverageTest {
                     pictureData(BinarySourceSpec.file("preview.png")),
                     anchor()))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new DrawingMutationAction.SetDrawingObjectAnchor(anchor())));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new DrawingMutationAction.DeleteDrawingObject()));
+        RequestInputs.requiresStandardInput(new DrawingMutationAction.DeleteDrawingObject()));
 
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.ImportCustomXmlMapping(
                 new CustomXmlImportSpec(
                     new CustomXmlMappingLocator(
                         java.util.Optional.empty(), java.util.Optional.of("root/item")),
                     TextSourceSpec.standardInput()))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.SetPivotTable(pivotTable())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.SetDataValidation(validation())));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new StructuredMutationAction.ClearDataValidations()));
+        RequestInputs.requiresStandardInput(new StructuredMutationAction.ClearDataValidations()));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.SetConditionalFormatting(
                 new ConditionalFormattingSpec(
                     List.of(
                         new ConditionalFormattingRuleSpec.FormulaRule(
                             "TRUE", true, Optional.empty()))))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.ClearConditionalFormatting()));
+    assertFalse(RequestInputs.requiresStandardInput(new StructuredMutationAction.SetAutofilter()));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new StructuredMutationAction.SetAutofilter()));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new StructuredMutationAction.ClearAutofilter()));
+        RequestInputs.requiresStandardInput(new StructuredMutationAction.ClearAutofilter()));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.SetTable(table(TextSourceSpec.standardInput()))));
+    assertFalse(RequestInputs.requiresStandardInput(new StructuredMutationAction.DeleteTable()));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new StructuredMutationAction.DeleteTable()));
+        RequestInputs.requiresStandardInput(new StructuredMutationAction.DeletePivotTable()));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new StructuredMutationAction.DeletePivotTable()));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new StructuredMutationAction.SetNamedRange(
                 new DefinedName("Budget"),
                 new NamedRangeScope.Workbook(),
                 NamedRangeTarget.formula("SUM(Budget!A1:A3)"))));
     assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new StructuredMutationAction.DeleteNamedRange()));
+        RequestInputs.requiresStandardInput(new StructuredMutationAction.DeleteNamedRange()));
 
     List<WorkbookMutationAction> noInputWorkbookActions =
         List.of(
@@ -273,10 +265,10 @@ class RuntimeResidualCoverageTest {
             new WorkbookMutationAction.ClearPrintLayout(),
             new WorkbookMutationAction.AutoSizeColumns());
     for (WorkbookMutationAction action : noInputWorkbookActions) {
-      assertFalse(SourceBackedInputRequirements.requiresStandardInput(action));
+      assertFalse(RequestInputs.requiresStandardInput(action));
     }
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new WorkbookMutationAction.SetPrintLayout(
                 new PrintLayoutSpec(
                     PrintLayoutSpec.defaults().printArea(),
@@ -292,27 +284,25 @@ class RuntimeResidualCoverageTest {
                     PrintLayoutSpec.defaults().setup()))));
 
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CellValueSpec.RichText(
                 List.of(new RichTextRunSpec(TextSourceSpec.standardInput(), Optional.empty())))));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new ChartTitleSpec.Text(TextSourceSpec.standardInput())));
     for (ChartPlotSpec plot : allPlotKindsWithStandardInputSeries()) {
-      assertTrue(SourceBackedInputRequirements.requiresStandardInput(plot));
+      assertTrue(RequestInputs.requiresStandardInput(plot));
     }
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new ShapeSpec.SimpleShape(
                 "StandardTextShape",
                 anchor(),
                 "rect",
                 Optional.of(TextSourceSpec.standardInput()))));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(
-            new ShapeSpec.Connector("Link", anchor())));
+    assertFalse(RequestInputs.requiresStandardInput(new ShapeSpec.Connector("Link", anchor())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new EmbeddedObjectSpec(
                 "Embed",
                 "Payload",
@@ -321,12 +311,11 @@ class RuntimeResidualCoverageTest {
                 BinarySourceSpec.standardInput(),
                 pictureData(BinarySourceSpec.file("preview.png")),
                 anchor())));
-    assertTrue(SourceBackedInputRequirements.requiresStandardInput(validation()));
+    assertTrue(RequestInputs.requiresStandardInput(validation()));
+    assertTrue(RequestInputs.requiresStandardInput(table(TextSourceSpec.standardInput())));
+    assertFalse(RequestInputs.requiresStandardInput(PrintLayoutSpec.defaults()));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(table(TextSourceSpec.standardInput())));
-    assertFalse(SourceBackedInputRequirements.requiresStandardInput(PrintLayoutSpec.defaults()));
-    assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new PrintLayoutSpec(
                 PrintLayoutSpec.defaults().printArea(),
                 ExcelPrintOrientation.PORTRAIT,
@@ -340,27 +329,24 @@ class RuntimeResidualCoverageTest {
                 HeaderFooterTextSpec.blank(),
                 PrintLayoutSpec.defaults().setup())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new CustomXmlImportSpec(
                 new CustomXmlMappingLocator(
                     java.util.Optional.empty(), java.util.Optional.of("root/item")),
                 TextSourceSpec.standardInput())));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new HeaderFooterTextSpec(
                 TextSourceSpec.inline(""),
                 TextSourceSpec.standardInput(),
                 TextSourceSpec.inline(""))));
-    assertTrue(SourceBackedInputRequirements.requiresStandardInput(TextSourceSpec.standardInput()));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(TextSourceSpec.inline("inline")));
-    assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(BinarySourceSpec.standardInput()));
-    assertFalse(
-        SourceBackedInputRequirements.requiresStandardInput(BinarySourceSpec.file("payload.bin")));
+    assertTrue(RequestInputs.requiresStandardInput(TextSourceSpec.standardInput()));
+    assertFalse(RequestInputs.requiresStandardInput(TextSourceSpec.inline("inline")));
+    assertTrue(RequestInputs.requiresStandardInput(BinarySourceSpec.standardInput()));
+    assertFalse(RequestInputs.requiresStandardInput(BinarySourceSpec.file("payload.bin")));
 
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new TableCellSelector.ByColumnName(
                 new TableRowSelector.ByKeyCell(
                     new TableSelector.ByName(new TableName("BudgetTable")),
@@ -368,7 +354,7 @@ class RuntimeResidualCoverageTest {
                     new CellValueSpec.Text(TextSourceSpec.standardInput())),
                 "Amount")));
     assertTrue(
-        SourceBackedInputRequirements.requiresStandardInput(
+        RequestInputs.requiresStandardInput(
             new TableRowSelector.ByKeyCell(
                 new TableSelector.ByName(new TableName("BudgetTable")),
                 "Owner",
@@ -389,7 +375,7 @@ class RuntimeResidualCoverageTest {
             new PivotTableSelector.ByName("Sales Pivot"),
             new NamedRangeSelector.ByName(new DefinedName("BudgetRange")));
     for (Selector selector : noInputSelectors) {
-      assertFalse(SourceBackedInputRequirements.requiresStandardInput(selector));
+      assertFalse(RequestInputs.requiresStandardInput(selector));
     }
   }
 

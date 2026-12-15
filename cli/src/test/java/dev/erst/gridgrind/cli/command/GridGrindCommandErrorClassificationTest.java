@@ -3,7 +3,6 @@ package dev.erst.gridgrind.cli.command;
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.erst.gridgrind.cli.render.CliTransportNotice;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCategory;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.result.CommandError;
@@ -816,8 +815,8 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void preservesOriginalExecutionProblemWhenResponseWriteFallsBackToStdout() throws IOException {
-    Path responseDirectory = Files.createTempDirectory("gridgrind-response-dir-error-");
+  void reportsAResponseDirectoryAsAnArgumentProblemBeforeExecution(
+      @org.junit.jupiter.api.io.TempDir Path responseDirectory) throws IOException {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
     GridGrindCli cli =
@@ -833,14 +832,12 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
             stdout,
             stderr);
 
-    CliTransportNotice transportNotice =
-        dev.erst.gridgrind.cli.render.GridGrindCliJson.readBytes(
-            stderr.toByteArray(), CliTransportNotice.class);
-
-    assertEquals(1, exitCode);
-    assertEquals("", stdout.toString(StandardCharsets.UTF_8));
-    assertEquals(CliTransportNotice.Destination.NOT_DELIVERED, transportNotice.wroteTo());
-    assertEquals(CliTransportNotice.Reason.RESPONSE_PATH_DIRECTORY, transportNotice.reason());
+    assertEquals(2, exitCode);
+    var problem = commandError(stdout.toByteArray()).primaryProblem();
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
+    assertEquals(
+        "Choose a new filename inside a writable directory for --response.", problem.resolution());
+    assertEquals("", stderr.toString(StandardCharsets.UTF_8));
   }
 
   @Test

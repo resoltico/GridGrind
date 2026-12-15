@@ -22,6 +22,7 @@ public final class WindowsCliFiles {
   public static void publishResponse(Path target, InputStream payload) throws IOException {
     WindowsWorkbookPath.validateSpelling(target.toString());
     Path absolute = target.toAbsolutePath().normalize();
+    WindowsFileCalls.requireCreatableName(absolute.getFileName().toString());
     Path drive = Objects.requireNonNull(absolute.getRoot());
     try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(drive, absolute, false);
         WindowsWorkbookPath.Stage staged = binding.stage(".gridgrind-response-", ".tmp")) {
@@ -41,6 +42,7 @@ public final class WindowsCliFiles {
     Path drive = Objects.requireNonNull(absolute.getRoot());
     try {
       WindowsWorkbookPath.validateSpelling(target.toString());
+      WindowsFileCalls.requireCreatableName(absolute.getFileName().toString());
       try (WindowsWorkbookPath binding = WindowsWorkbookPath.bind(drive, absolute, false);
           WindowsRecipeDirectory staged = new WindowsRecipeDirectory(binding.parent())) {
         contents.write(staged::write);

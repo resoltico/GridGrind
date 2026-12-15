@@ -12,7 +12,7 @@ public final class FormulaTextValidation {
     String normalized =
         requireNonBlank(
             formula, fieldName, message -> new InvalidFormulaInputException(message, fieldName));
-    if (normalized.startsWith("=")) normalized = normalized.substring(1);
+    normalized = stripLeadingEquals(normalized, fieldName);
     if (normalized.isBlank())
       throw new InvalidFormulaInputException(fieldName + " must not be blank", fieldName);
     if (normalized.startsWith("{=") && normalized.endsWith("}")) {
@@ -45,7 +45,7 @@ public final class FormulaTextValidation {
     String normalized =
         requireNonBlank(
             formula, fieldName, message -> new InvalidRawFormulaTextException(message, fieldName));
-    if (normalized.startsWith("=")) normalized = normalized.substring(1);
+    normalized = stripLeadingEquals(normalized, fieldName);
     if (normalized.isBlank())
       throw new InvalidRawFormulaTextException(fieldName + " must not be blank", fieldName);
     try {
@@ -83,5 +83,13 @@ public final class FormulaTextValidation {
       throw failure.apply(fieldName + " must not be blank");
     }
     return formula;
+  }
+
+  private static String stripLeadingEquals(String formula, String fieldName) {
+    if (formula.startsWith("==")) {
+      throw new InvalidFormulaInputException(
+          fieldName + " must not begin with more than one =", fieldName);
+    }
+    return formula.startsWith("=") ? formula.substring(1) : formula;
   }
 }

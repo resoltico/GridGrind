@@ -8,23 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.cli.io.CliPrimaryOutputException;
 import dev.erst.gridgrind.cli.io.CliProgressJsonlSink;
-import dev.erst.gridgrind.cli.render.CliTransportNotice;
-import dev.erst.gridgrind.cli.render.GridGrindCliJson;
+import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.result.ExecutionProgressEvent;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /** Verifies that verbose progress and transport notices share the JSONL stderr channel. */
 class GridGrindCliVerboseTransportTest extends GridGrindCliTestSupport {
   @Test
-  void responseFileFallbackKeepsVerboseProgressAsCompactJsonLines() throws IOException {
-    Path responseDirectory = Files.createTempDirectory("gridgrind-response-dir-");
+  void responseReservationRefusalHasNoVerboseProgress(
+      @org.junit.jupiter.api.io.TempDir Path responseDirectory) throws IOException {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
 
@@ -43,20 +41,11 @@ class GridGrindCliVerboseTransportTest extends GridGrindCliTestSupport {
                 stdout,
                 stderr);
 
-    String stderrPayload = stderr.toString(StandardCharsets.UTF_8);
-    java.util.List<String> stderrLines = stderrPayload.lines().toList();
-    CliTransportNotice transportNotice =
-        GridGrindCliJson.readBytes(
-            stderrLines.getLast().getBytes(StandardCharsets.UTF_8), CliTransportNotice.class);
-
-    assertEquals(1, exitCode);
-    assertEquals(1, stderrLines.size());
-    assertEquals("", stdout.toString(StandardCharsets.UTF_8));
-    assertEquals(CliTransportNotice.Destination.NOT_DELIVERED, transportNotice.wroteTo());
-    assertEquals(CliTransportNotice.Reason.RESPONSE_PATH_DIRECTORY, transportNotice.reason());
+    assertEquals(2, exitCode);
     assertEquals(
-        java.util.Optional.of(responseDirectory.toAbsolutePath().toString()),
-        transportNotice.responsePath());
+        GridGrindProblemCode.INVALID_ARGUMENTS,
+        commandError(stdout.toByteArray()).primaryProblem().code());
+    assertEquals("", stderr.toString(StandardCharsets.UTF_8));
   }
 
   @Test

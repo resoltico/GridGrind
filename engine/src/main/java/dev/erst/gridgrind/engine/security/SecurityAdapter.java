@@ -686,7 +686,10 @@ public final class SecurityAdapter {
         EncryptionInfo encryptionInfo = readEncryptionInfo(fileSystem, workbookPath);
         Decryptor decryptor = Decryptor.getInstance(encryptionInfo);
         if (!verifyPassword(decryptor::verifyPassword, password, workbookPath)) {
-          throw new InvalidWorkbookPasswordException();
+          throw new InvalidWorkbookPasswordException(
+              openOptions instanceof ResolvedOpenSecurity.Encrypted encrypted
+                  ? encrypted.trailingLineBreakReferenceId()
+                  : Optional.empty());
         }
         materializeDecryptedWorkbook(
             () -> decryptor.getDataStream(fileSystem),

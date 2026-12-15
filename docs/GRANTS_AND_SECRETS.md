@@ -9,7 +9,10 @@ Review the grant before running the request. The draft lists the request's file 
 reads, operation IDs, workbook-wide target authority, publication target and secret IDs. Doctor
 also reports these requirements in `requiredAuthority`. `template grant` without `--for` emits
 a fail-closed grant. An unknown operation ID is refused when the grant is read.
+If the grant shape is invalid, GridGrind reports the expected shape from the grant schema
+at the identified field or entry. See the [grant schema](reference/schema/grant.schema.json).
 
+File reads include the PKCS#12 file when a request signs its output.
 The draft's `maxInputSnapshotBytes` is an estimate: twice the observed input file bytes, with a
 1 MiB floor when files are named and a 16 MiB floor when standard input is needed. Missing or
 unreadable files contribute zero observed bytes. Set the budget for the actual inputs before
@@ -17,15 +20,18 @@ execution; it limits aggregate snapshots, not workbook decompression or heap use
 `acceptancePolicy` starts at `MINIMUM_ONLY`; add host-required acceptance checks deliberately.
 
 Request paths resolve from the request file's directory. The draft writes absolute grant paths.
+Grant derivation and doctor check request paths against the execution root and report the field
+that failed containment. Grant derivation leaves the response path unused when it refuses a path.
 If you edit a grant by hand, relative grant paths resolve from the process working directory.
 The grant file's directory does not establish a path root. A file grant permits one path; a
 different hard-link name needs its own entry. `WORKBOOK_WIDE` is the available target authority.
 For request-owned paths and enforcement details, see the [execution model](EXECUTION_MODEL.md#paths-and-secrets).
 
-On Windows, grants resolve existing NTFS names to their stored spellings, including existing 8.3
-aliases. For a destination that does not exist yet, only ASCII letters may differ in case. Keep
-all other characters identical. Request paths use the stored spelling of existing path components,
-and workbook access refuses case-sensitive NTFS directories.
+On Windows, grant paths can use an existing 8.3 alias and resolve to the stored NTFS name.
+Use stored names in request paths and follow the [short-name restriction](LIMITATIONS.md#lim-053--windows-short-names)
+when creating entries. For a destination that does not exist yet, grant and request paths can
+differ in ASCII letter case. Keep all other characters identical. Workbook access refuses
+case-sensitive NTFS directories.
 
 ## Secret-provider directory
 
@@ -36,6 +42,23 @@ to run or doctor with `--secrets-provider <directory>`, and list each permitted 
 is removed. Each file must be at most 65,536 bytes. Symbolic links and nonregular files are
 refused. Keep this directory outside source control and use access permissions appropriate to
 the account that runs GridGrind.
+
+Doctor checks readable referenced files when you supply `--secrets-provider`. It reports
+`SECRET_TRAILING_LINE_BREAK` for files ending in CR or LF. If a password with that ending fails
+to unlock an encrypted source, the problem names the secret ID and the line break.
+
+To write the value of an existing `BOOK_PASSWORD` environment variable as UTF-8 without a BOM
+or newline, use the following in Windows PowerShell 5.1 or PowerShell 7.
+
+```powershell
+[IO.File]::WriteAllText('secrets\book-key', $env:BOOK_PASSWORD, [Text.UTF8Encoding]::new($false))
+```
+
+From `cmd.exe`, invoke the same writer.
+
+```bat
+powershell.exe -NoProfile -Command "[IO.File]::WriteAllText('secrets\book-key', $env:BOOK_PASSWORD, [Text.UTF8Encoding]::new($false))"
+```
 
 Secret IDs are identifiers, not secret values. Never put passwords in the request, grant,
 command arguments or response file. See [CLI](CLI.md) for the full command grammar.

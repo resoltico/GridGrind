@@ -2,12 +2,18 @@ package dev.erst.gridgrind.cli.io;
 
 import dev.erst.gridgrind.cli.command.CliPathArguments;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
+import dev.erst.gridgrind.core.problem.RequestWarning;
+import dev.erst.gridgrind.core.source.SecretLineEnding;
+import dev.erst.gridgrind.core.source.SecretReference;
 import dev.erst.gridgrind.engine.api.GridGrindRequestInputs;
 import dev.erst.gridgrind.engine.api.GridGrindRequestRequirements;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -17,6 +23,40 @@ public final class CliExecutionBindingsFactory {
   private static final String MANAGED_TEMP_ROOT_PREFIX = "gridgrind-cli-";
 
   private CliExecutionBindingsFactory() {}
+
+  /** Checks only readable referenced secrets in an explicitly selected provider. */
+  public static List<RequestWarning> secretLineEndingWarnings(
+      Path root, List<SecretReference> references) {
+    if (references.isEmpty()) return List.of();
+    var warnings = new ArrayList<RequestWarning>();
+    try (var provider = CliFileSecretResolver.open(root)) {
+      for (SecretReference reference : references) {
+        if (hasTrailingLineBreak(provider, reference)) {
+          warnings.add(RequestWarning.secretTrailingLineBreak(reference));
+        }
+      }
+    } catch (IOException unavailable) {
+      // This optional check can only characterize readable provider files.
+      return List.of();
+    }
+    return List.copyOf(warnings);
+  }
+
+  private static boolean hasTrailingLineBreak(
+      CliFileSecretResolver provider, SecretReference reference) {
+    char[] secret;
+    try {
+      secret = provider.resolve(reference);
+    } catch (CliSecretReadException | IllegalArgumentException unavailable) {
+      // Bound input resolution diagnoses an unavailable or malformed secret when it is needed.
+      return false;
+    }
+    try {
+      return secret.length != 0 && SecretLineEnding.isLineBreak(secret[secret.length - 1]);
+    } finally {
+      Arrays.fill(secret, '\0');
+    }
+  }
 
   /** Binds explicit authority, request paths, secrets and one owned scratch directory. */
   public static ManagedRequestInputs create(
@@ -134,7 +174,8 @@ public final class CliExecutionBindingsFactory {
     return Files.newInputStream(path);
   }
 
-  static Path executionWorkingDirectory(
+  /** Resolves the execution root shared by path review and request binding. */
+  public static Path executionWorkingDirectory(
       Optional<Path> requestPath, Optional<Path> executionRootPath) {
     Objects.requireNonNull(requestPath, "requestPath must not be null");
     Objects.requireNonNull(executionRootPath, "executionRootPath must not be null");

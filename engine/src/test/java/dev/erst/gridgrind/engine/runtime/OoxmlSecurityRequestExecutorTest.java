@@ -38,9 +38,47 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** End-to-end protocol tests for OOXML encryption and signing workflows. */
 class OoxmlSecurityRequestExecutorTest extends DefaultGridGrindRequestExecutorTestSupport {
+  @ParameterizedTest
+  @ValueSource(strings = {"\r", "\n", "\r\n"})
+  void explainsWhyTheByteExactSourcePasswordDidNotUnlock(String lineEnding, @TempDir Path directory)
+      throws IOException {
+    var encrypted = OoxmlSecurityTestSupport.createEncryptedWorkbook(directory);
+    var reference = new dev.erst.gridgrind.core.source.SecretReference("book-key");
+    var plan =
+        request(
+            new WorkbookPlan.WorkbookSource.ExistingFile(
+                encrypted.workbookPath().toString(),
+                new OoxmlOpenSecuritySpec(java.util.Optional.of(reference))),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            List.of(),
+            List.of());
+    var result =
+        failure(
+            new DefaultGridGrindRequestExecutor(
+                    NativeInvocationContext.enterOwned(
+                        dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD))
+                .execute(
+                    plan,
+                    ExecutionInputBindingsFixtureSupport.bindings(
+                        directory,
+                        plan,
+                        java.util.Map.of(reference, encrypted.password() + lineEnding))));
+
+    assertEquals(GridGrindProblemCode.INVALID_WORKBOOK_PASSWORD, result.problem().code());
+    assertTrue(
+        result.problem().causes().stream()
+            .anyMatch(cause ->
+                cause.message().contains("book-key")
+                    && cause.message().contains("ends with a line break")));
+    assertFalse(result.problem().toString().contains(encrypted.password()));
+  }
+
   @Test
   void readsEncryptedWorkbookWithPasswordAndReportsPackageSecurity() throws IOException {
     OoxmlSecurityTestSupport.EncryptedWorkbook encryptedWorkbook =

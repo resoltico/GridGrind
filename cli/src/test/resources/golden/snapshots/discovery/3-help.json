@@ -296,6 +296,9 @@
         }, {
           "label" : "LIM-052 Date-Time Precision",
           "value" : "millisecond"
+        }, {
+          "label" : "LIM-053 Windows Short Names",
+          "value" : "Existing request paths use stored NTFS names. New entries cannot look like short names."
         } ],
         "label" : "Limits"
       },
@@ -314,7 +317,7 @@
       },
       "usage" : {
         "label" : "Usage",
-        "lines" : [ "gridgrind run --request <path|-> --grant <path> [--response <path>] [--pretty]", "gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--pretty]", "gridgrind catalog [search <text> | show <group>:<id>] [--response <path>] [--pretty]", "gridgrind schema request|grant|response [--response <path>] [--pretty]", "gridgrind recipe list | show <ID> | match <text> [--response <path>] [--pretty]", "gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]", "gridgrind template request [--response <path>] [--pretty]", "gridgrind template grant [--for <request-path>] [--response <path>] [--pretty]", "gridgrind help [overview|protocol|guidance] [--response <path>] [--format text|structured] [--pretty]", "gridgrind version | license [--response <path>] [--format text|structured] [--pretty]", "As the first argument, --help or -h selects help and --version selects version.", "For stdin requests use --request - with --execution-root <directory>.", "Run and doctor also accept --temp-root and --secrets-provider paths." ]
+        "lines" : [ "gridgrind run --request <path|-> --grant <path> [--response <path>] [--pretty]", "gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--pretty]", "gridgrind catalog [search <text> | show <group>:<id>] [--response <path>] [--pretty]", "gridgrind schema request|grant|response [--response <path>] [--pretty]", "gridgrind recipe list | show <ID> | match <text> [--response <path>] [--pretty]", "gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]", "gridgrind template request [--response <path>] [--pretty]", "gridgrind template grant [--for <request-path>] [--response <path>] [--pretty]", "gridgrind help [overview|protocol|guidance|command] [--response <path>] [--format text|structured] [--pretty]", "gridgrind version [--response <path>] [--format text|structured] [--pretty]", "gridgrind license [--response <path>] [--format text|structured] [--pretty]", "Use --help or -h for overview help, or place either option after a command for its usage.", "As the first argument, --version selects version.", "For stdin requests use --request - with --execution-root <directory>.", "Run and doctor also accept --temp-root and --secrets-provider paths." ]
       },
       "workflows" : {
         "entries" : [ {

@@ -156,7 +156,7 @@ public final class FormulaExceptions {
     return hasTypeNameContaining(exception, ".ss.formula.eval.");
   }
 
-  private static boolean isInvalidFormulaFailure(Throwable exception) {
+  static boolean isInvalidFormulaFailure(Throwable exception) {
     return hasTypeNameStartingWith(exception, "org.apache.poi.ss.formula.")
         || hasStackFrameStartingWith(exception, "org.apache.poi.ss.formula.");
   }

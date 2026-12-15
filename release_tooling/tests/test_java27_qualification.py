@@ -114,6 +114,7 @@ class TrialWorkspaceTest(unittest.TestCase):
                 self.assertFalse(list(options.output.glob("trial-*")))
                 self.assertFalse((options.output / "measurement.json").exists())
 
+    @unittest.skipIf(sys.platform == "win32", "trial evidence fixture uses POSIX paths and line endings")
     def test_replacing_the_caller_jar_between_trials_keeps_executing_frozen_bytes(self):
         original = b"first synthetic jar"
         self.jar.write_bytes(original)
@@ -141,6 +142,7 @@ class TrialWorkspaceTest(unittest.TestCase):
         self.assertEqual(self.jar.read_bytes(), b"different synthetic jar")
         self.assertFalse(list(options.output.glob("artifacts-*")))
 
+    @unittest.skipIf(sys.platform == "win32", "trial evidence fixture uses POSIX paths and line endings")
     def test_aot_preserves_recorded_paths_and_reports_the_cache_identity(self):
         options = self.options("aot")
         options.jars = [("off", self.jar), ("aot", self.jar)]

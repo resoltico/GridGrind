@@ -103,8 +103,8 @@ public sealed interface CellValueSpec
       id = "FORMULA",
       summary =
           "Write one Excel formula from an inline, file-backed, or standard-input text source."
-              + " One leading = is removed before the OOXML <f> body is parsed by"
-              + " Apache POI.")
+              + " At most one leading = is allowed and is removed before Apache POI parses"
+              + " the OOXML <f> body.")
   record Formula(TextSourceSpec value) implements CellValueSpec {
     public Formula {
       value = Validation.normalizeFormulaSource(value, "value");
@@ -116,9 +116,9 @@ public sealed interface CellValueSpec
       id = "RAW_FORMULA",
       summary =
           "Write opaque OOXML <f> character data from one text source without POI formula parsing."
-              + " It must be nonempty after removing one leading = and rejects XML 1.0-invalid"
-              + " characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are"
-              + " preserved.")
+              + " At most one leading = is allowed and is removed. The body must be nonempty."
+              + " XML 1.0-invalid characters report INVALID_FORMULA_TEXT. XML-looking formula"
+              + " string literals are preserved.")
   record RawFormula(TextSourceSpec value) implements CellValueSpec {
     public RawFormula {
       value = Validation.normalizeRawFormulaSource(value, "value");
