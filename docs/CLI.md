@@ -28,7 +28,8 @@ you to provide it.
 The format option is restricted to help, version and license; other commands already produce
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
 or leave it out to write to stdout. A filesystem root or a reserved Windows device name is
-refused before output.
+refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
+refuses to recreate either directory if it disappears before use.
 
 ## Windows shells
 

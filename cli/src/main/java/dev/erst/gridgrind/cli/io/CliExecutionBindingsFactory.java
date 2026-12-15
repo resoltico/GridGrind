@@ -160,7 +160,7 @@ public final class CliExecutionBindingsFactory {
   static ManagedTempRoot createManagedTempRoot(Optional<Path> tempRootPath) throws IOException {
     Objects.requireNonNull(tempRootPath, "tempRootPath must not be null");
     Path tempRootParent = tempRootParent(tempRootPath);
-    Files.createDirectories(tempRootParent);
+    if (tempRootPath.isEmpty()) Files.createDirectories(tempRootParent);
     Path tempRoot =
         Files.createTempDirectory(tempRootParent, MANAGED_TEMP_ROOT_PREFIX)
             .toAbsolutePath()

@@ -25,9 +25,6 @@ public final class CliResponseReservation implements AutoCloseable {
       throws ResponseReservationException {
     Path target = CliResponseWriter.responseTargetPath(requestedPath);
     try {
-      Path parent =
-          Objects.requireNonNull(target.getParent(), "responsePath must not be a filesystem root");
-      Files.createDirectories(parent);
       FileChannel channel =
           FileChannel.open(
               target,

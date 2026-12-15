@@ -26,7 +26,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
-- CLI refuses response paths with missing parents, filesystem roots or Windows device names before opening them. Help shows complete command options.
+- CLI refuses filesystem roots and Windows device names as response paths. Response parents and explicit scratch directories must exist when used. Help shows complete command options.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - UTF-16 requests identify PowerShell encoding, noninteger protocol versions name integer 1, long inline text fails early, and trailing-dot paths explain Windows stripping.

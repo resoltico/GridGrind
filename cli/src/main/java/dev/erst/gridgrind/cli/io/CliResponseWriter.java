@@ -329,7 +329,6 @@ public final class CliResponseWriter {
     Path parent =
         java.util.Objects.requireNonNull(
             targetPath.getParent(), "responsePath must not be a filesystem root");
-    Files.createDirectories(parent);
     Path temporaryPath = Files.createTempFile(parent, ".gridgrind-response-", ".tmp");
     try {
       temporaryWriter.write(temporaryPath, payload);

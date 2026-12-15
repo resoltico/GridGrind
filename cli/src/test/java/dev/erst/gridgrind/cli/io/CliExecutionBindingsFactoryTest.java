@@ -64,8 +64,20 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void createManagedTempRootUsesTheExplicitOverrideWhenPresent() throws IOException {
-    Path scratch = Path.of("tmp", "scratch-root");
+  void refusesExplicitScratchParentThatDisappearsBeforeCreation(
+      @org.junit.jupiter.api.io.TempDir Path workspace) throws IOException {
+    Path parent = Files.createDirectory(workspace.resolve("scratch-parent"));
+    Files.delete(parent);
+
+    assertThrows(
+        IOException.class,
+        () -> CliExecutionBindingsFactory.createManagedTempRoot(Optional.of(parent)));
+    assertFalse(Files.exists(parent));
+  }
+
+  @Test
+  void createManagedTempRootUsesTheExplicitOverrideWhenPresent(
+      @org.junit.jupiter.api.io.TempDir Path scratch) throws IOException {
     CliExecutionBindingsFactory.ManagedTempRoot managedTempRoot =
         CliExecutionBindingsFactory.createManagedTempRoot(Optional.of(scratch));
 
@@ -102,10 +114,10 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void managedRequestInputsCleanupRetainsTheHostSelectedExplicitParent() throws IOException {
+  void managedRequestInputsCleanupRetainsTheHostSelectedExplicitParent(
+      @org.junit.jupiter.api.io.TempDir Path explicitParent) throws IOException {
     Path requestPath = Files.createTempFile("gridgrind-cli-bindings-parent-", ".json");
     Path grantPath = writeNoOpGrant();
-    Path explicitParent = Path.of("tmp", "gridgrind-cli-created-parent");
     try (CliExecutionBindingsFactory.ManagedRequestInputs bindings =
         CliExecutionBindingsFactory.create(
             Optional.of(requestPath),

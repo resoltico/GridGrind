@@ -17,6 +17,38 @@ import org.junit.jupiter.api.Test;
 /** Tests response-file publication semantics. */
 class CliResponseFilePublicationTest {
   @Test
+  void refusesResponsePublicationIfAnAdmittedParentDisappears(
+      @org.junit.jupiter.api.io.TempDir Path workspace) throws IOException {
+    Path parent = Files.createDirectory(workspace.resolve("response-parent"));
+    Path target = parent.resolve("result.json");
+    Files.delete(parent);
+
+    assertThrows(IOException.class, () -> CliResponseWriter.writePayload(target, new byte[] {1}));
+    assertFalse(Files.exists(parent));
+  }
+
+  @Test
+  void refusesResponseReservationIfAnAdmittedParentDisappears(
+      @org.junit.jupiter.api.io.TempDir Path workspace) throws IOException {
+    Path parent = Files.createDirectory(workspace.resolve("response-parent"));
+    Path target = parent.resolve("result.json");
+    Files.delete(parent);
+
+    var failure =
+        assertThrows(
+            CliResponseReservation.ResponseReservationException.class,
+            () -> {
+              try (var reservation = CliResponseReservation.reserve(target)) {
+                reservation.write(new byte[] {1});
+              }
+            });
+    assertEquals(
+        dev.erst.gridgrind.cli.render.CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE,
+        failure.reason());
+    assertFalse(Files.exists(parent));
+  }
+
+  @Test
   void successfulStagedPublicationExposesOnlyTheCompletePayload() throws IOException {
     Path directory = Files.createTempDirectory("gridgrind-response-transport-success-");
     Path target = directory.resolve("response.json");
