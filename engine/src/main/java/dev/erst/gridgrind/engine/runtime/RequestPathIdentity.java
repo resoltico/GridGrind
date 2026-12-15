@@ -171,10 +171,17 @@ final class RequestPathIdentity {
   }
 
   private static boolean sameWindowsSpelling(String left, String right) {
-    if (left.equals(right)) return true;
-    if (!left.chars().allMatch(character -> character < 128)
-        || !right.chars().allMatch(character -> character < 128)) return false;
-    return left.equalsIgnoreCase(right);
+    if (left.length() != right.length()) return false;
+    for (int index = 0; index < left.length(); index++) {
+      char first = left.charAt(index);
+      char second = right.charAt(index);
+      // For an absent name only ASCII case differences can be matched without disk evidence.
+      if (first != second
+          && (first > 0x7f
+              || second > 0x7f
+              || Character.toUpperCase(first) != Character.toUpperCase(second))) return false;
+    }
+    return true;
   }
 
   private static String storedOrDeclaredLeaf(Path path) throws IOException {

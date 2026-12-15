@@ -21,6 +21,9 @@ class RequestPathIdentityTest {
     Path requested = identity.resolve("Mixed Directory/case.xlsx");
     assertTrue(identity.matchesGrant(root.resolve("MIXED DIRECTORY/CASE.XLSX"), requested));
     assertFalse(identity.matchesGrant(root.resolve("Other Directory/CASE.XLSX"), requested));
+    Path unicode = identity.resolve("Mixed Directory/報告.xlsx");
+    assertTrue(identity.matchesGrant(root.resolve("MIXED DIRECTORY/報告.XLSX"), unicode));
+    assertFalse(identity.matchesGrant(root.resolve("MIXED DIRECTORY/報各.XLSX"), unicode));
   }
 
   @Test

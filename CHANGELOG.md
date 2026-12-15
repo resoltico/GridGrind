@@ -28,7 +28,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - CLI refusals do not create disallowed response files or missing parent directories; device paths are refused, and help shows complete command options.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - UTF-16 requests identify PowerShell encoding, noninteger protocol versions name integer 1, long inline text fails early, and trailing-dot paths explain Windows stripping.
-- File grants match canonical parent paths and case-insensitive ASCII leaf spellings on NTFS; denials show request and grant spellings.
+- File grants match canonical NTFS parents and ASCII case differences even in names with non-ASCII text. Denials show request and grant spellings.
 - Malformed secret-reference entries in a grant report the expected `{"id":"secret-id"}` shape.
 - Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
 - Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.

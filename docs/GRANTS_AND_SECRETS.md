@@ -22,6 +22,11 @@ The grant file's directory does not establish a path root. A file grant permits 
 different hard-link name needs its own entry. `WORKBOOK_WIDE` is the available target authority.
 For request-owned paths and enforcement details, see the [execution model](EXECUTION_MODEL.md#paths-and-secrets).
 
+On Windows, grants resolve existing NTFS names to their stored spellings, including existing 8.3
+aliases. For a destination that does not exist yet, only ASCII letters may differ in case. Keep
+all other characters identical. Request paths use the stored spelling of existing path components,
+and workbook access refuses case-sensitive NTFS directories.
+
 ## Secret-provider directory
 
 `recipe show ID --details` lists `requestProfile.requiredSecretIds`. For each listed ID, create
