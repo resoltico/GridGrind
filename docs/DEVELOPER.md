@@ -116,6 +116,10 @@ go -C release/installer test -count=1 -v ./...
 See the [portable build guide](PORTABLE_BUILD.md) for native package inputs and the
 [release workflow](RELEASING.md) for immutable artifact verification.
 
+The [documented request-limit tests](../cli/src/test/java/dev/erst/gridgrind/cli/command/DocumentedRequestLimitsTest.java)
+exercise the public CLI and match both the problem code and the reason associated with each limit.
+The [limits reference](LIMITATIONS.md) links to the code that enforces each rule.
+
 Each lint gate checks that its tool detects a known defect. The workflow gate uses
 [local runner labels](../.github/actionlint.yaml) while the hosted labels are absent from
 [actionlint's built-in list](https://github.com/rhysd/actionlint/issues/682).

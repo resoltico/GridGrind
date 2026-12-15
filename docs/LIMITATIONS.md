@@ -838,7 +838,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 1900: 1900-01-01..9999-12-31; 1904: 1904-01-01..9999-12-31 |
 | Problems | INVALID_REQUEST |
-| Message template | {fieldName} must be within the receiving workbook's supported calendar range. |
+| Message template | The refusal names the allowed calendar range. Request intake checks the overall range before execution checks the receiving workbook's date system. |
 | Applies to | SET_CELL, SET_RANGE, APPEND_ROW, IMPORT_CUSTOM_XML_MAPPING |
 
 Unsupported civil dates refuse before native mutation; observations retain their raw number and explicit interpretation outcome.

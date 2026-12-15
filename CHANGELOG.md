@@ -58,6 +58,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Contributors
 
+- Public CLI tests check the declared problem code and reason for documented workbook request limits.
 - The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.
 - Run the full release-tooling Python suite on Linux. Windows discovery reports why host-specific fixtures are skipped.
 - Windows installer link tests use a directory junction on standard accounts and skip the symlink case when the account lacks permission.
