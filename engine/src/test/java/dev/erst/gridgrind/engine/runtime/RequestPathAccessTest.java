@@ -18,11 +18,67 @@ import java.util.List;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Direct behavioral coverage for request-owned no-follow path capabilities. */
 class RequestPathAccessTest {
   @TempDir Path executionRoot;
+
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void publishesThroughOrdinaryTildeNames() throws Exception {
+    Path staged = Files.write(executionRoot.resolve("staged.xlsx"), new byte[] {3, 2, 1});
+    String output = "team~share/notes~v2.xlsx";
+    try (RequestPathAccess access = requestPathAccess()) {
+      access.prepareOutput(output, "persistence", WorkbookArtifactWriteDisposition.CREATE_NEW);
+      access.publishOutput(
+          staged,
+          WorkbookArtifactWriteDisposition.CREATE_NEW,
+          new dev.erst.gridgrind.core.result.WorkbookResultPersistence.PublicationOutcome
+              .StagedArtifactVerification());
+    }
+    assertArrayEquals(new byte[] {3, 2, 1}, Files.readAllBytes(executionRoot.resolve(output)));
+  }
+
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void refusesNewAliasShapedLeavesWithShortNameGuidance() throws Exception {
+    try (RequestPathAccess access = requestPathAccess()) {
+      var refusal =
+          assertThrows(
+              UnsafePathAccessException.class,
+              () ->
+                  access.prepareOutput(
+                      "BUDGET~1.XLS",
+                      "persistence",
+                      WorkbookArtifactWriteDisposition.REPLACE_EXISTING));
+      assertTrue(refusal.getMessage().contains("8.3 short name"));
+      assertTrue(refusal.getMessage().contains("BUDGET~1.XLS"));
+    }
+    assertFalse(Files.exists(executionRoot.resolve("BUDGET~1.XLS")));
+  }
+
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void refusesTheShortAliasOfAnExistingFile() throws Exception {
+    Path source = Files.writeString(executionRoot.resolve("LongExampleWorkbook.xlsx"), "content");
+    Path alias = executionRoot.resolve("LONGEX~1.XLS");
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        Files.exists(alias) && Files.isSameFile(source, alias),
+        "NTFS did not assign the expected 8.3 alias to the test file");
+    try (RequestPathAccess access = requestPathAccess(source)) {
+      var refusal =
+          assertThrows(
+              UnsafePathAccessException.class,
+              () -> access.materializeRead(alias.toString(), "source", "test-", ".txt"));
+      assertTrue(refusal.getMessage().contains("8.3 short name"));
+      assertEquals(
+          "content",
+          Files.readString(access.materializeRead(source.toString(), "source", "test-", ".txt")));
+    }
+  }
 
   @Test
   void materializesAContainedAbsoluteReadAndReportsItsPortabilityWarning() throws Exception {

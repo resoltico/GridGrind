@@ -29,7 +29,9 @@ bytes. An ambiguous non-exact alias refuses; use its exact stored name. Missing 
 retain their exact authored spelling. Unused nonexistent or outside-root grants grant no access and
 do not invalidate other grants. Trusted ancestors above the host root need only traversal for
 ordinary contained paths; proving an alternate absolute root spelling also requires readable
-directory metadata. Response output is host transport.
+directory metadata. On Windows, use stored NTFS names in requests and avoid
+[8.3 short names](LIMITATIONS.md#lim-053--windows-short-names) when creating entries.
+Response output is host transport.
 
 `maxInputSnapshotBytes` is required, finite and nonnegative. It covers source workbooks,
 formula workbooks, FILE/UTF8_FILE payloads and standard input, including source-backed host

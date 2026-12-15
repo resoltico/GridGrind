@@ -83,7 +83,6 @@ final class WindowsWorkbookPath implements AutoCloseable {
       String stem = upper.split("\\.", 2)[0].stripTrailing();
       if (part.length() > 255
           || part.indexOf(':') >= 0
-          || part.indexOf('~') >= 0
           || part.endsWith(".")
           || part.endsWith(" ")
           || stem.matches("CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]")) {
@@ -172,7 +171,11 @@ final class WindowsWorkbookPath implements AutoCloseable {
     }
   }
 
-  void retainDestination(Optional<RequestPathTopology.Identity> leaf) {
+  void retainDestination(Optional<RequestPathTopology.Identity> leaf)
+      throws UnsafePathAccessException {
+    if (leaf.isEmpty()) {
+      WindowsFileCalls.requireCreatableName(name());
+    }
     destination = leaf;
   }
 

@@ -26,6 +26,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
+- Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
 - CLI refuses filesystem roots and Windows device names as response paths. Response parents and explicit scratch directories must exist when used. Help shows complete command options.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.

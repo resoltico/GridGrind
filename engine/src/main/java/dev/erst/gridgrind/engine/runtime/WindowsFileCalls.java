@@ -6,6 +6,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 import static java.lang.foreign.ValueLayout.JAVA_SHORT;
 
+import dev.erst.gridgrind.core.vocabulary.PathAccessMessages;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.foreign.Arena;
@@ -17,6 +18,7 @@ import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.NoSuchFileException;
+import java.util.regex.Pattern;
 
 /** Win64 calls used by the local NTFS workbook adapter. Handles never become Java path opens. */
 final class WindowsFileCalls {
@@ -33,6 +35,8 @@ final class WindowsFileCalls {
   static final int SHARE_READ_WRITE = 3;
   private static final int SYNCHRONIZE = 0x100000;
   private static final int REPARSE = 0x400;
+  private static final Pattern SHORT_NAME_SHAPE =
+      Pattern.compile("[^.]{1,6}~[0-9]+(?:\\.[^.]{0,3})?");
 
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup KERNEL =
@@ -140,7 +144,16 @@ final class WindowsFileCalls {
 
   static Handle open(Handle parent, String name, int access, int share, int disposition, int kind)
       throws IOException {
+    if (disposition == CREATE) {
+      requireCreatableName(name);
+    }
     return open(parent, name, access, share, disposition, kind, 0);
+  }
+
+  static void requireCreatableName(String name) throws UnsafePathAccessException {
+    if (SHORT_NAME_SHAPE.matcher(name).matches()) {
+      throw new UnsafePathAccessException(PathAccessMessages.windowsShortName(name));
+    }
   }
 
   static Handle openLock(Handle parent, String name) throws IOException {
@@ -187,9 +200,12 @@ final class WindowsFileCalls {
       Handle handle = new Handle(output.get(ADDRESS, 0));
       try {
         handle.identity();
-        if (!name.equals(handle.storedName())) {
+        String stored = handle.storedName();
+        if (!name.equals(stored)) {
           throw new UnsafePathAccessException(
-              "Windows path spelling differs from the stored name: " + name);
+              name.equalsIgnoreCase(stored)
+                  ? "Windows path spelling differs from the stored name: " + name
+                  : PathAccessMessages.windowsShortName(name));
         }
         if (kind == DIRECTORY) {
           handle.directory();
