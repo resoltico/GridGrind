@@ -23,7 +23,16 @@ public sealed interface CliCommand
   enum HelpTopic {
     OVERVIEW,
     PROTOCOL,
-    GUIDANCE
+    GUIDANCE,
+    RUN,
+    DOCTOR,
+    CATALOG,
+    SCHEMA,
+    RECIPE,
+    TEMPLATE,
+    HELP,
+    VERSION,
+    LICENSE
   }
 
   /** Requests that help text be emitted as the primary command output. */

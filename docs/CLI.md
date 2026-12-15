@@ -2,8 +2,9 @@
 
 GridGrind accepts an explicit command. Running it without arguments displays overview help.
 Only the commands and options below are accepted. As the first argument, `--help` and
-`-h` select `help`, and `--version` selects `version`. Each accepts the options and
-operands of its command. Structured output identifies these commands with
+`-h` select `help`, and `--version` selects `version`. After a command, place `--help`
+or `-h` in an option position to show that command's usage. An option that takes a value
+still requires its value before another option. Structured output identifies these commands with
 `"command": "help"` or `"command": "version"`.
 
     gridgrind run --request <path|-> --grant <path> [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <path>] [--pretty]
@@ -16,7 +17,7 @@ operands of its command. Structured output identifies these commands with
     gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]
     gridgrind template request [--response <path>] [--pretty]
     gridgrind template grant [--for <request-path>] [--response <path>] [--pretty]
-    gridgrind help [overview|protocol|guidance] [--format text|structured] [--response <path>] [--pretty]
+    gridgrind help [overview|protocol|guidance|command] [--format text|structured] [--response <path>] [--pretty]
     gridgrind version [--format text|structured] [--response <path>] [--pretty]
     gridgrind license [--format text|structured] [--response <path>] [--pretty]
 

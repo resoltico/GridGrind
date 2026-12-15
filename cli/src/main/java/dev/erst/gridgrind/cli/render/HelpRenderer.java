@@ -5,6 +5,7 @@ import dev.erst.gridgrind.core.discovery.RecipeCatalogEntry;
 import dev.erst.gridgrind.core.discovery.RecipeCatalogs;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -20,6 +21,16 @@ public final class HelpRenderer {
       String description,
       String documentRef,
       String containerTag) {
+    return helpText(topic, version, description, documentRef, containerTag, helpTextWidth());
+  }
+
+  static String helpText(
+      CliCommand.HelpTopic topic,
+      String version,
+      String description,
+      String documentRef,
+      String containerTag,
+      int width) {
     Objects.requireNonNull(topic, "topic must not be null");
     Objects.requireNonNull(version, "version must not be null");
     Objects.requireNonNull(description, "description must not be null");
@@ -41,11 +52,11 @@ public final class HelpRenderer {
               String.join(
                   "\n\n",
                   renderCommandSection(surface.usage()),
-                  renderDefinitions(surface.flags()),
+                  renderDefinitions(surface.flags(), width),
                   renderSection(surface.execution()),
-                  renderDefinitions(surface.limits()),
+                  renderDefinitions(surface.limits(), width),
                   renderSection(surface.request()),
-                  renderDefinitions(surface.fileWorkflow()),
+                  renderDefinitions(surface.fileWorkflow(), width),
                   renderCoordinateSystems(surface.coordinateSystems()));
           case GUIDANCE ->
               String.join(
@@ -56,8 +67,19 @@ public final class HelpRenderer {
                   renderDiscovery(
                       surface.discovery(), formatRecipes(RecipeCatalogs.catalog().recipes())),
                   renderReferences(surface.docs(), documentRef));
+          default -> renderCommandHelp(topic, surface.usage());
         };
-    return ProductInfo.productHeader(version, description) + "\n\n" + content + "\n";
+    return (ProductInfo.productHeader(version, description) + "\n\n" + content)
+        .lines()
+        .map(line -> fitLine(line, width))
+        .collect(java.util.stream.Collectors.joining("\n", "", "\n"));
+  }
+
+  private static String renderCommandHelp(
+      CliCommand.HelpTopic topic, HelpSurfaceReport.CliSection usage) {
+    String command = "gridgrind " + topic.name().toLowerCase(Locale.ROOT) + " ";
+    List<String> lines = usage.lines().stream().filter(line -> line.startsWith(command)).toList();
+    return renderCommandSection(new HelpSurfaceReport.CliSection(usage.label(), lines));
   }
 
   static String formatRecipes(List<RecipeCatalogEntry> recipes) {
@@ -128,15 +150,26 @@ public final class HelpRenderer {
   }
 
   static String renderDefinitions(HelpSurfaceReport.CliDefinitionSection section) {
+    return renderDefinitions(section, helpTextWidth());
+  }
+
+  private static String renderDefinitions(
+      HelpSurfaceReport.CliDefinitionSection section, int width) {
     if (section.entries().isEmpty()) {
       return section.label() + ":";
     }
-    int width =
+    int labelWidth =
         section.entries().stream().mapToInt(entry -> entry.label().length() + 1).max().orElse(0);
+    boolean stacked = width < 100 || labelWidth + 26 > width;
     return section.label()
         + ":\n"
         + section.entries().stream()
-            .map(entry -> wrappedDefinition(entry, width))
+            .map(entry ->
+                stacked
+                    ? wrappedText(entry.label() + ":", "  ", "  ", width)
+                        + "\n"
+                        + wrappedText(entry.value(), "    ", "    ", width)
+                    : wrappedDefinition(entry, labelWidth, width))
             .map(block -> block + "\n")
             .collect(java.util.stream.Collectors.joining())
             .stripTrailing();
@@ -295,9 +328,10 @@ public final class HelpRenderer {
         + wrappedText(command, continuationPrefix, continuationPrefix, width);
   }
 
-  private static String wrappedDefinition(HelpSurfaceReport.DefinitionEntry entry, int width) {
-    String prefix = ("  %-" + width + "s  ").formatted(entry.label() + ":");
-    return wrappedText(entry.value(), prefix, " ".repeat(prefix.length()), helpTextWidth());
+  private static String wrappedDefinition(
+      HelpSurfaceReport.DefinitionEntry entry, int labelWidth, int width) {
+    String prefix = ("  %-" + labelWidth + "s  ").formatted(entry.label() + ":");
+    return wrappedText(entry.value(), prefix, " ".repeat(prefix.length()), width);
   }
 
   private static Optional<LabelAndCommand> splitCommandLabelAndInvocation(String text) {
@@ -339,7 +373,8 @@ public final class HelpRenderer {
       return DEFAULT_HELP_TEXT_WIDTH;
     }
     try {
-      return Math.max(72, Math.min(Integer.parseInt(columns.trim()), 120));
+      int parsed = Integer.parseInt(columns.trim());
+      return parsed > 0 ? Math.min(parsed, 120) : DEFAULT_HELP_TEXT_WIDTH;
     } catch (NumberFormatException ignored) {
       return DEFAULT_HELP_TEXT_WIDTH;
     }
@@ -349,11 +384,25 @@ public final class HelpRenderer {
     Objects.requireNonNull(text, "text must not be null");
     Objects.requireNonNull(firstPrefix, "firstPrefix must not be null");
     Objects.requireNonNull(continuationPrefix, "continuationPrefix must not be null");
-    String normalizedText = text.trim();
+    return wrapTokens(wrappingTokens(text.trim()), firstPrefix, continuationPrefix, width);
+  }
+
+  private static String fitLine(String line, int width) {
+    if (line.length() <= width) return line;
+    String content = line.stripLeading();
+    List<String> tokens = WHITESPACE_PATTERN.splitAsStream(content).toList();
+    int longest = tokens.stream().mapToInt(String::length).max().orElse(0);
+    int indent = Math.min(line.length() - content.length(), Math.max(0, width - longest));
+    String prefix = " ".repeat(indent);
+    return wrapTokens(tokens, prefix, prefix, width);
+  }
+
+  private static String wrapTokens(
+      List<String> tokens, String firstPrefix, String continuationPrefix, int width) {
     StringBuilder builder = new StringBuilder(firstPrefix);
     String currentPrefix = firstPrefix;
     int lineLength = currentPrefix.length();
-    for (String token : wrappingTokens(normalizedText)) {
+    for (String token : tokens) {
       int separatorWidth = lineLength == currentPrefix.length() ? 0 : 1;
       if (lineLength + separatorWidth + token.length() > width
           && lineLength > currentPrefix.length()) {
@@ -390,7 +439,7 @@ public final class HelpRenderer {
         index++;
       }
     }
-    return tokens;
+    return List.copyOf(tokens);
   }
 
   private static boolean isRedirectionToken(String token) {

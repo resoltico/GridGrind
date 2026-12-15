@@ -53,6 +53,9 @@ public final class CliArguments {
         index++;
         continue;
       }
+      if (CommandName.isHelpOption(token)) {
+        return commandHelp(operation);
+      }
       Option option = Option.forToken(token);
       if (option == Option.DETAILS) {
         if (values.containsKey(option))
@@ -89,6 +92,11 @@ public final class CliArguments {
     CliInvocation invocation = new CliInvocation(command, format, pretty);
     CliRenderOptionValidation.validate(command, format);
     return invocation;
+  }
+
+  private static CliInvocation commandHelp(CommandName operation) {
+    return new CliInvocation(
+        new CliCommand.Help(operation.helpTopic(), Optional.empty()), Optional.empty(), false);
   }
 
   private static CliCommand command(
@@ -156,7 +164,7 @@ public final class CliArguments {
               : CliCommand.HelpTopic.valueOf(operands.getFirst().toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException failure) {
       throw new CliArgumentsException(
-          "topic", "help topic must be overview, protocol, or guidance", failure);
+          "topic", "Choose overview, protocol, guidance, or a command name for help.", failure);
     }
     return new CliCommand.Help(topic, response);
   }
@@ -339,9 +347,16 @@ public final class CliArguments {
             + response
             + " "
             + pretty,
-        "gridgrind help [overview|protocol|guidance] " + response + " " + format + " " + pretty,
-        "gridgrind version | license " + response + " " + format + " " + pretty,
-        "As the first argument, --help or -h selects help and --version selects version.",
+        "gridgrind help [overview|protocol|guidance|command] "
+            + response
+            + " "
+            + format
+            + " "
+            + pretty,
+        "gridgrind version " + response + " " + format + " " + pretty,
+        "gridgrind license " + response + " " + format + " " + pretty,
+        "Use --help or -h for overview help, or place either option after a command for its usage.",
+        "As the first argument, --version selects version.",
         "For stdin requests use "
             + Option.REQUEST.token
             + " - with "

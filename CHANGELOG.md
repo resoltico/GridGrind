@@ -26,6 +26,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
 - The file hyperlink health example uses a relative checklist path so its generated request is the same on Windows and Unix.
+- Use `--help` or `-h` after a command to show its usage. Help stacks labels above their descriptions in narrow terminals.
 
 ### Fixed
 
