@@ -44,6 +44,13 @@ class GridGrindRequestWarningsTest {
         "Budget Review | B2 | SUM('Budget Review'!A:A) | false",
         "Budget Review | B2 | SUM('Budget Review'!2:2) | true",
         "Budget | A1 | OFFSET(A2,-1,0) | false",
+        "Budget | A1 | SUM(A1,Rate) | true",
+        "Budget | A1 | SUM(A1,Budget!Rate) | true",
+        "Budget | A1 | SUM(A1,UnknownRate) | true",
+        "Budget | A1 | Rate*2 | false",
+        "Budget | A1 | Budget!Rate*2 | false",
+        "Budget | A1 | CustomRate(A1) | true",
+        "Budget | A1 | SUM(A1,Rate | false",
         "Budget | A1 | A1+ | false"
       })
   void distinguishesDirectReferencesFromFormulaNames(

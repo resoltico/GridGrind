@@ -55,9 +55,11 @@ a file request. Response files cannot overwrite request files. A run requires an
 the grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
 Doctor reports required authority and can perform static diagnosis without a grant. The
-`DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly references its own cell. This includes
-containing ranges, whole rows and columns, and explicit qualifiers for the same worksheet.
-The check does not infer a target from a dynamic reference such as `INDIRECT("A1")`.
+`DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly
+references its own cell, including containing ranges, whole rows and columns, and explicit
+qualifiers for the same worksheet. A formula such as `SUM(A1,Rate)` in A1 still warns about
+its direct A1 reference. The check leaves defined names, targets computed by `INDIRECT` or
+`OFFSET`, and 3D ranges spanning worksheets unresolved.
 For an operation or target authority denial,
 `VALIDATE_STEP` identifies the authored step, operation and target in a run or
 doctor response. Supply a request file when the plan or grant needs a standard-input payload.

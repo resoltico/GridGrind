@@ -68,6 +68,8 @@ public record RequestWarning(
         stepIndex,
         stepId,
         stepType,
-        "Formula directly references its own cell %s!%s.".formatted(sheet, address));
+        ("Formula directly references its own cell %s!%s. This check leaves defined names,"
+                + " INDIRECT and OFFSET targets, and 3D ranges spanning worksheets unresolved.")
+            .formatted(sheet, address));
   }
 }
