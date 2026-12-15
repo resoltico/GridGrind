@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -249,6 +250,70 @@ func TestWindowsNoClobberAndSelectorReplace(t *testing.T) {
 	current, err := os.ReadFile(active)
 	if err != nil || string(current) != "new" {
 		t.Fatalf("new reader saw %q: %v", current, err)
+	}
+}
+
+func TestWindowsRemovalRetriesWhileEntryIsHeld(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "held.exe")
+	if err := os.WriteFile(name, []byte("owned"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := fileIdentity(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold, err := openWindowsObject(name, windows.GENERIC_READ, windows.FILE_SHARE_READ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	time.AfterFunc(250*time.Millisecond, func() { closed <- windows.CloseHandle(hold) })
+	removed := removeOwned(name, id)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if removed != nil {
+		t.Fatalf("release during backoff did not allow removal: %v", removed)
+	}
+	if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("entry survived removal: %v", err)
+	}
+}
+
+func TestWindowsUninstallResumesAfterHeldDataDirectory(t *testing.T) {
+	parent := privateWorkbookParent(t)
+	l := locations{data: filepath.Join(parent, "data"), bin: filepath.Join(parent, "bin")}
+	for _, dir := range []string{l.data, l.bin} {
+		if err := prepareDirectory(dir, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := fileIdentity(l.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{Schema: stateSchema, DataID: id, DataCreated: true,
+		Bin: l.bin, Installed: make(map[string]generation)}
+	if err := l.recordBootstrap(s); err != nil {
+		t.Fatal(err)
+	}
+	hold, err := openWindowsObject(l.data, windows.GENERIC_READ, noDeleteShare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := uninstallRelease(l, true, io.Discard)
+	if err := windows.CloseHandle(hold); err != nil {
+		t.Fatal(err)
+	}
+	if refused == nil || !strings.Contains(refused.Error(), strconv.Quote(l.data)) ||
+		!strings.Contains(refused.Error(), "run uninstall again") {
+		t.Errorf("expected a removal refusal naming %q and its remedy: %v", l.data, refused)
+	}
+	if err := uninstallRelease(l, true, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(l.data); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("owned directory survived retry: %v", err)
 	}
 }
 

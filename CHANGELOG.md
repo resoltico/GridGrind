@@ -51,6 +51,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
 - A missing or unreadable Windows archive is reported before installation-directory checks.
 - The Windows installer names a junction's recorded target when it refuses a linked installation path.
+- Windows uninstall retries transient removal refusals for up to five seconds per entry and names any entry that remains blocked so you can close the program using it and retry.
 
 ### Contributors
 

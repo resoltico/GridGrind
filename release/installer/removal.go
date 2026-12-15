@@ -10,6 +10,17 @@ import (
 	"gridgrind/installer/internal/installlayout"
 )
 
+type installationEntryBusy struct {
+	path  string
+	cause error
+}
+
+func (failure *installationEntryBusy) Error() string {
+	return fmt.Sprintf("cannot remove %q: %v", failure.path, failure.cause)
+}
+
+func (failure *installationEntryBusy) Unwrap() error { return failure.cause }
+
 func (l locations) removePublic(s *state) error {
 	// Withdraw the command before removing its binding or runtime.
 	for index := len(s.Public) - 1; index >= 0; index-- {
@@ -50,7 +61,12 @@ func (l locations) removalPreflight(s *state) error {
 	return l.checkPathRemoval(s)
 }
 
-func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
+func uninstallRelease(l locations, explicitBin bool, output io.Writer) (err error) {
+	defer func() {
+		if _, busy := errors.AsType[*installationEntryBusy](err); busy {
+			err = fmt.Errorf("%w. Another program, often an antivirus scan, may be using this path. Close any program using it and run uninstall again", err)
+		}
+	}()
 	if err := prepareDirectory(l.data, false); errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintln(output, "GridGrind is not installed.")
 		return nil
@@ -169,7 +185,11 @@ func uninstallRelease(l locations, explicitBin bool, output io.Writer) error {
 	}
 	if s.DataCreated {
 		if err := removeEmptyInstallDirectory(l.data, s.DataID); err != nil {
-			return err
+			// The record must survive a refused final removal so uninstall can retry it.
+			if verifyErr := verifyInstallDirectory(l.data, s.DataID); verifyErr != nil {
+				return errors.Join(err, verifyErr)
+			}
+			return errors.Join(err, l.writeState(s, l.data, false))
 		}
 	}
 	if resumed {

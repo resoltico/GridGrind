@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"unsafe"
 
@@ -388,7 +389,30 @@ func fileIdentity(name string) (string, error) {
 	return windowsIdentity(info), nil
 }
 
-func removeOwned(name, recorded string) (err error) {
+func removeOwned(name, recorded string) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for pause := 50 * time.Millisecond; ; pause = min(pause*2, time.Second) {
+		err := removeOwnedOnce(name, recorded)
+		if !isWindowsDeleteRefusal(err) {
+			return err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return &installationEntryBusy{path: name, cause: err}
+		}
+		time.Sleep(min(pause, remaining))
+	}
+}
+
+func isWindowsDeleteRefusal(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) ||
+		errors.Is(err, windows.ERROR_DELETE_PENDING) ||
+		errors.Is(err, windows.STATUS_SHARING_VIOLATION) ||
+		errors.Is(err, windows.STATUS_DELETE_PENDING) ||
+		errors.Is(err, windows.STATUS_CANNOT_DELETE)
+}
+
+func removeOwnedOnce(name, recorded string) (err error) {
 	handle, err := openWindowsObject(name, windows.DELETE, windows.FILE_SHARE_READ)
 	if err != nil {
 		return err

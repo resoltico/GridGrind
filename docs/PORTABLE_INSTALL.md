@@ -182,6 +182,8 @@ trailing terminators. If the installer cannot edit the current Windows user PATH
 losing information, installation can complete with manual PATH instructions.
 Uninstall removes the empty data directory if the installer created it. Shared bin directories
 are kept. Windows also removes an empty, installer-created bin directory inside the data directory.
+Windows retries transient removal refusals for up to five seconds per entry. If an entry stays
+blocked, close any program using the reported path and run the same uninstall command again.
 
 - `GridGrind was removed.` reports completed removal.
 - `GridGrind is not installed.` reports that no installation was found at the selected location.
