@@ -6,11 +6,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"unsafe"
 
@@ -176,12 +179,36 @@ func TestArchiveAccessFailureIsReportedBeforeDirectoryAuthority(t *testing.T) {
 }
 
 func TestLinkedDirectoryRefusalNamesWindowsPhysicalPath(t *testing.T) {
+	t.Run("junction", func(t *testing.T) {
+		checkLinkedDirectoryRefusal(t, func(physical, linked string) error {
+			cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+			cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /v:off /c mklink /J "%GG_TEST_LINK%" "%GG_TEST_TARGET%"`}
+			cmd.Env = append(os.Environ(), "GG_TEST_LINK="+linked, "GG_TEST_TARGET="+physical)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("mklink /J: %w: %s", err, output)
+			}
+			return nil
+		})
+	})
+	t.Run("symlink", func(t *testing.T) {
+		checkLinkedDirectoryRefusal(t, func(physical, linked string) error {
+			err := os.Symlink(physical, linked)
+			if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
+				t.Skip("creating Windows symbolic links requires Developer Mode or SeCreateSymbolicLinkPrivilege")
+			}
+			return err
+		})
+	})
+}
+
+func checkLinkedDirectoryRefusal(t *testing.T, link func(physical, linked string) error) {
+	t.Helper()
 	parent := privateWorkbookParent(t)
 	physical, linked := filepath.Join(parent, "physical"), filepath.Join(parent, "linked")
 	if err := os.Mkdir(physical, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(physical, linked); err != nil {
+	if err := link(physical, linked); err != nil {
 		t.Fatal(err)
 	}
 	err := prepareDirectory(filepath.Join(linked, "data"), true)

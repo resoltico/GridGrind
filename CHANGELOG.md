@@ -50,11 +50,13 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
 - The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
 - A missing or unreadable Windows archive is reported before installation-directory checks.
+- The Windows installer names a junction's recorded target when it refuses a linked installation path.
 
 ### Contributors
 
 - The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.
 - Run the full release-tooling Python suite on Linux. Windows discovery reports why host-specific fixtures are skipped.
+- Windows installer link tests use a directory junction on standard accounts and skip the symlink case when the account lacks permission.
 - The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
 - Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).

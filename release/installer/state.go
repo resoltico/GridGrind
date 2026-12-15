@@ -88,8 +88,17 @@ func (l locations) privateBin() bool {
 }
 
 func linkedDirectoryError(path string) error {
-	if physical, err := filepath.EvalSymlinks(path); err == nil && physical != path {
-		return fmt.Errorf("installation path component %q is a link to %q. Use the physical path %q for that component", path, physical, physical)
+	if physical, err := filepath.EvalSymlinks(path); err == nil {
+		if physical != path {
+			return fmt.Errorf("installation path component %q is a link to %q. Use the physical path %q for that component", path, physical, physical)
+		}
+		// Go may preserve a Windows junction's name when resolving it. Read the recorded
+		// target for the refusal message while leaving all directory access checks unchanged.
+		if runtime.GOOS == "windows" {
+			if target, err := os.Readlink(path); err == nil && filepath.IsAbs(target) && target != path {
+				return fmt.Errorf("installation path component %q is a link to %q. Use a physical path without links", path, target)
+			}
+		}
 	}
 	return fmt.Errorf("installation path component %q is a link. Use a physical path without links", path)
 }
