@@ -388,12 +388,10 @@ public record Limit(
           "`sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel"
               + " character ':' at position 4: Bad:Name`",
           List.of("sheetName"),
-          "The 31-character ceiling and reserved-character rules are Excel hard limits. GridGrind"
-              + " validates\n"
-              + "them at request parse time so the error is structured and reported before any"
-              + " workbook work\n"
-              + "begins, instead of surfacing a raw Apache POI sheet-creation exception later in"
-              + " execution.");
+          "Excel limits sheet names to 31 characters, restricts the allowed characters, and"
+              + " reserves `History` in every letter case. GridGrind validates authored names"
+              + " while parsing the request and reports a structured error before workbook work"
+              + " begins.");
 
   /** Column Width. */
   public static final Limit COLUMN_WIDTH =

@@ -43,7 +43,7 @@
       "id" : "LIM-003",
       "messageTemplate" : "`sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel character ':' at position 4: Bad:Name`",
       "problemCodes" : [ "INVALID_REQUEST" ],
-      "rationale" : "The 31-character ceiling and reserved-character rules are Excel hard limits. GridGrind validates\nthem at request parse time so the error is structured and reported before any workbook work\nbegins, instead of surfacing a raw Apache POI sheet-creation exception later in execution.",
+      "rationale" : "Excel limits sheet names to 31 characters, restricts the allowed characters, and reserves `History` in every letter case. GridGrind validates authored names while parsing the request and reports a structured error before workbook work begins.",
       "title" : "Sheet Name Contract",
       "value" : "1..31 characters, with Excel sheet-name syntax"
     }, {
