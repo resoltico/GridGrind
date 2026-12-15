@@ -29,15 +29,19 @@ public final class DirectFormulaReferences {
 
   /** Reports whether one reference token names or contains the supplied cell. */
   public static boolean containsCell(String formula, String sheet, CellAddress cell) {
+    Ptg[] tokens;
     try {
-      Ptg[] tokens =
+      tokens =
           FormulaParser.parse(
               formula, ReferenceContext.INSTANCE, FormulaType.CELL, -1, cell.rowIndex());
-      return Arrays.stream(tokens).anyMatch(token -> refersToCell(token, sheet, cell));
-    } catch (FormulaParseException invalid) {
+    } catch (RuntimeException failure) {
       // The formula validator owns parse refusals and their diagnostics.
-      return false;
+      if (FormulaExceptions.isInvalidFormulaFailure(failure)) {
+        return false;
+      }
+      throw failure;
     }
+    return Arrays.stream(tokens).anyMatch(token -> refersToCell(token, sheet, cell));
   }
 
   private static boolean refersToCell(Ptg token, String sheet, CellAddress cell) {
