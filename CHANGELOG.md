@@ -14,6 +14,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
+- Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
 - Literal `_xHHHH_` sequences in authored plain and rich cell text, comments and chart titles survive save and reopen, including sequences split across rich-text runs.
 
 ### Contributors
