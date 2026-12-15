@@ -5,6 +5,7 @@ import dev.erst.gridgrind.core.catalog.FieldConstraint;
 import dev.erst.gridgrind.core.catalog.FieldShape;
 import dev.erst.gridgrind.core.catalog.GridGrindProtocolContractSupport;
 import dev.erst.gridgrind.core.catalog.ProtocolTypeMetadataSupport;
+import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.core.metadata.CatalogType;
 import dev.erst.gridgrind.core.metadata.ModelDefaults;
 import dev.erst.gridgrind.core.metadata.Variant;
@@ -27,13 +28,15 @@ final class SchemaGenerator {
   private static final String NON_BLANK_PATTERN = nonBlankPattern();
   private final ObjectNode definitions = JSON.createObjectNode();
   private final boolean observedNumbers;
+  private final boolean protocolDefinitionNames;
 
-  private SchemaGenerator(boolean observedNumbers) {
+  private SchemaGenerator(boolean observedNumbers, boolean protocolDefinitionNames) {
     this.observedNumbers = observedNumbers;
+    this.protocolDefinitionNames = protocolDefinitionNames;
   }
 
   static ObjectNode generate(Class<?> root, boolean observedNumbers) {
-    var generator = new SchemaGenerator(observedNumbers);
+    var generator = new SchemaGenerator(observedNumbers, root == ExecutionGrant.class);
     ObjectNode result =
         JSON.createObjectNode()
             .put("$schema", "https://json-schema.org/draft/2020-12/schema")
@@ -140,7 +143,7 @@ final class SchemaGenerator {
   }
 
   private ObjectNode reference(Class<?> type) {
-    String id = type.getName();
+    String id = protocolDefinitionNames ? protocolName(type) : type.getName();
     if (!definitions.has(id)) {
       ObjectNode definition = definitions.putObject(id);
       if (type.isSealed()) {
@@ -155,6 +158,15 @@ final class SchemaGenerator {
       }
     }
     return JSON.createObjectNode().put("$ref", "#/$defs/" + id);
+  }
+
+  private static String protocolName(Class<?> type) {
+    java.util.Deque<String> names = new java.util.ArrayDeque<>();
+    for (Class<?> current = type; current != null; current = current.getEnclosingClass()) {
+      Variant variant = current.getAnnotation(Variant.class);
+      names.addFirst(variant == null ? current.getSimpleName() : variant.id());
+    }
+    return String.join(".", names);
   }
 
   private void record(ObjectNode schema, Class<? extends Record> type) {
@@ -243,11 +255,19 @@ final class SchemaGenerator {
           java.math.BigDecimal maximum = java.math.BigDecimal.valueOf(range.maximum());
           if (!value.has("minimum")
               || minimum.compareTo(value.path("minimum").decimalValue()) > 0) {
-            value.put("minimum", minimum);
+            if ("integer".equals(value.path("type").asText())) {
+              value.put("minimum", minimum.toBigIntegerExact());
+            } else {
+              value.put("minimum", minimum);
+            }
           }
           if (!value.has("maximum")
               || maximum.compareTo(value.path("maximum").decimalValue()) < 0) {
-            value.put("maximum", maximum);
+            if ("integer".equals(value.path("type").asText())) {
+              value.put("maximum", maximum.toBigIntegerExact());
+            } else {
+              value.put("maximum", maximum);
+            }
           }
         }
         case FieldConstraint.Integral _ -> value.put("type", "integer");

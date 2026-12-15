@@ -14,7 +14,8 @@ operands of its command. Structured output identifies these commands with
     gridgrind recipe show <ID> [--details] [--response <path>] [--pretty]
     gridgrind recipe match <text> [--response <path>] [--pretty]
     gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]
-    gridgrind template request|grant [--response <path>] [--pretty]
+    gridgrind template request [--response <path>] [--pretty]
+    gridgrind template grant [--for <request-path>] [--response <path>] [--pretty]
     gridgrind help [overview|protocol|guidance] [--format text|structured] [--response <path>] [--pretty]
     gridgrind version [--format text|structured] [--response <path>] [--pretty]
     gridgrind license [--format text|structured] [--response <path>] [--pretty]
@@ -24,11 +25,19 @@ use the uppercase IDs from recipe list. Duplicate, unknown or command-inapplicab
 The format option is restricted to help, version and license; other commands already produce
 JSON. Pretty changes JSON indentation. Output goes to stdout unless response names a file.
 
+## Windows shells
+
+In Windows PowerShell 5.1, use UTF-8 request and response files instead of pipes or `>`;
+`Out-File` and `>` write UTF-16 by default. Set `$OutputEncoding` to UTF-8 when passing text
+through native-command pipes. PowerShell 7 defaults to UTF-8. A UTF-16 request is refused with
+an encoding hint. Use `--response` for a new result file.
+
 A request path establishes its containing directory as the execution root. A request read from
 stdin uses --request - and requires an explicit --execution-root; that option cannot accompany
 a file request. Response files cannot overwrite request files. A run requires an explicit grant;
-the grant template is fail-closed and must be edited to authorize the intended paths, targets
-and publication. Doctor can perform static diagnosis without a grant. For an operation or target
+the grant template is fail-closed unless `--for` names a request file. Review a derived draft
+before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
+Doctor reports required authority and can perform static diagnosis without a grant. For an operation or target
 authority denial, `VALIDATE_STEP` identifies the authored step, operation and target in a run or
 doctor response. Supply a request file when the plan or grant needs a standard-input payload.
 A request document read from stdin consumes that invocation's only stdin channel. A plan that
@@ -74,6 +83,9 @@ contain no log messages, exception messages, stacks or document snippets. They d
 the workbook outcome. Native and logging-status events share a limit of 32 per invocation;
 one additional `NATIVE_DIAGNOSTIC_LIMIT` frame reports `limit: 32` if more events occur.
 Complete stderr frames are serialized through the invocation's diagnostic channel.
+The JVM may also print non-JSON notices to stderr, including `Picked up JAVA_TOOL_OPTIONS`.
+Consumers of diagnostic frames should skip lines that are not JSON objects. In the packaged
+launcher, set `LOG4J_LEVEL` to change the native logging threshold.
 
 Run results admitted for execution have `FAILED` status when host work fails. An
 `INTERNAL_ERROR` cause includes `exceptionType` and `frame` (`class#method`) without

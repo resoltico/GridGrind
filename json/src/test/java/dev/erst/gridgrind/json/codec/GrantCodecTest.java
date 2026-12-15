@@ -227,6 +227,17 @@ class GrantCodecTest {
   }
 
   @Test
+  void secretReferenceShapeErrorShowsExpectedObject() {
+    String document =
+        grant("[]", WORKBOOK, NONE, MINIMUM)
+            .replace("\"allowedSecretReferences\":[]", "\"allowedSecretReferences\":[\"pw\"]");
+    var failure = assertThrows(InvalidAuthorityException.class, () -> read(document));
+    assertEquals(dev.erst.gridgrind.core.problem.AuthorityDocumentIssue.SHAPE, failure.issue());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        failure.getMessage().contains("{\"id\":\"secret-id\"}"));
+  }
+
+  @Test
   void failClosedAuthorityRoundTrips() throws IOException {
     var authority = ExecutionGrant.denied();
     assertEquals(

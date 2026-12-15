@@ -6,15 +6,22 @@ factual results, assertions and execution evidence.
 
 ## Install or try GridGrind
 
-Use the [portable install guide](docs/PORTABLE_INSTALL.md) for the bundled-Java packages
-on Apple Silicon macOS or native Linux x64 and ARM64. The guide identifies the matching
-installer and archive and explains the v0.79.0 macOS upgrade. Windows x64 and ARM64
-packages are for [desktop qualification](https://github.com/resoltico/GridGrind/issues/280).
+On Windows, extract the matching portable zip and run `bin\gridgrind.cmd` from the extracted
+`gridgrind-<version>` directory. For example, after extracting to `C:\Tools`, put it on the
+current PowerShell session's PATH with one command:
+
+```powershell
+$env:Path = "C:\Tools\gridgrind-0.80.0\bin;$env:Path"
+```
+
+The [portable install guide](docs/PORTABLE_INSTALL.md) covers the alternative Windows installer
+and the bundled-Java packages for Apple Silicon macOS and native Linux x64 and ARM64.
 
 Try the published release with Docker.
 
 ```sh
-docker run --rm ghcr.io/resoltico/gridgrind:0.79.0 help
+version=0.80.0
+docker run --rm "ghcr.io/resoltico/gridgrind:$version" help
 ```
 
 ## Build from source

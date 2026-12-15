@@ -22,6 +22,29 @@ import org.junit.jupiter.api.Test;
 /** Tests request warnings derived from same-request spaced sheet-name formula references. */
 class GridGrindRequestWarningsTest {
   @Test
+  void warnsForDirectSelfReferenceButNotOtherSheetOrQuotedText() {
+    WorkbookPlan request =
+        request(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            List.of(
+                mutate(
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
+                    new CellMutationAction.SetCell(formulaCell("SUM($A$1)"))),
+                mutate(
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A2")),
+                    new CellMutationAction.SetCell(formulaCell("Other!A2"))),
+                mutate(
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A3")),
+                    new CellMutationAction.SetCell(formulaCell("INDIRECT(\"A3\")")))));
+    List<RequestWarning> warnings = GridGrindRequestWarnings.collect(request);
+    assertEquals(1, warnings.size());
+    assertEquals(
+        dev.erst.gridgrind.core.problem.GridGrindWarningCode.DIRECT_SELF_REFERENCE,
+        warnings.getFirst().code());
+  }
+
+  @Test
   void warnsWhenSetCellFormulaReferencesSameRequestSpacedSheetWithoutQuotes() {
     WorkbookPlan request =
         request(

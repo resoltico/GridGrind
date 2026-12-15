@@ -388,7 +388,12 @@ final class RequestPathAccess implements AutoCloseable {
             .anyMatch(resource -> pathIdentity.matchesGrant(resource.path(), resolvedPath));
     if (!allowed) {
       throw new ExecutionAuthorityDeniedException(
-          "host grant does not permit reading " + pathRole + ": " + resolvedPath);
+          "host grant does not permit reading "
+              + pathRole
+              + ": request path "
+              + resolvedPath
+              + "; grant paths "
+              + GrantPathDescriptions.readable(executionGrant));
     }
   }
 

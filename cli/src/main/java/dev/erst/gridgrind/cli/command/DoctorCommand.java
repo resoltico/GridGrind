@@ -92,6 +92,12 @@ final class DoctorCommand {
                   analysis,
                   stdin),
               analysis.warnings());
+      if (analysis.completePlan().isPresent()) {
+        report =
+            report.withRequiredAuthority(
+                dev.erst.gridgrind.core.grant.GrantRequirements.forRequest(
+                    analysis.completePlan().orElseThrow()));
+      }
     } catch (InvalidEncodingException
         | InvalidJsonException
         | InvalidRequestShapeException

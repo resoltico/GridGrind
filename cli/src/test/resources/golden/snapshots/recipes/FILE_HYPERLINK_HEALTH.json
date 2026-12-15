@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_HYPERLINK" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 7
       },

@@ -106,6 +106,16 @@ class JsonSchemasTest {
   }
 
   @Test
+  void grantSchemaUsesProtocolDefinitionNamesAndIntegerBounds() {
+    String grant = JsonSchemas.document(JsonSchemas.Document.GRANT);
+    assertTrue(grant.contains("ExecutionGrant.ReadAuthority.FILE"));
+    assertFalse(grant.contains("dev.erst.gridgrind"));
+    assertTrue(grant.contains("\"minimum\" : 0,"));
+    assertFalse(grant.contains("\"minimum\" : 0.0"));
+    assertFalse(schema(JsonSchemas.Document.GRANT).validate("{}", InputFormat.JSON).isEmpty());
+  }
+
+  @Test
   void grantSnapshotBudgetUsesExactLongBoundsInTheIndependentSchema() throws IOException {
     Schema grantSchema = schema(JsonSchemas.Document.GRANT);
     ObjectNode grant =

@@ -41,6 +41,9 @@ public sealed interface CellValueSpec
   record Text(TextSourceSpec value) implements CellValueSpec {
     public Text {
       value = Validation.requireNonBlankTextSource(value, "value");
+      if (value instanceof TextSourceSpec.Inline inline) {
+        CellTextLimits.requireSupportedLength(inline.text(), "value.text");
+      }
     }
   }
 
@@ -61,6 +64,12 @@ public sealed interface CellValueSpec
       for (RichTextRunSpec run : runs) {
         Validation.required(run, "runs element");
       }
+      CellTextLimits.requireSupportedLength(
+          runs.stream()
+              .mapToLong(run ->
+                  run.text() instanceof TextSourceSpec.Inline inline ? inline.text().length() : 0)
+              .sum(),
+          "runs");
     }
   }
 
@@ -94,7 +103,7 @@ public sealed interface CellValueSpec
       id = "FORMULA",
       summary =
           "Write one Excel formula from an inline, file-backed, or standard-input text source."
-              + " Formula text is the OOXML <f> body: it must not begin with = and is parsed by"
+              + " One leading = is removed before the OOXML <f> body is parsed by"
               + " Apache POI.")
   record Formula(TextSourceSpec value) implements CellValueSpec {
     public Formula {
@@ -107,7 +116,7 @@ public sealed interface CellValueSpec
       id = "RAW_FORMULA",
       summary =
           "Write opaque OOXML <f> character data from one text source without POI formula parsing."
-              + " It must be nonempty, must not begin with =, and rejects XML 1.0-invalid"
+              + " It must be nonempty after removing one leading = and rejects XML 1.0-invalid"
               + " characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are"
               + " preserved.")
   record RawFormula(TextSourceSpec value) implements CellValueSpec {

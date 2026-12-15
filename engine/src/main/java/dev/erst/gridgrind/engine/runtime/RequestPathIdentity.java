@@ -135,7 +135,7 @@ final class RequestPathIdentity {
   /** Unused declarations cannot authorize by inode, create entries, or poison another match. */
   boolean matchesGrant(Path grant, Path requested) {
     if (WindowsWorkbookPath.applies(declaredRoot)) {
-      return grant.toString().equals(requested.toString());
+      return matchesWindowsGrant(grant, requested);
     }
     if (grant.equals(requested)) return true;
     try {
@@ -143,6 +143,45 @@ final class RequestPathIdentity {
     } catch (IOException | RequestPathEscapeException unavailableDeclaration) {
       return false;
     }
+  }
+
+  private static boolean matchesWindowsGrant(Path grant, Path requested) {
+    Path grantParent = grant.getParent();
+    Path requestedParent = requested.getParent();
+    if (grantParent == null || requestedParent == null) return false;
+    try {
+      Path canonicalGrantParent = canonicalParent(grantParent);
+      Path canonicalRequestedParent = canonicalParent(requestedParent);
+      // WindowsWorkbookPath has already queried NTFS and rejected case-sensitive parents.
+      return sameWindowsSpelling(
+              canonicalGrantParent.toString(), canonicalRequestedParent.toString())
+          && sameWindowsSpelling(storedOrDeclaredLeaf(grant), storedOrDeclaredLeaf(requested));
+    } catch (IOException | SecurityException unavailableDeclaration) {
+      return false;
+    }
+  }
+
+  private static Path canonicalParent(Path parent) throws IOException {
+    Path existing = parent;
+    while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+      existing = existing.getParent();
+    }
+    if (existing == null) throw new java.nio.file.NoSuchFileException(parent.toString());
+    return existing.toRealPath(LinkOption.NOFOLLOW_LINKS).resolve(existing.relativize(parent));
+  }
+
+  private static boolean sameWindowsSpelling(String left, String right) {
+    if (left.equals(right)) return true;
+    if (!left.chars().allMatch(character -> character < 128)
+        || !right.chars().allMatch(character -> character < 128)) return false;
+    return left.equalsIgnoreCase(right);
+  }
+
+  private static String storedOrDeclaredLeaf(Path path) throws IOException {
+    if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+      return path.toRealPath(LinkOption.NOFOLLOW_LINKS).getFileName().toString();
+    }
+    return path.getFileName().toString();
   }
 
   private Root root() throws IOException {

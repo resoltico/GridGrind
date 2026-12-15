@@ -449,6 +449,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
         Files.createTempDirectory("gridgrind-execution-error-")
             .resolve("nested")
             .resolve("response.json");
+    Files.createDirectories(responsePath.getParent());
     GridGrindCli cli =
         GridGrindCli.forTesting((request, bindings, sink) ->
             raiseInjectedFailure(new UnsupportedOperationException("boom")));
@@ -791,8 +792,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void parseArgumentFailuresWriteCommandErrorsToTheRequestedResponsePathWithoutStderrDuplication()
-      throws IOException {
+  void unknownCommandsKeepCommandErrorsOnStdoutWithoutWritingAResponsePath() throws IOException {
     Path responsePath = Files.createTempFile("gridgrind-parse-error-", ".json");
     Files.deleteIfExists(responsePath);
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
@@ -806,10 +806,10 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
                 stdout,
                 stderr);
 
-    CommandError failure = commandError(Files.readAllBytes(responsePath));
+    CommandError failure = commandError(stdout.toByteArray());
 
     assertEquals(2, exitCode);
-    assertEquals("", stdout.toString(StandardCharsets.UTF_8));
+    assertFalse(Files.exists(responsePath));
     assertEquals("", stderr.toString(StandardCharsets.UTF_8));
     assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, failure.primaryProblem().code());
     assertEquals("cli", failure.command());

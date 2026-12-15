@@ -36,6 +36,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "IMPORT_CUSTOM_XML_MAPPING" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "EXISTING",
         "stepCount" : 5
       },

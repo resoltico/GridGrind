@@ -143,7 +143,12 @@ final class ExecutionGrantValidator {
     if (!allowed) {
       violations.add(
           new ExecutionAuthorityDeniedException(
-              "host grant does not permit reading " + resourceKind + ": " + path));
+              "host grant does not permit reading "
+                  + resourceKind
+                  + ": request path "
+                  + path
+                  + "; grant paths "
+                  + GrantPathDescriptions.readable(grant)));
     }
   }
 
@@ -198,7 +203,13 @@ final class ExecutionGrantValidator {
             || allowed.ifExists() != saveAs.ifExists()) {
           violations.add(
               new ExecutionAuthorityDeniedException(
-                  "host grant does not permit SAVE_AS publication to " + requestedPath));
+                  "host grant does not permit SAVE_AS publication to request path "
+                      + requestedPath
+                      + "; grant path "
+                      + (grant.publicationAuthority()
+                              instanceof ExecutionGrant.PublicationAuthority.SaveAs granted
+                          ? granted.path()
+                          : "(none)")));
         }
       }
       case WorkbookPlan.WorkbookPersistence.Overwrite _ -> {

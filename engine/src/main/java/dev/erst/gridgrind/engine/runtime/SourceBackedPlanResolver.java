@@ -216,10 +216,12 @@ public final class SourceBackedPlanResolver {
     }
     try {
       String resolvedText = inline.text();
-      new CellValueSpec.Formula(new TextSourceSpec.Inline(resolvedText));
-      return source instanceof TextSourceSpec.Inline
+      TextSourceSpec normalized =
+          new CellValueSpec.Formula(new TextSourceSpec.Inline(resolvedText)).value();
+      return source instanceof TextSourceSpec.Inline authored
+              && authored.text().equals(((TextSourceSpec.Inline) normalized).text())
           ? source
-          : new TextSourceSpec.Inline(resolvedText);
+          : normalized;
     } catch (IllegalArgumentException failure) {
       if (bindings.collectInputResolutionFailure(
           failure, source, bindings.lastInputOrigin(source))) {
@@ -236,10 +238,8 @@ public final class SourceBackedPlanResolver {
       return source;
     }
     try {
-      TextSourceSpec.Inline validated =
-          (TextSourceSpec.Inline)
-              new CellValueSpec.RawFormula(new TextSourceSpec.Inline(inline.text())).value();
-      return source instanceof TextSourceSpec.Inline ? source : validated;
+      new CellValueSpec.RawFormula(new TextSourceSpec.Inline(inline.text()));
+      return source instanceof TextSourceSpec.Inline ? source : resolvedSource;
     } catch (IllegalArgumentException failure) {
       if (bindings.collectInputResolutionFailure(
           failure, source, bindings.lastInputOrigin(source))) {

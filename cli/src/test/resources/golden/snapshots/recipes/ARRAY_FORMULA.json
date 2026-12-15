@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_ARRAY_FORMULA", "CLEAR_ARRAY_FORMULA" ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 6
       },

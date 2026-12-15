@@ -1,0 +1,36 @@
+# Grants and secrets
+
+A run needs a host grant. Start with a materialized request and derive a draft:
+
+    gridgrind template grant --for workspace/request.json --response workspace/grant.json
+    gridgrind doctor --request workspace/request.json --grant workspace/grant.json
+
+Review the grant before running the request. The draft lists the request's file and standard-input
+reads, operation IDs, workbook-wide target authority, publication target and secret IDs. Doctor
+also reports these requirements in `requiredAuthority`. `template grant` without `--for` emits
+a fail-closed grant. An unknown operation ID is refused when the grant is read.
+
+The draft's `maxInputSnapshotBytes` is an estimate: twice the observed input file bytes, with a
+1 MiB floor when files are named and a 16 MiB floor when standard input is needed. Missing or
+unreadable files contribute zero observed bytes. Set the budget for the actual inputs before
+execution; it limits aggregate snapshots, not workbook decompression or heap use. The grant's
+`acceptancePolicy` starts at `MINIMUM_ONLY`; add host-required acceptance checks deliberately.
+
+Request paths resolve from the request file's directory. The draft writes absolute grant paths.
+If you edit a grant by hand, relative grant paths resolve from the process working directory.
+The grant file's directory does not establish a path root. A file grant permits one path; a
+different hard-link name needs its own entry. `WORKBOOK_WIDE` is the available target authority.
+For request-owned paths and enforcement details, see the [execution model](EXECUTION_MODEL.md#paths-and-secrets).
+
+## Secret-provider directory
+
+`recipe show ID --details` lists `requestProfile.requiredSecretIds`. For each listed ID, create
+one regular UTF-8 file with exactly that name inside a private directory. Supply the directory
+to run or doctor with `--secrets-provider <directory>`, and list each permitted ID in the grant's
+`allowedSecretReferences` as `{"id":"the-id"}`. The file's decoded text is the secret; no newline
+is removed. Each file must be at most 65,536 bytes. Symbolic links and nonregular files are
+refused. Keep this directory outside source control and use access permissions appropriate to
+the account that runs GridGrind.
+
+Secret IDs are identifiers, not secret values. Never put passwords in the request, grant,
+command arguments or response file. See [CLI](CLI.md) for the full command grammar.

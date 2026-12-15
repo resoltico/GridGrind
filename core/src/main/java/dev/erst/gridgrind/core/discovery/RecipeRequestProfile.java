@@ -14,7 +14,8 @@ public record RecipeRequestProfile(
     int stepCount,
     List<String> mutationActionTypes,
     List<String> assertionTypes,
-    List<String> inspectionQueryTypes) {
+    List<String> inspectionQueryTypes,
+    List<String> requiredSecretIds) {
   public RecipeRequestProfile {
     sourceType = TextValidation.requireNonBlank(sourceType, "sourceType");
     persistenceType = TextValidation.requireNonBlank(persistenceType, "persistenceType");
@@ -30,5 +31,7 @@ public record RecipeRequestProfile(
     assertionTypes = DiscoveryValidation.copyStringsAllowEmpty(assertionTypes, "assertionTypes");
     inspectionQueryTypes =
         DiscoveryValidation.copyStringsAllowEmpty(inspectionQueryTypes, "inspectionQueryTypes");
+    requiredSecretIds =
+        DiscoveryValidation.copyStringsAllowEmpty(requiredSecretIds, "requiredSecretIds");
   }
 }

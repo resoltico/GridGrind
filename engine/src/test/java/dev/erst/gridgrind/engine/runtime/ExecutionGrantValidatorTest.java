@@ -29,6 +29,32 @@ class ExecutionGrantValidatorTest {
   @TempDir Path root;
 
   @Test
+  void readDenialNamesRequestedAndGrantedPaths() throws Exception {
+    WorkbookPlan request =
+        WorkbookPlan.standard(
+            new WorkbookPlan.WorkbookSource.ExistingFile("input.xlsx"),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            ExecutionPolicySpec.defaults(),
+            FormulaEnvironmentSpec.empty(),
+            List.of());
+    ExecutionGrant grant =
+        new ExecutionGrant(
+            1024,
+            List.of(new ExecutionGrant.ReadAuthority.File(root.resolve("other.xlsx"))),
+            List.of(),
+            new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
+            new ExecutionGrant.PublicationAuthority.None(),
+            List.of(),
+            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
+    String message =
+        ExecutionGrantValidator.violations(request, grant, new RequestPathIdentity(root))
+            .getFirst()
+            .getMessage();
+    assertTrue(message.contains(root.resolve("input.xlsx").toString()));
+    assertTrue(message.contains(root.resolve("other.xlsx").toString()));
+  }
+
+  @Test
   void acceptsAnExactlyAuthorizedSaveAsPlan() throws Exception {
     WorkbookPlan request = saveAsPlan();
     Path output = root.resolve("report.xlsx");
@@ -89,7 +115,9 @@ class ExecutionGrantValidatorTest {
             List.of());
 
     assertEquals(
-        "host grant does not permit SAVE_AS publication to " + root.resolve("report.xlsx"),
+        "host grant does not permit SAVE_AS publication to request path "
+            + root.resolve("report.xlsx")
+            + "; grant path (none)",
         ExecutionGrantValidator.violations(
                 saveAsPlan(), noPublication, new RequestPathIdentity(root))
             .getLast()
@@ -110,7 +138,10 @@ class ExecutionGrantValidatorTest {
             List.of(),
             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
     assertEquals(
-        "host grant does not permit SAVE_AS publication to " + root.resolve("report.xlsx"),
+        "host grant does not permit SAVE_AS publication to request path "
+            + root.resolve("report.xlsx")
+            + "; grant path "
+            + root.resolve("different.xlsx"),
         ExecutionGrantValidator.violations(saveAsPlan(), wrongSaveAs, new RequestPathIdentity(root))
             .getLast()
             .getMessage());
@@ -125,7 +156,10 @@ class ExecutionGrantValidatorTest {
             List.of(),
             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
     assertEquals(
-        "host grant does not permit SAVE_AS publication to " + root.resolve("report.xlsx"),
+        "host grant does not permit SAVE_AS publication to request path "
+            + root.resolve("report.xlsx")
+            + "; grant path "
+            + root.resolve("report.xlsx"),
         ExecutionGrantValidator.violations(
                 saveAsPlan(), wrongCollisionPolicy, new RequestPathIdentity(root))
             .getLast()

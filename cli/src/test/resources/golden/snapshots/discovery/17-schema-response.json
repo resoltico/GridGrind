@@ -380,8 +380,8 @@
             "type" : "integer"
           },
           "holeSize" : {
-            "maximum" : 90.0,
-            "minimum" : 1.0,
+            "maximum" : 90,
+            "minimum" : 1,
             "type" : "integer"
           },
           "series" : {
@@ -522,7 +522,7 @@
         "properties" : {
           "declaredCount" : {
             "maximum" : 4294967295,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           },
           "formatCode" : {
@@ -550,7 +550,7 @@
           },
           "index" : {
             "maximum" : 4294967295,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           },
           "valueText" : {
@@ -754,7 +754,7 @@
         "properties" : {
           "declaredCount" : {
             "maximum" : 4294967295,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           },
           "points" : {
@@ -776,7 +776,7 @@
         "properties" : {
           "index" : {
             "maximum" : 4294967295,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           },
           "valueText" : {
@@ -1189,16 +1189,16 @@
             "type" : "string"
           },
           "heightEmu" : {
-            "maximum" : 2.72730423169E13,
-            "minimum" : 0.0,
+            "maximum" : 27273042316900,
+            "minimum" : 0,
             "type" : "integer"
           },
           "type" : {
             "const" : "ABSOLUTE"
           },
           "widthEmu" : {
-            "maximum" : 2.72730423169E13,
-            "minimum" : 0.0,
+            "maximum" : 27273042316900,
+            "minimum" : 0,
             "type" : "integer"
           },
           "x" : {
@@ -1223,16 +1223,16 @@
             "$ref" : "#/$defs/dev.erst.gridgrind.core.model.drawing.DrawingMarkerReport"
           },
           "heightEmu" : {
-            "maximum" : 2.72730423169E13,
-            "minimum" : 0.0,
+            "maximum" : 27273042316900,
+            "minimum" : 0,
             "type" : "integer"
           },
           "type" : {
             "const" : "ONE_CELL"
           },
           "widthEmu" : {
-            "maximum" : 2.72730423169E13,
-            "minimum" : 0.0,
+            "maximum" : 27273042316900,
+            "minimum" : 0,
             "type" : "integer"
           }
         },
@@ -1277,8 +1277,8 @@
             "const" : "EMU"
           },
           "value" : {
-            "maximum" : 2.72730423169E13,
-            "minimum" : -2.72730423296E13,
+            "maximum" : 27273042316900,
+            "minimum" : -27273042329600,
             "type" : "integer"
           }
         },
@@ -1311,7 +1311,7 @@
           },
           "value" : {
             "maximum" : 2147483647,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           }
         },
@@ -1324,7 +1324,7 @@
         "properties" : {
           "columnIndex" : {
             "maximum" : 2147483647,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           },
           "dx" : {
@@ -1335,7 +1335,7 @@
           },
           "rowIndex" : {
             "maximum" : 2147483647,
-            "minimum" : 0.0,
+            "minimum" : 0,
             "type" : "integer"
           }
         },
@@ -5812,7 +5812,7 @@
       },
       "dev.erst.gridgrind.core.model.value.CellValueSpec$Formula" : {
         "additionalProperties" : false,
-        "description" : "Write one Excel formula from an inline, file-backed, or standard-input text source. Formula text is the OOXML <f> body: it must not begin with = and is parsed by Apache POI.",
+        "description" : "Write one Excel formula from an inline, file-backed, or standard-input text source. One leading = is removed before the OOXML <f> body is parsed by Apache POI.",
         "properties" : {
           "type" : {
             "const" : "FORMULA"
@@ -5845,7 +5845,7 @@
       },
       "dev.erst.gridgrind.core.model.value.CellValueSpec$RawFormula" : {
         "additionalProperties" : false,
-        "description" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty, must not begin with =, and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
+        "description" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty after removing one leading = and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
         "properties" : {
           "type" : {
             "const" : "RAW_FORMULA"
@@ -9434,7 +9434,7 @@
         "description" : "Non-fatal authored-plan warning surfaced at the response root.",
         "properties" : {
           "code" : {
-            "enum" : [ "UNQUOTED_SHEET_NAME_IN_FORMULA", "NON_PORTABLE_ABSOLUTE_PATH", "UTF8_BOM_IGNORED", "PROGRESS_SINK_FAILED", "FORMULA_NOT_EVALUATED" ],
+            "enum" : [ "UNQUOTED_SHEET_NAME_IN_FORMULA", "DIRECT_SELF_REFERENCE", "NON_PORTABLE_ABSOLUTE_PATH", "UTF8_BOM_IGNORED", "PROGRESS_SINK_FAILED", "FORMULA_NOT_EVALUATED" ],
             "type" : "string"
           },
           "location" : {
@@ -10477,8 +10477,8 @@
             "$ref" : "#/$defs/dev.erst.gridgrind.core.problem.GridGrindProblemDetail$Problem"
           },
           "protocolVersion" : {
-            "maximum" : 1.0,
-            "minimum" : 1.0,
+            "maximum" : 1,
+            "minimum" : 1,
             "type" : "integer"
           },
           "status" : {
@@ -10526,8 +10526,8 @@
             "type" : "string"
           },
           "protocolVersion" : {
-            "maximum" : 1.0,
-            "minimum" : 1.0,
+            "maximum" : 1,
+            "minimum" : 1,
             "type" : "integer"
           },
           "status" : {

@@ -36,7 +36,7 @@ Gradle's bundled Kotlin. JetBrains permits newer Gradle versions outside Kotlin'
 range. Use the wrapper and exercise the included-build tests when either tool changes.
 See the [Kotlin compatibility guidance](https://kotlinlang.org/docs/whatsnew25.html#gradle).
 
-The PIT engine and Gradle adapter have separate release schedules. On Gradle 9.9.3 the adapter's
+The PIT engine and Gradle adapter have separate release schedules. On Gradle 9.9.4 the adapter's
 configuration calls the deprecated `Configuration.setVisible`. Gradle schedules removal for
 Gradle 11. The [adapter upgrade issue](https://github.com/resoltico/GridGrind/issues/234) tracks
 the upstream release and the checks required to adopt it.

@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.cli.command;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,6 +24,11 @@ public final class CliPathArguments {
   /** Returns a safe response target hint without overwriting the request file. */
   public static Optional<Path> responsePathHint(String[] args) {
     Objects.requireNonNull(args, "args must not be null");
+    if (args.length == 0
+        || CommandName.forToken(args[0]).isEmpty()
+        || ("recipe".equals(args[0]) && args.length > 1 && "materialize".equals(args[1]))) {
+      return Optional.empty();
+    }
     try {
       Optional<Path> responsePath = responsePath(args);
       Optional<Path> requestPath = requestPath(args);
@@ -76,7 +82,33 @@ public final class CliPathArguments {
       throw new CliArgumentsException(
           flagName, flagName + " does not allow the standard-input path sentinel '-'");
     }
-    return Path.of(normalized);
+    Path path = Path.of(normalized);
+    if (System.getProperty("os.name").startsWith("Windows") && windowsDeviceName(path)) {
+      throw new CliArgumentsException(flagName, flagName + " must not name a Windows device");
+    }
+    if ("--response".equals(flagName)
+        && !Files.isDirectory(Objects.requireNonNull(path.toAbsolutePath().getParent()))) {
+      throw new CliArgumentsException(flagName, "--response parent directory must exist");
+    }
+    if ("--temp-root".equals(flagName) && !Files.isDirectory(path)) {
+      throw new CliArgumentsException(flagName, "--temp-root must name an existing directory");
+    }
+    return path;
+  }
+
+  private static boolean windowsDeviceName(Path path) {
+    Path leaf = path.getFileName();
+    if (leaf == null) return false;
+    String name =
+        leaf.toString().split("[.:]", 2)[0].stripTrailing().toUpperCase(java.util.Locale.ROOT);
+    return "CON".equals(name)
+        || "PRN".equals(name)
+        || "AUX".equals(name)
+        || "NUL".equals(name)
+        || "CONIN$".equals(name)
+        || "CONOUT$".equals(name)
+        || name.matches("COM[1-9¹²³]")
+        || name.matches("LPT[1-9¹²³]");
   }
 
   private static Optional<Path> authoredPath(

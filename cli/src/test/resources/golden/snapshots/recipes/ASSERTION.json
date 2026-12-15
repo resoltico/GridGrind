@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "ENSURE_SHEET", "SET_CELL" ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 7
       },

@@ -8,11 +8,15 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 ### Action required
 
 - Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE`; update strict catalog and evidence readers for the removed `effectFootprint` field.
+- Remove unknown operation IDs from grant files; the grant reader now refuses them.
+- Rename any worksheet named `History`; Excel reserves that name, and requests authoring it are now refused at validation.
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and optional `exceptionType` and `frame` cause fields. JSON deeper than 128 containers is refused.
 
 ### Changes
 
+- Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
+- Formula text accepts one leading `=` and stores the remaining OOXML body. Doctor warns when an inline formula directly references its own cell.
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
@@ -20,6 +24,11 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
+- CLI refusals do not create disallowed response files or missing parent directories; device paths are refused, and help shows complete command options.
+- Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
+- UTF-16 requests identify PowerShell encoding, noninteger protocol versions name integer 1, long inline text fails early, and trailing-dot paths explain Windows stripping.
+- File grants match canonical parent paths and case-insensitive ASCII leaf spellings on NTFS; denials show request and grant spellings.
+- Malformed secret-reference entries in a grant report the expected `{"id":"secret-id"}` shape.
 - Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
 - Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.
 - A `--secrets-provider` file is an invalid argument for run and doctor.
@@ -33,6 +42,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Contributors
 
+- Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).
 
 ## [0.80.0] - 2026-12-07

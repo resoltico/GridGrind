@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_CELL", "SET_EMBEDDED_OBJECT" ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 7
       },

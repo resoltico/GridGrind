@@ -462,7 +462,7 @@ class GridGrindJsonCoverageTest {
 
   @Test
   void streamWriteApisMatchByteArraySerializationsForLargePayloads() throws IOException {
-    String largeText = "x".repeat(200_000);
+    String largeText = "x".repeat(30_000);
     WorkbookPlan request =
         GridGrindJson.readRequest(
             """

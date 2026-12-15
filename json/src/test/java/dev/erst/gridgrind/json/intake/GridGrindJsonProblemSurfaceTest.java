@@ -109,6 +109,23 @@ class GridGrindJsonProblemSurfaceTest {
   }
 
   @Test
+  void identifiesUtf16AndItsPowerShellSource() {
+    byte[] utf16 = "{\"protocolVersion\":1}".getBytes(StandardCharsets.UTF_16LE);
+    InvalidEncodingException failure =
+        assertThrows(InvalidEncodingException.class, () -> GridGrindJson.readRequest(utf16));
+    assertTrue(failure.getMessage().contains("UTF-16"));
+    assertTrue(failure.getMessage().contains("Out-File"));
+  }
+
+  @Test
+  void namesTheIntegerProtocolVersion() {
+    RuntimeException failure =
+        assertThrows(
+            RuntimeException.class, () -> GridGrindJson.readRequest("{\"protocolVersion\":1.0}"));
+    assertTrue(failure.getMessage().contains("integer 1"));
+  }
+
+  @Test
   void rejectsDeeplyNestedJsonBeforeRecursiveAnalysis() {
     String nested = "[".repeat(5_000) + "0" + "]".repeat(5_000);
     InvalidJsonException failure =

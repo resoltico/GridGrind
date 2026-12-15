@@ -400,6 +400,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
       throws IOException {
     Path requestPath = workspace.resolve("request.json");
     Path customTempRoot = workspace.resolve("custom-scratch");
+    Files.createDirectories(customTempRoot);
     AtomicReference<Path> observedTempRoot = new AtomicReference<>();
     Files.writeString(
         requestPath, requestJson("{ \"type\": \"NEW\" }", "{ \"type\": \"NONE\" }", "[]"));
@@ -433,7 +434,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void reportsReadRequestFailureWhenTempRootCannotBePrepared() throws IOException {
+  void rejectsTempRootThatIsNotADirectoryBeforeReadingRequest() throws IOException {
     Path workspace = Files.createTempDirectory("gridgrind-cli-temp-root-failure-");
     Path requestPath = workspace.resolve("request.json");
     Path occupiedFile = workspace.resolve("occupied-temp-root");
@@ -459,11 +460,11 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
                 stdout,
                 stderr);
 
-    WorkbookResult.Failure failure =
-        assertInstanceOf(
-            WorkbookResult.Failure.class, GridGrindJson.readWorkbookResult(stdout.toByteArray()));
-    assertEquals(1, exitCode);
-    assertInstanceOf(ProblemContext.ExecuteRequest.class, failure.problem().context());
+    CommandError failure = commandError(stdout.toByteArray());
+    assertEquals(2, exitCode);
+    assertEquals(
+        dev.erst.gridgrind.core.problem.GridGrindProblemCode.INVALID_ARGUMENTS,
+        failure.primaryProblem().code());
   }
 
   @Test
@@ -675,6 +676,7 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     Path requestPath = Files.createTempFile("gridgrind-request-", ".json");
     Path responsePath =
         Files.createTempDirectory("gridgrind-response-").resolve("nested").resolve("response.json");
+    Files.createDirectories(responsePath.getParent());
 
     Files.writeString(
         requestPath,

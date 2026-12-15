@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ "source-open-password" ],
         "sourceType" : "EXISTING",
         "stepCount" : 2
       },

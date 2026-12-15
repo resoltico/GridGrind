@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.core.problem;
 
+import dev.erst.gridgrind.core.grant.GrantRequirements;
 import dev.erst.gridgrind.core.vocabulary.AnalysisSeverity;
 import dev.erst.gridgrind.core.vocabulary.ProtocolVersion;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
@@ -15,7 +16,8 @@ public record RequestDoctorReport(
     boolean valid,
     Optional<Summary> summary,
     List<RequestWarning> warnings,
-    List<GridGrindProblemDetail.Problem> problems) {
+    List<GridGrindProblemDetail.Problem> problems,
+    Optional<GrantRequirements> requiredAuthority) {
   private static final String VALID_SUMMARY_MESSAGE = "valid doctor report requires a summary";
   private static final String VALID_PROBLEMS_MESSAGE =
       "valid doctor report cannot contain problems";
@@ -34,6 +36,7 @@ public record RequestDoctorReport(
     summary = Objects.requireNonNullElseGet(summary, Optional::empty);
     warnings = DiagnosticOrder.warnings(copyWarnings(warnings));
     problems = DiagnosticOrder.problems(copyProblems(problems));
+    Objects.requireNonNull(requiredAuthority, "requiredAuthority must not be null");
     if (valid && summary.isEmpty()) {
       throw new IllegalArgumentException(VALID_SUMMARY_MESSAGE);
     }
@@ -62,7 +65,8 @@ public record RequestDoctorReport(
         true,
         Optional.of(summary),
         List.of(),
-        List.of());
+        List.of(),
+        Optional.empty());
   }
 
   /** Returns one valid doctor report that surfaces non-fatal warnings. */
@@ -73,7 +77,8 @@ public record RequestDoctorReport(
         true,
         Optional.of(summary),
         warnings,
-        List.of());
+        List.of(),
+        Optional.empty());
   }
 
   /** Returns one invalid doctor report with blocking problems and any derived warnings. */
@@ -96,7 +101,13 @@ public record RequestDoctorReport(
       List<RequestWarning> warnings,
       List<GridGrindProblemDetail.Problem> problems) {
     return new RequestDoctorReport(
-        ProtocolVersion.CURRENT, AnalysisSeverity.ERROR, false, summary, warnings, problems);
+        ProtocolVersion.CURRENT,
+        AnalysisSeverity.ERROR,
+        false,
+        summary,
+        warnings,
+        problems,
+        Optional.empty());
   }
 
   /** Returns one invalid doctor report with an optional summary and one blocking problem. */
@@ -110,6 +121,18 @@ public record RequestDoctorReport(
   /** Returns the first blocking problem when the report is invalid. */
   public Optional<GridGrindProblemDetail.Problem> primaryProblem() {
     return problems.isEmpty() ? Optional.empty() : Optional.of(problems.getFirst());
+  }
+
+  /** Adds the authority requirements derived from the bound request. */
+  public RequestDoctorReport withRequiredAuthority(GrantRequirements authority) {
+    return new RequestDoctorReport(
+        protocolVersion,
+        severity,
+        valid,
+        summary,
+        warnings,
+        problems,
+        Optional.of(Objects.requireNonNull(authority, "authority must not be null")));
   }
 
   /** Derived summary of the authored request shape and execution posture. */

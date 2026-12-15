@@ -7,6 +7,12 @@ final class ArgumentGuidance {
   private ArgumentGuidance() {}
 
   static String resolution(String command, Optional<String> argument) {
+    return resolution(command, argument, false);
+  }
+
+  static String resolution(String command, Optional<String> argument, boolean unsupportedOption) {
+    if (unsupportedOption)
+      return "Remove the unsupported option or choose a command that accepts it.";
     return switch (argument.orElse("")) {
       case "--request" ->
           "Provide a readable request JSON file, or use --request - with an explicit --execution-root.";

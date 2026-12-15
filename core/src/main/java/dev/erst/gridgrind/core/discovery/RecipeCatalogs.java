@@ -117,6 +117,9 @@ public final class RecipeCatalogs {
         plan.steps().size(),
         List.copyOf(mutationActionTypes),
         List.copyOf(assertionTypes),
-        List.copyOf(inspectionQueryTypes));
+        List.copyOf(inspectionQueryTypes),
+        dev.erst.gridgrind.core.grant.GrantRequirements.forRequest(plan).secretReferences().stream()
+            .map(dev.erst.gridgrind.core.source.SecretReference::id)
+            .toList());
   }
 }

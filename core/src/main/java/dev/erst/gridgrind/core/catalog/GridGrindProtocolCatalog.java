@@ -45,7 +45,9 @@ public final class GridGrindProtocolCatalog {
   private static final Catalog CATALOG = buildCatalog();
   private static final java.util.Set<String> OPERATION_IDS =
       java.util.stream.Stream.of(
-              CATALOG.mutationActionTypes(), CATALOG.assertionTypes(), CATALOG.inspectionQueryTypes())
+              CATALOG.mutationActionTypes(),
+              CATALOG.assertionTypes(),
+              CATALOG.inspectionQueryTypes())
           .flatMap(List::stream)
           .map(TypeEntry::id)
           .collect(java.util.stream.Collectors.toUnmodifiableSet());

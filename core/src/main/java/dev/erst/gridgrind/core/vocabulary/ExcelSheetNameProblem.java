@@ -15,6 +15,11 @@ public record ExcelSheetNameProblem(ExcelSheetNameRule rule, List<String> operan
     return new ExcelSheetNameProblem(ExcelSheetNameRule.BLANK, List.of());
   }
 
+  /** Returns the reserved Excel History-sheet problem. */
+  public static ExcelSheetNameProblem reservedHistory() {
+    return new ExcelSheetNameProblem(ExcelSheetNameRule.RESERVED_HISTORY, List.of());
+  }
+
   /** Returns the overlength-sheet-name problem carrying the authored value. */
   public static ExcelSheetNameProblem tooLong(String value) {
     return new ExcelSheetNameProblem(ExcelSheetNameRule.TOO_LONG, List.of(value));
@@ -37,6 +42,7 @@ public record ExcelSheetNameProblem(ExcelSheetNameRule rule, List<String> operan
   public String message(String fieldName) {
     return switch (rule) {
       case BLANK -> fieldName + " must not be blank";
+      case RESERVED_HISTORY -> fieldName + " must not be History (reserved by Excel)";
       case TOO_LONG ->
           fieldName
               + " must not exceed "

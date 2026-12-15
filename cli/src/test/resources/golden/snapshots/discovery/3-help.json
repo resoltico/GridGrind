@@ -104,6 +104,9 @@
           "label" : "--request",
           "value" : "Request JSON path; '-' reads stdin and requires an explicit execution root."
         }, {
+          "label" : "--for",
+          "value" : "Derive a reviewable grant draft for one request JSON file."
+        }, {
           "label" : "--grant",
           "value" : "Explicit authority document; required for run and optional for static doctor analysis."
         }, {
@@ -311,14 +314,14 @@
       },
       "usage" : {
         "label" : "Usage",
-        "lines" : [ "gridgrind run --request <path|-> --grant <path> [--response <path>] [--pretty]", "gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--pretty]", "gridgrind catalog [search <text> | show <group>:<id>] [--response <path>] [--pretty]", "gridgrind schema request|grant|response [--response <path>] [--pretty]", "gridgrind recipe list | show <ID> | match <text> [--response <path>] [--pretty]", "gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]", "gridgrind template request|grant [--response <path>] [--pretty]", "gridgrind help [overview|protocol|guidance] [--format text|structured]", "gridgrind version | license [--format text|structured]", "As the first argument, --help or -h selects help and --version selects version.", "For stdin requests use --request - with --execution-root <directory>.", "Run and doctor also accept --temp-root and --secrets-provider paths." ]
+        "lines" : [ "gridgrind run --request <path|-> --grant <path> [--response <path>] [--pretty]", "gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--pretty]", "gridgrind catalog [search <text> | show <group>:<id>] [--response <path>] [--pretty]", "gridgrind schema request|grant|response [--response <path>] [--pretty]", "gridgrind recipe list | show <ID> | match <text> [--response <path>] [--pretty]", "gridgrind recipe materialize <ID> --workspace <new-directory> [--pretty]", "gridgrind template request [--response <path>] [--pretty]", "gridgrind template grant [--for <request-path>] [--response <path>] [--pretty]", "gridgrind help [overview|protocol|guidance] [--response <path>] [--format text|structured] [--pretty]", "gridgrind version | license [--response <path>] [--format text|structured] [--pretty]", "As the first argument, --help or -h selects help and --version selects version.", "For stdin requests use --request - with --execution-root <directory>.", "Run and doctor also accept --temp-root and --secrets-provider paths." ]
       },
       "workflows" : {
         "entries" : [ {
           "lines" : [ "List recipes: gridgrind recipe list", "Match a goal: gridgrind recipe match \"monthly dashboard\"", "Find protocol capabilities: gridgrind catalog search \"chart title\"", "Inspect an exact shape: gridgrind catalog show mutationActionTypes:SET_CELL" ],
           "title" : "Discover"
         }, {
-          "lines" : [ "Create a request: gridgrind recipe show BUDGET --response budget-request.json", "Create fail-closed authority: gridgrind template grant --response grant.json", "Edit the grant to authorize the request's exact resources, targets and publication.", "Diagnose: gridgrind doctor --request budget-request.json --grant grant.json" ],
+          "lines" : [ "Create a request: gridgrind recipe show BUDGET --response budget-request.json", "Derive a grant draft: gridgrind template grant --for budget-request.json --response grant.json", "Review the draft's resources, snapshot budget, operations and publication.", "Diagnose: gridgrind doctor --request budget-request.json --grant grant.json" ],
           "title" : "Prepare and authorize"
         }, {
           "lines" : [ "Run: gridgrind run --request budget-request.json --grant grant.json --response response.json", "Materialize asset-backed recipes into a new workspace before execution.", "Inspect the structured result, warnings, assertions and publication outcome." ],

@@ -16,8 +16,9 @@ Choose a [published release](https://github.com/resoltico/GridGrind/releases) th
 files for your target. The following macOS and Linux commands use the executable installer
 `install-gridgrind-<target>`. To install the published v0.79.0 macOS package, follow its
 [original installation guide](https://github.com/resoltico/GridGrind/blob/v0.79.0/docs/PORTABLE_MACOS.md).
-Windows packages are for qualification until the
-[desktop evidence is complete](https://github.com/resoltico/GridGrind/issues/280).
+On Windows, the zip and `bin\gridgrind.cmd` route in the [quick start](QUICK_START.md) works
+without running an unsigned installer. The installer is an alternative; Windows App Control
+may block unsigned executable files.
 
 ## macOS and Linux
 

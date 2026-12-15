@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "APPLY_STYLE", "SET_CELL", "AUTO_SIZE_COLUMNS" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 12
       },

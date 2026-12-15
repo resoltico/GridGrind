@@ -109,10 +109,11 @@ public final class HelpRenderer {
   }
 
   static String renderCommandSection(HelpSurfaceReport.CliSection section) {
+    int width = helpTextWidth();
     return section.label()
         + ":\n"
         + section.lines().stream()
-            .map(line -> "  " + line)
+            .map(line -> wrappedText(line, "  ", "    ", width))
             .map(line -> line + "\n")
             .collect(java.util.stream.Collectors.joining())
             .stripTrailing();

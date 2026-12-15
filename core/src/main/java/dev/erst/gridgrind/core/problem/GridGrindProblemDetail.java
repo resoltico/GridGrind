@@ -77,6 +77,7 @@ public interface GridGrindProblemDetail {
       String stage,
       Optional<String> exceptionType,
       Optional<String> frame) {
+    /** Creates a cause without internal exception diagnostics. */
     public ProblemCause(GridGrindProblemCode code, String message, String stage) {
       this(code, message, stage, Optional.empty(), Optional.empty());
     }

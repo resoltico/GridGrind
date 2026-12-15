@@ -36,6 +36,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ ],
         "persistenceType" : "NONE",
+        "requiredSecretIds" : [ ],
         "sourceType" : "EXISTING",
         "stepCount" : 5
       },

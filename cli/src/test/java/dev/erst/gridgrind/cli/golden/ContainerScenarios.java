@@ -26,6 +26,7 @@ final class ContainerScenarios {
       var plan = GoldenSnapshots.JSON.readTree(Files.readAllBytes(request));
       Path grant = GoldenWorkbook.grant(plan, requests, name + ".grant.json");
       Path response = workspace.resolve("responses odd/nested/" + name + " [#smoke].json");
+      Files.createDirectories(response.getParent());
       var result =
           launcher.run(
               workspace,

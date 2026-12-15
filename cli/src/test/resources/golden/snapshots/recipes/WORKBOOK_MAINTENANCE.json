@@ -36,6 +36,7 @@
         "markRecalculateOnOpen" : false,
         "mutationActionTypes" : [ "COPY_SHEET" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "EXISTING",
         "stepCount" : 5
       },

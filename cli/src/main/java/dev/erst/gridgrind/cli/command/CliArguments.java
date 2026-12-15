@@ -29,6 +29,9 @@ public final class CliArguments {
           false);
     }
     String commandToken = args[0];
+    if ("/?".equals(commandToken)) {
+      throw new CliArgumentsException(commandToken, "Use gridgrind help (or --help) for usage");
+    }
     CommandName operation =
         CommandName.forToken(commandToken)
             .orElseThrow(() ->
@@ -103,11 +106,16 @@ public final class CliArguments {
         yield new CliCommand.License(response);
       }
       case TEMPLATE -> {
-        allow(primary, values, Option.RESPONSE);
         oneOperand(primary, operands);
         yield switch (operands.getFirst()) {
-          case "request" -> new CliCommand.TemplateRequest(response);
-          case "grant" -> new CliCommand.TemplateGrant(response);
+          case "request" -> {
+            allow("template request", values, Option.RESPONSE);
+            yield new CliCommand.TemplateRequest(response);
+          }
+          case "grant" -> {
+            allow("template grant", values, Option.RESPONSE, Option.FOR);
+            yield new CliCommand.TemplateGrant(path(values, Option.FOR), response);
+          }
           default ->
               throw new CliArgumentsException("document", "template requires request or grant");
         };
@@ -263,7 +271,7 @@ public final class CliArguments {
     Set<Option> supported = Set.of(allowed);
     for (Option option : values.keySet()) {
       if (!supported.contains(option)) {
-        throw new CliArgumentsException(option.token, command + " does not allow " + option.token);
+        throw CliArgumentsException.unsupportedOption(option.token, command);
       }
     }
   }
@@ -288,10 +296,62 @@ public final class CliArguments {
         .toList();
   }
 
+  /** Renders the parser's option spellings into the supported command forms. */
+  public static List<String> usageLines() {
+    String response = "[" + Option.RESPONSE.token + " <path>]";
+    String pretty = "[" + Option.PRETTY.token + "]";
+    String format = "[" + Option.FORMAT.token + " text|structured]";
+    return List.of(
+        "gridgrind run "
+            + Option.REQUEST.token
+            + " <path|-> "
+            + Option.GRANT.token
+            + " <path> "
+            + response
+            + " "
+            + pretty,
+        "gridgrind doctor "
+            + Option.REQUEST.token
+            + " <path|-> ["
+            + Option.GRANT.token
+            + " <path>] "
+            + response
+            + " "
+            + pretty,
+        "gridgrind catalog [search <text> | show <group>:<id>] " + response + " " + pretty,
+        "gridgrind schema request|grant|response " + response + " " + pretty,
+        "gridgrind recipe list | show <ID> | match <text> " + response + " " + pretty,
+        "gridgrind recipe materialize <ID> "
+            + Option.WORKSPACE.token
+            + " <new-directory> "
+            + pretty,
+        "gridgrind template request " + response + " " + pretty,
+        "gridgrind template grant ["
+            + Option.FOR.token
+            + " <request-path>] "
+            + response
+            + " "
+            + pretty,
+        "gridgrind help [overview|protocol|guidance] " + response + " " + format + " " + pretty,
+        "gridgrind version | license " + response + " " + format + " " + pretty,
+        "As the first argument, --help or -h selects help and --version selects version.",
+        "For stdin requests use "
+            + Option.REQUEST.token
+            + " - with "
+            + Option.EXECUTION_ROOT.token
+            + " <directory>.",
+        "Run and doctor also accept "
+            + Option.TEMP_ROOT.token
+            + " and "
+            + Option.SECRETS_PROVIDER.token
+            + " paths.");
+  }
+
   /** Exact option vocabulary shared by parsing and help. */
   private enum Option {
     REQUEST(
         "--request", "Request JSON path; '-' reads stdin and requires an explicit execution root."),
+    FOR("--for", "Derive a reviewable grant draft for one request JSON file."),
     GRANT(
         "--grant",
         "Explicit authority document; required for run and optional for static doctor analysis."),
@@ -314,6 +374,13 @@ public final class CliArguments {
     }
 
     private static Option forToken(String token) {
+      if (token.startsWith("--") && token.contains("=")) {
+        throw new CliArgumentsException(
+            token,
+            "Use a space between the option and its value: "
+                + token.substring(0, token.indexOf('='))
+                + " <value>");
+      }
       return java.util.Arrays.stream(values())
           .filter(option -> option.token.equals(token))
           .findFirst()

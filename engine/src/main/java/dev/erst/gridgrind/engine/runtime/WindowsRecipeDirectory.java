@@ -12,6 +12,7 @@ import static dev.erst.gridgrind.engine.runtime.WindowsFileCalls.WRITE;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -45,6 +46,16 @@ final class WindowsRecipeDirectory implements AutoCloseable {
     renameAttempted = true;
     try {
       stage.publish(parent, name, false);
+    } catch (DestinationPublicationRefusedException refusal) {
+      renameAttempted = false;
+      if (refusal.collision()) {
+        var collision = new FileAlreadyExistsException(name);
+        collision.initCause(refusal);
+        throw collision;
+      }
+      var failure = new FileSystemException(name, null, refusal.getMessage());
+      failure.initCause(refusal);
+      throw failure;
     } catch (FileAlreadyExistsException collision) {
       renameAttempted = false;
       throw collision;

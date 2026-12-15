@@ -30,6 +30,9 @@ public final class ExcelSheetNames {
     if (value.isBlank()) {
       return Optional.of(ExcelSheetNameProblem.blank());
     }
+    if ("History".equalsIgnoreCase(value)) {
+      return Optional.of(ExcelSheetNameProblem.reservedHistory());
+    }
     if (value.length() > Limit.MAX_SHEET_NAME_LENGTH) {
       return Optional.of(ExcelSheetNameProblem.tooLong(value));
     }

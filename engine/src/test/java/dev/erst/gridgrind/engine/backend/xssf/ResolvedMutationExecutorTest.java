@@ -246,9 +246,9 @@ class ResolvedMutationExecutorTest {
                   new StructuredMutationAction.DeleteTable()),
               new ResolvedStep(
                   new SheetSelector.ByName(new SheetName("Archive")),
-                  new WorkbookMutationAction.RenameSheet(new SheetName("History"))),
+                  new WorkbookMutationAction.RenameSheet(new SheetName("Records"))),
               new ResolvedStep(
-                  new SheetSelector.ByName(new SheetName("History")),
+                  new SheetSelector.ByName(new SheetName("Records")),
                   new WorkbookMutationAction.MoveSheet(0)),
               new ResolvedStep(
                   new SheetSelector.ByName(new SheetName("Scratch")),
@@ -264,9 +264,9 @@ class ResolvedMutationExecutorTest {
                   new StructuredMutationAction.SetNamedRange(
                       new dev.erst.gridgrind.core.vocabulary.DefinedName("HistoryCell"),
                       new dev.erst.gridgrind.core.vocabulary.NamedRangeScope.Sheet(
-                          new dev.erst.gridgrind.core.vocabulary.SheetName("History")),
+                          new dev.erst.gridgrind.core.vocabulary.SheetName("Records")),
                       NamedRangeTarget.range(
-                          new dev.erst.gridgrind.core.vocabulary.SheetName("History"),
+                          new dev.erst.gridgrind.core.vocabulary.SheetName("Records"),
                           new dev.erst.gridgrind.core.vocabulary.RangeRef("A1")))),
               deleteNamedRangeStep("BudgetTotal", new NamedRangeScopeReport.Workbook()),
               new ResolvedStep(
@@ -299,7 +299,7 @@ class ResolvedMutationExecutorTest {
                   new RangeSelector.ByRange(new SheetName("Budget"), new RangeRef("A1:B1")),
                   new WorkbookMutationAction.UnmergeCells())));
       workbook.formulas().markRecalculateOnOpen();
-      assertEquals(List.of("History", "Budget", "Ops"), workbook.sheets().sheetNames());
+      assertEquals(List.of("Records", "Budget", "Ops"), workbook.sheets().sheetNames());
       assertEquals(
           "Item",
           workbook
@@ -411,10 +411,10 @@ class ResolvedMutationExecutorTest {
             new NamedRangeReport.RangeReport(
                 new dev.erst.gridgrind.core.vocabulary.DefinedNameLabel("HistoryCell"),
                 new NamedRangeScopeReport.Sheet(
-                    new dev.erst.gridgrind.core.vocabulary.SheetLabel("History")),
-                "History!$A$1",
+                    new dev.erst.gridgrind.core.vocabulary.SheetLabel("Records")),
+                "Records!$A$1",
                 NamedRangeTarget.range(
-                    new dev.erst.gridgrind.core.vocabulary.SheetName("History"),
+                    new dev.erst.gridgrind.core.vocabulary.SheetName("Records"),
                     new dev.erst.gridgrind.core.vocabulary.RangeRef("A1")))),
         XlsxRoundTrip.namedRanges(workbookPath));
     try (XssfWorkbook reopened =

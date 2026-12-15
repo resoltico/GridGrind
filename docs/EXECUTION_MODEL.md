@@ -57,7 +57,9 @@ Secret references are resolved by the trusted host and separately allowed by the
 The CLI file provider reads each no-follow leaf through EOF, rejecting more than 65,536 bytes
 and malformed UTF-8. File size is only an early hint; growth cannot bypass the actual read limit.
 Diagnostic redaction covers authored secret-capable input. Encrypted package plaintext and
-run scratch have explicit owners and cleanup lifetimes. Native execution uses a private provider realm for each invocation, with fixed en-US rendering
+run scratch have explicit owners and cleanup lifetimes.
+
+Native execution uses a private provider realm for each invocation, with fixed en-US rendering
 and a UTC civil-date bridge. Embedding host locale, time zone and provider settings remain owned
 by the host. Run-owned native scratch stays within its admitted private root. Cleanup failures retain an existing primary problem and completed execution evidence.
 

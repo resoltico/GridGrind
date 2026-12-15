@@ -111,7 +111,7 @@ Invalid opaque formula text
 
 Category: FORMULA. Recovery: CHANGE_REQUEST.
 
-Provide nonempty XML 1.0 formula character data without a leading =.
+Provide nonempty XML 1.0 formula character data; one leading = is removed.
 
 ## UNSUPPORTED_FORMULA_CONSTRUCT
 

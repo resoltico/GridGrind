@@ -15,7 +15,11 @@ public final class InvalidAuthorityException extends IllegalArgumentException
       AuthorityDocumentIssue issue,
       ProblemContextRequestSurfaces.JsonLocation location,
       @Nullable Throwable cause) {
-    super(Objects.requireNonNull(issue, "issue must not be null").message(), cause);
+    super(
+        Objects.requireNonNull(issue, "issue must not be null")
+            .messageFor(
+                Objects.requireNonNull(location, "location must not be null").jsonPathValue()),
+        cause);
     this.issue = issue;
     this.location = Objects.requireNonNull(location, "location must not be null");
   }

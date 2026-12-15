@@ -17,6 +17,17 @@ import org.junit.jupiter.api.Test;
 /** Covers compact cell input encodings and residual constructor validation paths. */
 class CompactCellValueSpecCoverageTest {
   @Test
+  void refusesOversizedInlineCellTextDuringRequestConstruction() {
+    String tooLong = "x".repeat(32_768);
+    assertTrue(
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new CellValueSpec.Text(TextSourceSpec.inline(tooLong)))
+            .getMessage()
+            .contains("32767"));
+  }
+
+  @Test
   void compactGridAndRowEncodingsExpandIntoCanonicalPerCellInputs() {
     CellGridSpec.TextRows textRows = new CellGridSpec.TextRows(List.of(List.of("Ada", "Ready")));
     CellGridSpec.NumberRows numberRows = new CellGridSpec.NumberRows(List.of(List.of(1.5d, 2d)));

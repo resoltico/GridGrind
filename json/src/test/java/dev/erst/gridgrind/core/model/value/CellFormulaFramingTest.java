@@ -3,7 +3,6 @@ package dev.erst.gridgrind.core.model.value;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.model.formula.FormulaTextValidation;
 import dev.erst.gridgrind.core.model.formula.InvalidFormulaInputException;
@@ -19,13 +18,25 @@ import org.junit.jupiter.api.Test;
 /** Locks the shared OOXML formula-body framing for parsed and opaque cell formulas. */
 class CellFormulaFramingTest {
   @Test
-  void rejectsLeadingEqualsAndEmptyFormulaBodiesForBothInputVariants() {
+  void stripsExactlyOneLeadingEqualsAndRejectsEmptyFormulaBodies() {
+    assertEquals(
+        "SUM(A1:A2)",
+        ((TextSourceSpec.Inline)
+                new CellValueSpec.Formula(TextSourceSpec.inline("=SUM(A1:A2)")).value())
+            .text());
+    assertEquals(
+        "LAMBDA(x,x)(A1)",
+        ((TextSourceSpec.Inline)
+                new CellValueSpec.RawFormula(TextSourceSpec.inline("=LAMBDA(x,x)(A1)")).value())
+            .text());
+    assertEquals(
+        "=SUM(A1:A2)",
+        ((TextSourceSpec.Inline)
+                new CellValueSpec.Formula(TextSourceSpec.inline("==SUM(A1:A2)")).value())
+            .text());
     assertThrows(
         InvalidFormulaInputException.class,
-        () -> new CellValueSpec.Formula(TextSourceSpec.inline("=SUM(A1:A2)")));
-    assertThrows(
-        InvalidRawFormulaTextException.class,
-        () -> new CellValueSpec.RawFormula(TextSourceSpec.inline("=LAMBDA(x,x)(A1)")));
+        () -> new dev.erst.gridgrind.core.model.formula.ResolvedFormula("=SUM(A1:A2)"));
     assertThrows(
         InvalidFormulaInputException.class,
         () -> new CellValueSpec.Formula(TextSourceSpec.inline(" ")));
@@ -101,22 +112,13 @@ class CellFormulaFramingTest {
 
   @Test
   void retainsTheFormulaSpecificProblemCodeThroughJsonBinding() {
-    FormulaRequestException normal =
-        assertThrows(
-            FormulaRequestException.class,
-            () -> GridGrindJson.readRequest(requestWithFormula("FORMULA", "=SUM(A1:A2)")));
+    GridGrindJson.readRequest(requestWithFormula("FORMULA", "=SUM(A1:A2)"));
     FormulaRequestException raw =
         assertThrows(
             FormulaRequestException.class,
             () -> GridGrindJson.readRequest(requestWithFormula("RAW_FORMULA", "A1\u0001+B1")));
 
-    assertEquals(GridGrindProblemCode.INVALID_FORMULA, normal.problemCode());
     assertEquals(GridGrindProblemCode.INVALID_FORMULA_TEXT, raw.problemCode());
-    assertEquals(
-        "steps[0].action.value.value.text", normal.jsonLocation().jsonPath().orElseThrow());
-    assertEquals(
-        "steps[0].action.value.value.text", normal.requestProblem().jsonPath().orElseThrow());
-    assertTrue(normal.getMessage().contains("must not begin with ="));
   }
 
   private static String requestWithFormula(String type, String formula) {

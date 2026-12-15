@@ -30,13 +30,43 @@ final class GridGrindRequestWarnings {
             .map(MutationStep.class::cast)
             .toList();
     Set<String> spacedSheetNames = sameRequestSpacedSheetNames(mutationSteps);
-    return spacedSheetNames.isEmpty()
-        ? List.of()
-        : IntStream.range(0, request.steps().size())
-            .mapToObj(stepIndex ->
-                warningFor(request.steps().get(stepIndex), stepIndex, spacedSheetNames))
-            .flatMap(Optional::stream)
-            .toList();
+    return IntStream.range(0, request.steps().size())
+        .mapToObj(stepIndex ->
+            List.of(
+                warningFor(request.steps().get(stepIndex), stepIndex, spacedSheetNames),
+                selfReferenceWarning(request.steps().get(stepIndex), stepIndex)))
+        .flatMap(List::stream)
+        .flatMap(Optional::stream)
+        .toList();
+  }
+
+  private static Optional<RequestWarning> selfReferenceWarning(WorkbookStep step, int stepIndex) {
+    if (!(step instanceof MutationStep mutation)
+        || !(mutation.target() instanceof dev.erst.gridgrind.core.plan.CellSelector.ByAddress cell)
+        || !(mutation.action() instanceof CellMutationAction.SetCell set)
+        || !(set.value() instanceof CellValueSpec.Formula formula)
+        || !(formula.value()
+            instanceof dev.erst.gridgrind.core.source.TextSourceSpec.Inline inline)) {
+      return Optional.empty();
+    }
+    String body = maskDoubleQuotedStrings(inline.text());
+    String address = cell.address().value();
+    String reference =
+        "\\$?" + address.replaceAll("[0-9]", "") + "\\$?" + address.replaceAll("[A-Z]", "");
+    if (!java.util.regex.Pattern.compile("(?i)(?<![A-Z0-9_!.$])" + reference + "(?![A-Z0-9_])")
+        .matcher(body)
+        .find()) return Optional.empty();
+    return Optional.of(
+        new RequestWarning(
+            GridGrindWarningCode.DIRECT_SELF_REFERENCE,
+            stepIndex,
+            mutation.stepId(),
+            mutation.action().actionType(),
+            "Formula directly references its own cell "
+                + cell.sheetName().value()
+                + "!"
+                + address
+                + "."));
   }
 
   private static Set<String> sameRequestSpacedSheetNames(List<MutationStep> steps) {

@@ -219,7 +219,7 @@ Write a timezone-free Gregorian date-time within the receiving workbook calendar
 
 ## FORMULA
 
-Write one Excel formula from an inline, file-backed, or standard-input text source. Formula text is the OOXML <f> body: it must not begin with = and is parsed by Apache POI.
+Write one Excel formula from an inline, file-backed, or standard-input text source. One leading = is removed before the OOXML <f> body is parsed by Apache POI.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
@@ -228,7 +228,7 @@ Write one Excel formula from an inline, file-backed, or standard-input text sour
 ```json
 {
   "id" : "FORMULA",
-  "summary" : "Write one Excel formula from an inline, file-backed, or standard-input text source. Formula text is the OOXML <f> body: it must not begin with = and is parsed by Apache POI.",
+  "summary" : "Write one Excel formula from an inline, file-backed, or standard-input text source. One leading = is removed before the OOXML <f> body is parsed by Apache POI.",
   "fields" : [ {
     "name" : "value",
     "requirement" : "REQUIRED",
@@ -244,7 +244,7 @@ Write one Excel formula from an inline, file-backed, or standard-input text sour
 
 ## RAW_FORMULA
 
-Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty, must not begin with =, and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.
+Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty after removing one leading = and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ Write opaque OOXML <f> character data from one text source without POI formula p
 ```json
 {
   "id" : "RAW_FORMULA",
-  "summary" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty, must not begin with =, and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
+  "summary" : "Write opaque OOXML <f> character data from one text source without POI formula parsing. It must be nonempty after removing one leading = and rejects XML 1.0-invalid characters as INVALID_FORMULA_TEXT; XML-looking formula string literals are preserved.",
   "fields" : [ {
     "name" : "value",
     "requirement" : "REQUIRED",

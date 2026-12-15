@@ -63,6 +63,7 @@ final class RequestTolerantSyntaxParser {
     }
   }
 
+  /** Signals that request JSON exceeded the supported container nesting depth. */
   private static final class NestingDepthExceeded extends RuntimeException {
     private static final long serialVersionUID = 1L;
     private final int offset;

@@ -17,6 +17,7 @@
         "markRecalculateOnOpen" : true,
         "mutationActionTypes" : [ "ENSURE_SHEET", "APPEND_ROW" ],
         "persistenceType" : "SAVE_AS",
+        "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
         "stepCount" : 6
       },

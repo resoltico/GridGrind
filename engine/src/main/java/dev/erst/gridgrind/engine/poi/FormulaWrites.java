@@ -49,7 +49,7 @@ public final class FormulaWrites {
   public static void setOpaqueFormula(Cell cell, String formula) {
     Objects.requireNonNull(cell, "cell must not be null");
     Objects.requireNonNull(formula, "formula must not be null");
-    FormulaTextValidation.requireRawFormulaBody(formula, "formula");
+    FormulaTextValidation.requireCanonicalRawFormulaBody(formula, "formula");
     switch (cell) {
       case XSSFCell xssfCell -> setOpaqueXssfFormula(xssfCell, formula);
       case SXSSFCell sxssfCell -> sxssfCell.setCellFormula(formula);

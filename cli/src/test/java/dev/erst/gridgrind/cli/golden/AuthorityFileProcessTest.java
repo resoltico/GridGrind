@@ -2,6 +2,7 @@ package dev.erst.gridgrind.cli.golden;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.json.codec.GridGrindJsonOutput;
@@ -35,6 +36,7 @@ class AuthorityFileProcessTest {
     Path fifo = root.resolve("authority.fifo");
     assertEquals(0, GoldenLauncher.runProcess(List.of("mkfifo", fifo.toString()), root, 5).exit());
     Path scratch = root.resolve("unused-scratch");
+    Files.createDirectories(scratch);
     var refusal =
         run(
             command,
@@ -53,7 +55,7 @@ class AuthorityFileProcessTest {
     assertEquals(
         "Could not read the selected authority document.", problem.path("message").asString());
     assertFalse(Files.readString(root.resolve("classes.log")).contains("NativeProviderLoader"));
-    assertFalse(Files.exists(scratch));
+    assertTrue(Files.isDirectory(scratch));
 
     Path grant =
         Files.write(
