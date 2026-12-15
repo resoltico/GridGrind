@@ -117,7 +117,9 @@ class CandidateContractTest(unittest.TestCase):
             with self.assertRaisesRegex(c.CandidateError, "Payload"):
                 c.load_delivery(root)
 
-    @unittest.skipIf(sys.platform == "win32", "the complete alias fixture requires symbolic links without elevated privileges")
+    @unittest.skipIf(
+        sys.platform == "win32", "the complete alias fixture requires symbolic links without elevated privileges"
+    )
     def test_payload_symlink_and_hardlink_are_not_file_aliases(self):
         for kind in ("symlink", "hardlink"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:

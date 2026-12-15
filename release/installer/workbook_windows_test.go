@@ -276,11 +276,27 @@ func qualifyResponseFiles(t *testing.T, launcher string) {
 		}
 	}
 	run := []string{"run", "--request", "request.json", "--grant", "grant.json", "--response", "response.json"}
-	stdout, stderr := invoke(1, run...)
-	if len(stdout) != 0 {
-		t.Fatalf("occupied response produced a primary payload: %s", stdout)
+	stdout, stderr := invoke(2, run...)
+	var refusal struct {
+		ProtocolVersion int
+		Command, Status string
+		Problems        []struct {
+			Code, Message string
+			Context       struct {
+				Type     string
+				Argument struct{ Type, Argument string }
+			}
+		}
 	}
-	assertNotice(stderr, "RESPONSE_PATH_EXISTS", "NOT_DELIVERED")
+	if err := json.Unmarshal(stdout, &refusal); err != nil || refusal.ProtocolVersion != 1 ||
+		refusal.Command != "run" || refusal.Status != "REJECTED" || len(refusal.Problems) != 1 || len(stderr) != 0 {
+		t.Fatalf("unexpected occupied-response refusal: %s, stderr: %s (%v)", stdout, stderr, err)
+	}
+	problem := refusal.Problems[0]
+	if problem.Code != "INVALID_ARGUMENTS" || problem.Message != fmt.Sprintf("The response file already exists at %s.", response) ||
+		problem.Context.Type != "PARSE_ARGUMENTS" || problem.Context.Argument.Type != "NAMED" || problem.Context.Argument.Argument != "--response" {
+		t.Fatalf("occupied response did not identify --response and the blocked path: %s", stdout)
+	}
 	assertCompetitor()
 	if _, err := os.Lstat(workbook); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("response occupation did not prevent workbook publication: %v", err)
