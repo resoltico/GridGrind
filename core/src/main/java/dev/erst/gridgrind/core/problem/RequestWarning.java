@@ -59,4 +59,15 @@ public record RequestWarning(
         new RequestWarningLocation.Execution(),
         SecretLineEnding.message(reference.id()));
   }
+
+  /** Creates the warning for a formula that statically references its own cell. */
+  public static RequestWarning directSelfReference(
+      int stepIndex, StepId stepId, String stepType, String sheet, String address) {
+    return new RequestWarning(
+        GridGrindWarningCode.DIRECT_SELF_REFERENCE,
+        stepIndex,
+        stepId,
+        stepType,
+        "Formula directly references its own cell %s!%s.".formatted(sheet, address));
+  }
 }

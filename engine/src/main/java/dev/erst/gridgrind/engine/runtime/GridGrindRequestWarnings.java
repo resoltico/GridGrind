@@ -8,37 +8,17 @@ import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.problem.GridGrindWarningCode;
 import dev.erst.gridgrind.core.problem.RequestWarning;
+import dev.erst.gridgrind.engine.formulas.DirectFormulaReferences;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /** Collects non-fatal request warnings that can be derived directly from one parsed request. */
 final class GridGrindRequestWarnings {
   private static final String REFERENCE_BOUNDARY_TOKENS = "(,;+-*/^&=<>:";
-  private static final String FORMULA_NAME_CHARACTERS = "\\p{L}\\p{M}\\p{N}_.$";
-  private static final String QUOTED_SHEET_NAME = "'(?:[^']|'')*+'";
-  private static final Pattern DIRECT_REFERENCE_TOKEN =
-      Pattern.compile(
-          "\"(?:[^\"]|\"\")*+\""
-              + "|(?<!["
-              + FORMULA_NAME_CHARACTERS
-              + "!:\\]])"
-              + "(?:(?<sheet>"
-              + QUOTED_SHEET_NAME
-              + "|["
-              + FORMULA_NAME_CHARACTERS
-              + "]++)!)?"
-              + "(?<cell>\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]*)"
-              + "(?!["
-              + FORMULA_NAME_CHARACTERS
-              + "!\\[]|\\s*\\()"
-              + "|"
-              + QUOTED_SHEET_NAME
-              + "|[\\[\\]]");
 
   private GridGrindRequestWarnings() {}
 
@@ -70,52 +50,17 @@ final class GridGrindRequestWarnings {
             instanceof dev.erst.gridgrind.core.source.TextSourceSpec.Inline inline)) {
       return Optional.empty();
     }
-    String address = cell.address().value();
-    if (!directlyReferencesCell(inline.text(), cell.sheetName().value(), address)) {
+    if (!DirectFormulaReferences.containsCell(
+        inline.text(), cell.sheetName().value(), cell.address())) {
       return Optional.empty();
     }
     return Optional.of(
-        new RequestWarning(
-            GridGrindWarningCode.DIRECT_SELF_REFERENCE,
+        RequestWarning.directSelfReference(
             stepIndex,
             mutation.stepId(),
             mutation.action().actionType(),
-            "Formula directly references its own cell "
-                + cell.sheetName().value()
-                + "!"
-                + address
-                + "."));
-  }
-
-  private static boolean directlyReferencesCell(String formula, String sheetName, String address) {
-    var tokens = DIRECT_REFERENCE_TOKEN.matcher(formula);
-    int bracketDepth = 0;
-    while (tokens.find()) {
-      switch (tokens.group()) {
-        case "[" -> bracketDepth++;
-        case "]" -> bracketDepth = Math.max(0, bracketDepth - 1);
-        default -> {
-          String cell = tokens.group("cell");
-          if (bracketDepth == 0
-              && cell != null
-              && address.equalsIgnoreCase(cell.replace("$", ""))
-              && referencesSheet(tokens.group("sheet"), sheetName)) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  }
-
-  private static boolean referencesSheet(
-      @org.jspecify.annotations.Nullable String qualifier, String sheetName) {
-    if (qualifier == null) return true;
-    String name =
-        qualifier.startsWith("'")
-            ? qualifier.substring(1, qualifier.length() - 1).replace("''", "'")
-            : qualifier;
-    return sheetName.equalsIgnoreCase(name);
+            cell.sheetName().value(),
+            cell.address().value()));
   }
 
   private static Set<String> sameRequestSpacedSheetNames(List<MutationStep> steps) {

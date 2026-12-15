@@ -51,8 +51,10 @@ a file request. Response files cannot overwrite request files. A run requires an
 the grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
 Doctor reports required authority and can perform static diagnosis without a grant. It warns
-when an inline `SET_CELL` formula names its own cell with an A1 reference, including quoted
-or unquoted qualifiers for the same worksheet. For an operation or target authority denial,
+when a parsed inline `SET_CELL` formula directly references its own cell. This includes
+containing ranges, whole rows and columns, and explicit qualifiers for the same worksheet.
+The check does not infer a target from a dynamic reference such as `INDIRECT("A1")`.
+For an operation or target authority denial,
 `VALIDATE_STEP` identifies the authored step, operation and target in a run or
 doctor response. Supply a request file when the plan or grant needs a standard-input payload.
 A request document read from stdin consumes that invocation's only stdin channel. A plan that
