@@ -23,9 +23,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import javax.xml.parsers.ParserConfigurationException;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.util.RecordFormatException;
 import org.apache.xmlbeans.XmlException;
@@ -139,23 +142,14 @@ class WorkbookSourceXmlRefusalsTest {
             SHEET.replace("</worksheet>", " ".repeat(2_000_000) + "</worksheet>"));
     Path oversized = oversizedSheet(valid);
     Path duplicate = root.resolve("corpus-duplicate.xlsx");
-    try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(duplicate))) {
-      for (String name : List.of("a.xml", "b.xml")) {
-        zip.putNextEntry(zipEntry(name));
-        zip.write('x');
-        zip.closeEntry();
+    try (ZipFile source = new ZipFile(valid.toFile());
+        var target = new ZipArchiveOutputStream(duplicate)) {
+      var entries = source.entries();
+      while (entries.hasMoreElements()) {
+        copyZipEntry(source, target, entries.nextElement());
       }
+      copyZipEntry(source, target, source.getEntry("xl/workbook.xml"));
     }
-    byte[] duplicateBytes = Files.readAllBytes(duplicate);
-    byte[] secondName = "b.xml".getBytes(StandardCharsets.US_ASCII);
-    byte[] firstName = "a.xml".getBytes(StandardCharsets.US_ASCII);
-    for (int index = 0; index <= duplicateBytes.length - secondName.length; index++) {
-      if (java.util.Arrays.equals(
-          duplicateBytes, index, index + secondName.length, secondName, 0, secondName.length)) {
-        System.arraycopy(firstName, 0, duplicateBytes, index, firstName.length);
-      }
-    }
-    Files.write(duplicate, duplicateBytes);
 
     for (Path source :
         List.of(
@@ -177,6 +171,7 @@ class WorkbookSourceXmlRefusalsTest {
       if (source.equals(missingCore)
           || source.equals(badRatio)
           || source.equals(oversized)
+          || source.equals(duplicate)
           || source.equals(empty)) {
         assertEquals(GridGrindProblemCode.WORKBOOK_NOT_OPENABLE, problem.code(), source.toString());
       }
@@ -187,6 +182,15 @@ class WorkbookSourceXmlRefusalsTest {
         assertTrue(problem.message().contains("exceeds a native reader size"));
       }
     }
+  }
+
+  private static void copyZipEntry(ZipFile source, ZipArchiveOutputStream target, ZipEntry entry)
+      throws IOException {
+    target.putArchiveEntry(new ZipArchiveEntry(entry.getName()));
+    try (var contents = source.getInputStream(entry)) {
+      contents.transferTo(target);
+    }
+    target.closeArchiveEntry();
   }
 
   private static ProblemContext.OpenWorkbook openWorkbookContext(Path source) {
