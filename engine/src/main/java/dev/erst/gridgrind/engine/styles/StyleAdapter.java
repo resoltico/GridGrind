@@ -443,8 +443,9 @@ public final class StyleAdapter {
 
   /**
    * Encodes authored rich text for POI parts that store the supplied runs without encoding. POI
-   * 6.0.1's workbook escape option (apache/poi#1410, #1415) does not cover these values. Remove
-   * this workaround when LiteralUnicodeSequenceRoundTripTest passes without it.
+   * 6.0.1's workbook escape option does not cover these values. See
+   * <a href="https://github.com/resoltico/GridGrind/issues/308">GridGrind issue 308</a> for the
+   * removal check.
    */
   public static XSSFRichTextString escapeLiteralUnicodeSequences(XSSFRichTextString text) {
     var stored = text.getCTRst();
