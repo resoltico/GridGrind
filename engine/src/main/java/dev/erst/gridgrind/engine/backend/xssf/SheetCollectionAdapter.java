@@ -28,8 +28,6 @@ public final class SheetCollectionAdapter {
   /** Renames an existing sheet to a new destination name. */
   public SheetCollectionAdapter renameSheet(String sheetName, String newSheetName) {
     SheetCollectionAdapter.requireSheetName(sheetName, "sheetName");
-    SheetCollectionAdapter.requireSheetName(newSheetName, "newSheetName");
-
     int sheetIndex = SheetCollectionAdapter.requiredSheetIndex(workbook.xssfWorkbook(), sheetName);
     SheetCollectionAdapter.requireSheetNameAvailable(
         workbook.xssfWorkbook(), newSheetName, sheetIndex);
@@ -170,6 +168,7 @@ public final class SheetCollectionAdapter {
 
     Sheet sheet = workbook.xssfWorkbook().getSheet(sheetName);
     if (sheet == null) {
+      ExcelSheetNames.requireCreatable(sheetName, "sheetName");
       sheet = workbook.xssfWorkbook().createSheet(sheetName);
     }
     return new XssfSheet(
@@ -368,11 +367,11 @@ public final class SheetCollectionAdapter {
     return sheetIndex;
   }
 
-  /** Fails when another sheet already owns the requested new name. */
+  /** Requires a creatable name that no other sheet already owns. */
   public static void requireSheetNameAvailable(
       XSSFWorkbook workbook, String newSheetName, int currentSheetIndex) {
     Objects.requireNonNull(workbook, "workbook must not be null");
-    requireSheetName(newSheetName, "newSheetName");
+    ExcelSheetNames.requireCreatable(newSheetName, "newSheetName");
 
     for (int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
       if (sheetIndex == currentSheetIndex) {

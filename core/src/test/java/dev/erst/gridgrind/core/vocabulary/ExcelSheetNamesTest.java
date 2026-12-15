@@ -1,14 +1,20 @@
-package dev.erst.gridgrind.engine.backend.xssf;
+package dev.erst.gridgrind.core.vocabulary;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.erst.gridgrind.core.vocabulary.ExcelSheetNames;
+import dev.erst.gridgrind.core.plan.WorkbookMutationAction;
+import dev.erst.gridgrind.core.problem.ValueInvariantException;
 import org.junit.jupiter.api.Test;
 
 /** Tests for the shared Excel sheet-name validation contract. */
 class ExcelSheetNamesTest {
+  @Test
+  void existingHistoryIsAValidSheetReference() {
+    assertDoesNotThrow(() -> new SheetName("History"));
+  }
+
   @Test
   void acceptsValidExcelSheetNames() {
     assertDoesNotThrow(() -> ExcelSheetNames.requireValid("Budget 2026", "sheetName"));
@@ -18,11 +24,21 @@ class ExcelSheetNamesTest {
   void refusesExcelReservedHistoryAtEveryCase() {
     for (String name : java.util.List.of("History", "history", "HISTORY")) {
       assertTrue(
-          ExcelSheetNames.violation(name)
-              .orElseThrow()
-              .message("sheetName")
+          assertThrows(
+                  ValueInvariantException.class,
+                  () -> ExcelSheetNames.requireCreatable(name, "sheetName"))
+              .getMessage()
               .contains("reserved by Excel"));
     }
+  }
+
+  @Test
+  void checksRenameAndCopyDestinationsAsCreatableNames() {
+    var history = new SheetName("History");
+    assertThrows(
+        ValueInvariantException.class, () -> new WorkbookMutationAction.RenameSheet(history));
+    assertThrows(
+        ValueInvariantException.class, () -> new WorkbookMutationAction.CopySheet(history));
   }
 
   @Test

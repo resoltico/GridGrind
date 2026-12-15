@@ -9,6 +9,11 @@ public record SheetName(String value) implements WireString {
     ExcelSheetNames.requireValid(value, "sheetName");
   }
 
+  /** Requires this sheet reference to be usable as the name of a new sheet. */
+  public void requireCreatable() {
+    ExcelSheetNames.requireCreatable(value, "sheetName");
+  }
+
   @Override
   public String toString() {
     return value;

@@ -9,7 +9,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE`; update strict catalog and evidence readers for the removed `effectFootprint` field.
 - Remove unknown operation IDs from grant files; the grant reader now refuses them.
-- Rename any worksheet named `History`; Excel reserves that name, and requests authoring it are now refused at validation.
+- Choose another name when creating or renaming a worksheet to `History`. Existing sheets named `History` can still be read and edited.
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and sanitized internal causes with `exceptionType` and the innermost GridGrind `frame`.
 - Reduce request JSON nesting to at most 128 containers.

@@ -96,7 +96,6 @@ final class SheetCopyAdapter {
       SheetCopyPosition position) {
     Objects.requireNonNull(workbook, "workbook must not be null");
     SheetCollectionAdapter.requireSheetName(sourceSheetName, "sourceSheetName");
-    SheetCollectionAdapter.requireSheetName(newSheetName, "newSheetName");
     Objects.requireNonNull(position, "position must not be null");
 
     SheetCollectionAdapter.requireSheetNameAvailable(workbook.xssfWorkbook(), newSheetName, -1);

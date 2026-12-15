@@ -8,6 +8,7 @@ import dev.erst.gridgrind.core.model.layout.SheetPresentationSpec;
 import dev.erst.gridgrind.core.model.print.PrintLayoutSpec;
 import dev.erst.gridgrind.core.model.protection.SheetProtectionSettings;
 import dev.erst.gridgrind.core.model.protection.WorkbookProtectionSpec;
+import dev.erst.gridgrind.core.vocabulary.ExcelSheetNames;
 import dev.erst.gridgrind.core.vocabulary.ExcelSheetVisibility;
 import dev.erst.gridgrind.core.vocabulary.SheetCopyPosition;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
@@ -35,7 +36,8 @@ public sealed interface WorkbookMutationAction extends MutationAction {
   record RenameSheet(SheetName newSheetName)
       implements WorkbookMutationAction, ResolvedMutationAction {
     public RenameSheet {
-      java.util.Objects.requireNonNull(newSheetName, "newSheetName must not be null");
+      Objects.requireNonNull(newSheetName, "newSheetName must not be null");
+      ExcelSheetNames.requireCreatable(newSheetName.value(), "newSheetName");
     }
   }
 
@@ -78,7 +80,8 @@ public sealed interface WorkbookMutationAction extends MutationAction {
     }
 
     public CopySheet {
-      java.util.Objects.requireNonNull(newSheetName, "newSheetName must not be null");
+      Objects.requireNonNull(newSheetName, "newSheetName must not be null");
+      ExcelSheetNames.requireCreatable(newSheetName.value(), "newSheetName");
       Objects.requireNonNull(position, "position must not be null");
     }
   }

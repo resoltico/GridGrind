@@ -36,6 +36,18 @@ import org.junit.jupiter.api.Test;
 /** Tests for low-memory append-only workbook writes backed by SXSSF. */
 class ExcelStreamingWorkbookWriterTest {
   @Test
+  void refusesToCreateAHistorySheet() throws IOException {
+    var step =
+        new ResolvedStep(
+            new SheetSelector.ByName(new SheetName("History")),
+            new WorkbookMutationAction.EnsureSheet());
+    try (var writer = new StreamingWorkbookWriter()) {
+      assertThrows(
+          dev.erst.gridgrind.core.problem.ValueInvariantException.class, () -> writer.apply(step));
+    }
+  }
+
+  @Test
   void writesEverySupportedCellValueTypeAndMaterializesNestedOutputPaths() throws IOException {
     Path workbookPath =
         ManagedTempFiles.createManagedTempDirectory("gridgrind-streaming-write-")

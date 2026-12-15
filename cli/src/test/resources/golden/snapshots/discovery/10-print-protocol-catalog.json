@@ -38,12 +38,12 @@
       "title" : "File Format",
       "value" : ".xlsx"
     }, {
-      "appliesTo" : [ "sheetName" ],
+      "appliesTo" : [ "Sheet references, ENSURE_SHEET, RENAME_SHEET, COPY_SHEET" ],
       "category" : "GridGrind (enforces Excel limit)",
       "id" : "LIM-003",
       "messageTemplate" : "`sheetName must not exceed 31 characters: {name}` or `sheetName contains invalid Excel character ':' at position 4: Bad:Name`",
       "problemCodes" : [ "INVALID_REQUEST" ],
-      "rationale" : "Excel limits sheet names to 31 characters, restricts the allowed characters, and reserves `History` in every letter case. GridGrind validates authored names while parsing the request and reports a structured error before workbook work begins.",
+      "rationale" : "Excel limits sheet names to 31 characters and restricts the allowed characters. GridGrind refuses `History` in every letter case when creating or renaming a sheet. Requests can reference an existing `History` sheet, and `ENSURE_SHEET` uses that sheet when it already exists.",
       "title" : "Sheet Name Contract",
       "value" : "1..31 characters, with Excel sheet-name syntax"
     }, {

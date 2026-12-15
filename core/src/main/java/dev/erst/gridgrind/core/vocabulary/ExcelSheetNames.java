@@ -1,6 +1,8 @@
 package dev.erst.gridgrind.core.vocabulary;
 
 import dev.erst.gridgrind.core.limits.Limit;
+import dev.erst.gridgrind.core.problem.MessageInvariant;
+import dev.erst.gridgrind.core.problem.ValueInvariantException;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -13,25 +15,28 @@ public final class ExcelSheetNames {
 
   private ExcelSheetNames() {}
 
-  /** Validates one sheet name against GridGrind's Excel-facing contract. */
+  /** Validates the spelling of a sheet reference. */
   public static void requireValid(String value, String fieldName) {
     Objects.requireNonNull(value, fieldName + " must not be null");
     violation(value)
         .ifPresent(violation -> {
-          throw new dev.erst.gridgrind.core.problem.ValueInvariantException(
-              new dev.erst.gridgrind.core.problem.MessageInvariant(
-                  violation.message(fieldName), Optional.of(fieldName)));
+          throw invalid(violation, fieldName);
         });
   }
 
-  /** Returns the first sheet-name rule violation, if any. */
+  /** Validates a name for a sheet that will be created or renamed. */
+  public static void requireCreatable(String value, String fieldName) {
+    requireValid(value, fieldName);
+    if ("History".equalsIgnoreCase(value)) {
+      throw invalid(ExcelSheetNameProblem.reservedHistory(), fieldName);
+    }
+  }
+
+  /** Returns the first sheet-reference spelling violation, if any. */
   public static Optional<ExcelSheetNameProblem> violation(String value) {
     Objects.requireNonNull(value, "value must not be null");
     if (value.isBlank()) {
       return Optional.of(ExcelSheetNameProblem.blank());
-    }
-    if ("History".equalsIgnoreCase(value)) {
-      return Optional.of(ExcelSheetNameProblem.reservedHistory());
     }
     if (value.length() > Limit.MAX_SHEET_NAME_LENGTH) {
       return Optional.of(ExcelSheetNameProblem.tooLong(value));
@@ -47,6 +52,11 @@ public final class ExcelSheetNames {
       }
     }
     return Optional.empty();
+  }
+
+  private static ValueInvariantException invalid(ExcelSheetNameProblem problem, String fieldName) {
+    return new ValueInvariantException(
+        new MessageInvariant(problem.message(fieldName), Optional.of(fieldName)));
   }
 
   private static boolean isInvalidExcelSheetCharacter(char value) {

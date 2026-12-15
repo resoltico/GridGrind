@@ -95,6 +95,30 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCol;
 /** Integration tests for XssfWorkbook creation, loading, and sheet access. */
 class ExcelWorkbookTest {
   @Test
+  void refusesToCreateAnAbsentHistorySheet() throws IOException {
+    try (var workbook = new XssfWorkbook(new XSSFWorkbook())) {
+      assertThrows(
+          dev.erst.gridgrind.core.problem.ValueInvariantException.class,
+          () -> workbook.getOrCreateSheet("History"));
+      assertTrue(workbook.sheets().sheetNames().isEmpty());
+    }
+  }
+
+  @Test
+  void ensuresAnExistingHistorySheetWithoutRenamingOrReplacingIt() throws IOException {
+    try (var workbook = new XssfWorkbook(new XSSFWorkbook())) {
+      var source = workbook.xssfWorkbook().createSheet("History");
+      source.createRow(0).createCell(0).setCellValue("existing value");
+
+      workbook.getOrCreateSheet("hIsToRy");
+
+      assertEquals(List.of("History"), workbook.sheets().sheetNames());
+      assertSame(source, workbook.xssfWorkbook().getSheet("History"));
+      assertEquals("existing value", source.getRow(0).getCell(0).getStringCellValue());
+    }
+  }
+
+  @Test
   void snapshotsAndPreviewExposeFormulaResults() throws IOException {
     Path workbookPath = ManagedTempFiles.createManagedTempFile("gridgrind-engine-", ".xlsx");
 
