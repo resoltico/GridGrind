@@ -314,13 +314,21 @@ public interface FormulaRuntime extends AutoCloseable {
       if (!reuseCachedResults) {
         clearCachedResults();
       }
-      return formulaEvaluator.evaluate(cell);
+      try {
+        return formulaEvaluator.evaluate(cell);
+      } catch (StackOverflowError failure) {
+        throw new FormulaEvaluationLimitException(failure);
+      }
     }
 
     @Override
     public CellType evaluateFormulaCell(Cell cell) {
       Objects.requireNonNull(cell, "cell must not be null");
-      return formulaEvaluator.evaluateFormulaCell(cell);
+      try {
+        return formulaEvaluator.evaluateFormulaCell(cell);
+      } catch (StackOverflowError failure) {
+        throw new FormulaEvaluationLimitException(failure);
+      }
     }
 
     @Override
@@ -335,7 +343,11 @@ public interface FormulaRuntime extends AutoCloseable {
       if (!reuseCachedResults) {
         clearCachedResults();
       }
-      return formatter.formatCellValue(cell, formulaEvaluator);
+      try {
+        return formatter.formatCellValue(cell, formulaEvaluator);
+      } catch (StackOverflowError failure) {
+        throw new FormulaEvaluationLimitException(failure);
+      }
     }
 
     @Override

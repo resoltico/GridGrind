@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.formulas;
 
 import dev.erst.gridgrind.core.model.formula.ResolvedFormulaEnvironment;
+import dev.erst.gridgrind.core.problem.FormulaDiagnosticText;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -64,6 +65,7 @@ public final class FormulaExceptions {
       @Nullable String formula,
       RuntimeException exception) {
     String normalizedFormula = formula == null ? "" : formula;
+    String diagnosticFormula = FormulaDiagnosticText.preview(normalizedFormula);
     if (isMissingExternalWorkbookFailure(exception)) {
       String workbookName = missingExternalWorkbookName(exception, normalizedFormula);
       return new MissingExternalWorkbookException(
@@ -76,7 +78,7 @@ public final class FormulaExceptions {
               + " at "
               + location(sheetName, address)
               + ": "
-              + normalizedFormula,
+              + diagnosticFormula,
           exception);
     }
     if (isUnregisteredUserDefinedFunctionFailure(context, exception, normalizedFormula)) {
@@ -91,7 +93,7 @@ public final class FormulaExceptions {
               + " is not registered at "
               + location(sheetName, address)
               + ": "
-              + normalizedFormula,
+              + diagnosticFormula,
           exception);
     }
     if (isUnsupportedFormulaFailure(exception)) {
@@ -104,7 +106,7 @@ public final class FormulaExceptions {
               + " at "
               + location(sheetName, address)
               + ": "
-              + normalizedFormula,
+              + diagnosticFormula,
           exception);
     }
     if (isUnhandledFormulaEvaluationFailure(exception)) {
@@ -120,7 +122,7 @@ public final class FormulaExceptions {
               + " at "
               + location(sheetName, address)
               + ": "
-              + normalizedFormula,
+              + diagnosticFormula,
           exception);
     }
     if (isInvalidFormulaFailure(exception)) {
@@ -128,7 +130,7 @@ public final class FormulaExceptions {
           sheetName,
           address,
           normalizedFormula,
-          "Invalid formula at " + location(sheetName, address) + ": " + normalizedFormula,
+          "Invalid formula at " + location(sheetName, address) + ": " + diagnosticFormula,
           exception);
     }
     return exception;

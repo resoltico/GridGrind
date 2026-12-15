@@ -29,6 +29,84 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /** Execution and transport integration tests for GridGrindCli command-line invocation. */
 class GridGrindCliTest extends GridGrindCliTestSupport {
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"run", "doctor"})
+  void existingSecretsProviderFileIsAnInvalidArgument(String command) throws IOException {
+    Path request = Files.createTempFile("gridgrind-secrets-request-", ".json");
+    Files.writeString(request, requestJson("{\"type\":\"NEW\"}", "{\"type\":\"NONE\"}", "[]"));
+    Path provider = Files.createTempFile("gridgrind-secrets-provider-", ".txt");
+    var stdout = new ByteArrayOutputStream();
+    int status =
+        new GridGrindCli()
+            .run(
+                new String[] {
+                  command,
+                  "--request",
+                  request.toString(),
+                  "--secrets-provider",
+                  provider.toString()
+                },
+                InputStream.nullInputStream(),
+                stdout,
+                new ByteArrayOutputStream());
+    CommandError response = commandError(stdout.toByteArray());
+    assertEquals(2, status);
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, response.problems().getFirst().code());
+  }
+
+  @Test
+  void exhaustedHeapAfterAdmissionHasFailedResultAndResourceResolution() throws IOException {
+    Path request = Files.createTempFile("gridgrind-heap-request-", ".json");
+    Files.writeString(request, requestJson("{\"type\":\"NEW\"}", "{\"type\":\"NONE\"}", "[]"));
+    Path grant = CliGrantFixtureSupport.noPublication(List.of());
+    var stdout = new ByteArrayOutputStream();
+    int status =
+        GridGrindCli.forTesting(
+                (ignored, bindings, progress) -> {
+                  throw new OutOfMemoryError("private allocation state");
+                })
+            .run(
+                new String[] {"run", "--request", request.toString(), "--grant", grant.toString()},
+                InputStream.nullInputStream(),
+                stdout,
+                new ByteArrayOutputStream());
+    WorkbookResult.Failure response =
+        assertInstanceOf(
+            WorkbookResult.Failure.class, GridGrindJson.readWorkbookResult(stdout.toByteArray()));
+    assertEquals(1, status);
+    assertEquals(GridGrindProblemCode.HEAP_EXHAUSTED, response.problem().code());
+    assertTrue(response.problem().resolution().contains("EVENT_READ"));
+    assertFalse(response.problem().message().contains("private allocation state"));
+  }
+
+  @Test
+  void unexpectedErrorAfterAdmissionIsFailedWithSanitizedCause() throws IOException {
+    Path request = Files.createTempFile("gridgrind-error-request-", ".json");
+    Files.writeString(request, requestJson("{\"type\":\"NEW\"}", "{\"type\":\"NONE\"}", "[]"));
+    Path grant = CliGrantFixtureSupport.noPublication(List.of());
+    var stdout = new ByteArrayOutputStream();
+    int status =
+        GridGrindCli.forTesting(
+                (ignored, bindings, progress) -> {
+                  throw new AssertionError("private runtime detail");
+                })
+            .run(
+                new String[] {"run", "--request", request.toString(), "--grant", grant.toString()},
+                InputStream.nullInputStream(),
+                stdout,
+                new ByteArrayOutputStream());
+    WorkbookResult.Failure response =
+        assertInstanceOf(
+            WorkbookResult.Failure.class, GridGrindJson.readWorkbookResult(stdout.toByteArray()));
+    assertEquals(1, status);
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, response.problem().code());
+    assertEquals(
+        Optional.of(AssertionError.class.getName()),
+        response.problem().causes().getFirst().exceptionType());
+    assertTrue(response.problem().causes().getFirst().frame().isPresent());
+    assertFalse(response.problem().message().contains("private runtime detail"));
+  }
+
   /**
    * Keeps the historical inner-class name stable so incremental test builds do not retain a stale
    * {@code GridGrindCliTest$TrackingInputStream.class} from before the support extraction.

@@ -160,9 +160,9 @@ final class RequestPathAccess implements AutoCloseable {
       try (InputStream input = opener.open();
           OutputStream output = Files.newOutputStream(materialized)) {
         if (limit.isPresent()) {
-          snapshots.copyWithin(input, output, limit.orElseThrow());
+          snapshots.copyWithin(input, output, limit.orElseThrow(), resolvedPath.toString());
         } else {
-          snapshots.copy(input, output);
+          snapshots.copy(input, output, resolvedPath.toString());
         }
       }
       materializedReads.put(

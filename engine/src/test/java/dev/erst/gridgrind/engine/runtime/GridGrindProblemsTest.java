@@ -112,6 +112,49 @@ class GridGrindProblemsTest {
   }
 
   @Test
+  void internalFailuresExposeOnlyTypeAndGridGrindFrame() {
+    var secret = new IllegalStateException("private workbook content");
+    secret.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Executor", "run", "Executor.java", 12),
+          new StackTraceElement("java.lang.Thread", "run", "Thread.java", 1)
+        });
+    var problem =
+        GridGrindProblems.fromException(
+            secret,
+            new ProblemContext.ExecuteRequest(
+                ProblemContextRequestSurfaces.RequestShape.unknown()));
+    var cause = problem.causes().getFirst();
+    assertEquals(GridGrindProblemCode.INTERNAL_ERROR, problem.code());
+    assertEquals(Optional.of(IllegalStateException.class.getName()), cause.exceptionType());
+    assertEquals(Optional.of("dev.erst.gridgrind.engine.runtime.Executor#run"), cause.frame());
+    assertEquals(cause.exceptionType(), GridGrindProblems.problemCause(problem).exceptionType());
+    assertEquals(cause.frame(), GridGrindProblems.problemCause(problem).frame());
+    assertFalse(cause.message().contains("private workbook content"));
+
+    var nativeCause = new IllegalStateException("private native detail");
+    nativeCause.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement("org.apache.poi.Native", "read", "Native.java", 2)
+        });
+    var wrapper = new UnsupportedOperationException("private wrapper detail", nativeCause);
+    wrapper.setStackTrace(
+        new StackTraceElement[] {
+          new StackTraceElement(
+              "dev.erst.gridgrind.engine.runtime.Loader", "open", "Loader.java", 7)
+        });
+    var wrapped =
+        GridGrindProblems.fromException(
+            wrapper,
+            new ProblemContext.ExecuteRequest(
+                ProblemContextRequestSurfaces.RequestShape.unknown()));
+    assertEquals(
+        Optional.of("dev.erst.gridgrind.engine.runtime.Loader#open"),
+        wrapped.causes().getFirst().frame());
+  }
+
+  @Test
   void supportsExplicitProblemsAndSupplementalDiagnostics() {
     ProblemContext context =
         new ProblemContext.WriteResponse(

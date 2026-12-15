@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.Optional;
 import java.util.Set;
 import org.apache.poi.ooxml.POIXMLException;
+import org.apache.poi.util.RecordFormatException;
 import org.apache.xmlbeans.XmlException;
 import org.xml.sax.SAXParseException;
 
@@ -24,7 +25,21 @@ public final class WorkbookSourceXmlRefusals {
     if (failure instanceof UnexpectedNativeContentException unexpected) return unexpected;
     Throwable terminal = qualifiedTerminal(failure);
     if (terminal instanceof Error fatal) throw fatal;
-    if (terminal instanceof IOException io) throw io;
+    if (terminal instanceof RecordFormatException) {
+      return packageRefusal(WorkbookContentIssue.PACKAGE_SIZE_LIMIT, failure);
+    }
+    if (terminal instanceof IOException io) {
+      if (io.getMessage() != null && io.getMessage().contains("Zip bomb detected!")) {
+        return packageRefusal(WorkbookContentIssue.PACKAGE_SIZE_LIMIT, failure);
+      }
+      throw io;
+    }
+    if (terminal instanceof POIXMLException xml
+        && xml.getMessage() != null
+        && xml.getMessage().contains("core document")
+        && xml.getMessage().contains("not found")) {
+      return packageRefusal(WorkbookContentIssue.PACKAGE_NOT_OPENABLE, failure);
+    }
     if (terminal instanceof SAXParseException parse) {
       if (parse.getCause() instanceof Error fatal) throw fatal;
       if (parse.getCause() instanceof IOException io) throw io;
@@ -42,6 +57,11 @@ public final class WorkbookSourceXmlRefusals {
       }
     }
     return new UnexpectedNativeContentException(failure);
+  }
+
+  private static WorkbookContentRefusalException packageRefusal(
+      WorkbookContentIssue issue, Exception failure) {
+    return new WorkbookContentRefusalException(issue, Optional.empty(), failure);
   }
 
   private static Throwable qualifiedTerminal(Exception failure) {

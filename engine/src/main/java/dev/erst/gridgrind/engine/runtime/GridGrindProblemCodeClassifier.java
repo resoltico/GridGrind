@@ -20,6 +20,7 @@ import dev.erst.gridgrind.engine.backend.xssf.WorkbookNotFoundException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookNotOpenableException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookPasswordRequiredException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookSecurityException;
+import dev.erst.gridgrind.engine.formulas.FormulaEvaluationLimitException;
 import dev.erst.gridgrind.engine.formulas.InvalidFormulaException;
 import dev.erst.gridgrind.engine.formulas.MissingExternalWorkbookException;
 import dev.erst.gridgrind.engine.formulas.UnregisteredUserDefinedFunctionException;
@@ -66,6 +67,8 @@ final class GridGrindProblemCodeClassifier {
       case InvalidFormulaInputException _ -> GridGrindProblemCode.INVALID_FORMULA;
       case InvalidRawFormulaTextException _ -> GridGrindProblemCode.INVALID_FORMULA_TEXT;
       case InvalidFormulaException _ -> GridGrindProblemCode.INVALID_FORMULA;
+      case FormulaEvaluationLimitException _ -> GridGrindProblemCode.FORMULA_EVALUATION_LIMIT;
+      case OutOfMemoryError _ -> GridGrindProblemCode.HEAP_EXHAUSTED;
       case UnsupportedFormulaConstructException _ ->
           GridGrindProblemCode.UNSUPPORTED_FORMULA_CONSTRUCT;
       case MissingExternalWorkbookException _ -> GridGrindProblemCode.MISSING_EXTERNAL_WORKBOOK;

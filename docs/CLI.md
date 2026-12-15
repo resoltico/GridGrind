@@ -75,6 +75,13 @@ the workbook outcome. Native and logging-status events share a limit of 32 per i
 one additional `NATIVE_DIAGNOSTIC_LIMIT` frame reports `limit: 32` if more events occur.
 Complete stderr frames are serialized through the invocation's diagnostic channel.
 
+Run results admitted for execution have `FAILED` status when host work fails. An
+`INTERNAL_ERROR` cause includes `exceptionType` and `frame` (`class#method`) without
+exception messages or workbook content. `HEAP_EXHAUSTED` recommends `EVENT_READ` for
+inspection or a larger JVM heap; formula evaluation stack exhaustion reports
+`FORMULA_EVALUATION_LIMIT`. The request parser refuses more than 128 nested JSON
+containers with `INVALID_JSON`.
+
 The default native logging threshold is WARN. Set `-Dlog4j2.level=INFO`, `DEBUG`, `TRACE` or
 `ALL` for more metadata; `LOG4J_LEVEL` is the environment equivalent. JVM settings take
 precedence over the environment, and aliases within either source must agree. ERROR, FATAL

@@ -68,14 +68,14 @@ class InputSnapshotsMediaBoundTest {
     var exact = new ByteArrayOutputStream();
     var bound = new InputSnapshotLimit(3, MediaIssues.limit(Limit.ID_AUTHORED_MEDIA_BYTES));
     new InputSnapshots(grant())
-        .copyWithin(new ByteArrayInputStream(new byte[] {1, 2, 3}), exact, bound);
+        .copyWithin(new ByteArrayInputStream(new byte[] {1, 2, 3}), exact, bound, "input.bin");
     assertEquals(3, exact.size());
     var overflow = new ByteArrayOutputStream();
     assertThrows(
         RuntimeException.class,
         () ->
             new InputSnapshots(grant())
-                .copyWithin(new ByteArrayInputStream(new byte[4]), overflow, bound));
+                .copyWithin(new ByteArrayInputStream(new byte[4]), overflow, bound, "input.bin"));
     assertEquals(0, overflow.size());
   }
 

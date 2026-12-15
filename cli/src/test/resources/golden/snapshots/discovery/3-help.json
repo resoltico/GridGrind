@@ -214,7 +214,7 @@
           "value" : "Every request-owned path, whether relative or absolute, must resolve beneath the execution root"
         }, {
           "label" : "LIM-026 ZIP Decompression Limits",
-          "value" : "104857600 decompressed bytes per entry; minimum inflate ratio 0.01"
+          "value" : "104857600 decompressed bytes per entry; minimum inflate ratio 0.01; InputStream record allocation cap 100000000 bytes"
         }, {
           "label" : "LIM-027 DDE Rejection in All Formula Inputs",
           "value" : "DDE function forbidden in all formula-bearing inputs"

@@ -8,6 +8,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 ### Action required
 
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
+- Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and optional `exceptionType` and `frame` cause fields. JSON deeper than 128 containers is refused.
 
 ### Changes
 
@@ -18,6 +19,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
+- Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
+- Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.
+- A `--secrets-provider` file is an invalid argument for run and doctor.
 - Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
 - Literal `_xHHHH_` sequences in authored plain and rich cell text, comments and chart titles survive save and reopen, including sequences split across rich-text runs.
 - Concurrent GridGrind writers to one workbook destination cannot overwrite a stale snapshot; busy writers report NOT_ATTEMPTED and can retry.

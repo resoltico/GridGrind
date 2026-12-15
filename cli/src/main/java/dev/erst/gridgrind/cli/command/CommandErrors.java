@@ -57,16 +57,7 @@ final class CommandErrors {
     Objects.requireNonNull(command, "command must not be null");
     Objects.requireNonNull(exception, "exception must not be null");
     HostContext context = new HostContext("cli");
-    String message = GridGrindProblemCode.INTERNAL_ERROR.title();
-    return commandError(
-        command,
-        GridGrindProblems.problem(
-            GridGrindProblemCode.INTERNAL_ERROR,
-            message,
-            context,
-            List.of(
-                new GridGrindProblemDetail.ProblemCause(
-                    GridGrindProblemCode.INTERNAL_ERROR, message, context.type()))));
+    return commandError(command, GridGrindProblems.fromException(exception, context));
   }
 
   private static CommandError commandError(

@@ -543,21 +543,18 @@ public record Limit(
           "GridGrind",
           MAX_ZIP_ENTRY_SIZE
               + " decompressed bytes per entry; minimum inflate ratio "
-              + MIN_ZIP_INFLATE_RATIO,
-          List.of("IO_ERROR", "WORKBOOK_NOT_OPENABLE"),
+              + MIN_ZIP_INFLATE_RATIO
+              + "; InputStream record allocation cap 100000000 bytes",
+          List.of("WORKBOOK_NOT_OPENABLE"),
           "",
           List.of("All xlsx workbook open operations"),
-          "GridGrind configures POI's ZipSecureFile with a 100 MiB expanded-entry limit and a"
-              + " minimum\n"
-              + "compressed-to-expanded byte ratio of 0.01. POI applies its ratio check after its"
-              + " small-entry\n"
-              + "grace threshold. POI 6 reports threshold violations as IOException; workbook-open"
-              + " wrappers\n"
-              + "can add context. The failure is IO_ERROR on the observed workbook/worksheet paths"
-              + " or\n"
-              + "WORKBOOK_NOT_OPENABLE when content-type parsing wraps the failure. These are"
-              + " per-entry decompression controls, not an aggregate package-size,\n"
-              + "heap-memory or execution-time quota.");
+          "GridGrind opens plain workbooks through an InputStream. POI's 100,000,000-byte"
+              + " in-memory record allocation cap can fail first with RecordFormatException."
+              + " GridGrind also configures a 100 MiB expanded ZIP-entry limit and a minimum"
+              + " compressed-to-expanded ratio of 0.01. ZIP checks can fail with IOException"
+              + " (Zip bomb detected). Qualified source-load failures report"
+              + " WORKBOOK_NOT_OPENABLE. These per-entry controls do not bound aggregate package"
+              + " size, heap memory or execution time.");
 
   /** DDE Rejection in All Formula Inputs. */
   public static final Limit DDE_REJECTION_IN_ALL_FORMULA_INPUTS =
@@ -1129,7 +1126,8 @@ public record Limit(
           "Host authority",
           "ExecutionGrant.maxInputSnapshotBytes (0..9223372036854775807 bytes)",
           List.of("INVALID_REQUEST"),
-          "Host input snapshot byte budget exceeded",
+          "Host input snapshot byte budget exceeded for {source}: observed source size at least"
+              + " {size} bytes; budget {budget} bytes",
           List.of(
               "source",
               "formulaEnvironment",

@@ -40,12 +40,24 @@ public record ExecutionGrant(
   }
 
   /** Checks cumulative external snapshot consumption without overflowing a signed long. */
-  public void requireInputSnapshotBytes(long consumed, long additional) {
+  public void requireInputSnapshotBytes(
+      long consumed, long additional, String source, long observedSourceBytes) {
     if (consumed < 0 || additional < 0) {
       throw new IllegalArgumentException("Input snapshot byte counts must be nonnegative");
     }
+    Objects.requireNonNull(source, "source must not be null");
+    if (observedSourceBytes < 0) {
+      throw new IllegalArgumentException("Observed source size must not be negative");
+    }
     if (consumed > maxInputSnapshotBytes || additional > maxInputSnapshotBytes - consumed) {
-      throw new IllegalArgumentException("Host input snapshot byte budget exceeded");
+      throw new IllegalArgumentException(
+          "Host input snapshot byte budget exceeded for "
+              + source
+              + ": observed source size at least "
+              + observedSourceBytes
+              + " bytes; budget "
+              + maxInputSnapshotBytes
+              + " bytes");
     }
   }
 

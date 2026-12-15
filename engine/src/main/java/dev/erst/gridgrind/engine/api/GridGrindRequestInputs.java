@@ -124,7 +124,8 @@ public final class GridGrindRequestInputs {
 
   private static GridGrindPayloadOpener bytesSource(byte[] bytes, ExecutionGrant grant) {
     Objects.requireNonNull(grant)
-        .requireInputSnapshotBytes(0, Objects.requireNonNull(bytes).length);
+        .requireInputSnapshotBytes(
+            0, Objects.requireNonNull(bytes).length, "STANDARD_INPUT", bytes.length);
     byte[] snapshot = Objects.requireNonNull(bytes, "standardInputBytes must not be null").clone();
     return () -> new java.io.ByteArrayInputStream(snapshot);
   }

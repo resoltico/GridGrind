@@ -91,6 +91,11 @@ public enum GridGrindProblemCode {
       GridGrindProblemRecovery.CHANGE_REQUEST,
       "Circular formula reference",
       "Break the circular formula dependency or use a non-evaluating calculation strategy."),
+  FORMULA_EVALUATION_LIMIT(
+      GridGrindProblemCategory.RESOURCE,
+      GridGrindProblemRecovery.CHANGE_REQUEST,
+      "Formula evaluation exceeded the call stack",
+      "Simplify the formula dependency chain or use a non-evaluating calculation strategy."),
   MISSING_EXTERNAL_WORKBOOK(
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,
@@ -241,6 +246,11 @@ public enum GridGrindProblemCode {
       GridGrindProblemRecovery.CHECK_ENVIRONMENT,
       "I/O failure",
       "Check file paths, permissions, file locks, and disk state before retrying."),
+  HEAP_EXHAUSTED(
+      GridGrindProblemCategory.RESOURCE,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "JVM heap exhausted",
+      "Use EVENT_READ for inspection or give the JVM more heap before retrying."),
   INTERNAL_ERROR(
       GridGrindProblemCategory.INTERNAL,
       GridGrindProblemRecovery.ESCALATE,

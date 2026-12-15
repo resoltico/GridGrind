@@ -441,17 +441,12 @@ Enforcement: [RequestPathIdentity](../engine/src/main/java/dev/erst/gridgrind/en
 | Field | Value |
 | --- | --- |
 | Category | GridGrind |
-| Limit | 104857600 decompressed bytes per entry; minimum inflate ratio 0.01 |
-| Problems | IO_ERROR, WORKBOOK_NOT_OPENABLE |
+| Limit | 104857600 decompressed bytes per entry; minimum inflate ratio 0.01; InputStream record allocation cap 100000000 bytes |
+| Problems | WORKBOOK_NOT_OPENABLE |
 | Message template |  |
 | Applies to | All xlsx workbook open operations |
 
-GridGrind configures POI's ZipSecureFile with a 100 MiB expanded-entry limit and a minimum
-compressed-to-expanded byte ratio of 0.01. POI applies its ratio check after its small-entry
-grace threshold. POI 6 reports threshold violations as IOException; workbook-open wrappers
-can add context. The failure is IO_ERROR on the observed workbook/worksheet paths or
-WORKBOOK_NOT_OPENABLE when content-type parsing wraps the failure. These are per-entry decompression controls, not an aggregate package-size,
-heap-memory or execution-time quota.
+GridGrind opens plain workbooks through an InputStream. POI's 100,000,000-byte in-memory record allocation cap can fail first with RecordFormatException. GridGrind also configures a 100 MiB expanded ZIP-entry limit and a minimum compressed-to-expanded ratio of 0.01. ZIP checks can fail with IOException (Zip bomb detected). Qualified source-load failures report WORKBOOK_NOT_OPENABLE. These per-entry controls do not bound aggregate package size, heap memory or execution time.
 
 Enforcement: [XssfWorkbooks](../engine/src/main/java/dev/erst/gridgrind/engine/backend/xssf/XssfWorkbooks.java).
 
@@ -705,7 +700,7 @@ Enforcement: [DataValidationRuleSpec](../core/src/main/java/dev/erst/gridgrind/c
 | Category | Host authority |
 | Limit | ExecutionGrant.maxInputSnapshotBytes (0..9223372036854775807 bytes) |
 | Problems | INVALID_REQUEST |
-| Message template | Host input snapshot byte budget exceeded |
+| Message template | Host input snapshot byte budget exceeded for {source}: observed source size at least {size} bytes; budget {budget} bytes |
 | Applies to | source, formulaEnvironment, FILE, UTF8_FILE, STANDARD_INPUT, host acceptance inputs |
 
 The host supplies a required finite nonnegative aggregate byte allowance. Reads are charged while snapshotting; a unique admitted snapshot is charged once. Zero permits NEW/inline work with sufficient operation authority. Workbook decompression, native memory, output growth and general scratch capacity are separate concerns; this allowance does not bound end-to-end memory.

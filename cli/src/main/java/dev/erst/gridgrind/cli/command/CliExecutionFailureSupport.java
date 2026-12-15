@@ -44,14 +44,18 @@ final class CliExecutionFailureSupport {
             inputs.secretsProviderPath(),
             admitted.requiresStandardInput(),
             inputs.stdin());
-    return executeBound(
-        request,
-        bindings.inputs().workingDirectory(),
-        bindings,
-        () ->
-            Objects.requireNonNull(
-                requestExecutor.execute(admitted, bindings.inputs(), inputs.progressSink()),
-                "requestExecutor must not return null"));
+    try {
+      return executeBound(
+          request,
+          bindings.inputs().workingDirectory(),
+          bindings,
+          () ->
+              Objects.requireNonNull(
+                  requestExecutor.execute(admitted, bindings.inputs(), inputs.progressSink()),
+                  "requestExecutor must not return null"));
+    } catch (Error failure) {
+      return unreportedExecutionFailure(request, bindings.inputs().workingDirectory(), failure);
+    }
   }
 
   /** Owns entered execution and its binding until the actual result and cleanup are known. */

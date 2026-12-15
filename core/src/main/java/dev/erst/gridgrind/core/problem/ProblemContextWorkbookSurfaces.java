@@ -379,7 +379,7 @@ public interface ProblemContextWorkbookSurfaces {
       public FormulaCell {
         java.util.Objects.requireNonNull(sheetName, "sheetName must not be null");
         address = requireNonBlank(address, "address");
-        formula = requireNonBlank(formula, "formula");
+        formula = FormulaDiagnosticText.preview(requireNonBlank(formula, "formula"));
       }
     }
   }

@@ -401,7 +401,8 @@ public final class ExecutionInputBindings {
     /** Creates one immutable stdin binding from the provided bytes. */
     public StandardInputBinding(byte[] bytes, ExecutionGrant grant) {
       Objects.requireNonNull(grant)
-          .requireInputSnapshotBytes(0, Objects.requireNonNull(bytes).length);
+          .requireInputSnapshotBytes(
+              0, Objects.requireNonNull(bytes).length, "STANDARD_INPUT", bytes.length);
       Objects.requireNonNull(bytes, "bytes must not be null");
       byte[] snapshot = bytes.clone();
       this.opener = () -> new java.io.ByteArrayInputStream(snapshot);

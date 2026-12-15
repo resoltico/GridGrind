@@ -44,6 +44,21 @@ final class DoctorCommand {
       OutputStream stderr,
       boolean prettyJson)
       throws IOException {
+    if (command.secretsProviderPath().isPresent()
+        && java.nio.file.Files.exists(
+            command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        && !java.nio.file.Files.isDirectory(
+            command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return responseWriter.writeCommandError(
+          command.responsePath(),
+          stdout,
+          stderr,
+          CommandErrors.invalidArguments(
+              "doctor",
+              Optional.of("--secrets-provider"),
+              "--secrets-provider must name a directory"),
+          prettyJson);
+    }
     if (CliPathArguments.isStandardInputPath(command.requestPath())
         && command.executionRootPath().isEmpty()) {
       return responseWriter.writeCommandError(

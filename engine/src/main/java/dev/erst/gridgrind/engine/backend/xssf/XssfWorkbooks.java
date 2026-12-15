@@ -150,7 +150,7 @@ public final class XssfWorkbooks {
       return new XSSFWorkbook(inputStream);
     } catch (NotOfficeXmlFileException failure) {
       throw failure;
-    } catch (RuntimeException failure) {
+    } catch (IOException | RuntimeException failure) {
       throw WorkbookSourceXmlRefusals.translate(failure);
     }
   }

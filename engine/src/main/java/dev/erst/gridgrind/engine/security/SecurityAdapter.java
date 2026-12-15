@@ -161,6 +161,11 @@ public final class SecurityAdapter {
       throw new WorkbookNotFoundException(absolutePath);
     }
 
+    if (Files.size(absolutePath) == 0L) {
+      throw new WorkbookNotOpenableException(
+          absolutePath, new IllegalArgumentException("Empty workbook package"));
+    }
+
     FileMagic fileMagic = fileMagic(absolutePath);
     return switch (fileMagic) {
       case OOXML ->

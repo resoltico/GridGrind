@@ -109,6 +109,14 @@ class GridGrindJsonProblemSurfaceTest {
   }
 
   @Test
+  void rejectsDeeplyNestedJsonBeforeRecursiveAnalysis() {
+    String nested = "[".repeat(5_000) + "0" + "]".repeat(5_000);
+    InvalidJsonException failure =
+        assertThrows(InvalidJsonException.class, () -> GridGrindJson.readRequest(nested));
+    assertTrue(failure.getMessage().contains("nesting depth"));
+  }
+
+  @Test
   void readsInvalidResponsesAndCatalogsUsingPublicProblemTypes() {
     InvalidJsonException invalidResponse =
         assertThrows(
