@@ -17,7 +17,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 ### Changes
 
 - Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
-- Formula text accepts one leading `=` and stores the remaining OOXML body. Doctor warns when an inline formula directly references its own cell.
+- Formula text accepts one leading `=` and stores the remaining OOXML body.
+- Doctor warns when an inline `SET_CELL` formula directly references its own cell, including references qualified by the current sheet name.
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.

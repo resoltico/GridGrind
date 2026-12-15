@@ -42,8 +42,10 @@ stdin uses --request - and requires an explicit --execution-root; that option ca
 a file request. Response files cannot overwrite request files. A run requires an explicit grant;
 the grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
-Doctor reports required authority and can perform static diagnosis without a grant. For an operation or target
-authority denial, `VALIDATE_STEP` identifies the authored step, operation and target in a run or
+Doctor reports required authority and can perform static diagnosis without a grant. It warns
+when an inline `SET_CELL` formula names its own cell with an A1 reference, including quoted
+or unquoted qualifiers for the same worksheet. For an operation or target authority denial,
+`VALIDATE_STEP` identifies the authored step, operation and target in a run or
 doctor response. Supply a request file when the plan or grant needs a standard-input payload.
 A request document read from stdin consumes that invocation's only stdin channel. A plan that
 needs the channel for a payload is refused before the CLI reads the grant. Grant-only payload

@@ -18,9 +18,44 @@ import dev.erst.gridgrind.core.vocabulary.SheetName;
 import dev.erst.gridgrind.core.vocabulary.StepId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Tests request warnings derived from same-request spaced sheet-name formula references. */
 class GridGrindRequestWarningsTest {
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "Budget | A1 | SUM(BUDGET!$A$1) | true",
+        "Budget Review | A1 | SUM('Budget Review'!A$1) | true",
+        "O'Brien | A1 | SUM('O''Brien'!$A1) | true",
+        "Budget | A1 | SUM(Other!A1) | false",
+        "Budget | A1 | SUM('A1 Sheet'!B2) | false",
+        "Budget | A1 | SUM(T[[#Data],[A1]]) | false",
+        "Budget | A1 | SUM([Other.xlsx]Budget!A1) | false",
+        "Budget | A1 | SUM(Other:Budget!A1) | false",
+        "Budget | A1 | A1!B2 | false",
+        "Budget | LOG10 | LOG10(2) | false"
+      })
+  void distinguishesDirectReferencesFromFormulaNames(
+      String sheet, String address, String formula, boolean warns) {
+    WorkbookPlan plan =
+        request(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            List.of(
+                mutate(
+                    new CellSelector.ByAddress(new SheetName(sheet), new CellAddress(address)),
+                    new CellMutationAction.SetCell(formulaCell(formula)))));
+    assertEquals(
+        warns,
+        GridGrindRequestWarnings.collect(plan).stream()
+            .anyMatch(warning ->
+                warning.code()
+                    == dev.erst.gridgrind.core.problem.GridGrindWarningCode.DIRECT_SELF_REFERENCE));
+  }
+
   @Test
   void warnsForDirectSelfReferenceButNotOtherSheetOrQuotedText() {
     WorkbookPlan request =
