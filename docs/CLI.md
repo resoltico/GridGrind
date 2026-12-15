@@ -28,7 +28,10 @@ request with `--execution-root` tells you to remove it, while a stdin request wi
 you to provide it.
 The format option is restricted to help, version and license; other commands already produce
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
-or leave it out to write to stdout. A filesystem root or a reserved Windows device name is
+or leave it out to write to stdout. A valid response path also receives refusals for other
+arguments when it differs from the request path. If the response argument itself is refused,
+the problem goes to stdout. Spell a filename such as `--help` or `-h` with a directory prefix
+such as `./-h` so it is read as a path. A filesystem root or a reserved Windows device name is
 refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
 refuses to recreate either directory if it disappears before use. If `run` cannot reserve its
 response file, it writes an `INVALID_ARGUMENTS` problem to stdout and exits 2 before running the

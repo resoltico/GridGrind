@@ -17,7 +17,7 @@ class CliArgumentsTest {
   @Test
   void refusedMaterializationCannotWriteAnAuthoredResponseFile() {
     assertTrue(
-        CliPathArguments.responsePathHint(
+        CliArguments.failureResponsePath(
                 new String[] {
                   "recipe",
                   "materialize",
@@ -28,6 +28,50 @@ class CliArgumentsTest {
                   "result.json"
                 })
             .isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"--help", "-h", "--request"})
+  void responseReportsOptionTokensAsMissingValues(String option) {
+    CliArgumentsException failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () -> CliArguments.parse(new String[] {"version", "--response", option}));
+    assertEquals("--response", failure.argument());
+    assertEquals(ArgumentFailure.MISSING_VALUE, failure.failure());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void unknownOptionKeepsAValidatedResponseRegardlessOfPosition(int unknownOptionIndex) {
+    Path response = temp.resolve("out.json");
+    var args = new java.util.ArrayList<>(List.of("version", "--response", response.toString()));
+    args.add(unknownOptionIndex, "--bogus");
+    var failure =
+        assertThrows(
+            CliArgumentsException.class, () -> CliArguments.parse(args.toArray(String[]::new)));
+    assertEquals("--bogus", failure.argument());
+    assertEquals(response, failure.responsePath().orElseThrow());
+  }
+
+  @Test
+  void unrelatedRefusalCannotRouteToTheRequestPath() {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run",
+                      "--bogus",
+                      "--response",
+                      "request.json",
+                      "--request",
+                      "a/../request.json"
+                    }));
+    assertEquals("--bogus", failure.argument());
+    assertTrue(failure.responsePath().isEmpty());
   }
 
   @Test

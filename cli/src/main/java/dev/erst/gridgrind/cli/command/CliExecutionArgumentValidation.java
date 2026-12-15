@@ -43,7 +43,7 @@ final class CliExecutionArgumentValidation {
     }
   }
 
-  private static boolean requestAndResponseSharePath(
+  static boolean requestAndResponseSharePath(
       Optional<Path> requestPath, Optional<Path> responsePath) {
     if (requestPath.isEmpty() || responsePath.isEmpty()) {
       return false;

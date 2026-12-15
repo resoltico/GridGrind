@@ -26,6 +26,7 @@ public final class CliArguments {
       return new CliInvocation(
           new CliCommand.Help(CliCommand.HelpTopic.OVERVIEW, Optional.empty()),
           Optional.empty(),
+          Optional.empty(),
           false);
     }
     String commandToken = args[0];
@@ -40,63 +41,130 @@ public final class CliArguments {
     String primary = operation.token();
     Map<Option, String> values = new EnumMap<>(Option.class);
     List<String> operands = new ArrayList<>();
-    boolean pretty = false;
+    CliArgumentsException refusal = null;
+    boolean malformedPathOption = false;
     int index = 1;
     while (index < args.length) {
       String token = args[index];
-      if (!token.startsWith("-")) {
-        if (token.isBlank())
-          throw new CliArgumentsException(
-              operandName(primary, operands),
-              operandName(primary, operands) + " must not be blank");
-        operands.add(token);
-        index++;
-        continue;
-      }
+      index++;
       if (CommandName.isHelpOption(token)) {
-        return commandHelp(operation);
-      }
-      Option option = Option.forToken(token);
-      if (option == Option.DETAILS) {
-        if (values.containsKey(option))
-          throw new CliArgumentsException(
-              token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
-        values.put(option, "true");
-        index++;
+        if (refusal == null) return commandHelp(operation);
         continue;
       }
-      if (option == Option.PRETTY) {
-        if (pretty)
-          throw new CliArgumentsException(
-              token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
-        pretty = true;
-        index++;
-        continue;
+      try {
+        index = readToken(args, index, token, primary, operands, values);
+      } catch (CliArgumentsException failure) {
+        // Keep the first refusal while recognizing the remaining options in their usual grammar.
+        if (refusal == null) refusal = failure;
+        malformedPathOption |=
+            Option.RESPONSE.token.equals(token) || Option.REQUEST.token.equals(token);
       }
-      if (values.containsKey(option)) {
-        throw new CliArgumentsException(
-            token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
-      }
-      int valueIndex = CliPathArguments.nextValueIndex(args, index, token);
-      String value = args[valueIndex];
-      if (value.startsWith("--"))
-        throw new CliArgumentsException(
-            token, "Missing value for " + token, ArgumentFailure.MISSING_VALUE);
-      values.put(option, CliPathArguments.requireNonBlankValue(token, value, token.substring(2)));
-      index = valueIndex + 1;
     }
-    Optional<Path> response = path(values, Option.RESPONSE);
-    Optional<CliOutputFormat> format =
-        Optional.ofNullable(values.get(Option.FORMAT)).map(CliOutputFormat::parse);
-    CliCommand command = command(operation, primary, operands, values, response);
-    CliInvocation invocation = new CliInvocation(command, format, pretty);
-    CliRenderOptionValidation.validate(command, format);
-    return invocation;
+
+    boolean pretty = values.remove(Option.PRETTY) != null;
+    Optional<Path> response = Optional.empty();
+    try {
+      response = path(values, Option.RESPONSE);
+    } catch (CliArgumentsException failure) {
+      if (refusal == null) refusal = failure;
+    }
+    if (refusal != null) {
+      if (!malformedPathOption)
+        recordRefusalDestination(refusal, operation, operands, values, response);
+      throw refusal;
+    }
+    try {
+      Optional<CliOutputFormat> format =
+          Optional.ofNullable(values.get(Option.FORMAT)).map(CliOutputFormat::parse);
+      CliCommand command = command(operation, primary, operands, values, response);
+      CliRenderOptionValidation.validate(command, format);
+      return new CliInvocation(command, response, format, pretty);
+    } catch (CliArgumentsException failure) {
+      recordRefusalDestination(failure, operation, operands, values, response);
+      throw failure;
+    }
+  }
+
+  private static int readToken(
+      String[] args,
+      int next,
+      String token,
+      String command,
+      List<String> operands,
+      Map<Option, String> values) {
+    if (!token.startsWith("-")) {
+      String name = operandName(command, operands);
+      if (token.isBlank()) throw new CliArgumentsException(name, name + " must not be blank");
+      operands.add(token);
+      return next;
+    }
+    Option option = Option.forToken(token);
+    if (values.containsKey(option)) {
+      throw new CliArgumentsException(
+          token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
+    }
+    if (option == Option.DETAILS || option == Option.PRETTY) {
+      values.put(option, "true");
+      return next;
+    }
+    int valueIndex = CliPathArguments.nextValueIndex(args, next - 1, token);
+    String value = args[valueIndex];
+    if (value.startsWith("--") || (option == Option.RESPONSE && CommandName.isHelpOption(value))) {
+      throw new CliArgumentsException(
+          token, "Missing value for " + token, ArgumentFailure.MISSING_VALUE);
+    }
+    values.put(option, CliPathArguments.requireNonBlankValue(token, value, token.substring(2)));
+    return valueIndex + 1;
+  }
+
+  private static void recordRefusalDestination(
+      CliArgumentsException refusal,
+      CommandName operation,
+      List<String> operands,
+      Map<Option, String> values,
+      Optional<Path> response) {
+    if (!Option.RESPONSE.token.equals(refusal.argument())
+        && !isRecipeMaterialization(operation, operands)) {
+      refusal.setResponsePath(responseForRefusal(response, values));
+    }
+  }
+
+  private static boolean isRecipeMaterialization(CommandName operation, List<String> operands) {
+    return operation == CommandName.RECIPE
+        && !operands.isEmpty()
+        && "materialize".equals(operands.getFirst());
+  }
+
+  private static Optional<Path> responseForRefusal(
+      Optional<Path> response, Map<Option, String> values) {
+    if (response.isEmpty()) return response;
+    try {
+      return CliExecutionArgumentValidation.requestAndResponseSharePath(
+              path(values, Option.REQUEST), response)
+          ? Optional.empty()
+          : response;
+    } catch (CliArgumentsException malformedRequest) {
+      return Optional.empty();
+    }
+  }
+
+  /** Selects a validated response destination when startup fails before CLI dispatch. */
+  public static Optional<Path> failureResponsePath(String[] args) {
+    try {
+      return parseInvocation(args).responsePath();
+    } catch (CliArgumentsException refusal) {
+      return refusal.responsePath();
+    } catch (IllegalArgumentException refusal) {
+      return Optional.empty();
+    }
   }
 
   private static CliInvocation commandHelp(CommandName operation) {
     return new CliInvocation(
-        new CliCommand.Help(operation.helpTopic(), Optional.empty()), Optional.empty(), false);
+        new CliCommand.Help(operation.helpTopic(), Optional.empty()),
+        Optional.empty(),
+        Optional.empty(),
+        false);
   }
 
   private static CliCommand command(

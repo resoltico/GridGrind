@@ -1,7 +1,6 @@
 package dev.erst.gridgrind.cli;
 
 import dev.erst.gridgrind.cli.command.CliArguments;
-import dev.erst.gridgrind.cli.command.CliPathArguments;
 import dev.erst.gridgrind.cli.command.CliUnexpectedFailureSupport;
 import dev.erst.gridgrind.cli.command.GridGrindCli;
 import dev.erst.gridgrind.cli.io.CliPrimaryOutputException;
@@ -63,7 +62,7 @@ public final class App {
       int code =
           CliUnexpectedFailureSupport.emit(
               arguments,
-              CliPathArguments.responsePathHint(arguments),
+              CliArguments.failureResponsePath(arguments),
               CliArguments.prettyJsonHint(arguments),
               System.out,
               diagnostics,
@@ -85,7 +84,7 @@ public final class App {
         result.set(
             CliUnexpectedFailureSupport.emit(
                 arguments,
-                CliPathArguments.responsePathHint(arguments),
+                CliArguments.failureResponsePath(arguments),
                 CliArguments.prettyJsonHint(arguments),
                 System.out,
                 diagnostics,
@@ -125,7 +124,7 @@ public final class App {
       exitCode =
           CliUnexpectedFailureSupport.emit(
               args,
-              CliPathArguments.responsePathHint(args),
+              CliArguments.failureResponsePath(args),
               CliArguments.prettyJsonHint(args),
               Objects.requireNonNull(stdout, "stdout must not be null"),
               Objects.requireNonNull(stderr, "stderr must not be null"),

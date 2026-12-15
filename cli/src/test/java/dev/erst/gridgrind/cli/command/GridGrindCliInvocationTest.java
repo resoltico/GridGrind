@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Focused invocation-path tests for stdin discovery and execution behavior. */
 class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
@@ -57,6 +58,27 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
     assertEquals("", stderr.toString(StandardCharsets.UTF_8));
     assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, failure.primaryProblem().code());
     assertEquals(java.util.Optional.of("--request"), parseArgumentsContext(failure).argumentName());
+  }
+
+  @Test
+  void unknownOptionWritesAnArgumentRefusalToTheResponseFile(@TempDir Path temp)
+      throws IOException {
+    Path response = temp.resolve("out.json");
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    int exit =
+        successfulCli()
+            .run(
+                new String[] {"version", "--bogus", "--response", response.toString()},
+                InputStream.nullInputStream(),
+                stdout,
+                stderr);
+    assertEquals(2, exit);
+    assertEquals(0, stdout.size());
+    assertEquals(0, stderr.size());
+    CommandError failure = commandError(Files.readAllBytes(response));
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, failure.primaryProblem().code());
+    assertEquals(Optional.of("--bogus"), parseArgumentsContext(failure).argumentName());
   }
 
   @Test
