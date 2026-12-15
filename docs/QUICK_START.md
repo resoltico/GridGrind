@@ -1,11 +1,11 @@
 # Quick start
 
 On Windows, extract the matching portable zip, then run `bin\gridgrind.cmd` inside the
-extracted `gridgrind-<version>` directory. For a zip extracted to `C:\Tools`, add its bin
-directory to the current PowerShell session's PATH:
+extracted `gridgrind-<version>` directory. From that directory, add its `bin` folder to the
+current PowerShell session's PATH:
 
 ```powershell
-$env:Path = "C:\Tools\gridgrind-0.80.0\bin;$env:Path"
+$env:Path = "$(Join-Path $PWD bin);$env:Path"
 ```
 
 The [portable installer](PORTABLE_INSTALL.md) is an alternative. On macOS and Linux, follow
