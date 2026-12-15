@@ -138,8 +138,18 @@ final class WindowsFileCalls {
     }
   }
 
-  @SuppressWarnings("PMD.ExceptionAsFlowControl") // A refused opened handle must be closed.
   static Handle open(Handle parent, String name, int access, int share, int disposition, int kind)
+      throws IOException {
+    return open(parent, name, access, share, disposition, kind, 0);
+  }
+
+  static Handle openLock(Handle parent, String name) throws IOException {
+    return open(parent, name, DELETE | READ | WRITE, 0, CREATE, ORDINARY_FILE, 0x1000);
+  }
+
+  @SuppressWarnings("PMD.ExceptionAsFlowControl") // A refused opened handle must be closed.
+  private static Handle open(
+      Handle parent, String name, int access, int share, int disposition, int kind, int options)
       throws IOException {
     try (Arena arena = Arena.ofConfined()) {
       MemorySegment text = wide(arena, name);
@@ -155,7 +165,7 @@ final class WindowsFileCalls {
       attributes.set(ADDRESS, 16, unicode);
       attributes.set(JAVA_INT, 24, 0x40); // OBJ_CASE_INSENSITIVE. Stored spelling is checked below.
       MemorySegment output = arena.allocate(ADDRESS);
-      ntStatus(
+      int status =
           number(
               CREATE_RELATIVE,
               output,
@@ -166,10 +176,14 @@ final class WindowsFileCalls {
               0x80,
               share,
               disposition,
-              0x00200020 | kind,
+              0x00200020 | kind | options,
               MemorySegment.NULL,
-              0),
-          name);
+              0);
+      if (options == 0x1000
+          && (status == 0xc0000035 || status == 0xc0000043 || status == 0xc0000056)) {
+        throw new DestinationWriterBusyException(name);
+      }
+      ntStatus(status, name);
       Handle handle = new Handle(output.get(ADDRESS, 0));
       try {
         handle.identity();
@@ -291,7 +305,14 @@ final class WindowsFileCalls {
         byte[] text = name.getBytes(StandardCharsets.UTF_16LE);
         rename.set(JAVA_INT, 16, text.length);
         MemorySegment.copy(MemorySegment.ofArray(text), 0, rename, 20, text.length);
-        ntStatus(number(SET_FILE, value, arena.allocate(16, 8), rename, 544, 10), name);
+        int status = number(SET_FILE, value, arena.allocate(16, 8), rename, 544, 10);
+        if (WindowsPublicationStatuses.definiteRenameStatus(status)) {
+          throw new DestinationPublicationRefusedException(
+              "NTFS refused workbook publication (NTSTATUS 0x" + Integer.toHexString(status) + ")",
+              status == 0xc0000035,
+              new IOException("NTSTATUS 0x" + Integer.toHexString(status)));
+        }
+        ntStatus(status, name);
       }
     }
 

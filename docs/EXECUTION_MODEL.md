@@ -136,13 +136,25 @@ final artifact. The destination parent and ancestors must remain trusted and sta
 pathname-based commit; descriptor-relative reads and topology rechecks do not close the final
 pathname scheduling gap. Unsupported required primitives fail closed.
 
+GridGrind holds a per-destination sibling lock from before destination reverification through
+commit. A concurrent writer that reaches the lock while it is held reports NOT_ATTEMPTED with
+DESTINATION_BUSY. A writer whose earlier destination snapshot became stale also reports
+NOT_ATTEMPTED. Thus writers competing from one original destination cannot both publish a lost
+update. A writer that begins after an earlier commit may read the new state and publish later.
+Edits by other programs inside the reverification-to-commit window remain outside this guarantee.
+The lock is `.<destination leaf>.gridgrind-lock`; for leaves too long to fit the filesystem's
+entry limit with that suffix, its name uses a SHA-256 digest of the leaf instead.
+
 NOT_ATTEMPTED means the final mutation primitive was never invoked. NOT_PUBLISHED proves that
-this run did not commit; COLLISION_OBSERVED records occupancy at a qualified create-only primitive,
+this run did not commit; COLLISION_OBSERVED records occupancy at a refused rename or create-only primitive,
 not the destination's later state. PUBLISHED requires verified complete content and file-sync
 evidence, with directory-sync evidence reported separately. UNCERTAIN preserves whether the
 primitive returned successfully and requires inspection before retrying. Identical destination
 bytes alone never establish this run's commit. Cleanup and optional progress failures cannot erase
 known publication occurrence or completed assertion and inspection results.
+Definite access-denied, sharing, busy and collision refusals return NOT_PUBLISHED with
+DESTINATION_UNAVAILABLE and permit retry after the destination is available. The private sibling
+is deleted after these refusals. Other post-attempt failures remain UNCERTAIN.
 Response publication is separate from workbook publication; if it fails, the already-rendered
 primary payload can fall back to stdout with a structured stderr notice.
 

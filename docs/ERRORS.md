@@ -329,6 +329,22 @@ Category: IO. Recovery: ESCALATE.
 
 Inspect the destination workbook and its recorded publication evidence before any retry; do not rerun the plan blindly.
 
+## DESTINATION_BUSY
+
+Workbook destination is busy
+
+Category: IO. Recovery: CHECK_ENVIRONMENT.
+
+Wait for the other GridGrind writer to finish, then retry.
+
+## DESTINATION_UNAVAILABLE
+
+Workbook destination is unavailable
+
+Category: IO. Recovery: CHECK_ENVIRONMENT.
+
+Close programs using the destination or make it writable, then retry.
+
 ## IO_ERROR
 
 I/O failure

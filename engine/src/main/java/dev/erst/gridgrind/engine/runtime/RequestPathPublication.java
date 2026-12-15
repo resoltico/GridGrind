@@ -3,8 +3,10 @@ package dev.erst.gridgrind.engine.runtime;
 import dev.erst.gridgrind.core.result.WorkbookResultPersistence.PublicationOutcome;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactWriteDisposition;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -74,7 +76,7 @@ public final class RequestPathPublication {
 
     Optional<Path> siblingName = Optional.empty();
     PublicationCommitState commitState = new PublicationCommitNotAttempted();
-    try {
+    try (DestinationWriterLock ignored = DestinationWriterLock.acquire(binding)) {
       binding.reverifyPublicationTarget();
       WorkbookArtifactWriteDisposition atomicDisposition = disposition;
       PublicationFileOperations.ArtifactDigest stagedDigest =
@@ -96,7 +98,10 @@ public final class RequestPathPublication {
       }
       commitState =
           new PublicationCommitAttempted(
-              atomicDisposition == WorkbookArtifactWriteDisposition.CREATE_NEW);
+              atomicDisposition == WorkbookArtifactWriteDisposition.CREATE_NEW,
+              binding.hasExistingLeaf()
+                  ? PublicationOutcome.DestinationState.PRESERVED
+                  : PublicationOutcome.DestinationState.ABSENT);
       facts.attempting(binding.resolvedPath().toString());
       committer.commit(
           binding.siblingPath(createdSibling), binding.resolvedPath(), atomicDisposition);
@@ -112,8 +117,8 @@ public final class RequestPathPublication {
     }
   }
 
-  @SuppressWarnings(
-      "PMD.ExceptionAsFlowControl") // Digest failures go through the commit-state mapping.
+  @SuppressWarnings({"PMD.ExceptionAsFlowControl", "PMD.UnusedLocalVariable"})
+  // Digest failures go through the commit-state mapping; the lock closes at scope exit.
   PublicationAttempt publish(
       WindowsWorkbookPath binding,
       Path stagedArtifact,
@@ -121,7 +126,8 @@ public final class RequestPathPublication {
       PublicationOutcome.StagedArtifactVerification verification) {
     Path path = binding.resolvedPath();
     PublicationCommitState state = new PublicationCommitNotAttempted();
-    try (WindowsWorkbookPath.Stage sibling = binding.stage()) {
+    try (WindowsFileCalls.Handle lock = binding.lockDestination();
+        WindowsWorkbookPath.Stage sibling = binding.stage()) {
       PublicationFileOperations.ArtifactDigest digest =
           PublicationFileOperations.digest(stagedArtifact);
       sibling.writeFrom(stagedArtifact);
@@ -132,7 +138,12 @@ public final class RequestPathPublication {
       boolean replace =
           disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING
               && binding.destinationExisted();
-      state = new PublicationCommitAttempted(!replace);
+      state =
+          new PublicationCommitAttempted(
+              !replace,
+              binding.destinationExisted()
+                  ? PublicationOutcome.DestinationState.PRESERVED
+                  : PublicationOutcome.DestinationState.ABSENT);
       facts.attempting(path.toString());
       sibling.commit(replace);
       facts.returnedSuccessfully(path.toString());
@@ -166,6 +177,14 @@ public final class RequestPathPublication {
               uncertainAttempt(
                   path, exception, PublicationOutcome.CommitObservation.RETURNED_SUCCESSFULLY);
           case PublicationCommitAttempted attempted -> {
+            if (exception instanceof DestinationPublicationRefusedException refused) {
+              yield new FailedPublicationAttempt(
+                  new PublicationOutcome.NotPublished(
+                      refused.collision()
+                          ? PublicationOutcome.DestinationState.COLLISION_OBSERVED
+                          : attempted.initialDestination()),
+                  exception);
+            }
             if (attempted.noClobber() && exception instanceof FileAlreadyExistsException) {
               yield new FailedPublicationAttempt(
                   new PublicationOutcome.NotPublished(
@@ -233,12 +252,36 @@ public final class RequestPathPublication {
   static void commitAtomically(
       Path source, Path destination, WorkbookArtifactWriteDisposition disposition)
       throws IOException {
-    if (disposition == WorkbookArtifactWriteDisposition.CREATE_NEW) {
-      Files.createLink(destination, source);
-      return;
+    try {
+      if (disposition == WorkbookArtifactWriteDisposition.CREATE_NEW) {
+        Files.createLink(destination, source);
+        return;
+      }
+      Files.move(
+          source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    } catch (FileAlreadyExistsException collision) {
+      throw new DestinationPublicationRefusedException(
+          "filesystem refused workbook publication: " + destination, true, collision);
+    } catch (AccessDeniedException refusal) {
+      throw new DestinationPublicationRefusedException(
+          "filesystem refused workbook publication: " + destination, false, refusal);
+    } catch (FileSystemException failure) {
+      if (definiteRenameRefusal(failure)) {
+        throw new DestinationPublicationRefusedException(
+            "filesystem refused workbook publication: " + destination, false, failure);
+      }
+      throw failure;
     }
-    Files.move(
-        source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+  }
+
+  static boolean definiteRenameRefusal(FileSystemException failure) {
+    if (failure instanceof AccessDeniedException || failure instanceof FileAlreadyExistsException) {
+      return true;
+    }
+    String reason = failure.getReason();
+    return "Operation not permitted".equals(reason)
+        || "Device or resource busy".equals(reason)
+        || "File exists".equals(reason);
   }
 
   private static void requireQualifiedNoClobberProvider(Path source) throws IOException {
@@ -295,7 +338,9 @@ sealed interface PublicationCommitState
 record PublicationCommitNotAttempted() implements PublicationCommitState {}
 
 /** One private sibling was handed to the commit primitive. */
-record PublicationCommitAttempted(boolean noClobber) implements PublicationCommitState {}
+record PublicationCommitAttempted(
+    boolean noClobber, PublicationOutcome.DestinationState initialDestination)
+    implements PublicationCommitState {}
 
 /** The commit returned normally but final verification did not establish publication. */
 record PublicationCommitCompleted() implements PublicationCommitState {}

@@ -658,13 +658,13 @@
             "title" : "File hyperlink targets a missing path"
           }, {
             "code" : "HYPERLINK_MISSING_FILE_TARGET",
-            "evidence" : [ "support/checklist.xlsx", "support/checklist.xlsx" ],
+            "evidence" : [ "support/checklist.xlsx", "<workspace>/recipe/generated-workbooks", "<workspace>/recipe/generated-workbooks/support/checklist.xlsx" ],
             "location" : {
               "address" : "A3",
               "sheetName" : "Links",
               "type" : "CELL"
             },
-            "message" : "Resolved file hyperlink path does not exist: support/checklist.xlsx",
+            "message" : "Resolved relative file hyperlink path does not exist against workbook directory <workspace>/recipe/generated-workbooks: <workspace>/recipe/generated-workbooks/support/checklist.xlsx",
             "severity" : "ERROR",
             "title" : "File hyperlink targets a missing path"
           } ],
@@ -801,13 +801,13 @@
             "title" : "File hyperlink targets a missing path"
           }, {
             "code" : "HYPERLINK_MISSING_FILE_TARGET",
-            "evidence" : [ "support/checklist.xlsx", "support/checklist.xlsx" ],
+            "evidence" : [ "support/checklist.xlsx", "<workspace>/recipe/generated-workbooks", "<workspace>/recipe/generated-workbooks/support/checklist.xlsx" ],
             "location" : {
               "address" : "A3",
               "sheetName" : "Links",
               "type" : "CELL"
             },
-            "message" : "Resolved file hyperlink path does not exist: support/checklist.xlsx",
+            "message" : "Resolved relative file hyperlink path does not exist against workbook directory <workspace>/recipe/generated-workbooks: <workspace>/recipe/generated-workbooks/support/checklist.xlsx",
             "severity" : "ERROR",
             "title" : "File hyperlink targets a missing path"
           } ],

@@ -16,6 +16,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
 - Literal `_xHHHH_` sequences in authored plain and rich cell text, comments and chart titles survive save and reopen, including sequences split across rich-text runs.
+- Concurrent GridGrind writers to one workbook destination cannot overwrite a stale snapshot; busy writers report NOT_ATTEMPTED and can retry.
+- Refused workbook renames report NOT_PUBLISHED and remove private staging. Retry after releasing the destination lock or making it writable.
 
 ### Contributors
 

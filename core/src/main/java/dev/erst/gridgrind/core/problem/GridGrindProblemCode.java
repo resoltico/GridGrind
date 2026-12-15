@@ -226,6 +226,16 @@ public enum GridGrindProblemCode {
       "Workbook publication state is uncertain",
       "Inspect the destination workbook and its recorded publication evidence before any retry;"
           + " do not rerun the plan blindly."),
+  DESTINATION_BUSY(
+      GridGrindProblemCategory.IO,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "Workbook destination is busy",
+      "Wait for the other GridGrind writer to finish, then retry."),
+  DESTINATION_UNAVAILABLE(
+      GridGrindProblemCategory.IO,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "Workbook destination is unavailable",
+      "Close programs using the destination or make it writable, then retry."),
   IO_ERROR(
       GridGrindProblemCategory.IO,
       GridGrindProblemRecovery.CHECK_ENVIRONMENT,

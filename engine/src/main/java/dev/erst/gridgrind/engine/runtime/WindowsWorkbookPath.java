@@ -186,6 +186,10 @@ final class WindowsWorkbookPath implements AutoCloseable {
     return destination.isPresent();
   }
 
+  WindowsFileCalls.Handle lockDestination() throws IOException {
+    return WindowsFileCalls.openLock(parent(), DestinationWriterLockName.forLeaf(name()));
+  }
+
   InputStream openInput() throws IOException {
     return openInput(name());
   }
@@ -246,7 +250,7 @@ final class WindowsWorkbookPath implements AutoCloseable {
       try {
         handle.publish(parent(), name(), replace);
         committed = true;
-      } catch (java.nio.file.FileAlreadyExistsException collision) {
+      } catch (DestinationPublicationRefusedException collision) {
         attempted = false;
         throw collision;
       }
