@@ -29,8 +29,10 @@ The format option is restricted to help, version and license; other commands alr
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
 or leave it out to write to stdout. A filesystem root or a reserved Windows device name is
 refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
-refuses to recreate either directory if it disappears before use. If a response file already
-exists, the destination collision preserves that file and the CLI uses its output fallback.
+refuses to recreate either directory if it disappears before use. If `run` cannot reserve its
+response file, it writes an `INVALID_ARGUMENTS` problem to stdout and exits 2 before running the
+workbook plan. Choose a new response path or remove the previous response file before retrying.
+Failures writing an already prepared response payload use the output fallback described below.
 
 ## Windows shells
 

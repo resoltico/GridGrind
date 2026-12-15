@@ -50,7 +50,9 @@ own directory does not establish an authority root. Stdin requires an explicit r
     gridgrind run --request - --execution-root budget-workspace --grant budget-workspace/grant.json < budget-workspace/budget-request.json
 
 The request document and STANDARD_INPUT payloads cannot consume the same stream. Response
-publication creates a new file; choose a fresh response path on each run.
+publication creates a new file. Before rerunning the example, choose a fresh `--response` path
+or remove `budget-workspace/result.json`. The request also needs publication authority for any
+existing workbook the rerun is intended to replace.
 
 ## Portable installation
 

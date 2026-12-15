@@ -140,8 +140,8 @@ final class RunCommand {
               ? Optional.of(CliResponseReservation.reserve(command.responsePath().orElseThrow()))
               : Optional.empty();
     } catch (CliResponseReservation.ResponseReservationException exception) {
-      writeReservationFailureNotice(stderr, exception);
-      return 1;
+      return responseWriter.writeCommandError(
+          Optional.empty(), stdout, stderr, reservationFailure(exception), prettyJson);
     }
 
     try (var reserved = reservation.orElse(null)) {
@@ -236,16 +236,16 @@ final class RunCommand {
         : responseWriter.writeCommandError(Optional.empty(), stdout, stderr, error, prettyJson);
   }
 
-  private static void writeReservationFailureNotice(
-      OutputStream stderr, CliResponseReservation.ResponseReservationException exception) {
-    try {
-      CliResponseWriter.writeTransportNoticeToStderr(
-          stderr,
-          dev.erst.gridgrind.cli.render.CliTransportNotice.reservationFailure(
-              exception.reason(), exception.responsePath().toString()));
-    } catch (IOException ignored) {
-      // A failed requested transport has no primary payload to reroute before execution begins.
-    }
+  private static CommandError reservationFailure(
+      CliResponseReservation.ResponseReservationException exception) {
+    ArgumentFailure failure =
+        switch (exception.reason()) {
+          case EXISTS -> ArgumentFailure.RESPONSE_EXISTS;
+          case DIRECTORY -> ArgumentFailure.RESPONSE_DIRECTORY;
+          case UNWRITABLE -> ArgumentFailure.RESPONSE_UNWRITABLE;
+        };
+    return CommandErrors.invalidArguments(
+        "run", Optional.of("--response"), Objects.requireNonNull(exception.getMessage()), failure);
   }
 
   private static dev.erst.gridgrind.core.result.CommandError stdinExecutionRootFailure(

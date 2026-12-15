@@ -13,6 +13,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and sanitized internal causes with `exceptionType` and the innermost GridGrind `frame`.
 - Reduce request JSON nesting to at most 128 containers.
+- Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
 
 ### Changes
 

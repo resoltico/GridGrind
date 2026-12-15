@@ -1,5 +1,7 @@
 package dev.erst.gridgrind.cli.command;
 
+import dev.erst.gridgrind.core.problem.ResponseReservationFailure;
+
 /** CLI argument failure kinds and the corrective action for each kind. */
 enum ArgumentFailure {
   USAGE("Use gridgrind help to inspect commands and supported options."),
@@ -16,6 +18,9 @@ enum ArgumentFailure {
   CONFLICTING_STDIN("Pass a request file so stdin can carry the payload."),
   RESPONSE_COLLISION("Choose a writable response path distinct from the request file."),
   RESPONSE_FILE_REQUIRED("Choose a response file with a filename."),
+  RESPONSE_EXISTS(ResponseReservationFailure.EXISTS.resolution()),
+  RESPONSE_DIRECTORY(ResponseReservationFailure.DIRECTORY.resolution()),
+  RESPONSE_UNWRITABLE(ResponseReservationFailure.UNWRITABLE.resolution()),
   INVALID_PATH("Provide a path in the format supported by the host filesystem."),
   MISSING_RESPONSE_DIRECTORY("Choose a response file in an existing writable directory."),
   DIRECTORY_REQUIRED("Choose an existing directory for this option."),

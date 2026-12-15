@@ -43,8 +43,7 @@ class CliResponseFilePublicationTest {
               }
             });
     assertEquals(
-        dev.erst.gridgrind.cli.render.CliTransportNotice.Reason.RESPONSE_PATH_UNWRITABLE,
-        failure.reason());
+        dev.erst.gridgrind.core.problem.ResponseReservationFailure.UNWRITABLE, failure.reason());
     assertFalse(Files.exists(parent));
   }
 
