@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.runtime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -26,6 +27,11 @@ public final class WindowsCliFiles {
         WindowsWorkbookPath.Stage staged = binding.stage(".gridgrind-response-", ".tmp")) {
       staged.writeFrom(payload);
       staged.commit(false);
+    } catch (DestinationPublicationRefusedException refusal) {
+      if (!refusal.collision()) throw refusal;
+      var collision = new FileAlreadyExistsException(absolute.toString());
+      collision.initCause(refusal);
+      throw collision;
     }
   }
 
