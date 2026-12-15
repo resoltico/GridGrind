@@ -51,7 +51,7 @@ public final class GridGrindProblems {
           code.title(),
           context,
           List.of(causeFor(cause, code, code.title(), context.type())),
-          cause);
+          null);
     }
     String publicMessage =
         code == GridGrindProblemCode.INTERNAL_ERROR

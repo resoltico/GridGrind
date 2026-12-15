@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.erst.gridgrind.core.plan.*;
 import dev.erst.gridgrind.core.plan.AssertionFailure;
 import dev.erst.gridgrind.core.plan.CellSelector;
+import dev.erst.gridgrind.core.problem.ActionableInvariantMessage;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCategory;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.problem.GridGrindProblemDetail;
@@ -158,7 +159,14 @@ class GridGrindProblemsTest {
 
   @Test
   void explicitInternalErrorsRedactExceptionsThatUsuallyMeanInvalidRequest() {
-    var secret = new IllegalArgumentException("private workbook content");
+    var secret =
+        new InvalidRequestException(
+            new ActionableInvariantMessage(
+                "private workbook content", "private repair detail", Optional.empty()),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            null);
     secret.setStackTrace(
         new StackTraceElement[] {
           new StackTraceElement(
@@ -172,9 +180,10 @@ class GridGrindProblemsTest {
             secret);
     var cause = problem.causes().getFirst();
     assertEquals(GridGrindProblemCode.INTERNAL_ERROR, cause.code());
-    assertEquals(Optional.of(IllegalArgumentException.class.getName()), cause.exceptionType());
+    assertEquals(Optional.of(InvalidRequestException.class.getName()), cause.exceptionType());
     assertEquals(Optional.of("dev.erst.gridgrind.engine.runtime.Executor#close"), cause.frame());
     assertFalse(cause.message().contains("private workbook content"));
+    assertFalse(problem.resolution().contains("private repair detail"));
   }
 
   @Test
