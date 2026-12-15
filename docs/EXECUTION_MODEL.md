@@ -163,7 +163,8 @@ bytes alone never establish this run's commit. Cleanup and optional progress fai
 known publication occurrence or completed assertion and inspection results.
 Definite access-denied, sharing, busy and collision refusals return NOT_PUBLISHED with
 DESTINATION_UNAVAILABLE and permit retry after the destination is available. The private sibling
-is deleted after these refusals. Other post-attempt failures remain UNCERTAIN.
+is deleted after these refusals. If the commit call gives an ambiguous result, publication
+remains UNCERTAIN and a private staging sibling may remain for inspection.
 Response publication is separate from workbook publication; if it fails, the already-rendered
 primary payload can fall back to stdout with a structured stderr notice.
 

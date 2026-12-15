@@ -75,6 +75,7 @@ public final class RequestPathPublication {
         stagedArtifactVerification, "stagedArtifactVerification must not be null");
 
     Optional<Path> siblingName = Optional.empty();
+    boolean preserveSibling = false;
     PublicationCommitState commitState = new PublicationCommitNotAttempted();
     try (DestinationWriterLock ignored = DestinationWriterLock.acquire(binding)) {
       binding.reverifyPublicationTarget();
@@ -111,9 +112,16 @@ public final class RequestPathPublication {
       facts.established(published.outcome());
       return published;
     } catch (IOException exception) {
-      return failedAttempt(binding.resolvedPath(), commitState, exception);
+      FailedPublicationAttempt failure =
+          failedAttempt(binding.resolvedPath(), commitState, exception);
+      preserveSibling =
+          commitState instanceof PublicationCommitAttempted
+              && failure.outcome() instanceof PublicationOutcome.Uncertain;
+      return failure;
     } finally {
-      siblingName.ifPresent(sibling -> cleanupSibling(binding, sibling));
+      if (!preserveSibling) {
+        siblingName.ifPresent(sibling -> cleanupSibling(binding, sibling));
+      }
     }
   }
 
@@ -167,9 +175,9 @@ public final class RequestPathPublication {
     }
   }
 
-  private PublicationAttempt failedAttempt(
+  private FailedPublicationAttempt failedAttempt(
       Path path, PublicationCommitState commitState, IOException exception) {
-    PublicationAttempt attempt =
+    FailedPublicationAttempt attempt =
         switch (commitState) {
           case PublicationCommitNotAttempted _ ->
               new FailedPublicationAttempt(new PublicationOutcome.NotAttempted(), exception);
@@ -195,7 +203,7 @@ public final class RequestPathPublication {
                 path, exception, PublicationOutcome.CommitObservation.NOT_ESTABLISHED);
           }
         };
-    facts.established(((FailedPublicationAttempt) attempt).outcome());
+    facts.established(attempt.outcome());
     return attempt;
   }
 

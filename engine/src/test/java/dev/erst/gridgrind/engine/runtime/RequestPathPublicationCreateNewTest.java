@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.assertNoPrivatePublicationSibling;
+import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.assertRetainedPrivatePublicationSibling;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.copySiblingExactly;
 import static dev.erst.gridgrind.engine.runtime.RequestPathPublicationTestSupport.verifiedStage;
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
@@ -68,7 +69,7 @@ class RequestPathPublicationCreateNewTest {
     }
 
     assertTrue(Files.notExists(destination));
-    assertNoPrivatePublicationSibling(root);
+    assertRetainedPrivatePublicationSibling(root, new byte[] {6, 7, 8});
   }
 
   @Test

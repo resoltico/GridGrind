@@ -1,5 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.result.WorkbookResultPersistence.PublicationOutcome;
@@ -70,6 +72,18 @@ final class RequestPathPublicationTestSupport {
     try (Stream<Path> paths = Files.list(root)) {
       assertTrue(
           paths.noneMatch(path -> path.getFileName().toString().startsWith(".gridgrind-publish-")));
+    }
+  }
+
+  static void assertRetainedPrivatePublicationSibling(Path root, byte[] contents)
+      throws IOException {
+    try (Stream<Path> paths = Files.list(root)) {
+      var siblings =
+          paths
+              .filter(path -> path.getFileName().toString().startsWith(".gridgrind-publish-"))
+              .toList();
+      assertEquals(1, siblings.size());
+      assertArrayEquals(contents, Files.readAllBytes(siblings.getFirst()));
     }
   }
 }
