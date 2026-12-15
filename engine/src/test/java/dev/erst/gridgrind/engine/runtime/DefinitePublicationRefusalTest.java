@@ -2,13 +2,18 @@ package dev.erst.gridgrind.engine.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Checks which primitive failures prove that publication did not occur. */
 class DefinitePublicationRefusalTest {
@@ -32,18 +37,32 @@ class DefinitePublicationRefusalTest {
   }
 
   @Test
-  void classifiesKnownPosixRenameErrorsWithoutGuessingOtherFailures() {
-    assertTrue(RequestPathPublication.definiteRenameRefusal(new AccessDeniedException("dest")));
-    assertTrue(
-        RequestPathPublication.definiteRenameRefusal(new FileAlreadyExistsException("dest")));
-    assertTrue(
-        RequestPathPublication.definiteRenameRefusal(
-            new FileSystemException("source", "dest", "Operation not permitted")));
-    assertTrue(
-        RequestPathPublication.definiteRenameRefusal(
-            new FileSystemException("source", "dest", "Device or resource busy")));
+  void recognizesTypedPosixRenameRefusals() {
+    Path destination = Path.of("dest");
     assertFalse(
-        RequestPathPublication.definiteRenameRefusal(
-            new FileSystemException("source", "dest", "Input/output error")));
+        assertInstanceOf(
+                DestinationPublicationRefusedException.class,
+                RequestPathPublication.classifyRenameFailure(
+                    destination, new AccessDeniedException("dest")))
+            .collision());
+    assertTrue(
+        assertInstanceOf(
+                DestinationPublicationRefusedException.class,
+                RequestPathPublication.classifyRenameFailure(
+                    destination, new FileAlreadyExistsException("dest")))
+            .collision());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "Operation not permitted",
+        "Device or resource busy",
+        "File exists",
+        "Input/output error"
+      })
+  void leavesTextOnlyPosixFailuresUncertain(String reason) {
+    var failure = new FileSystemException("source", "dest", reason);
+    assertSame(failure, RequestPathPublication.classifyRenameFailure(Path.of("dest"), failure));
   }
 }

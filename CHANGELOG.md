@@ -47,6 +47,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Literal `_xHHHH_` sequences survive save and reopen in cell text and comments, including across rich-text runs, and display as authored in chart titles.
 - GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report NOT_ATTEMPTED and can retry.
 - Refused workbook renames report NOT_PUBLISHED and remove private staging. Ambiguous commit errors can leave a private workbook sibling for inspection.
+- POSIX rename errors reported only as localized text return `UNCERTAIN`. Inspect the destination before retrying.
 - Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
 - The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
 - A missing or unreadable Windows archive is reported before installation-directory checks.
