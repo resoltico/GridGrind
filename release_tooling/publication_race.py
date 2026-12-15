@@ -1,16 +1,21 @@
 """Check that independent GridGrind processes cannot publish the same stale workbook view."""
 
 import argparse
+import hashlib
+import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
+import xml.etree.ElementTree as ET
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 OPERATIONS = ["ENSURE_SHEET", "SET_CELL"]
+SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
 def command(launcher: Path, request: Path, grant: Path) -> list[str]:
@@ -85,6 +90,75 @@ def publication(response: dict) -> str:
     return (response.get("persistence") or {}).get("publication", {}).get("status", "MISSING")
 
 
+def verify_trial(trial: int, responses: list[dict], seed_digest: str, final: bytes) -> int:
+    statuses = [publication(response) for response in responses]
+    if sorted(statuses) not in (["NOT_ATTEMPTED", "PUBLISHED"], ["PUBLISHED", "PUBLISHED"]):
+        raise AssertionError(f"Trial {trial}: unexpected publication outcomes {statuses}")
+
+    successors = {}
+    written = {"A1": "writer-0"}
+    for writer, response in enumerate(responses, start=1):
+        if publication(response) != "PUBLISHED":
+            continue
+        inputs = response.get("evidence", {}).get("admission", {}).get("materializedInputs", [])
+        sources = [entry.get("sha256") for entry in inputs if entry.get("role") == "source"]
+        output = response["persistence"]["publication"].get("sha256")
+        if len(sources) != 1 or not all(
+            isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) for digest in [*sources, output]
+        ):
+            raise AssertionError(f"Trial {trial}: writer {writer} lacks complete digest evidence")
+        source = sources[0]
+        if source in successors:
+            raise AssertionError(f"Trial {trial}: source digest chain forks at {source}")
+        successors[source] = output
+        written[f"A{writer + 1}"] = f"writer-{writer}"
+
+    current = seed_digest
+    while successors:
+        if current not in successors:
+            raise AssertionError(
+                f"Trial {trial}: source digest chain does not start from the seed and link each commit"
+            )
+        current = successors.pop(current)
+    if hashlib.sha256(final).hexdigest() != current:
+        raise AssertionError(f"Trial {trial}: final workbook digest differs from the last publication")
+    with zipfile.ZipFile(io.BytesIO(final)) as workbook:
+        if workbook.testzip() is not None or "xl/workbook.xml" not in workbook.namelist():
+            raise AssertionError(f"Trial {trial}: final workbook is invalid")
+        actual = writer_cells(workbook)
+    if actual != written:
+        raise AssertionError(f"Trial {trial}: persisted writer cells {actual} differ from expected {written}")
+    return statuses.count("PUBLISHED")
+
+
+def writer_cells(workbook: zipfile.ZipFile) -> dict[str, str]:
+    # The fixture has one worksheet. XSSF text may use the shared string table or inline text.
+    worksheet = ET.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+    shared = []
+    if "xl/sharedStrings.xml" in workbook.namelist():
+        strings = ET.fromstring(workbook.read("xl/sharedStrings.xml"))
+        shared = [text_runs(node) for node in strings.iter(SHEET + "si")]
+    result = {}
+    for cell in worksheet.iter(SHEET + "c"):
+        address = cell.get("r")
+        if address not in {"A1", "A2", "A3"}:
+            continue
+        if cell.get("t") == "s":
+            index = int(cell.findtext(SHEET + "v"))
+            if not 0 <= index < len(shared):
+                raise AssertionError(f"Invalid shared string index {index} for {address}")
+            result[address] = shared[index]
+        elif cell.get("t") == "inlineStr":
+            result[address] = text_runs(cell.find(SHEET + "is"))
+        else:
+            raise AssertionError(f"Writer cell {address} must contain text")
+    return result
+
+
+def text_runs(text: ET.Element) -> str:
+    return "".join(node.text or "" for node in text.iter(SHEET + "t"))
+
+
 def race(launcher: Path, trials: int, root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
     destination = root / "source.xlsx"
@@ -96,9 +170,11 @@ def race(launcher: Path, trials: int, root: Path) -> None:
     if publication(first) != "PUBLISHED":
         raise AssertionError(f"Could not prepare the initial workbook: {first}")
     seed = destination.read_bytes()
+    seed_digest = hashlib.sha256(seed).hexdigest()
     overwrite_grant = write_json(root / "overwrite-grant.json", grant({"type": "OVERWRITE_SOURCE"}, destination))
     requests = [write_json(root / f"writer-{index}.json", request(destination, index + 1)) for index in range(2)]
-    for trial in range(trials):
+    mixed = sequential = 0
+    for trial in range(2 * trials):
         destination.write_bytes(seed)
         barrier = threading.Barrier(2)
 
@@ -108,12 +184,10 @@ def race(launcher: Path, trials: int, root: Path) -> None:
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             responses = list(pool.map(run_one, requests))
-        statuses = sorted(publication(response) for response in responses)
-        if statuses != ["NOT_ATTEMPTED", "PUBLISHED"]:
-            raise AssertionError(f"Trial {trial}: expected one publish and one refusal, got {statuses}")
-        with zipfile.ZipFile(destination) as workbook:
-            if workbook.testzip() is not None or "xl/workbook.xml" not in workbook.namelist():
-                raise AssertionError(f"Trial {trial}: final workbook is invalid")
+        if verify_trial(trial, responses, seed_digest, destination.read_bytes()) == 2:
+            sequential += 1
+        else:
+            mixed += 1
         residues = [
             entry.name
             for entry in root.iterdir()
@@ -121,13 +195,22 @@ def race(launcher: Path, trials: int, root: Path) -> None:
         ]
         if residues:
             raise AssertionError(f"Trial {trial}: publication residue remains: {residues}")
-    print(f"PASS: {trials} two-process overwrite races, no lost updates, uncertainty or residue")
+        if mixed == trials:
+            print(
+                f"PASS: {mixed} two-process overwrite races with a refusal and {sequential} sequential pairs, "
+                "no lost updates, uncertainty or residue"
+            )
+            return
+    raise AssertionError(
+        f"Only {mixed} of {trials} required mixed publication outcomes in {2 * trials} attempts "
+        f"({sequential} verified sequential pairs)"
+    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path, help="GridGrind executable or shadow JAR")
-    parser.add_argument("--trials", type=int, default=50)
+    parser.add_argument("--trials", type=int, default=50, help="Required pairs with one publish and one refusal")
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("--trials must be positive")
