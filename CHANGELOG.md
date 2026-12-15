@@ -33,6 +33,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - The Windows response writer classifies an existing response file as a destination collision and preserves its contents.
 - UTF-16 requests identify PowerShell encoding, noninteger protocol versions name integer 1, long inline text fails early, and trailing-dot paths explain Windows stripping.
 - File grants match canonical NTFS parents and ASCII case differences even in names with non-ASCII text. Denials show request and grant spellings.
+- Grant derivation and doctor report the request field when a path escapes the execution root. Grant derivation writes a draft only for contained paths.
 - Malformed secret-reference entries in a grant report the expected `{"id":"secret-id"}` shape.
 - Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
 - Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.

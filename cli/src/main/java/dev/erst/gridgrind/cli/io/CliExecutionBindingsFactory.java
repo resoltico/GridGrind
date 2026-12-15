@@ -134,7 +134,8 @@ public final class CliExecutionBindingsFactory {
     return Files.newInputStream(path);
   }
 
-  static Path executionWorkingDirectory(
+  /** Resolves the execution root shared by path review and request binding. */
+  public static Path executionWorkingDirectory(
       Optional<Path> requestPath, Optional<Path> executionRootPath) {
     Objects.requireNonNull(requestPath, "requestPath must not be null");
     Objects.requireNonNull(executionRootPath, "executionRootPath must not be null");

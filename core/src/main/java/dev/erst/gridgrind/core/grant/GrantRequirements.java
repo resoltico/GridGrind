@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.core.grant;
 
+import dev.erst.gridgrind.core.catalog.GridGrindProtocolContractSupport;
 import dev.erst.gridgrind.core.model.formula.FormulaExternalWorkbookSpec;
 import dev.erst.gridgrind.core.plan.AssertionStep;
 import dev.erst.gridgrind.core.plan.InspectionStep;
@@ -18,7 +19,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /** Authority required by an admitted request, before the host chooses a snapshot byte budget. */
 public record GrantRequirements(
@@ -36,13 +39,29 @@ public record GrantRequirements(
 
   /** Derives required authority from the request's typed sources, operations and persistence. */
   public static GrantRequirements forRequest(WorkbookPlan request) {
+    return collectRequirements(request, null);
+  }
+
+  /** Derives authority and supplies each distinct path's first authored field for host review. */
+  public static GrantRequirements forRequest(
+      WorkbookPlan request, Consumer<DeclaredPath> visitPath) {
+    return collectRequirements(request, Objects.requireNonNull(visitPath));
+  }
+
+  /** The authored text and JSON field of a file path used in the required authority. */
+  public record DeclaredPath(String path, String field) {}
+
+  private static GrantRequirements collectRequirements(
+      WorkbookPlan request, @Nullable Consumer<DeclaredPath> visitPath) {
     Objects.requireNonNull(request, "request must not be null");
-    Set<String> paths = new LinkedHashSet<>();
+    var collector = new Collector(visitPath);
     if (request.source() instanceof WorkbookPlan.WorkbookSource.ExistingFile source) {
-      paths.add(source.path());
+      collector.readablePath(source.path(), "source.path");
     }
-    for (FormulaExternalWorkbookSpec external : request.formulaEnvironment().externalWorkbooks()) {
-      paths.add(external.path());
+    List<FormulaExternalWorkbookSpec> externals = request.formulaEnvironment().externalWorkbooks();
+    for (int index = 0; index < externals.size(); index++) {
+      collector.readablePath(
+          externals.get(index).path(), "formulaEnvironment.externalWorkbooks[" + index + "].path");
     }
     Set<String> operations = new LinkedHashSet<>();
     for (var step : request.steps()) {
@@ -52,10 +71,14 @@ public record GrantRequirements(
         case InspectionStep inspection -> operations.add(inspection.query().queryType());
       }
     }
-    Collector collector = new Collector(paths);
-    collector.visit(request);
+    collector.visit(request, "");
+    if (visitPath != null
+        && request.persistence() instanceof WorkbookPlan.WorkbookPersistence.SaveAs save
+        && !collector.paths.contains(save.path())) {
+      visitPath.accept(new DeclaredPath(save.path(), "persistence.path"));
+    }
     return new GrantRequirements(
-        List.copyOf(paths),
+        List.copyOf(collector.paths),
         collector.readsStandardInput,
         List.copyOf(operations),
         request.persistence(),
@@ -94,17 +117,24 @@ public record GrantRequirements(
 
   /** Walks typed request values to find nested file, standard-input and secret references. */
   private static final class Collector {
-    private final Set<String> paths;
+    private final Set<String> paths = new LinkedHashSet<>();
+    private final @Nullable Consumer<DeclaredPath> visitPath;
     private final Set<SecretReference> secrets = new LinkedHashSet<>();
     private final Set<Object> visited =
         Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
     private boolean readsStandardInput;
 
-    private Collector(Set<String> paths) {
-      this.paths = paths;
+    private Collector(@Nullable Consumer<DeclaredPath> visitPath) {
+      this.visitPath = visitPath;
     }
 
-    private void visit(Object value) {
+    private void readablePath(String path, String field) {
+      if (paths.add(path) && visitPath != null) {
+        visitPath.accept(new DeclaredPath(path, field));
+      }
+    }
+
+    private void visit(Object value, String field) {
       if (value == null
           || value instanceof String
           || value instanceof Number
@@ -112,28 +142,44 @@ public record GrantRequirements(
           || value instanceof Enum<?>
           || !visited.add(value)) return;
       switch (value) {
-        case BinarySourceSpec.File file -> paths.add(file.path());
-        case TextSourceSpec.Utf8File file -> paths.add(file.path());
+        case BinarySourceSpec.File file -> readablePath(file.path(), member(field, "path"));
+        case TextSourceSpec.Utf8File file -> readablePath(file.path(), member(field, "path"));
         case BinarySourceSpec.Stdin _, TextSourceSpec.Stdin _ -> readsStandardInput = true;
         case SecretReference secret -> secrets.add(secret);
-        case Optional<?> optional -> optional.ifPresent(this::visit);
-        case Iterable<?> values -> values.forEach(this::visit);
-        default -> visitRecord(value);
+        case Optional<?> optional -> optional.ifPresent(candidate -> visit(candidate, field));
+        case Iterable<?> values -> visitIterable(values, field);
+        default -> visitRecord(value, field);
       }
     }
 
-    private void visitRecord(Object value) {
+    private void visitIterable(Iterable<?> values, String field) {
+      int index = 0;
+      for (Object value : values) {
+        visit(value, visitPath == null ? "" : field + "[" + index + "]");
+        index++;
+      }
+    }
+
+    private void visitRecord(Object value, String field) {
       Class<?> type = value.getClass();
       if (!type.isRecord() || !type.getPackageName().startsWith("dev.erst.gridgrind.core.")) {
         return;
       }
       for (var component : type.getRecordComponents()) {
         try {
-          visit(component.getAccessor().invoke(value));
+          String location =
+              visitPath == null
+                  ? ""
+                  : member(field, GridGrindProtocolContractSupport.wireFieldName(component));
+          visit(component.getAccessor().invoke(value), location);
         } catch (IllegalAccessException | InvocationTargetException failure) {
           throw new IllegalStateException("Cannot inspect request authority requirements", failure);
         }
       }
+    }
+
+    private static String member(String container, String name) {
+      return container.isEmpty() ? name : container + "." + name;
     }
   }
 }

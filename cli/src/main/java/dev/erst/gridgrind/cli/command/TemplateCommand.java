@@ -10,6 +10,7 @@ import dev.erst.gridgrind.core.problem.InvalidJsonException;
 import dev.erst.gridgrind.core.problem.InvalidRequestException;
 import dev.erst.gridgrind.core.problem.InvalidRequestShapeException;
 import dev.erst.gridgrind.engine.api.GridGrindEngine;
+import dev.erst.gridgrind.engine.runtime.RequestPathReview;
 import dev.erst.gridgrind.json.codec.GridGrindJson;
 import dev.erst.gridgrind.json.codec.GridGrindJsonOutput;
 import dev.erst.gridgrind.json.codec.RequestDiagnosticRedactor;
@@ -86,8 +87,17 @@ final class TemplateCommand {
           CommandErrors.readRequestFailures("template grant", admission.report().problems()),
           prettyJson);
     }
-    ExecutionGrant template =
-        CliGrantDrafts.derive(plan, java.util.Objects.requireNonNull(requestPath.getParent()));
+    var review =
+        RequestPathReview.forPlan(plan, java.util.Objects.requireNonNull(requestPath.getParent()));
+    if (!review.problems().isEmpty()) {
+      return responseWriter.writeCommandError(
+          Optional.empty(),
+          stdout,
+          stderr,
+          CommandErrors.readRequestFailures("template grant", review.problems()),
+          prettyJson);
+    }
+    ExecutionGrant template = CliGrantDrafts.derive(review);
     return responseWriter.writePayload(
         command.responsePath(),
         stdout,

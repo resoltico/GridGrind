@@ -17,6 +17,8 @@ execution; it limits aggregate snapshots, not workbook decompression or heap use
 `acceptancePolicy` starts at `MINIMUM_ONLY`; add host-required acceptance checks deliberately.
 
 Request paths resolve from the request file's directory. The draft writes absolute grant paths.
+Grant derivation and doctor check request paths against the execution root and report the field
+that failed containment. Grant derivation leaves the response path unused when it refuses a path.
 If you edit a grant by hand, relative grant paths resolve from the process working directory.
 The grant file's directory does not establish a path root. A file grant permits one path; a
 different hard-link name needs its own entry. `WORKBOOK_WIDE` is the available target authority.
