@@ -36,6 +36,10 @@ Failures writing an already prepared response payload use the output fallback de
 
 ## Windows shells
 
+Windows path checks reserve the bare console device names `CONIN$` and `CONOUT$`.
+A name such as `CONOUT$.json` has an extension and is allowed. Legacy DOS devices such
+as `NUL` and `CON` also reserve the corresponding names with extensions.
+
 In Windows PowerShell 5.1, use UTF-8 request and response files instead of pipes or `>`;
 `Out-File` and `>` write UTF-16 by default. Set `$OutputEncoding` to UTF-8 when passing text
 through native-command pipes. PowerShell 7 defaults to UTF-8. A UTF-16 request is refused with

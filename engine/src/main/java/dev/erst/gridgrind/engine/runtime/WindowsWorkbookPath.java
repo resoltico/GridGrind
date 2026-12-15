@@ -11,6 +11,7 @@ import static dev.erst.gridgrind.engine.runtime.WindowsFileCalls.SHARE_READ_WRIT
 import static dev.erst.gridgrind.engine.runtime.WindowsFileCalls.TRAVERSE;
 import static dev.erst.gridgrind.engine.runtime.WindowsFileCalls.WRITE;
 
+import dev.erst.gridgrind.core.vocabulary.WindowsDeviceNames;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.foreign.Arena;
@@ -21,7 +22,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -79,13 +79,11 @@ final class WindowsWorkbookPath implements AutoCloseable {
       if (part.isEmpty() || ".".equals(part) || "..".equals(part)) {
         continue;
       }
-      String upper = part.toUpperCase(Locale.ROOT);
-      String stem = upper.split("\\.", 2)[0].stripTrailing();
       if (part.length() > 255
           || part.indexOf(':') >= 0
           || part.endsWith(".")
           || part.endsWith(" ")
-          || stem.matches("CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]")) {
+          || WindowsDeviceNames.isReserved(part)) {
         throw new UnsafePathAccessException("unsupported NTFS entry spelling: " + part);
       }
     }
