@@ -3,6 +3,7 @@ package dev.erst.gridgrind.json.schema;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.result.WorkbookResult;
+import dev.erst.gridgrind.json.codec.GridGrindJsonMapperSupport;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -53,7 +54,8 @@ public final class JsonSchemas {
     for (Document document : Document.values()) {
       var schema = SchemaGenerator.generate(document.rootType(), document == Document.RESPONSE);
       documents.put(
-          document, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(schema) + "\n");
+          document,
+          GridGrindJsonMapperSupport.referenceWriter(JSON).writeValueAsString(schema) + "\n");
     }
     return Map.copyOf(documents);
   }

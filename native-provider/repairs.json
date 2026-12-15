@@ -13,20 +13,20 @@
       "id": "poi",
       "group": "org.apache.poi",
       "artifact": "poi",
-      "version": "6.0.0",
+      "version": "6.0.1",
       "classifier": "sources",
-      "sha256": "b5982791803174c040e774708d28ace281a59c1c5e6c5bb0b63653fab2aa2a20",
-      "publisherUrl": "https://repo.maven.apache.org/maven2/org/apache/poi/poi/6.0.0/poi-6.0.0-sources.jar",
+      "sha256": "91709c57c89171e130bb09f93d448ec0b74e86abf1a841349bc9e051d9d7b963",
+      "publisherUrl": "https://repo.maven.apache.org/maven2/org/apache/poi/poi/6.0.1/poi-6.0.1-sources.jar",
       "upstreamLicense": "Apache-2.0"
     },
     {
       "id": "poi-ooxml",
       "group": "org.apache.poi",
       "artifact": "poi-ooxml",
-      "version": "6.0.0",
+      "version": "6.0.1",
       "classifier": "sources",
-      "sha256": "5e0b67c4dc4628ca02a200d67118e9631936109b7ed47a52a4738d41a619f7dc",
-      "publisherUrl": "https://repo.maven.apache.org/maven2/org/apache/poi/poi-ooxml/6.0.0/poi-ooxml-6.0.0-sources.jar",
+      "sha256": "78732fac2377073277b41b296e0353cc9afc4c486935c889418c2389f161f21f",
+      "publisherUrl": "https://repo.maven.apache.org/maven2/org/apache/poi/poi-ooxml/6.0.1/poi-ooxml-6.0.1-sources.jar",
       "upstreamLicense": "Apache-2.0"
     }
   ],
@@ -181,16 +181,16 @@
     {
       "component": "poi",
       "sourcePath": "org/apache/poi/ss/usermodel/DataFormatter.java",
-      "upstreamSourceSha256": "c8f7be47b1dbcfc9f57a2f613af009e162e190e7a017c7f3fdefd862e1a5c1c0",
+      "upstreamSourceSha256": "465e9fdc0da445270219ae5245050b87f808985adaaf28c4055ea8111f494ef9",
       "patchPath": "patches/poi/org/apache/poi/ss/usermodel/DataFormatter.java.patch",
-      "patchSha256": "f48bc8b67393720991a36871231012e1c63e6f9f7a04b8461f06707cd8dc41f4"
+      "patchSha256": "0b1da7e7a0e08cfaf478d4b0f72cb56e894599ae2b95d309a9675e3be00db2fe"
     },
     {
       "component": "poi",
       "sourcePath": "org/apache/poi/ss/usermodel/DateUtil.java",
-      "upstreamSourceSha256": "0efda4c0123da7ad6a95429f64996afb186475fa3651024040c28476ddd89342",
+      "upstreamSourceSha256": "cd730d2dacdee57b0882051178b98607ff4100321589a16691ed2dd383bab534",
       "patchPath": "patches/poi/org/apache/poi/ss/usermodel/DateUtil.java.patch",
-      "patchSha256": "8eaf7aebf5bfb045c0a1427e4f4fa58436d8417f7a9358699546763e2258bec8"
+      "patchSha256": "5b6c6eb363199ac094da059941d5e72cb00af5a39c698482cb68b220f80db368"
     },
     {
       "component": "poi-ooxml",

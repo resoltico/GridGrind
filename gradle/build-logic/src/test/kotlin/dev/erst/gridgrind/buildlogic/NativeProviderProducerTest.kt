@@ -79,7 +79,7 @@ class NativeProviderProducerTest {
     @Test fun resourceListUsesActualNestedClassesAndDropsStaleOutput() {
         val project = ProjectBuilder.builder().withProjectDir(directory.toFile()).build()
         val prepared = directory.resolve("prepared").toFile().apply { mkdirs() }
-        NativeRepairFiles.json(prepared.resolve("source-provenance.json"), mapOf("sources" to listOf(mapOf("sourcePath" to "org/apache/poi/Owned.java"))))
+        NativeRepairFiles.json(prepared.resolve("source-provenance.json"), mapOf("sources" to listOf(mapOf("sourcePath" to "org/apache/poi/Owned.java")), "sourceArtifacts" to listOf(mapOf("id" to "poi", "version" to "6.0.1"))))
         for (role in listOf("poi", "poi-ooxml", "helper")) prepared.resolve(role).mkdirs()
         val recipes = directory.resolve("recipes").toFile().apply { mkdirs(); resolve("patches").mkdirs(); resolve("repairs.json").writeText("{}") }
         val license = directory.resolve("LICENSE").toFile().apply { writeText("license") }

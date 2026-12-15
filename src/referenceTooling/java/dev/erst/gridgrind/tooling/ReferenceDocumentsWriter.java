@@ -154,8 +154,7 @@ public final class ReferenceDocumentsWriter {
           List.of(
               "",
               FENCE + "json",
-              GridGrindJsonMapperSupport.JSON_MAPPER
-                  .writerWithDefaultPrettyPrinter()
+              GridGrindJsonMapperSupport.referenceWriter(GridGrindJsonMapperSupport.JSON_MAPPER)
                   .writeValueAsString(type),
               FENCE));
     }

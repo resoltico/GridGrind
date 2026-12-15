@@ -272,7 +272,7 @@ Enforcement: [FormulaLimits](../engine/src/main/java/dev/erst/gridgrind/engine/f
 | Message template | Product-owned `INSERT_ROWS`, `DELETE_ROWS`, `SHIFT_ROWS`, `INSERT_COLUMNS`, `DELETE_COLUMNS`, or `SHIFT_COLUMNS` message naming the affected structure and sheet |
 | Applies to | INSERT_ROWS, DELETE_ROWS, SHIFT_ROWS, INSERT_COLUMNS, DELETE_COLUMNS, SHIFT_COLUMNS |
 
-Direct POI 6.0.0 shift probes leave table, sheet-autofilter and data-validation references at
+Direct POI 6.0.1 shift probes leave table, sheet-autofilter and data-validation references at
 their original ranges. GridGrind rebuilds data validations for row and column insertion, but
 rejects inserts that would move a table or sheet autofilter and rejects affected deletes or
 shifts under the supported structural-edit contract. This does not assert that every native

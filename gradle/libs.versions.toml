@@ -8,7 +8,7 @@ json-schema-validator = "3.0.9"
 # Jackson 3.x keeps annotations on the Jackson 2.x coordinates and package namespace by design.
 jackson-annotations = "2.23"
 log4j = "2.26.1"
-poi-ooxml = "6.0.0"
+poi-ooxml = "6.0.1"
 jqf = "3.0"
 bouncycastle = "1.87"
 bouncycastle-pkix = "1.87"

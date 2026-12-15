@@ -46,10 +46,10 @@ val reviewedRuntimeArtifactNames =
         "log4j-api-2.26.1.jar",
         "log4j-core-2.26.1.jar",
         "log4j-slf4j2-impl-2.26.1.jar",
-        "poi-6.0.0.jar",
-        "poi-ooxml-6.0.0.jar",
-        "poi-ooxml-full-6.0.0.jar",
-        "poi-ooxml-lite-6.0.0.jar",
+        "poi-6.0.1.jar",
+        "poi-ooxml-6.0.1.jar",
+        "poi-ooxml-full-6.0.1.jar",
+        "poi-ooxml-lite-6.0.1.jar",
         "slf4j-api-2.0.20.jar",
         "stax2-api-4.3.2.jar",
         "woodstox-core-7.3.0.jar",
@@ -58,7 +58,7 @@ val reviewedRuntimeArtifactNames =
     )
 val reviewedNoticeMarkers =
     setOf(
-        "Apache POI 6.0.0",
+        "Apache POI 6.0.1",
         "Apache XMLBeans 5.4.1",
         "Apache Log4j API 2.26.1",
         "Apache Santuario - XML Security for Java 4.0.4",

@@ -949,7 +949,7 @@ public record Limit(
               "INSERT_COLUMNS",
               "DELETE_COLUMNS",
               "SHIFT_COLUMNS"),
-          "Direct POI 6.0.0 shift probes leave table, sheet-autofilter and data-validation"
+          "Direct POI 6.0.1 shift probes leave table, sheet-autofilter and data-validation"
               + " references at\n"
               + "their original ranges. GridGrind rebuilds data validations for row and column"
               + " insertion, but\n"

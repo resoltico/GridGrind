@@ -141,8 +141,8 @@ final class WorkbookAuditExamples {
                             paths.asset("file-hyperlink-assets/request-label.txt")),
                         ExampleCellValues.text("support/expense policy 2026.pdf")),
                     ExampleCellValues.row(
-                        ExampleCellValues.text("Absolute checklist URI"),
-                        ExampleCellValues.text("file:///tmp/quarterly%20close/checklist.xlsx")),
+                        ExampleCellValues.text("Checklist file"),
+                        ExampleCellValues.text("support/checklist.xlsx")),
                     ExampleCellValues.row(
                         ExampleCellValues.text("Workbook section"),
                         ExampleCellValues.text("Links!B2"))))),
@@ -152,10 +152,10 @@ final class WorkbookAuditExamples {
             new CellMutationAction.SetHyperlink(
                 new HyperlinkTarget.File("support/expense policy 2026.pdf"))),
         ExampleSteps.step(
-            new StepId("step-04-absolute-file-link"),
+            new StepId("step-04-checklist-file-link"),
             ExampleSelectors.cell("Links", "A3"),
             new CellMutationAction.SetHyperlink(
-                new HyperlinkTarget.File("file:///tmp/quarterly%20close/checklist.xlsx"))),
+                new HyperlinkTarget.File("support/checklist.xlsx"))),
         ExampleSteps.step(
             new StepId("step-05-document-link"),
             ExampleSelectors.cell("Links", "A4"),

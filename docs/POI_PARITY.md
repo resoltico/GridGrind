@@ -1,6 +1,6 @@
 # Apache POI parity
 
-GridGrind uses Apache POI 6.0.0 for its workbook backend. It has a scoped behavioral parity
+GridGrind uses Apache POI 6.0.1 for its workbook backend. It has a scoped behavioral parity
 suite for the modeled `.xlsx` contract. It does not claim complete coverage of the POI API,
 every OOXML structure, or Microsoft Excel. Macros are one exclusion, not the sole exclusion.
 

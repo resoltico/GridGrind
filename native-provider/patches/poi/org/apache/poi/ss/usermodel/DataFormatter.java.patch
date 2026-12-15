@@ -1,6 +1,6 @@
 --- org/apache/poi/ss/usermodel/DataFormatter.java
 +++ org/apache/poi/ss/usermodel/DataFormatter.java
-@@ -985,7 +985,7 @@
+@@ -1089,7 +1089,7 @@
          formatStr = sb.toString();
  
          try {
@@ -9,7 +9,7 @@
          } catch(IllegalArgumentException iae) {
              LOG.atDebug().withThrowable(iae).log("Formatting failed for format {}, falling back", formatStr);
              // the pattern could not be parsed correctly,
-@@ -1669,7 +1669,7 @@
+@@ -1817,7 +1817,7 @@
          if (dateFormat == null) {
              if (defaultDateformat == null) {
                  DateFormatSymbols sym = DateFormatSymbols.getInstance(LocaleUtil.getUserLocale());
@@ -18,7 +18,7 @@
                  sdf.setTimeZone(LocaleUtil.getUserTimeZone());
                  dateFormat = sdf;
              } else {
-@@ -2087,7 +2087,7 @@
+@@ -2237,7 +2237,7 @@
          generalNumberFormat = new ExcelGeneralNumberFormat(locale);
  
          // taken from Date.toString()

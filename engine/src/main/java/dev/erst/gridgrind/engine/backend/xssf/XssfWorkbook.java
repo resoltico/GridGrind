@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.apache.poi.ss.usermodel.FormulaEvaluator;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
@@ -119,6 +120,12 @@ public final class XssfWorkbook implements AutoCloseable {
   /** Returns an existing sheet. */
   public XssfSheet sheet(String sheetName) {
     return sheets().sheet(sheetName);
+  }
+
+  /** Reuses evaluation results for an execution whose mutations invalidate the evaluator. */
+  public <T> T reuseFormulaResults(Supplier<T> execution) {
+    invalidateFormulaRuntime();
+    return context.formulaRuntime().reuseCachedResults(execution);
   }
 
   /** Resets only the in-process evaluator cache after workbook mutations. */

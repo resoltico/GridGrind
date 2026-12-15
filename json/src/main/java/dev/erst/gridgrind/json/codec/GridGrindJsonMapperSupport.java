@@ -20,6 +20,8 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.json.JsonFactoryBuilder;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.cfg.CoercionAction;
@@ -65,6 +67,13 @@ public final class GridGrindJsonMapperSupport {
           .build();
 
   private GridGrindJsonMapperSupport() {}
+
+  /** Renders generated reference JSON with identical line endings on every host. */
+  public static tools.jackson.databind.ObjectWriter referenceWriter(JsonMapper mapper) {
+    return mapper
+        .writer()
+        .with(new DefaultPrettyPrinter().withObjectIndenter(new DefaultIndenter("  ", "\n")));
+  }
 
   static long maxRequestDocumentBytes() {
     return GridGrindRequestSurfaceContractText.requestDocumentLimitBytes();
@@ -121,6 +130,8 @@ public final class GridGrindJsonMapperSupport {
                 config -> config.setCoercion(CoercionInputShape.Float, CoercionAction.Fail));
     if (prettyPrint) {
       builder.enable(SerializationFeature.INDENT_OUTPUT);
+      builder.defaultPrettyPrinter(
+          new DefaultPrettyPrinter().withObjectIndenter(new DefaultIndenter("  ", "\n")));
     }
     builder.changeDefaultPropertyInclusion(
         value -> value.withValueInclusion(JsonInclude.Include.NON_ABSENT));

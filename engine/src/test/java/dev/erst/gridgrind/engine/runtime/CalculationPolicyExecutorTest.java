@@ -21,6 +21,7 @@ import dev.erst.gridgrind.core.model.formula.CalculationStrategySpec;
 import dev.erst.gridgrind.core.model.formula.FormulaCapabilityKind;
 import dev.erst.gridgrind.core.model.formula.FormulaCellTarget;
 import dev.erst.gridgrind.core.model.formula.ResolvedFormula;
+import dev.erst.gridgrind.core.model.value.CellValueSpec;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.vocabulary.CellAddress;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
@@ -68,6 +69,41 @@ class CalculationPolicyExecutorTest {
     assertTrue(report.policy().markRecalculateOnOpen());
     assertEquals(CalculationExecutionStatus.NOT_REQUESTED, report.execution().status());
     assertTrue(report.preflight().isEmpty());
+  }
+
+  @Test
+  void evaluatesAndReadsLongFormulaChain() throws Exception {
+    int length = 5_000;
+    try (XssfWorkbook workbook = XssfWorkbooks.create()) {
+      var cells = workbook.getOrCreateSheet("Chain").cells();
+      cells.setCell(new CellAddress("A1"), new CellValueSpec.NumberValue(1.0));
+      for (int row = 2; row <= length; row++) {
+        addFormulaLink(cells, row);
+      }
+
+      CalculationPolicySpec policy = calculateAll();
+      var preflight = CalculationPolicyExecutor.preflight(workbook, policy);
+      assertFalse(preflight.hasUnevaluableFormula());
+      var execution =
+          CalculationPolicyExecutor.execute(
+              workbook,
+              policy,
+              preflight.evaluationTargetCount(),
+              preflight.hasUnevaluableFormula());
+      assertEquals(CalculationExecutionStatus.SUCCEEDED, execution.report().status());
+      assertEquals(length - 1, execution.report().evaluatedFormulaCount());
+      var end = new CellAddress("A" + length);
+      assertEquals(
+          (double) length,
+          workbook.reuseFormulaResults(() -> {
+            workbook.formulas().evaluateAll();
+            return cells.number(end);
+          }));
+    }
+  }
+
+  private static void addFormulaLink(dev.erst.gridgrind.engine.cells.CellsAdapter cells, int row) {
+    cells.setCell(new CellAddress("A" + row), new ResolvedFormula("A" + (row - 1) + "+1"));
   }
 
   @Test

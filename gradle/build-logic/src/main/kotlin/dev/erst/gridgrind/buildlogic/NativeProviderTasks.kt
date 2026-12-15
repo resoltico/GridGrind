@@ -167,7 +167,8 @@ abstract class AssembleNativeProviderResources : DefaultTask() {
         recipeDirectory.get().asFile.resolve("repairs.json").copyTo(prefix.resolve("repairs.json"), overwrite = true)
         apacheLicense.get().asFile.copyTo(prefix.resolve("LICENSE-APACHE-2.0"), overwrite = true)
         projectLicense.get().asFile.copyTo(prefix.resolve("LICENSE-AGPL-3.0-only"), overwrite = true)
-        prefix.resolve("NOTICE").writeText("GridGrind native-provider ${componentVersion.get()}\nCopyright (c) 2026 Ervins Strauhmanis (GridGrind modifications and helper).\nReviewed repairs to Apache POI 6.0.0. Original upstream sources retain Apache-2.0 terms and headers; GridGrind modifications and helper are AGPL-3.0-only. Parent upstream class bytes remain unmodified.\n", Charsets.UTF_8)
+        val poiVersion = NativeRepairFiles.rows(provenance["sourceArtifacts"]).single { it["id"] == "poi" }.getValue("version")
+        prefix.resolve("NOTICE").writeText("GridGrind native-provider ${componentVersion.get()}\nCopyright (c) 2026 Ervins Strauhmanis (GridGrind modifications and helper).\nReviewed repairs to Apache POI $poiVersion. Original upstream sources retain Apache-2.0 terms and headers; GridGrind modifications and helper are AGPL-3.0-only. Parent upstream class bytes remain unmodified.\n", Charsets.UTF_8)
         val maven = output.resolve("META-INF/maven/dev.erst.gridgrind/native-provider/pom.properties"); maven.parentFile.mkdirs()
         maven.writeText("artifactId=native-provider\ngroupId=dev.erst.gridgrind\nversion=${componentVersion.get()}\n", Charsets.UTF_8)
     }

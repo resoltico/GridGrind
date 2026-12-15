@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.poi.ss.formula.OperationEvaluationContext;
 import org.apache.poi.ss.formula.eval.AreaEval;
@@ -47,6 +48,11 @@ public interface FormulaRuntime extends AutoCloseable {
 
   /** Evaluates one formula cell and stores its cached result while leaving the cell as FORMULA. */
   CellType evaluateFormulaCell(Cell cell);
+
+  /** Reuses dependency results while the caller owns mutation invalidation. */
+  default <T> T reuseCachedResults(Supplier<T> operation) {
+    return operation.get();
+  }
 
   /** Clears all cached evaluator results owned by this workbook runtime. */
   void clearCachedResults();
@@ -270,19 +276,44 @@ public interface FormulaRuntime extends AutoCloseable {
   }
 
   /** Production runtime that delegates evaluation and display formatting to Apache POI. */
-  record PoiExcelFormulaRuntime(
-      FormulaEvaluator formulaEvaluator, FormulaContext context, List<Workbook> referencedWorkbooks)
-      implements FormulaRuntime {
-    public PoiExcelFormulaRuntime {
-      Objects.requireNonNull(formulaEvaluator, "formulaEvaluator must not be null");
-      Objects.requireNonNull(context, "context must not be null");
-      referencedWorkbooks = List.copyOf(referencedWorkbooks);
+  final class PoiExcelFormulaRuntime implements FormulaRuntime {
+    private final FormulaEvaluator formulaEvaluator;
+    private final FormulaContext context;
+    private final List<Workbook> referencedWorkbooks;
+    private boolean reuseCachedResults;
+
+    PoiExcelFormulaRuntime(
+        FormulaEvaluator formulaEvaluator,
+        FormulaContext context,
+        List<Workbook> referencedWorkbooks) {
+      this.formulaEvaluator =
+          Objects.requireNonNull(formulaEvaluator, "formulaEvaluator must not be null");
+      this.context = Objects.requireNonNull(context, "context must not be null");
+      this.referencedWorkbooks = List.copyOf(referencedWorkbooks);
+    }
+
+    @Override
+    public FormulaContext context() {
+      return context;
+    }
+
+    @Override
+    public <T> T reuseCachedResults(Supplier<T> operation) {
+      boolean previous = reuseCachedResults;
+      reuseCachedResults = true;
+      try {
+        return operation.get();
+      } finally {
+        reuseCachedResults = previous;
+      }
     }
 
     @Override
     public CellValue evaluate(Cell cell) {
       Objects.requireNonNull(cell, "cell must not be null");
-      formulaEvaluator.clearAllCachedResultValues();
+      if (!reuseCachedResults) {
+        clearCachedResults();
+      }
       return formulaEvaluator.evaluate(cell);
     }
 
@@ -301,7 +332,9 @@ public interface FormulaRuntime extends AutoCloseable {
     public String displayValue(DataFormatter formatter, Cell cell) {
       Objects.requireNonNull(formatter, "formatter must not be null");
       Objects.requireNonNull(cell, "cell must not be null");
-      formulaEvaluator.clearAllCachedResultValues();
+      if (!reuseCachedResults) {
+        clearCachedResults();
+      }
       return formatter.formatCellValue(cell, formulaEvaluator);
     }
 

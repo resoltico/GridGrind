@@ -368,9 +368,9 @@
         }
       }, {
         "address" : "A3",
-        "displayValue" : "Absolute checklist URI",
+        "displayValue" : "Checklist file",
         "hyperlink" : {
-          "path" : "/tmp/quarterly close/checklist.xlsx",
+          "path" : "support/checklist.xlsx",
           "type" : "FILE"
         },
         "style" : {
@@ -423,11 +423,11 @@
         "type" : "TEXT",
         "value" : {
           "type" : "TEXT",
-          "value" : "Absolute checklist URI"
+          "value" : "Checklist file"
         }
       }, {
         "address" : "B3",
-        "displayValue" : "file:///tmp/quarterly%20close/checklist.xlsx",
+        "displayValue" : "support/checklist.xlsx",
         "style" : {
           "alignment" : {
             "horizontalAlignment" : "GENERAL",
@@ -478,7 +478,7 @@
         "type" : "TEXT",
         "value" : {
           "type" : "TEXT",
-          "value" : "file:///tmp/quarterly%20close/checklist.xlsx"
+          "value" : "support/checklist.xlsx"
         }
       }, {
         "address" : "A4",
@@ -631,13 +631,13 @@
           "title" : "File hyperlink targets a missing path"
         }, {
           "code" : "HYPERLINK_MISSING_FILE_TARGET",
-          "evidence" : [ "/tmp/quarterly close/checklist.xlsx", "/tmp/quarterly close/checklist.xlsx" ],
+          "evidence" : [ "support/checklist.xlsx", "support/checklist.xlsx" ],
           "location" : {
             "address" : "A3",
             "sheetName" : "Links",
             "type" : "CELL"
           },
-          "message" : "Resolved file hyperlink path does not exist: /tmp/quarterly close/checklist.xlsx",
+          "message" : "Resolved file hyperlink path does not exist: support/checklist.xlsx",
           "severity" : "ERROR",
           "title" : "File hyperlink targets a missing path"
         } ],
@@ -745,7 +745,7 @@
       }, {
         "address" : "A3",
         "hyperlink" : {
-          "path" : "/tmp/quarterly close/checklist.xlsx",
+          "path" : "support/checklist.xlsx",
           "type" : "FILE"
         }
       }, {
@@ -774,13 +774,13 @@
           "title" : "File hyperlink targets a missing path"
         }, {
           "code" : "HYPERLINK_MISSING_FILE_TARGET",
-          "evidence" : [ "/tmp/quarterly close/checklist.xlsx", "/tmp/quarterly close/checklist.xlsx" ],
+          "evidence" : [ "support/checklist.xlsx", "support/checklist.xlsx" ],
           "location" : {
             "address" : "A3",
             "sheetName" : "Links",
             "type" : "CELL"
           },
-          "message" : "Resolved file hyperlink path does not exist: /tmp/quarterly close/checklist.xlsx",
+          "message" : "Resolved file hyperlink path does not exist: support/checklist.xlsx",
           "severity" : "ERROR",
           "title" : "File hyperlink targets a missing path"
         } ],
@@ -873,7 +873,7 @@
           "kind" : "CELL",
           "label" : "Cell Links!A3"
         } ],
-        "stepId" : "step-04-absolute-file-link",
+        "stepId" : "step-04-checklist-file-link",
         "stepIndex" : 3,
         "stepKind" : "MUTATION",
         "stepType" : "SET_HYPERLINK"

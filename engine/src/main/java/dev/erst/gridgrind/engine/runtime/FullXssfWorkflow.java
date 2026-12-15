@@ -88,7 +88,14 @@ final class FullXssfWorkflow implements ExecutionBackend<FullXssfWorkflow.Call> 
 
   @Override
   public WorkbookResult execute(Call call) {
+    if (CalculationPolicyExecutor.requiresMutationPrefix(
+        call.plan().request().calculationPolicy())) {
+      return call.workbook().reuseFormulaResults(() -> executePlan(call));
+    }
+    return executePlan(call);
+  }
 
+  private WorkbookResult executePlan(Call call) {
     FullXssfWorkflowState state =
         new FullXssfWorkflowState(
             call.protocolVersion(),
