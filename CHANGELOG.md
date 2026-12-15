@@ -12,6 +12,10 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
 - The file hyperlink health example uses a relative checklist path so its generated request is the same on Windows and Unix.
 
+### Fixed
+
+- Literal `_xHHHH_` sequences in authored plain and rich cell text and comments survive save and reopen, including sequences split across rich-text runs.
+
 ### Contributors
 
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).

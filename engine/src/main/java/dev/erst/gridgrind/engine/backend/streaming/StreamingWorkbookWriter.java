@@ -43,6 +43,7 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
   /** Creates one empty streaming workbook session. */
   public StreamingWorkbookWriter() {
     this.workbook = new SXSSFWorkbook(new XSSFWorkbook(), 100, true, true);
+    this.workbook.getXSSFWorkbook().setEscapeLiteralUnicodeSequences(true);
     this.styleRegistry = new StyleAdapter(workbook.getXSSFWorkbook());
     this.sheets = new HashMap<>();
     this.nextRowIndexes = new HashMap<>();

@@ -184,7 +184,7 @@ public final class CommentAdapter {
     poiComment.setVisible(comment.visible());
     poiComment.setString(
         comment.runs().isEmpty()
-            ? new XSSFRichTextString(comment.text())
+            ? StyleAdapter.escapeLiteralUnicodeSequences(new XSSFRichTextString(comment.text()))
             : StyleAdapter.toPoiRichText(
                 (XSSFWorkbook) sheet.getWorkbook(), comment.runs().orElseThrow()));
     return poiComment;
@@ -366,7 +366,8 @@ public final class CommentAdapter {
     poiComment.setVisible(expectedComment.visible());
     poiComment.setString(
         expectedComment.runs().isEmpty()
-            ? new XSSFRichTextString(expectedComment.text())
+            ? StyleAdapter.escapeLiteralUnicodeSequences(
+                new XSSFRichTextString(expectedComment.text()))
             : StyleAdapter.toPoiRichText(
                 (XSSFWorkbook) sheet.getWorkbook(),
                 toAuthoringRichText(expectedComment.runs().orElseThrow())));

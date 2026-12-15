@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -73,6 +74,7 @@ import org.openxmlformats.schemas.spreadsheetml.x2006.main.STUnderlineValues;
   dev.erst.gridgrind.core.limits.Limit.ID_MAXIMUM_CELL_STYLES_PER_WORKBOOK
 })
 public final class StyleAdapter {
+  private static final Pattern LITERAL_UNICODE_ESCAPE = Pattern.compile("_x[0-9A-Fa-f]{4}_");
   private static final CellStylePatch LOCAL_DATE_STYLE_PATCH =
       new CellStylePatch(
           Optional.of("yyyy-mm-dd"),
@@ -436,7 +438,48 @@ public final class StyleAdapter {
       poiRichText.append(
           run.text(), run.font().map(font -> fontPatch(workbook, font)).orElse(null));
     }
-    return poiRichText;
+    return escapeLiteralUnicodeSequences(poiRichText);
+  }
+
+  /**
+   * Encodes authored rich text for POI parts that store the supplied runs without encoding. POI
+   * 6.0.1's workbook escape option (apache/poi#1410, #1415) does not cover these values. Remove
+   * this workaround when LiteralUnicodeSequenceRoundTripTest passes without it.
+   */
+  public static XSSFRichTextString escapeLiteralUnicodeSequences(XSSFRichTextString text) {
+    var stored = text.getCTRst();
+    if (stored.sizeOfRArray() == 0) {
+      stored.setT(XSSFRichTextString.utfEncode(stored.getT()));
+    } else {
+      StringBuilder joined = new StringBuilder();
+      for (var run : stored.getRArray()) {
+        joined.append(run.getT());
+      }
+      boolean[] escapes = new boolean[joined.length()];
+      var matcher = LITERAL_UNICODE_ESCAPE.matcher(joined);
+      while (matcher.find()) {
+        escapes[matcher.start()] = true;
+      }
+      int offset = 0;
+      StringBuilder encoded = new StringBuilder(joined.length());
+      for (var run : stored.getRArray()) {
+        String raw = run.getT();
+        encoded.setLength(0);
+        int start = 0;
+        for (int index = 0; index < raw.length(); index++) {
+          if (escapes[offset + index]) {
+            encoded
+                .append(XSSFRichTextString.utfEncode(raw.substring(start, index)))
+                .append("_x005F_");
+            start = index + 1;
+          }
+        }
+        encoded.append(XSSFRichTextString.utfEncode(raw.substring(start)));
+        run.setT(encoded.toString());
+        offset += raw.length();
+      }
+    }
+    return text;
   }
 
   /** Returns factual rich-text runs, or empty when the cell stores only a scalar plain string. */
@@ -453,7 +496,10 @@ public final class StyleAdapter {
 
     List<RichTextRunReport> runs = new ArrayList<>(storedRuns.length);
     for (CTRElt run : storedRuns) {
-      runs.add(new RichTextRunReport(run.getT(), merge(baseFont, runFontPatch(workbook, run))));
+      runs.add(
+          new RichTextRunReport(
+              XSSFRichTextString.utfDecode(run.getT()),
+              merge(baseFont, runFontPatch(workbook, run))));
     }
     return Optional.of(List.copyOf(runs));
   }

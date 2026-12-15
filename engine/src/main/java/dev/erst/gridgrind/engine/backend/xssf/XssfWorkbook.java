@@ -66,6 +66,7 @@ public final class XssfWorkbook implements AutoCloseable {
       Optional<Path> sourcePath,
       OoxmlPackageSecurityReport loadedPackageSecurity,
       Optional<String> sourceEncryptionPassword) {
+    workbook.setEscapeLiteralUnicodeSequences(true);
     this.context =
         new WorkbookContext(
             workbook, formulaRuntime, sourcePath, loadedPackageSecurity, sourceEncryptionPassword);
