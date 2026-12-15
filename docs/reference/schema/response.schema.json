@@ -10209,15 +10209,11 @@
           },
           "type" : "array"
         },
-        "footprint" : {
-          "enum" : [ "TARGET_BOUNDED", "CONSERVATIVE_WORKBOOK_WIDE" ],
-          "type" : "string"
-        },
         "operationId" : {
           "type" : "string"
         }
       },
-      "required" : [ "operationId", "effects", "footprint" ],
+      "required" : [ "operationId", "effects" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.result.WorkbookExecutionEvidence$Presentational" : {

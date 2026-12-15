@@ -207,23 +207,18 @@
         "materializedInputs" : [ ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "ENSURE_SHEET"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_SIGNATURE_LINE"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_DRAWING_OBJECTS"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_DRAWING_OBJECT_ANCHOR"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_DRAWING_OBJECTS"
         } ]
       },

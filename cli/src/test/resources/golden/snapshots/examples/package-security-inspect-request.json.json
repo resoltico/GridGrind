@@ -25,11 +25,9 @@
         } ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_PACKAGE_SECURITY"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_CELLS"
         } ]
       },

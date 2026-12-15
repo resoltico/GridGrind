@@ -8,9 +8,6 @@ import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestShape;
-import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
-import dev.erst.gridgrind.core.semantics.OperationSemantics;
-import dev.erst.gridgrind.core.semantics.WorkbookOperationContracts;
 import dev.erst.gridgrind.core.source.SecretReference;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -167,72 +164,21 @@ final class ExecutionGrantValidator {
       RequestShape shape,
       ExecutionGrant grant,
       List<ExecutionAuthorityDeniedException> violations) {
-    OperationFact operation = operationFact(step);
-    boolean operationAllowed = grant.operationIds().contains(operation.id());
-    if (operationAllowed
-        && !(grant.targetAuthority()
-            instanceof ExecutionGrant.WorkbookTargetAuthority.SelectedSheets)) {
-      return;
-    }
+    String operationId = operationId(step);
+    if (grant.operationIds().contains(operationId)) return;
     var context =
         new ProblemContext.ValidateStep(
             shape, ExecutionStepContextFactory.referenceFor(index, step), step.target());
-    if (!operationAllowed) {
-      violations.add(
-          new ExecutionAuthorityDeniedException(
-              "host grant does not permit operation " + operation.id(), context));
-    }
-    requireTargetAuthority(step, operation, grant, context, violations);
+    violations.add(
+        new ExecutionAuthorityDeniedException(
+            "host grant does not permit operation " + operationId, context));
   }
 
-  private static void requireTargetAuthority(
-      WorkbookStep step,
-      OperationFact operation,
-      ExecutionGrant grant,
-      ProblemContext.ValidateStep context,
-      List<ExecutionAuthorityDeniedException> violations) {
-    if (!(grant.targetAuthority()
-        instanceof ExecutionGrant.WorkbookTargetAuthority.SelectedSheets selectedSheets)) {
-      return;
-    }
-    if (operation.semantics().footprint() == OperationEffectFootprint.CONSERVATIVE_WORKBOOK_WIDE) {
-      violations.add(
-          new ExecutionAuthorityDeniedException(
-              "host grant must provide workbook-wide authority for " + operation.id(), context));
-      return;
-    }
-    var exactSheets = ExecutionTargetScope.exactSheetNames(step.target());
-    if (exactSheets.isEmpty()) {
-      violations.add(
-          new ExecutionAuthorityDeniedException(
-              "host grant requires an exactly resolved target footprint for " + operation.id(),
-              context));
-      return;
-    }
-    for (String sheetName : exactSheets.orElseThrow()) {
-      if (!selectedSheets.sheetNames().contains(sheetName)) {
-        violations.add(
-            new ExecutionAuthorityDeniedException(
-                "host grant does not permit target sheet " + sheetName + " for " + operation.id(),
-                context));
-      }
-    }
-  }
-
-  private static OperationFact operationFact(WorkbookStep step) {
+  private static String operationId(WorkbookStep step) {
     return switch (step) {
-      case MutationStep mutation ->
-          new OperationFact(
-              mutation.action().actionType(),
-              WorkbookOperationContracts.semanticsFor(mutation.action()));
-      case AssertionStep assertion ->
-          new OperationFact(
-              assertion.assertion().assertionType(),
-              WorkbookOperationContracts.semanticsFor(assertion.assertion()));
-      case InspectionStep inspection ->
-          new OperationFact(
-              inspection.query().queryType(),
-              WorkbookOperationContracts.semanticsFor(inspection.query()));
+      case MutationStep mutation -> mutation.action().actionType();
+      case AssertionStep assertion -> assertion.assertion().assertionType();
+      case InspectionStep inspection -> inspection.query().queryType();
     };
   }
 
@@ -263,13 +209,6 @@ final class ExecutionGrantValidator {
                   "host grant does not permit overwriting the source workbook"));
         }
       }
-    }
-  }
-
-  private record OperationFact(String id, OperationSemantics semantics) {
-    private OperationFact {
-      Objects.requireNonNull(id, "id must not be null");
-      Objects.requireNonNull(semantics, "semantics must not be null");
     }
   }
 }

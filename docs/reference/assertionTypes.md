@@ -20,7 +20,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -58,7 +57,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_ALL, SHEET_BY
     "typeIds" : [ "SHEET_ALL", "SHEET_BY_NAME", "SHEET_BY_NAMES" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -96,7 +94,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_AL
     "typeIds" : [ "NAMED_RANGE_ALL", "NAMED_RANGE_ANY_OF", "NAMED_RANGE_BY_NAMES", "NAMED_RANGE_BY_NAME", "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -134,7 +131,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_AL
     "typeIds" : [ "NAMED_RANGE_ALL", "NAMED_RANGE_ANY_OF", "NAMED_RANGE_BY_NAMES", "NAMED_RANGE_BY_NAME", "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -172,7 +168,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_ALL, TABLE_BY
     "typeIds" : [ "TABLE_ALL", "TABLE_BY_NAME", "TABLE_BY_NAMES", "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -210,7 +205,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_ALL, TABLE_BY
     "typeIds" : [ "TABLE_ALL", "TABLE_BY_NAME", "TABLE_BY_NAMES", "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -248,7 +242,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_AL
     "typeIds" : [ "PIVOT_TABLE_ALL", "PIVOT_TABLE_BY_NAME", "PIVOT_TABLE_BY_NAMES", "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -286,7 +279,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_AL
     "typeIds" : [ "PIVOT_TABLE_ALL", "PIVOT_TABLE_BY_NAME", "PIVOT_TABLE_BY_NAMES", "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -324,7 +316,6 @@ Targets: [TargetSelectorEntry[family=ChartSelector, typeIds=[CHART_ALL_ON_SHEET,
     "typeIds" : [ "CHART_ALL_ON_SHEET", "CHART_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -363,7 +354,6 @@ Targets: [TargetSelectorEntry[family=ChartSelector, typeIds=[CHART_ALL_ON_SHEET,
     "typeIds" : [ "CHART_ALL_ON_SHEET", "CHART_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -414,7 +404,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CEL
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -469,7 +458,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CEL
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -521,7 +509,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CEL
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -573,7 +560,6 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CEL
     "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -664,7 +650,6 @@ Targets: [TargetSelectorEntry[family=WorkbookSelector, typeIds=[WORKBOOK_CURRENT
     "typeIds" : [ "WORKBOOK_CURRENT" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -717,7 +702,6 @@ Targets: [TargetSelectorEntry[family=SheetSelector, typeIds=[SHEET_BY_NAME]]].
     "typeIds" : [ "SHEET_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -777,7 +761,6 @@ Targets: [TargetSelectorEntry[family=NamedRangeSelector, typeIds=[NAMED_RANGE_AL
     "typeIds" : [ "NAMED_RANGE_ALL", "NAMED_RANGE_ANY_OF", "NAMED_RANGE_BY_NAMES", "NAMED_RANGE_BY_NAME", "NAMED_RANGE_WORKBOOK_SCOPE", "NAMED_RANGE_SHEET_SCOPE" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -839,7 +822,6 @@ Targets: [TargetSelectorEntry[family=TableSelector, typeIds=[TABLE_ALL, TABLE_BY
     "typeIds" : [ "TABLE_ALL", "TABLE_BY_NAME", "TABLE_BY_NAMES", "TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -906,7 +888,6 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_AL
     "typeIds" : [ "PIVOT_TABLE_ALL", "PIVOT_TABLE_BY_NAME", "PIVOT_TABLE_BY_NAMES", "PIVOT_TABLE_BY_NAME_ON_SHEET" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -989,7 +970,6 @@ Targets: [TargetSelectorEntry[family=ChartSelector, typeIds=[CHART_ALL_ON_SHEET,
     "typeIds" : [ "CHART_ALL_ON_SHEET", "CHART_BY_NAME" ]
   } ],
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -1113,7 +1093,6 @@ Run one analysis query and require its highest severity to be no higher than max
   "targetSelectors" : [ ],
   "targetSelectorRule" : "Matches the nested analysis query's target selectors.",
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -1186,7 +1165,6 @@ Run one analysis query and require at least one matching finding.
   "targetSelectors" : [ ],
   "targetSelectorRule" : "Matches the nested analysis query's target selectors.",
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -1259,7 +1237,6 @@ Run one analysis query and require no matching finding.
   "targetSelectors" : [ ],
   "targetSelectorRule" : "Matches the nested analysis query's target selectors.",
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -1308,7 +1285,6 @@ Require every nested assertion to pass against the same step target.
   "targetSelectors" : [ ],
   "targetSelectorRule" : "Matches the intersection of every nested assertion's target selectors.",
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -1360,7 +1336,6 @@ Require at least one nested assertion to pass against the same step target.
   "targetSelectors" : [ ],
   "targetSelectorRule" : "Matches the intersection of every nested assertion's target selectors.",
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",
@@ -1409,7 +1384,6 @@ Invert one nested assertion against the same step target.
   "targetSelectors" : [ ],
   "targetSelectorRule" : "Matches the nested assertion's target selectors.",
   "effects" : [ "READ_WORKBOOK" ],
-  "effectFootprint" : "TARGET_BOUNDED",
   "stepTemplate" : {
     "stepKind" : "ASSERTION",
     "bodyField" : "assertion",

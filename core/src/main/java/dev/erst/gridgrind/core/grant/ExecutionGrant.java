@@ -5,7 +5,6 @@ import dev.erst.gridgrind.core.metadata.Variant;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.source.SecretReference;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -80,6 +79,9 @@ public record ExecutionGrant(
       if (!normalized.matches("[A-Z][A-Z0-9_]*")) {
         throw invalid("operationIds", "operationIds must contain SCREAMING_SNAKE_CASE values");
       }
+      if (!dev.erst.gridgrind.core.catalog.GridGrindProtocolCatalog.isOperationId(normalized)) {
+        throw invalid("operationIds", "unknown operationId: " + normalized);
+      }
       unique.add(normalized);
     }
     return List.copyOf(unique);
@@ -128,33 +130,12 @@ public record ExecutionGrant(
     record Stdin() implements ReadAuthority {}
   }
 
-  /** Workbook scope the host permits a resolved operation footprint to affect or inspect. */
+  /** Workbook scope the host permits operations to affect or inspect. */
   @Union(discriminator = "type")
-  public sealed interface WorkbookTargetAuthority
-      permits WorkbookTargetAuthority.WorkbookWide, WorkbookTargetAuthority.SelectedSheets {
+  public sealed interface WorkbookTargetAuthority permits WorkbookTargetAuthority.WorkbookWide {
     /** Grants workbook-wide operation effects. */
-    @Variant(id = "WORKBOOK_WIDE", summary = "Grant workbook-wide operation footprints.")
+    @Variant(id = "WORKBOOK_WIDE", summary = "Grant workbook-wide operations.")
     record WorkbookWide() implements WorkbookTargetAuthority {}
-
-    /** Grants only explicitly named sheet targets when their footprint is provably bounded. */
-    @Variant(
-        id = "SELECTED_SHEETS",
-        summary = "Grant only listed sheets when an operation footprint is provably bounded.")
-    record SelectedSheets(List<String> sheetNames) implements WorkbookTargetAuthority {
-      public SelectedSheets {
-        Objects.requireNonNull(sheetNames, "sheetNames must not be null");
-        List<String> copied = new ArrayList<>(sheetNames.size());
-        for (String sheetName : sheetNames) {
-          String normalized =
-              Objects.requireNonNull(sheetName, "sheetNames must not contain null values");
-          if (normalized.isBlank()) {
-            throw invalid("sheetNames", "sheetNames must not contain blank values");
-          }
-          copied.add(normalized);
-        }
-        sheetNames = List.copyOf(new LinkedHashSet<>(copied));
-      }
-    }
   }
 
   /** Publication authority for the final workbook artifact. */

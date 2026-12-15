@@ -96,7 +96,7 @@ class WorkbookOperationContractsTest {
   }
 
   @Test
-  void ownsEffectsAndFootprintAlongsideTargetAndModeCompatibility() {
+  void ownsEffectsAlongsideTargetAndModeCompatibility() {
     assertEquals(
         List.of(
             OperationEffect.READ_WORKBOOK,
@@ -108,9 +108,6 @@ class WorkbookOperationContractsTest {
             OperationEffect.COMMENTS,
             OperationEffect.DRAWINGS),
         WorkbookOperationContracts.semanticsForType(CellMutationAction.SetCell.class).effects());
-    assertEquals(
-        OperationEffectFootprint.CONSERVATIVE_WORKBOOK_WIDE,
-        WorkbookOperationContracts.semanticsForType(CellMutationAction.SetCell.class).footprint());
   }
 
   @SuppressWarnings("unchecked")

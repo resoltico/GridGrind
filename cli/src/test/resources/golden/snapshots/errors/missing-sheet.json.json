@@ -20,7 +20,6 @@
         "materializedInputs" : [ ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_CELLS"
         } ]
       },

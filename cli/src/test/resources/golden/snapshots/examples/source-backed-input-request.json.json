@@ -35,31 +35,24 @@
         } ],
         "operations" : [ {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "ENSURE_SHEET"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_RANGE"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_CELL"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_CELL"
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
-          "footprint" : "CONSERVATIVE_WORKBOOK_WIDE",
           "operationId" : "SET_EMBEDDED_OBJECT"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_CELLS"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
-          "footprint" : "TARGET_BOUNDED",
           "operationId" : "GET_DRAWING_OBJECT_PAYLOAD"
         } ]
       },

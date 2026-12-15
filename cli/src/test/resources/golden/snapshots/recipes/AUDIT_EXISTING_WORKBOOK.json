@@ -106,23 +106,18 @@
           } ],
           "operations" : [ {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_WORKBOOK_SUMMARY"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_COMMENTS"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_DRAWING_OBJECTS"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "GET_FORMULA_SURFACE"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
-            "footprint" : "TARGET_BOUNDED",
             "operationId" : "ANALYZE_WORKBOOK_FINDINGS"
           } ]
         },

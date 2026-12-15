@@ -14,7 +14,6 @@ import dev.erst.gridgrind.core.metadata.CatalogIgnored;
 import dev.erst.gridgrind.core.plan.MutationStep;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.semantics.OperationEffect;
-import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.semantics.OperationPrecondition;
 import dev.erst.gridgrind.core.vocabulary.ProtocolConstraintValues;
 import dev.erst.gridgrind.core.vocabulary.ProtocolVersion;
@@ -142,7 +141,7 @@ class GridGrindProtocolCatalogTest {
   }
 
   @Test
-  void publishesCanonicalEffectsAndFootprintsForEveryWorkbookOperation() {
+  void publishesCanonicalEffectsForEveryWorkbookOperation() {
     Catalog catalog = GridGrindProtocolCatalog.catalog();
     List<TypeEntry> operations =
         java.util.stream.Stream.of(
@@ -152,9 +151,7 @@ class GridGrindProtocolCatalogTest {
             .flatMap(List::stream)
             .toList();
 
-    assertTrue(
-        operations.stream()
-            .allMatch(entry -> !entry.effects().isEmpty() && entry.effectFootprint().isPresent()));
+    assertTrue(operations.stream().allMatch(entry -> !entry.effects().isEmpty()));
     assertEquals(
         List.of(
             OperationEffect.READ_WORKBOOK,
@@ -166,9 +163,6 @@ class GridGrindProtocolCatalogTest {
             OperationEffect.COMMENTS,
             OperationEffect.DRAWINGS),
         GridGrindProtocolCatalog.entryFor("SET_CELL").orElseThrow().effects());
-    assertEquals(
-        Optional.of(OperationEffectFootprint.CONSERVATIVE_WORKBOOK_WIDE),
-        GridGrindProtocolCatalog.entryFor("SET_CELL").orElseThrow().effectFootprint());
     assertEquals(
         List.of(new OperationPrecondition.ColumnEditsBeforeFormulaAuthoring()),
         GridGrindProtocolCatalog.entryFor("INSERT_COLUMNS").orElseThrow().preconditions());

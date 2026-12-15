@@ -7,7 +7,6 @@ import dev.erst.gridgrind.core.model.formula.NamedRangeTarget;
 import dev.erst.gridgrind.core.model.table.TableSpec;
 import dev.erst.gridgrind.core.plan.StructuredMutationAction;
 import dev.erst.gridgrind.core.semantics.OperationEffect;
-import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.semantics.OperationPrecondition;
 import dev.erst.gridgrind.core.semantics.OperationSemantics;
 import java.util.List;
@@ -78,42 +77,24 @@ class FieldConstraintTest {
     assertEquals(
         List.of(new OperationPrecondition.ColumnEditsBeforeFormulaAuthoring()),
         preconditionEntry.preconditions());
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new TypeEntry(
-                "TYPE",
-                "summary",
-                List.of(),
-                List.of(),
-                Optional.empty(),
-                List.of(),
-                List.of(),
-                List.of(OperationEffect.CELLS),
-                Optional.empty(),
-                Optional.empty()));
-    assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new TypeEntry(
-                "TYPE",
-                "summary",
-                List.of(),
-                List.of(),
-                Optional.empty(),
-                List.of(),
-                List.of(),
-                List.of(),
-                Optional.of(OperationEffectFootprint.TARGET_BOUNDED),
-                Optional.empty()));
+    TypeEntry effectEntry =
+        new TypeEntry(
+            "TYPE",
+            "summary",
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            List.of(),
+            List.of(),
+            List.of(OperationEffect.CELLS),
+            Optional.empty());
+    assertEquals(List.of(OperationEffect.CELLS), effectEntry.effects());
   }
 
   @Test
   void operationSemanticsRequireAtLeastOneDeclaredEffect() {
     assertThrows(
-        IllegalArgumentException.class,
-        () ->
-            new OperationSemantics(List.of(), OperationEffectFootprint.TARGET_BOUNDED, List.of()));
+        IllegalArgumentException.class, () -> new OperationSemantics(List.of(), List.of()));
   }
 
   @Test

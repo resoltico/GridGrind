@@ -2,7 +2,6 @@ package dev.erst.gridgrind.core.catalog;
 
 import dev.erst.gridgrind.core.metadata.WireDefault;
 import dev.erst.gridgrind.core.semantics.OperationEffect;
-import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.semantics.OperationPrecondition;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import java.util.List;
@@ -19,7 +18,6 @@ public record TypeEntry(
     @WireDefault(value = "[]", omit = true) List<String> noteRefs,
     @WireDefault(value = "[]", omit = true) List<OperationPrecondition> preconditions,
     @WireDefault(value = "[]", omit = true) List<OperationEffect> effects,
-    Optional<OperationEffectFootprint> effectFootprint,
     Optional<ProtocolStepTemplate> stepTemplate)
     implements CatalogLookupValue {
   /**
@@ -37,7 +35,6 @@ public record TypeEntry(
         List.of(),
         List.of(),
         List.of(),
-        Optional.empty(),
         Optional.empty());
   }
 
@@ -57,7 +54,6 @@ public record TypeEntry(
         List.of(),
         List.of(),
         List.of(),
-        Optional.empty(),
         Optional.empty());
   }
 
@@ -78,7 +74,6 @@ public record TypeEntry(
         noteRefs,
         List.of(),
         List.of(),
-        Optional.empty(),
         Optional.empty());
   }
 
@@ -100,7 +95,6 @@ public record TypeEntry(
         noteRefs,
         List.of(),
         List.of(),
-        Optional.empty(),
         stepTemplate);
   }
 
@@ -123,7 +117,6 @@ public record TypeEntry(
         noteRefs,
         preconditions,
         List.of(),
-        Optional.empty(),
         stepTemplate);
   }
 
@@ -146,11 +139,6 @@ public record TypeEntry(
     effects = List.copyOf(Objects.requireNonNullElseGet(effects, List::of));
     for (OperationEffect effect : effects) {
       Objects.requireNonNull(effect, "effects must not contain null values");
-    }
-    effectFootprint = Objects.requireNonNullElseGet(effectFootprint, Optional::empty);
-    if (effects.isEmpty() != effectFootprint.isEmpty()) {
-      throw new IllegalArgumentException(
-          "effects and effectFootprint must be present together for operation entries");
     }
     Objects.requireNonNull(stepTemplate, "stepTemplate must not be null");
   }

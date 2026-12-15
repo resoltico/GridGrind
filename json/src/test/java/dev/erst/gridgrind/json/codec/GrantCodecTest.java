@@ -165,20 +165,16 @@ class GrantCodecTest {
   }
 
   @Test
-  void bindsSelectedSheetsAndRequiredCalculation() throws IOException {
+  void bindsWorkbookWideAndRequiredCalculation() throws IOException {
     var authority =
         read(
             grant(
                 "[]",
-                "{\"type\":\"SELECTED_SHEETS\",\"sheetNames\":[\"Summary\",\"Ledger\"]}",
+                WORKBOOK,
                 NONE,
                 "{\"type\":\"REQUIRE_ALL\",\"requirements\":[{\"type\":\"REQUIRE_CALCULATION\"}]}"));
-    assertEquals(
-        List.of("Summary", "Ledger"),
-        assertInstanceOf(
-                ExecutionGrant.WorkbookTargetAuthority.SelectedSheets.class,
-                authority.targetAuthority())
-            .sheetNames());
+    assertInstanceOf(
+        ExecutionGrant.WorkbookTargetAuthority.WorkbookWide.class, authority.targetAuthority());
     assertInstanceOf(
         AcceptancePolicy.Requirement.RequireCalculation.class,
         assertInstanceOf(AcceptancePolicy.RequireAll.class, authority.acceptancePolicy())
@@ -210,13 +206,24 @@ class GrantCodecTest {
   }
 
   @Test
-  void rejectsBlankSelectedSheetNames() {
+  void rejectsRemovedSelectedSheetsGrantVariant() {
     assertThrows(
         InvalidAuthorityException.class,
         () ->
             read(
                 grant(
-                    "[]", "{\"type\":\"SELECTED_SHEETS\",\"sheetNames\":[\"\"]}", NONE, MINIMUM)));
+                    "[]",
+                    "{\"type\":\"SELECTED_SHEETS\",\"sheetNames\":[\"Budget\"]}",
+                    NONE,
+                    MINIMUM)));
+  }
+
+  @Test
+  void rejectsUnknownOperationId() {
+    String document =
+        grant("[]", WORKBOOK, NONE, MINIMUM)
+            .replace("\"operationIds\":[]", "\"operationIds\":[\"UNKNOWN_ACTION\"]");
+    assertThrows(InvalidAuthorityException.class, () -> read(document));
   }
 
   @Test

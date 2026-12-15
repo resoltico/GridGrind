@@ -234,31 +234,12 @@
       },
       "dev.erst.gridgrind.core.grant.ExecutionGrant$WorkbookTargetAuthority" : {
         "oneOf" : [ {
-          "$ref" : "#/$defs/dev.erst.gridgrind.core.grant.ExecutionGrant$WorkbookTargetAuthority$SelectedSheets"
-        }, {
           "$ref" : "#/$defs/dev.erst.gridgrind.core.grant.ExecutionGrant$WorkbookTargetAuthority$WorkbookWide"
         } ]
       },
-      "dev.erst.gridgrind.core.grant.ExecutionGrant$WorkbookTargetAuthority$SelectedSheets" : {
-        "additionalProperties" : false,
-        "description" : "Grant only listed sheets when an operation footprint is provably bounded.",
-        "properties" : {
-          "sheetNames" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
-          },
-          "type" : {
-            "const" : "SELECTED_SHEETS"
-          }
-        },
-        "required" : [ "sheetNames", "type" ],
-        "type" : "object"
-      },
       "dev.erst.gridgrind.core.grant.ExecutionGrant$WorkbookTargetAuthority$WorkbookWide" : {
         "additionalProperties" : false,
-        "description" : "Grant workbook-wide operation footprints.",
+        "description" : "Grant workbook-wide operations.",
         "properties" : {
           "type" : {
             "const" : "WORKBOOK_WIDE"

@@ -7,6 +7,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Action required
 
+- Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE`; update strict catalog and evidence readers for the removed `effectFootprint` field.
 - Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, and optional `exceptionType` and `frame` cause fields. JSON deeper than 128 containers is refused.
 

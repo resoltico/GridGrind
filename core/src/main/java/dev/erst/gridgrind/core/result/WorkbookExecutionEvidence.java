@@ -4,7 +4,6 @@ import dev.erst.gridgrind.core.metadata.Union;
 import dev.erst.gridgrind.core.metadata.Variant;
 import dev.erst.gridgrind.core.plan.AssertionResult;
 import dev.erst.gridgrind.core.semantics.OperationEffect;
-import dev.erst.gridgrind.core.semantics.OperationEffectFootprint;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,16 +62,14 @@ public record WorkbookExecutionEvidence(
     STREAMING_WRITE
   }
 
-  /** One admitted concrete operation's canonical effects and footprint. */
-  public record Operation(
-      String operationId, List<OperationEffect> effects, OperationEffectFootprint footprint) {
+  /** One admitted concrete operation's canonical effects. */
+  public record Operation(String operationId, List<OperationEffect> effects) {
     public Operation {
       operationId = TextValidation.requireNonBlank(operationId, "operationId");
       effects = copyValues(effects, "effects");
       if (effects.isEmpty()) {
         throw new IllegalArgumentException("effects must not be empty");
       }
-      Objects.requireNonNull(footprint, "footprint must not be null");
     }
   }
 

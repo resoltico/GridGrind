@@ -108,8 +108,7 @@ final class ExecutionEvidence {
           case AssertionStep assertion -> assertion.assertion().assertionType();
           case InspectionStep inspection -> inspection.query().queryType();
         },
-        semantics.effects(),
-        semantics.footprint());
+        semantics.effects());
   }
 
   private static WorkbookExecutionEvidence.Computational computational(

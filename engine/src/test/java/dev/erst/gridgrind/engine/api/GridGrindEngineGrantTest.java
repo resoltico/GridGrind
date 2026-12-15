@@ -67,17 +67,15 @@ class GridGrindEngineGrantTest {
                 new ExecutionGrant.ReadAuthority.File(root.resolve("input.xlsx")),
                 new ExecutionGrant.ReadAuthority.File(root.resolve("input.xlsx"))),
             List.of("ENSURE_SHEET", "ENSURE_SHEET"),
-            new ExecutionGrant.WorkbookTargetAuthority.SelectedSheets(List.of("Budget", "Budget")),
+            new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
             new ExecutionGrant.PublicationAuthority.None(),
             List.of(),
             AcceptancePolicy.minimum());
 
     assertEquals(1, grant.readableResources().size());
     assertEquals(List.of("ENSURE_SHEET"), grant.operationIds());
-    assertEquals(
-        List.of("Budget"),
-        ((ExecutionGrant.WorkbookTargetAuthority.SelectedSheets) grant.targetAuthority())
-            .sheetNames());
+    assertInstanceOf(
+        ExecutionGrant.WorkbookTargetAuthority.WorkbookWide.class, grant.targetAuthority());
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -89,9 +87,6 @@ class GridGrindEngineGrantTest {
                 new ExecutionGrant.PublicationAuthority.None(),
                 List.of(),
                 AcceptancePolicy.minimum()));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new ExecutionGrant.WorkbookTargetAuthority.SelectedSheets(List.of(" ")));
   }
 
   private static WorkbookPlan request() {
