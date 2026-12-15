@@ -12,7 +12,8 @@ Run the normal development gate:
     ./check.sh
 
 The wrapper checks the shell JDK and enters one Gradle graph for check, coverage, the fat JAR
-and both launcher distributions. Valid test execution data is reused with unchanged inputs.
+and both launcher distributions. Run Gradle tasks that write artifacts sequentially within
+each checkout. Valid test execution data is reused with unchanged inputs.
 Container suites, active fuzzing and product mutation campaigns use explicit tasks. The
 included-build tests exercise a bounded real PIT fixture to verify the mutation machinery.
 

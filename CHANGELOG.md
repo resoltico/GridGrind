@@ -62,7 +62,10 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Public CLI tests check the declared problem code and reason for documented workbook request limits.
 - The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.
 - Run the full release-tooling Python suite on Linux. Windows discovery reports why host-specific fixtures are skipped.
-- Windows installer link tests use a directory junction on standard accounts and skip the symlink case when the account lacks permission.
+- Windows installer and sealed workbook checks use junctions or hard links on standard accounts. File-symlink checks require permission to create them.
+- WSL installer shell tests suppress login banners in their test-owned home directories.
+- Windows source resolver tests run host-neutral cases independently of the POSIX symlink fixtures.
+- Run Gradle tasks that write artifacts sequentially within each checkout.
 - The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
 - Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).

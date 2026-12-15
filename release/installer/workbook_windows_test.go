@@ -347,7 +347,7 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 	t.Helper()
 	file := filepath.Join(workspace, "output", "native.xlsx")
 	var proof workbookProof
-	run := func(caseName, source, persistence, steps, readable, publication string, wantSuccess bool) workbookObservation {
+	run := func(t *testing.T, caseName, source, persistence, steps, readable, publication string, wantSuccess bool) workbookObservation {
 		t.Helper()
 		request := fmt.Sprintf("{\"protocolVersion\":1,\"source\":%s,\"persistence\":%s,\"steps\":%s}", source, persistence, steps)
 		grant := fmt.Sprintf(
@@ -419,7 +419,7 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 		steps := fmt.Sprintf(`[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":%q},"action":{"type":"ENSURE_SHEET"}}]`, sheet)
 		authority := fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q}`, file, collision)
 		persistence := fmt.Sprintf(`{"type":"SAVE_AS","path":"output/native.xlsx","ifExists":%q}`, collision)
-		result := run("save "+sheet, `{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
+		result := run(t, "save "+sheet, `{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
 		if expect && (result.publication != "PUBLISHED" || result.durability != "FILE_SYNCED_DIRECTORY_UNESTABLISHED") {
 			t.Fatalf("workbook wasn't published: %+v", result)
 		}
@@ -430,7 +430,7 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 	read := func(sheet string) {
 		steps := fmt.Sprintf(`[{"stepId":"inspect","target":{"type":"SHEET_BY_NAME","name":%q},"query":{"type":"GET_SHEET_SUMMARY"}}]`, sheet)
 		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, file)
-		result := run("read "+sheet, `{"type":"EXISTING","path":"output/native.xlsx"}`, `{"type":"NONE"}`, steps, readable, `{"type":"NONE"}`, true)
+		result := run(t, "read "+sheet, `{"type":"EXISTING","path":"output/native.xlsx"}`, `{"type":"NONE"}`, steps, readable, `{"type":"NONE"}`, true)
 		if result.sheet != sheet {
 			t.Fatalf("found sheet %q, want %q", result.sheet, sheet)
 		}
@@ -446,23 +446,30 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 	save("Second", "REPLACE", true)
 	read("Second")
 
+	refuseAlias := func(t *testing.T, path, authorized string) {
+		t.Helper()
+		source := fmt.Sprintf(`{"type":"EXISTING","path":%q}`, path)
+		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, authorized)
+		run(t, "refuse "+path, source, `{"type":"NONE"}`, "[]", readable, `{"type":"NONE"}`, false)
+	}
+
 	hardlink := filepath.Join(workspace, "output", "other-name.xlsx")
-	symlink := filepath.Join(workspace, "output", "reparse.xlsx")
 	if err := os.Link(file, hardlink); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(file, symlink); err != nil {
-		t.Fatal(err)
-	}
-	for _, control := range []struct{ path, authorized string }{
-		{"output/other-name.xlsx", file},
-		{"output/reparse.xlsx", symlink},
-		{"output/native.xlsx:alternate.xlsx", file},
-	} {
-		source := fmt.Sprintf(`{"type":"EXISTING","path":%q}`, control.path)
-		readable := fmt.Sprintf(`[{"type":"FILE","path":%q}]`, control.authorized)
-		run("refuse "+control.path, source, `{"type":"NONE"}`, "[]", readable, `{"type":"NONE"}`, false)
-	}
+	refuseAlias(t, "output/other-name.xlsx", file)
+	t.Run("file-symlink", func(t *testing.T) {
+		symlink := filepath.Join(workspace, "output", "reparse.xlsx")
+		err := os.Symlink(file, symlink)
+		if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
+			t.Skip("creating Windows file symbolic links requires Developer Mode or SeCreateSymbolicLinkPrivilege")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		refuseAlias(t, "output/reparse.xlsx", symlink)
+	})
+	refuseAlias(t, "output/native.xlsx:alternate.xlsx", file)
 	read("Second")
 	proof.parts = workbookParts(t, file)
 	proof.digest = workbookDigest(t, file)

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.model.chart.ChartTitleSpec;
@@ -37,23 +38,23 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Source-backed resolver failure and predicate coverage. */
 class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolverTestSupport {
   @Test
-  void resolveRejectsWhitespaceDirectoryInvalidPathsAndEmptyBinarySources() throws IOException {
-    Path workingDirectory = Files.createTempDirectory("gridgrind-source-backed-errors-");
+  void resolveRejectsWhitespaceDirectoryInvalidPathsAndEmptyBinarySources(
+      @TempDir Path workingDirectory) throws IOException {
     Files.writeString(workingDirectory.resolve("blank.txt"), "   ", StandardCharsets.UTF_8);
     Files.writeString(workingDirectory.resolve("empty.txt"), "", StandardCharsets.UTF_8);
     Path directory = Files.createDirectory(workingDirectory.resolve("dir"));
-    Path textLoop = workingDirectory.resolve("text-loop.txt");
-    Path binaryLoop = workingDirectory.resolve("binary-loop.bin");
-    Files.createSymbolicLink(textLoop, Path.of("text-loop.txt"));
-    Files.createSymbolicLink(binaryLoop, Path.of("binary-loop.bin"));
 
     WorkbookPlan blankCellTextPlan =
         request(
@@ -109,15 +110,10 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                     new CellMutationAction.SetCell(
                         new CellValueSpec.Text(
                             TextSourceSpec.utf8File(directory.getFileName().toString()))))));
-    InputSourceReadException directoryFailure =
-        assertThrows(
-            InputSourceReadException.class,
-            () ->
-                SourceBackedPlanResolver.resolve(
-                    directoryPlan,
-                    ExecutionInputBindingsFixtureSupport.bindings(
-                        workingDirectory, directoryPlan)));
-    assertTrue(directoryFailure.getMessage().contains("Failed to read cell text file"));
+    assertDirectoryInputRefused(() ->
+        SourceBackedPlanResolver.resolve(
+            directoryPlan,
+            ExecutionInputBindingsFixtureSupport.bindings(workingDirectory, directoryPlan)));
 
     WorkbookPlan invalidPathPlan =
         request(
@@ -137,24 +133,6 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                     ExecutionInputBindingsFixtureSupport.bindings(
                         workingDirectory, invalidPathPlan)));
     assertTrue(invalidPathFailure.getMessage().contains("Invalid cell text path"));
-
-    WorkbookPlan textLoopPlan =
-        request(
-            new WorkbookPlan.WorkbookSource.New(),
-            new WorkbookPlan.WorkbookPersistence.None(),
-            mutations(
-                mutate(
-                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
-                    new CellMutationAction.SetCell(
-                        new CellValueSpec.Text(TextSourceSpec.utf8File("text-loop.txt"))))));
-    UnsafePathAccessException textLoopFailure =
-        assertThrows(
-            UnsafePathAccessException.class,
-            () ->
-                SourceBackedPlanResolver.resolve(
-                    textLoopPlan,
-                    ExecutionInputBindingsFixtureSupport.bindings(workingDirectory, textLoopPlan)));
-    assertTrue(textLoopFailure.getMessage().contains("symbolic links are not accepted"));
 
     WorkbookPlan missingBinaryPlan =
         request(
@@ -179,30 +157,6 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                     ExecutionInputBindingsFixtureSupport.bindings(
                         workingDirectory, missingBinaryPlan)));
     assertEquals("picture payload", missingBinaryFailure.inputKind());
-
-    WorkbookPlan binaryLoopPlan =
-        request(
-            new WorkbookPlan.WorkbookSource.New(),
-            new WorkbookPlan.WorkbookPersistence.None(),
-            mutations(
-                mutate(
-                    new SheetSelector.ByName(new SheetName("Budget")),
-                    new DrawingMutationAction.SetPicture(
-                        picture(
-                            "Logo",
-                            new PictureDataSpec(
-                                ExcelPictureFormat.PNG, BinarySourceSpec.file("binary-loop.bin")),
-                            twoCellAnchor(),
-                            null)))));
-    UnsafePathAccessException binaryLoopFailure =
-        assertThrows(
-            UnsafePathAccessException.class,
-            () ->
-                SourceBackedPlanResolver.resolve(
-                    binaryLoopPlan,
-                    ExecutionInputBindingsFixtureSupport.bindings(
-                        workingDirectory, binaryLoopPlan)));
-    assertTrue(binaryLoopFailure.getMessage().contains("symbolic links are not accepted"));
 
     WorkbookPlan emptyBinaryPlan =
         request(
@@ -230,6 +184,70 @@ class SourceBackedPlanResolverFailureCoverageTest extends SourceBackedPlanResolv
                         ExecutionInputBindingsFixtureSupport.bindings(
                             workingDirectory, new byte[0])))
             .getMessage());
+  }
+
+  private static void assertDirectoryInputRefused(Executable resolve) {
+    if (OS.WINDOWS.isCurrentOs()) {
+      var failure = assertThrows(UnsafePathAccessException.class, resolve);
+      assertEquals("NTFS operation refused for dir (NTSTATUS 0xc00000ba)", failure.getMessage());
+    } else {
+      var failure = assertThrows(InputSourceReadException.class, resolve);
+      assertTrue(failure.getMessage().contains("Failed to read cell text file"));
+    }
+  }
+
+  @Test
+  void resolveRejectsSymbolicLinksInTextAndBinarySources(@TempDir Path workingDirectory)
+      throws IOException {
+    assumeTrue(
+        Files.getFileStore(workingDirectory)
+            .supportsFileAttributeView(PosixFileAttributeView.class),
+        "The self-referential symbolic-link fixtures require a POSIX filesystem.");
+    Files.createSymbolicLink(workingDirectory.resolve("text-loop.txt"), Path.of("text-loop.txt"));
+    Files.createSymbolicLink(
+        workingDirectory.resolve("binary-loop.bin"), Path.of("binary-loop.bin"));
+
+    WorkbookPlan textLoopPlan =
+        request(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            mutations(
+                mutate(
+                    new CellSelector.ByAddress(new SheetName("Budget"), new CellAddress("A1")),
+                    new CellMutationAction.SetCell(
+                        new CellValueSpec.Text(TextSourceSpec.utf8File("text-loop.txt"))))));
+    UnsafePathAccessException textLoopFailure =
+        assertThrows(
+            UnsafePathAccessException.class,
+            () ->
+                SourceBackedPlanResolver.resolve(
+                    textLoopPlan,
+                    ExecutionInputBindingsFixtureSupport.bindings(workingDirectory, textLoopPlan)));
+    assertTrue(textLoopFailure.getMessage().contains("symbolic links are not accepted"));
+
+    WorkbookPlan binaryLoopPlan =
+        request(
+            new WorkbookPlan.WorkbookSource.New(),
+            new WorkbookPlan.WorkbookPersistence.None(),
+            mutations(
+                mutate(
+                    new SheetSelector.ByName(new SheetName("Budget")),
+                    new DrawingMutationAction.SetPicture(
+                        picture(
+                            "Logo",
+                            new PictureDataSpec(
+                                ExcelPictureFormat.PNG, BinarySourceSpec.file("binary-loop.bin")),
+                            twoCellAnchor(),
+                            null)))));
+    UnsafePathAccessException binaryLoopFailure =
+        assertThrows(
+            UnsafePathAccessException.class,
+            () ->
+                SourceBackedPlanResolver.resolve(
+                    binaryLoopPlan,
+                    ExecutionInputBindingsFixtureSupport.bindings(
+                        workingDirectory, binaryLoopPlan)));
+    assertTrue(binaryLoopFailure.getMessage().contains("symbolic links are not accepted"));
   }
 
   @Test

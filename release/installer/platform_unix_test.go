@@ -167,6 +167,15 @@ func TestUnixArchiveSourceRefusesPipe(t *testing.T) {
 	}
 }
 
+func shellTestHome(t *testing.T) string {
+	t.Helper()
+	home := physicalTempDir(t)
+	if err := os.WriteFile(filepath.Join(home, ".hushlogin"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
 func TestUnixPathHintResolvesFromFreshShell(t *testing.T) {
 	type startup struct {
 		name, shell, profile string
@@ -187,7 +196,7 @@ func TestUnixPathHintResolvesFromFreshShell(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			home := physicalTempDir(t)
+			home := shellTestHome(t)
 			bin := filepath.Join(home, "a b's $bin")
 			if err := os.Mkdir(bin, 0o700); err != nil {
 				t.Fatal(err)
@@ -227,7 +236,7 @@ func TestUnixPathHintResolvesFromFreshShell(t *testing.T) {
 }
 
 func TestUnixPathHintPutsInstalledLauncherBeforeAnotherCommand(t *testing.T) {
-	root := physicalTempDir(t)
+	root := shellTestHome(t)
 	first := filepath.Join(root, "previous installation")
 	bin := filepath.Join(root, "GridGrind bin")
 	for _, dir := range []string{first, bin} {
