@@ -74,12 +74,13 @@ public enum GridGrindProblemCode {
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,
       "Invalid formula",
-      "Fix the formula syntax or workbook references, then retry."),
+      "Fix the formula syntax or workbook references, then retry. Formula text accepts at most one"
+          + " leading =."),
   INVALID_FORMULA_TEXT(
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,
       "Invalid opaque formula text",
-      "Provide nonempty XML 1.0 formula character data; one leading = is removed."),
+      "Provide nonempty XML 1.0 formula character data."),
   UNSUPPORTED_FORMULA_CONSTRUCT(
       GridGrindProblemCategory.FORMULA,
       GridGrindProblemRecovery.CHANGE_REQUEST,

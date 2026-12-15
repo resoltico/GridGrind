@@ -6,16 +6,67 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.erst.gridgrind.core.model.formula.InvalidFormulaInputException;
 import dev.erst.gridgrind.core.result.ExecutionJournal;
 import dev.erst.gridgrind.core.source.TextSourceSpec;
+import dev.erst.gridgrind.core.vocabulary.ExcelStoredCellErrorLiteral;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Covers compact cell input encodings and residual constructor validation paths. */
 class CompactCellValueSpecCoverageTest {
+  @ParameterizedTest
+  @ValueSource(strings = {"A2", "SUM(A2:A3)", "\"=literal\"", " A2", " A2=2"})
+  void formulaNormalizationIsIdempotentForAcceptedInputs(String body) {
+    var prefixed = TextSourceSpec.inline("=" + body);
+    var canonical = TextSourceSpec.inline(body);
+    var formula = new CellValueSpec.Formula(prefixed);
+    var rawFormula = new CellValueSpec.RawFormula(prefixed);
+    assertEquals(canonical, formula.value());
+    assertEquals(canonical, rawFormula.value());
+    assertEquals(formula, new CellValueSpec.Formula(formula.value()));
+    assertEquals(rawFormula, new CellValueSpec.RawFormula(rawFormula.value()));
+  }
+
+  @Test
+  void normalFormulaRefusesRepeatedLeadingEquals() {
+    var invalid =
+        assertThrows(
+            InvalidFormulaInputException.class,
+            () -> new CellValueSpec.Formula(TextSourceSpec.inline("==A2")));
+    assertEquals("value.text must not begin with more than one =", invalid.getMessage());
+  }
+
+  @Test
+  void rawFormulaRefusesRepeatedLeadingEqualsAsInvalidFormula() {
+    var invalid =
+        assertThrows(
+            InvalidFormulaInputException.class,
+            () -> new CellValueSpec.RawFormula(TextSourceSpec.inline("==A2")));
+    assertEquals("value.text must not begin with more than one =", invalid.getMessage());
+  }
+
+  @Test
+  void textConstructorPreservesItsCanonicalValue() {
+    var text = new CellValueSpec.Text(TextSourceSpec.inline(" =literal\r\n"));
+    assertEquals(TextSourceSpec.inline(" =literal\r\n"), text.value());
+    assertEquals(text, new CellValueSpec.Text(text.value()));
+  }
+
+  @ParameterizedTest
+  @EnumSource(ExcelStoredCellErrorLiteral.class)
+  void storedErrorConstructorPreservesItsCanonicalValue(ExcelStoredCellErrorLiteral literal) {
+    var error = new CellValueSpec.ErrorValue(literal.wireValue());
+    assertEquals(literal.wireValue(), error.value());
+    assertEquals(error, new CellValueSpec.ErrorValue(error.value()));
+  }
+
   @Test
   void refusesOversizedInlineCellTextDuringRequestConstruction() {
     String tooLong = "x".repeat(32_768);

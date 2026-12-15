@@ -29,11 +29,6 @@ class CellFormulaFramingTest {
         ((TextSourceSpec.Inline)
                 new CellValueSpec.RawFormula(TextSourceSpec.inline("=LAMBDA(x,x)(A1)")).value())
             .text());
-    assertEquals(
-        "=SUM(A1:A2)",
-        ((TextSourceSpec.Inline)
-                new CellValueSpec.Formula(TextSourceSpec.inline("==SUM(A1:A2)")).value())
-            .text());
     assertThrows(
         InvalidFormulaInputException.class,
         () -> new dev.erst.gridgrind.core.model.formula.ResolvedFormula("=SUM(A1:A2)"));
@@ -119,6 +114,11 @@ class CellFormulaFramingTest {
             () -> GridGrindJson.readRequest(requestWithFormula("RAW_FORMULA", "A1\u0001+B1")));
 
     assertEquals(GridGrindProblemCode.INVALID_FORMULA_TEXT, raw.problemCode());
+    FormulaRequestException repeatedPrefix =
+        assertThrows(
+            FormulaRequestException.class,
+            () -> GridGrindJson.readRequest(requestWithFormula("RAW_FORMULA", "==A2")));
+    assertEquals(GridGrindProblemCode.INVALID_FORMULA, repeatedPrefix.problemCode());
   }
 
   private static String requestWithFormula(String type, String formula) {
