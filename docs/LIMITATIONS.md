@@ -712,7 +712,7 @@ Enforcement: [ExecutionGrant](../core/src/main/java/dev/erst/gridgrind/core/gran
 | Category | GridGrind |
 | Limit | 33554432 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 One decoded payload is bounded before media accumulation, encoding, decoding or cloning.
@@ -726,7 +726,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 67108864 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Every authored occurrence charges, even when a source snapshot or equal bytes are reused.
@@ -740,7 +740,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 268435456 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Structural inspection includes bounded opaque spans, nested members and repeated reads.
@@ -754,7 +754,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 16777216 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Coded raster and tile storage is bounded; vector coordinate units are not pixels.
@@ -768,7 +768,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 134217728 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Known expansion is reserved before decoding; failures do not restore the allowance.
@@ -782,7 +782,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 65536 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Roots, frames, directories, entries and nested records share one bounded counter.
@@ -796,7 +796,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 8 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Nested image and preview structures cannot reset the request budget.
@@ -810,7 +810,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 1000000 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 PostScript is inspected lexically without executing or expanding operators.
@@ -824,7 +824,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 256 |
 | Problems | INVALID_REQUEST |
-| Message template | `{fieldName} exceeds media limit {limit}.` |
+| Message template | Authored media exceeds {limit}. |
 | Applies to | SET_PICTURE, SET_EMBEDDED_OBJECT, SET_SIGNATURE_LINE |
 
 Lexical container tracking is bounded without executing PostScript.
@@ -838,7 +838,7 @@ Enforcement: [MediaAdmissionBudget](../engine/src/main/java/dev/erst/gridgrind/e
 | Category | GridGrind |
 | Limit | 1900: 1900-01-01..9999-12-31; 1904: 1904-01-01..9999-12-31 |
 | Problems | INVALID_REQUEST |
-| Message template | The refusal names the allowed calendar range. Request intake checks the overall range before execution checks the receiving workbook's date system. |
+| Message template | {fieldName} must be within the receiving workbook's supported calendar range. |
 | Applies to | SET_CELL, SET_RANGE, APPEND_ROW, IMPORT_CUSTOM_XML_MAPPING |
 
 Unsupported civil dates refuse before native mutation; observations retain their raw number and explicit interpretation outcome.
