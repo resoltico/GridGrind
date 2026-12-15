@@ -39,7 +39,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - File grants match canonical NTFS parents and ASCII case differences even in names with non-ASCII text. Denials show request and grant spellings.
 - Grant derivation and doctor report the request field when a path escapes the execution root. Grant derivation writes a draft only for contained paths.
 - Draft grants include the PKCS#12 file and its snapshot budget when a request signs its output.
-- Malformed secret-reference entries in a grant report the expected `{"id":"secret-id"}` shape.
+- Invalid grant member and entry shapes report what the grant schema expects at the identified location.
 - Malformed workbook packages, empty sources and ZIP expansion refusals report declared workbook problems; heap and formula stack exhaustion have resource guidance.
 - Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.
 - A `--secrets-provider` file is an invalid argument for run and doctor.

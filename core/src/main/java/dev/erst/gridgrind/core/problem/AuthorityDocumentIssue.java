@@ -20,15 +20,10 @@ public enum AuthorityDocumentIssue {
     return message;
   }
 
-  /** Explains the expected entry shape for a reliably located secret-reference refusal. */
-  public String messageFor(Optional<String> jsonPath) {
-    if (this == SHAPE
-        && jsonPath.isPresent()
-        && jsonPath.orElseThrow().startsWith("allowedSecretReferences[")) {
-      return "Authority document does not match the declared grant structure."
-          + " allowedSecretReferences entries must be objects with an id field,"
-          + " for example {\"id\":\"secret-id\"}.";
-    }
-    return message;
+  /** Adds the expected shape supplied by the document format owner. */
+  String messageFor(Optional<String> expectedShape) {
+    return this == SHAPE
+        ? expectedShape.map(shape -> "%s Expected %s.".formatted(message, shape)).orElse(message)
+        : message;
   }
 }

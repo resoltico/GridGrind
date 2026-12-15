@@ -6,6 +6,7 @@ import dev.erst.gridgrind.core.problem.NumberNotRepresentableException;
 import dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.JsonLocation;
 import dev.erst.gridgrind.core.problem.RequestProblemDescriptor;
 import dev.erst.gridgrind.core.problem.RequestProblemSource;
+import dev.erst.gridgrind.json.schema.JsonSchemas;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Map;
 import java.util.Optional;
@@ -76,12 +77,15 @@ final class AuthorityReadFailures {
             ? payload.jsonPath().or(source.requestProblem()::jsonPath)
             : source.requestProblem().jsonPath();
     Optional<String> field = scalar ? parent : combine(parent, local);
-    return new InvalidAuthorityException(
+    AuthorityDocumentIssue issue =
         source.requestProblem() instanceof RequestProblemDescriptor.Shape
             ? AuthorityDocumentIssue.SHAPE
-            : AuthorityDocumentIssue.VALUE,
+            : AuthorityDocumentIssue.VALUE;
+    return new InvalidAuthorityException(
+        issue,
         field.map(JsonLocation::pathOnly).orElseGet(JsonLocation::unavailable),
-        failure);
+        failure,
+        expectedShape(issue, field));
   }
 
   static InvalidAuthorityException rootRefusal(JsonParser parser) {
@@ -115,7 +119,14 @@ final class AuthorityReadFailures {
                   ? JsonLocation.lineColumn(line, column)
                   : JsonLocation.unavailable();
     }
-    return new InvalidAuthorityException(issue, location, failure);
+    return new InvalidAuthorityException(issue, location, failure, expectedShape(issue, path));
+  }
+
+  private static Optional<String> expectedShape(
+      AuthorityDocumentIssue issue, Optional<String> path) {
+    return issue == AuthorityDocumentIssue.SHAPE
+        ? Optional.of(JsonSchemas.expectedGrantShape(path))
+        : Optional.empty();
   }
 
   private static @Nullable TokenStreamLocation cursor(JacksonException failure, JsonParser parser) {

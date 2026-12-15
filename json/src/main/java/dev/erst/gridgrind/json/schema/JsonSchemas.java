@@ -8,13 +8,17 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Publishes deterministic Draft 2020-12 schemas from the canonical document models. */
 public final class JsonSchemas {
   private static final JsonMapper JSON =
       JsonMapper.builder().enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED).build();
+  private static final ObjectNode GRANT_SCHEMA =
+      SchemaGenerator.generate(ExecutionGrant.class, false);
   private static final Map<Document, String> DOCUMENTS = documents();
 
   private JsonSchemas() {}
@@ -47,12 +51,20 @@ public final class JsonSchemas {
     return Objects.requireNonNull(DOCUMENTS.get(document));
   }
 
+  /** Describes the grant schema at a parser location without using the authored value. */
+  public static String expectedGrantShape(Optional<String> path) {
+    return new GrantSchemaShape(GRANT_SCHEMA).describe(path);
+  }
+
   @SuppressWarnings(
       "PMD.UseConcurrentHashMap") // Constructed locally, then published as an immutable map.
   private static Map<Document, String> documents() {
     Map<Document, String> documents = new EnumMap<>(Document.class);
     for (Document document : Document.values()) {
-      var schema = SchemaGenerator.generate(document.rootType(), document == Document.RESPONSE);
+      var schema =
+          document == Document.GRANT
+              ? GRANT_SCHEMA
+              : SchemaGenerator.generate(document.rootType(), document == Document.RESPONSE);
       documents.put(
           document,
           GridGrindJsonMapperSupport.referenceWriter(JSON).writeValueAsString(schema) + "\n");

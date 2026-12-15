@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.core.problem;
 
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /** Whole-document authority refusal; no partial or default authority is accepted. */
@@ -15,11 +16,16 @@ public final class InvalidAuthorityException extends IllegalArgumentException
       AuthorityDocumentIssue issue,
       ProblemContextRequestSurfaces.JsonLocation location,
       @Nullable Throwable cause) {
-    super(
-        Objects.requireNonNull(issue, "issue must not be null")
-            .messageFor(
-                Objects.requireNonNull(location, "location must not be null").jsonPathValue()),
-        cause);
+    this(issue, location, cause, Optional.empty());
+  }
+
+  /** Retains the schema owner's description of the shape expected at the reported location. */
+  public InvalidAuthorityException(
+      AuthorityDocumentIssue issue,
+      ProblemContextRequestSurfaces.JsonLocation location,
+      @Nullable Throwable cause,
+      Optional<String> expectedShape) {
+    super(Objects.requireNonNull(issue, "issue must not be null").messageFor(expectedShape), cause);
     this.issue = issue;
     this.location = Objects.requireNonNull(location, "location must not be null");
   }

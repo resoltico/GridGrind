@@ -9,6 +9,8 @@ Review the grant before running the request. The draft lists the request's file 
 reads, operation IDs, workbook-wide target authority, publication target and secret IDs. Doctor
 also reports these requirements in `requiredAuthority`. `template grant` without `--for` emits
 a fail-closed grant. An unknown operation ID is refused when the grant is read.
+If the grant shape is invalid, GridGrind reports the expected shape from the grant schema
+at the identified field or entry. See the [grant schema](reference/schema/grant.schema.json).
 
 File reads include the PKCS#12 file when a request signs its output.
 The draft's `maxInputSnapshotBytes` is an estimate: twice the observed input file bytes, with a
