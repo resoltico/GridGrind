@@ -413,7 +413,7 @@ func isWindowsDeleteRefusal(err error) bool {
 }
 
 func removeOwnedOnce(name, recorded string) (err error) {
-	handle, err := openWindowsObject(name, windows.DELETE, windows.FILE_SHARE_READ)
+	handle, err := openWindowsRemovalTarget(name)
 	if err != nil {
 		return err
 	}
@@ -430,6 +430,21 @@ func removeOwnedOnce(name, recorded string) (err error) {
 	}
 	disposition := byte(1)
 	return windowsError(windows.NtSetInformationFile(handle, &windows.IO_STATUS_BLOCK{}, &disposition, 1, windows.FileDispositionInformation))
+}
+
+func openWindowsRemovalTarget(name string) (windows.Handle, error) {
+	// CreateFile reports delete-pending and access-denied opens as the same Win32 error.
+	path, err := windows.NewNTUnicodeString(`\??\` + strings.TrimPrefix(extendedWindowsPath(name), `\\?\`))
+	if err != nil {
+		return 0, err
+	}
+	attributes := windows.OBJECT_ATTRIBUTES{ObjectName: path, Attributes: windows.OBJ_CASE_INSENSITIVE}
+	attributes.Length = uint32(unsafe.Sizeof(attributes))
+	var handle windows.Handle
+	err = windows.NtCreateFile(&handle, windows.DELETE|windows.FILE_READ_ATTRIBUTES|windows.SYNCHRONIZE,
+		&attributes, &windows.IO_STATUS_BLOCK{}, nil, windows.FILE_ATTRIBUTE_NORMAL, windows.FILE_SHARE_READ,
+		windows.FILE_OPEN, windows.FILE_OPEN_REPARSE_POINT|windows.FILE_OPEN_FOR_BACKUP_INTENT|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	return handle, windowsError(err)
 }
 
 type windowsRename struct {

@@ -280,6 +280,42 @@ func TestWindowsRemovalRetriesWhileEntryIsHeld(t *testing.T) {
 	}
 }
 
+func TestWindowsRemovalWaitsForPendingDeletion(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "pending.exe")
+	if err := os.WriteFile(name, []byte("owned"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := fileIdentity(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const share = noDeleteShare | windows.FILE_SHARE_DELETE
+	hold, err := openWindowsObject(name, windows.GENERIC_READ, share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleting, err := openWindowsObject(name, windows.DELETE, share)
+	if err != nil {
+		_ = windows.CloseHandle(hold)
+		t.Fatal(err)
+	}
+	disposition := byte(1)
+	marked := windows.NtSetInformationFile(deleting, &windows.IO_STATUS_BLOCK{}, &disposition, 1, windows.FileDispositionInformation)
+	if err := errors.Join(marked, windows.CloseHandle(deleting)); err != nil {
+		_ = windows.CloseHandle(hold)
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	time.AfterFunc(250*time.Millisecond, func() { closed <- windows.CloseHandle(hold) })
+	removed := removeOwned(name, id)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(removed, os.ErrNotExist) {
+		t.Fatalf("expected the pending deletion to finish: %v", removed)
+	}
+}
+
 func TestWindowsUninstallResumesAfterHeldDataDirectory(t *testing.T) {
 	parent := privateWorkbookParent(t)
 	l := locations{data: filepath.Join(parent, "data"), bin: filepath.Join(parent, "bin")}
