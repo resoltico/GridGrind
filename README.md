@@ -1,20 +1,15 @@
 # GridGrind
 
-GridGrind is a Java 27 / Gradle engine for structured .xlsx automation. Author a canonical
+GridGrind is a Java 27 engine for structured `.xlsx` automation. Author a canonical
 workbook plan through JSON or the pure Java API, provide explicit host authority, and receive
 factual results, assertions and execution evidence.
 
 ## Install or try GridGrind
 
-On Windows, extract the matching portable zip and run `bin\gridgrind.cmd` from the extracted
-`gridgrind-<version>` directory. From that directory, add its `bin` folder to the current PowerShell session's PATH:
-
-```powershell
-$env:Path = "$(Join-Path $PWD bin);$env:Path"
-```
-
-The [portable install guide](docs/PORTABLE_INSTALL.md) covers the alternative Windows installer
-and the bundled-Java packages for Apple Silicon macOS and native Linux x64 and ARM64.
+Public releases provide a runnable JAR and
+[bundled-Java packages](docs/PORTABLE_INSTALL.md) for Apple Silicon macOS and native Linux
+x64 and ARM64. Windows x64 and ARM64 packages are available as
+[qualification kits](docs/PORTABLE_BUILD.md#windows-desktop-qualification-kit).
 
 Try the latest stable release with Docker. The image tag comes from the published release tag.
 
@@ -67,14 +62,14 @@ no operations; edit it to the intended resources, operations, targets and public
 
 ## Choose an integration
 
-All Java paths use the pinned JDK. Execution consumes the same canonical plan and explicit
-host grant; authoring alone does not execute it.
+Execution consumes the same canonical plan and explicit host grant. See the
+[toolchain pins](docs/DEVELOPER.md#toolchain-and-dependencies) when supplying Java.
 
 | Path | Authoring | Execution and outputs | Runtime/components |
 | --- | --- | --- | --- |
-| JSON with the CLI | Recipes or a request document; schemas and catalog describe the shapes | `doctor` diagnoses; `run` executes and reports facts, assertions and publication evidence | Packaged JAR or launcher with the pinned JDK |
-| Java authoring | Typed `GridGrindPlan`, selectors and values | Produces a `WorkbookPlan`; JSON serialization is optional | Core library; add JSON for exchange formats |
-| Java embedding | Canonical `WorkbookPlan` and host-owned inputs | Executor or doctor returns the same core outcomes; the host owns streams and logging | Engine and its packaged native provider |
+| JSON with the CLI | Recipes or a request document; schemas and catalog describe the shapes | `doctor` diagnoses; `run` executes and reports facts, assertions and publication evidence | Runnable JAR with Java 27, or a portable package with Java included |
+| Java authoring | Typed `GridGrindPlan`, selectors and values | Produces a `WorkbookPlan`; JSON serialization is optional | Java 27 and core; add JSON for exchange formats |
+| Java embedding | Canonical `WorkbookPlan` and host-owned inputs | Executor or doctor returns the same core outcomes; the host owns streams and logging | Java 27, engine and its packaged native provider |
 | Container CLI | The same JSON requests, grants and commands | The same CLI contract, with explicitly mounted work and scratch directories | Docker on AMD64 or 64-bit ARM; JDK included |
 
 [FULL_XSSF, EVENT_READ and STREAMING_WRITE](docs/EXECUTION_MODEL.md#execution) have different

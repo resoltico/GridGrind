@@ -89,10 +89,10 @@ preparation evidence. A separate reviewer records the conditions, results and li
 required native suite on every selected target before signing off.
 [Native suite requirements](../release_tooling/release_targets.py)
 
-### Approved POSIX native acceptance cases
+### POSIX native acceptance cases
 
 The [validator](../release_tooling/release_candidate.py) requires A1–A7, A9 and A10 for
-each selected POSIX target. The maintainers approved these cases for independent review.
+each selected POSIX target.
 Record each candidate's source, run and attempt, artifact digests, host conditions, commands,
 observed outcomes and gaps separately from the workflow QA receipt. Credit interruption
 recovery only when signal delivery and the expected retry outcome are observed. Record missed

@@ -4,14 +4,18 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-16
+
 ### Action required
 
-- Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE`; update strict catalog and evidence readers for the removed `effectFootprint` field.
+- Replace `targetAuthority.type=SELECTED_SHEETS` with `WORKBOOK_WIDE` in grant files.
+- Update catalog and response readers for the removed `effectFootprint` and execution evidence `footprint` fields, respectively.
 - Remove unknown operation IDs from grant files; the grant reader now refuses them.
 - Choose another name when creating or renaming a worksheet to `History`. Existing sheets named `History` can still be read and edited.
-- Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields.
+- Update strict response readers for the journal `authority` phase and omitted summary timing and default calculation policy fields. Accept `AUTHORITY` in progress readers.
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, `DESTINATION_BUSY`, and `DESTINATION_UNAVAILABLE`.
 - Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
+- Accept `requiredAuthority` in strict doctor report readers.
 - Reduce request JSON nesting to at most 128 containers.
 - Read early refusals from stdout for `run`, `doctor`, and `template grant --for`. These commands use the response file after checking it against usable decoded workbook fragments.
 - Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
@@ -26,10 +30,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
 - Formula and raw formula text accept one leading `=` and store the remaining OOXML body. A second leading `=` reports `INVALID_FORMULA`.
 - Doctor warns about direct self-references in inline `SET_CELL` formulas, including ranges and formulas with names. Structured table references can suppress it. See [CLI scope](docs/CLI.md).
-- Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
-- Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
+- On Windows, the CLI recovers Unicode arguments from the process command line when the Java launcher narrows them to the ANSI code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
-- Container images use the authenticated 16 December Ubuntu package snapshot.
+- Container images use the authenticated Ubuntu package snapshot dated 2026-12-16.
 - The file hyperlink health example uses a relative checklist path so its generated request is the same on Windows and Unix.
 - Use `--help` or `-h` after a command to show its usage. Help stacks labels above their descriptions in narrow terminals.
 
@@ -37,7 +40,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Unreadable secret-provider directories and required files report `IO_ERROR` and identify which failed. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
 - Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
-- The catalog and [limits reference](docs/LIMITATIONS.md) show the messages emitted for authored media budgets and the shared civil date boundary.
+- The protocol catalog reports the same authored media budget and civil date limits as request validation.
 - The CLI refuses filesystem roots and Windows device names as response paths. Refusals about `--response`, including `--response=...`, go to stdout without creating a file.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
@@ -53,14 +56,15 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
 - Chart sources resolve Unicode defined names case-insensitively and prefer the name scoped to the current sheet.
 - Literal `_xHHHH_` sequences survive save and reopen in cell text and comments, including across rich-text runs, and display as authored in chart titles.
-- GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report NOT_ATTEMPTED and can retry.
-- Refused workbook renames report NOT_PUBLISHED and remove private staging. Ambiguous commit errors can leave a private workbook sibling for inspection.
+- GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report `NOT_ATTEMPTED` and can retry.
+- Refused workbook renames report `NOT_PUBLISHED` and remove private staging. Ambiguous commit errors can leave a private workbook sibling for inspection.
 - POSIX rename errors reported only as localized text return `UNCERTAIN`. Inspect the destination before retrying.
 - Large value-only range writes avoid formula-origin bookkeeping for cells without formulas.
-- The Windows installer accepts AppContainer capability entries on directory ACLs and identifies untrusted accounts and paths when refusing write access.
-- A missing or unreadable Windows archive is reported before installation-directory checks.
-- The Windows installer names a junction's recorded target when it refuses a linked installation path.
-- Windows uninstall retries transient removal refusals for up to five seconds per entry and names any entry that remains blocked so you can close the program using it and retry.
+- Installers report a missing or unreadable archive before checking the installation directories.
+
+### Security
+
+- Unexpected CLI failures omit exception messages from structured diagnostics to prevent disclosure of paths, credentials, or request content.
 
 ### Contributors
 
@@ -76,10 +80,11 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Run Gradle tasks that write artifacts sequentially within each checkout.
 - The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
 - Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
-- Mutation reports use PIT 1.31.0 and local Unix-domain sockets. Ruff checks use 0.17.7.
+- Mutation reports use PIT 1.31.0 and local Unix-domain sockets.
+- Ruff checks use 0.17.7.
 - Contributor and release tooling uses Docker 29.10.2, BuildKit 0.35.2, regctl 0.12.0, and updated devcontainer and workflow pins.
 - The contributor devcontainer includes a generated feature lock for frozen builds.
-- CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).
+- CI reuses pinned container build layers to reduce reliance on Ubuntu snapshot downloads. Docker suites accept `-PcontainerBuildCache=DIR` as described in the [developer guide](docs/DEVELOPER.md).
 
 ## [0.80.0] - 2026-12-07
 
@@ -435,7 +440,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Standardized the packaged discovery contract around `requestFileName` plus `requiredWorkspacePaths`, and realigned the release verifier, operator guidance, and public docs to that explicit example/task portability surface instead of carrying forward stale `suggestedRequestPath` and `requiredPaths` terminology.
 - Made the Docker runtime cache layout arbitrary-user-safe: the image now points `HOME` and `XDG_CACHE_HOME` at writable tmp-backed directories so signature-line and other font-backed authoring flows stay silent under `docker run --user <uid>:<gid>` instead of leaking Fontconfig cache warnings on stderr.
 
-[Unreleased]: https://github.com/resoltico/GridGrind/compare/v0.80.0...HEAD
+[Unreleased]: https://github.com/resoltico/GridGrind/compare/v0.81.0...HEAD
+[0.81.0]: https://github.com/resoltico/GridGrind/compare/v0.80.0...v0.81.0
+[0.80.0]: https://github.com/resoltico/GridGrind/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/resoltico/GridGrind/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/resoltico/GridGrind/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/resoltico/GridGrind/compare/v0.76.0...v0.77.0
