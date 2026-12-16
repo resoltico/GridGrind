@@ -31,7 +31,7 @@ import dev.erst.gridgrind.core.vocabulary.ExcelChartDisplayBlanksAs;
 import dev.erst.gridgrind.core.vocabulary.ExcelChartMarkerStyle;
 import dev.erst.gridgrind.core.vocabulary.ExcelPictureFormat;
 import dev.erst.gridgrind.core.vocabulary.ExcelSheetLayoutLimits;
-import dev.erst.gridgrind.engine.charts.ChartAdapter;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
 import dev.erst.gridgrind.engine.drawing.DrawingAdapter;
 import dev.erst.gridgrind.engine.drawing.SignatureAdapter;
 import java.io.IOException;
@@ -848,36 +848,36 @@ class ExcelEngineEdgeCoverageTest {
       sheet.getRow(2).createCell(1).setCellValue(12d);
 
       XDDFDataSource<?> stringLiteral =
-          ChartAdapter.toCategoryDataSource(
+          ChartSources.toCategoryDataSource(
               sheet, new ChartDataSourceSpec.StringLiteral(List.of("Jan", "Feb")));
       assertFalse(stringLiteral.isNumeric());
       XDDFDataSource<?> numericLiteral =
-          ChartAdapter.toCategoryDataSource(
+          ChartSources.toCategoryDataSource(
               sheet, new ChartDataSourceSpec.NumericLiteral(List.of(10d, 12d)));
       assertTrue(numericLiteral.isNumeric());
       assertThrows(
           IllegalArgumentException.class,
           () ->
-              ChartAdapter.toValueDataSource(
+              ChartSources.toValueDataSource(
                   sheet, new ChartDataSourceSpec.StringLiteral(List.of("Jan"))));
 
       Name sheetScoped = workbook.createName();
       sheetScoped.setNameName("SheetScopedValues");
       sheetScoped.setSheetIndex(workbook.getSheetIndex(sheet));
       sheetScoped.setRefersToFormula("B2:B3");
-      assertEquals(sheet, ChartAdapter.resolveAreaReference(sheet, "SheetScopedValues").sheet());
+      assertEquals(sheet, ChartSources.resolveAreaReference(sheet, "SheetScopedValues").sheet());
 
       Name workbookScoped = workbook.createName();
       workbookScoped.setNameName("WorkbookValues");
       workbookScoped.setRefersToFormula("Charts!$B$2:$B$3");
       assertEquals(
           "WorkbookValues",
-          ChartAdapter.resolveDefinedNameReference(sheet, "WorkbookValues")
+          ChartSources.resolveDefinedNameReference(sheet, "WorkbookValues")
               .orElseThrow()
               .getNameName());
       assertEquals(
           List.of("10.0", "12.0"),
-          ChartAdapter.resolveChartSource(sheet, "WorkbookValues").stringValues());
+          ChartSources.resolveChartSource(sheet, "WorkbookValues").stringValues());
 
       try (XssfWorkbook wrappedWorkbook = XssfWorkbooks.wrap(workbook)) {
         XssfSheet wrappedSheet = wrappedWorkbook.getOrCreateSheet("Ops");

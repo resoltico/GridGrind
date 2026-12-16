@@ -29,7 +29,8 @@ core.discovery; workspace materialization is a host responsibility. Source-backe
 become resolved values before execution. The engine has no separate public model mirror.
 
 JPMS enforces readability and exports. ArchUnit protects native-type confinement, generic API
-signatures and package/lifecycle boundaries, with independent negative controls. Runtime tests,
+signatures and package/lifecycle boundaries, with independent negative controls. Chart sources
+resolve workbook references and scalar caches below plot authoring and readback. Runtime tests,
 POI parity, property tests, the golden corpus and deterministic fuzz replay exercise behavior.
 Coverage and mutation scores are advisory.
 

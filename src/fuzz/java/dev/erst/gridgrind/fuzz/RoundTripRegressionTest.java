@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.fuzz;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -24,7 +25,7 @@ class RoundTripRegressionTest {
     var commands =
         OperationSequenceModel.nextWorkbookCommands(
             GridGrindFuzzData.replay(input("named_range_shift_overwrite_invalid.bin")));
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         var workbook = XssfWorkbooks.create()) {
       var failure =
           assertThrows(
@@ -40,12 +41,13 @@ class RoundTripRegressionTest {
         OperationSequenceModel.nextWorkbookCommands(
             GridGrindFuzzData.replay(
                 input("partial_collapsed_column_ungroup_roundtrip_success.bin")));
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         var workbook = XssfWorkbooks.create()) {
       new WorkbookExecutionEngine().apply(workbook, commands);
       Path output = root.resolve("grouping.xlsx");
       FuzzWorkbookIo.saveWorkbook(workbook, output);
-      XlsxRoundTripVerifier.requireRoundTripReadable(workbook, output, commands);
+      assertDoesNotThrow(
+          () -> XlsxRoundTripVerifier.requireRoundTripReadable(workbook, output, commands));
     }
   }
 

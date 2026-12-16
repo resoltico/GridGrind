@@ -4,9 +4,9 @@ import com.diffplug.gradle.spotless.SpotlessExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.plugins.quality.Pmd
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.testing.Test
-import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
@@ -21,12 +21,12 @@ class GridGrindFuzzConventionsPlugin : Plugin<Project> {
             configureFormatterDependencies()
 
             val libs = versionCatalog()
+            val javaVersion = providers.gradleProperty("gridgrindJavaVersion").map(String::toInt).get()
             extensions.getByType<JavaPluginExtension>().toolchain.languageVersion.set(
-                JavaLanguageVersion.of(providers.gradleProperty("gridgrindJavaVersion").get().toInt()),
+                JavaLanguageVersion.of(javaVersion),
             )
-            tasks.withType(JavaCompile::class.java).configureEach {
-                options.release.set(providers.gradleProperty("gridgrindJavaTargetVersion").map(String::toInt))
-            }
+            val repositoryLayout = GridGrindRepositoryLayout.locate(this)
+            configureJavaAnalysis(repositoryLayout, javaVersion)
             val fuzz = extensions.getByType<SourceSetContainer>().create("fuzz")
             fun ownerRepairClasspath(name: String, module: String, producer: String) = configurations.create(name) {
                 isCanBeConsumed = false
@@ -87,7 +87,11 @@ class GridGrindFuzzConventionsPlugin : Plugin<Project> {
                 inputs.dir(layout.projectDirectory.dir("src/fuzz/resources/seeds"))
                 extensions.configure<JacocoTaskExtension> { isEnabled = false }
             }
-            tasks.named("check") { dependsOn(replay) }
+            val pmdFuzz = tasks.named("pmdFuzz", Pmd::class.java) {
+                ruleSetFiles = files(repositoryLayout.repositoryRoot.resolve("gradle/pmd/fuzz-ruleset.xml"))
+                ruleSets = emptyList()
+            }
+            tasks.named("check") { dependsOn(replay, pmdFuzz) }
 
             val preparedInstrumentation = tasks.register<PrepareFuzzInstrumentation>("prepareFuzzInstrumentation") {
                 upstreamJar.set(layout.file(instrumentation.elements.map { it.single().asFile }))

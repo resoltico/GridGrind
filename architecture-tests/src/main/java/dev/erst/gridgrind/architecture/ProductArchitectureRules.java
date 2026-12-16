@@ -33,6 +33,10 @@ public enum ProductArchitectureRules {
       ProductDependencyArchitectureRules.engineApiDoesNotExposeImplementationTypes();
 
   @ArchTest
+  static final ArchRule chartSourcesDoNotDependOnChartAdapters =
+      ProductDependencyArchitectureRules.chartSourcesDoNotDependOnChartAdapters();
+
+  @ArchTest
   static final ArchTests TOOLING_SEAMS = ArchTests.in(ProductToolingSeamArchitectureRules.class);
 
   @ArchTest

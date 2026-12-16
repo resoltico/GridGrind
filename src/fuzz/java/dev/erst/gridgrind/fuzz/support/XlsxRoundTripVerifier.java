@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.FillPatternType;
@@ -74,7 +75,7 @@ public final class XlsxRoundTripVerifier {
       if (reopenedWorkbook.getNumberOfSheets() < 0) {
         throw new IllegalStateException("sheet count must not be negative");
       }
-      HashSet<String> names = new HashSet<>();
+      Set<String> names = new HashSet<>();
       for (int sheetIndex = 0; sheetIndex < reopenedWorkbook.getNumberOfSheets(); sheetIndex++) {
         String sheetName = reopenedWorkbook.getSheetName(sheetIndex);
         if (sheetName == null) {

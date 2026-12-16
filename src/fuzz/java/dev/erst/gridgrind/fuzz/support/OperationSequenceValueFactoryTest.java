@@ -31,7 +31,7 @@ class OperationSequenceValueFactoryTest {
   /** One reflective-free invocation of a single value-factory method under test. */
   @FunctionalInterface
   private interface CoverageInvocation {
-    Object invoke(Object[] arguments) throws IOException;
+    @org.jspecify.annotations.Nullable Object invoke(Object... arguments) throws IOException;
   }
 
   /** One bounded value-factory coverage case with its input shape and assertion contract. */
@@ -48,7 +48,7 @@ class OperationSequenceValueFactoryTest {
       return parameterKinds.size();
     }
 
-    Object invoke(Object[] arguments) throws IOException {
+    @org.jspecify.annotations.Nullable Object invoke(Object... arguments) throws IOException {
       return invocation.invoke(arguments);
     }
   }
@@ -63,7 +63,7 @@ class OperationSequenceValueFactoryTest {
     for (CoverageCase coverageCase : coverageCases()) {
       for (int selector = 0; selector < SELECTOR_VARIANTS; selector++) {
         Object[] arguments = argumentsFor(coverageCase, selector);
-        Object result = coverageCase.invoke(arguments);
+        var result = coverageCase.invoke(arguments);
         assertMethodOutcome(coverageCase, arguments, result);
       }
     }
@@ -567,7 +567,10 @@ class OperationSequenceValueFactoryTest {
     return arguments;
   }
 
-  private void assertMethodOutcome(CoverageCase coverageCase, Object[] arguments, Object result)
+  private void assertMethodOutcome(
+      CoverageCase coverageCase,
+      Object[] arguments,
+      @org.jspecify.annotations.Nullable Object result)
       throws IOException {
     if (coverageCase.returnsVoid()) {
       assertWrittenWorkbook((Path) arguments[0]);

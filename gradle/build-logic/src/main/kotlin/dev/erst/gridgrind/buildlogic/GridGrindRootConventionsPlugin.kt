@@ -56,26 +56,7 @@ class GridGrindRootConventionsPlugin : Plugin<Project> {
                     verifyTask.inputs.files(sourceRoots)
 
                     verifyTask.doLast {
-                        val violations =
-                            buildList {
-                                sourceRoots.forEach { sourceRoot ->
-                                    sourceRoot.walkTopDown()
-                                        .filter { file ->
-                                            file.isFile &&
-                                                (file.extension == "java" || file.extension == "kt")
-                                        }
-                                        .forEach { file ->
-                                            file.readLines().forEachIndexed { index, line ->
-                                                val trimmed = line.trim()
-                                                if (WILDCARD_IMPORT_PATTERN.matches(trimmed)) {
-                                                    add(
-                                                        "${file.relativeTo(rootDirectory).invariantSeparatorsPath}:${index + 1}: $trimmed",
-                                                    )
-                                                }
-                                            }
-                                        }
-                                }
-                            }
+                        val violations = wildcardImports(rootDirectory, sourceRoots)
 
                         if (violations.isNotEmpty()) {
                             throw GradleException(
@@ -233,6 +214,7 @@ class GridGrindRootConventionsPlugin : Plugin<Project> {
             add(layout.projectDirectory.dir("src/main/java").asFile)
             add(layout.projectDirectory.dir("src/main/kotlin").asFile)
             add(layout.projectDirectory.dir("src/referenceTooling/java").asFile)
+            add(layout.projectDirectory.dir("native-provider/src/helper/java").asFile)
             subprojects.forEach { subproject ->
                 add(subproject.layout.projectDirectory.dir("src/main/java").asFile)
                 add(subproject.layout.projectDirectory.dir("src/main/kotlin").asFile)
@@ -295,8 +277,4 @@ class GridGrindRootConventionsPlugin : Plugin<Project> {
         subprojects.mapNotNull { subproject ->
             subproject.tasks.findByName(taskName)?.path
         }
-
-    companion object {
-        private val WILDCARD_IMPORT_PATTERN = Regex("""^import(?:\s+static)?\s+[\w.]+\.\*;$""")
-    }
 }

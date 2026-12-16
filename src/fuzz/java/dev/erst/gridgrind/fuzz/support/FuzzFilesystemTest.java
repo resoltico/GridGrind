@@ -41,24 +41,29 @@ class FuzzFilesystemTest {
         new GridGrindFuzzData() {
           private int bytes;
 
+          @Override
           public boolean consumeBoolean() {
             return false;
           }
 
+          @Override
           public byte consumeByte() {
-            if (++bytes == 5)
-              throw new IllegalArgumentException("injected after storage allocation");
+            bytes++;
+            if (bytes == 5) throw new IllegalArgumentException("injected after storage allocation");
             return 0;
           }
 
+          @Override
           public int consumeInt(int min, int max) {
             return min;
           }
 
+          @Override
           public double consumeRegularDouble(double min, double max) {
             return min;
           }
 
+          @Override
           public int remainingBytes() {
             return 0;
           }

@@ -33,6 +33,9 @@ dependencies {
     implementation(libs.asm)
     implementation(gradleApi())
     implementation(gradleKotlinDsl())
+    implementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:$embeddedKotlinVersion") {
+        isTransitive = false
+    }
     implementation("com.diffplug.spotless:spotless-plugin-gradle:${libs.versions.spotless.get()}")
     implementation(
         "net.ltgt.gradle:gradle-errorprone-plugin:${libs.versions.errorprone.plugin.get()}",

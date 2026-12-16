@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset
+    name="GridGrind Fuzz Correctness"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.github.io/pmd-7.0.0/ruleset_xml_schema.xsd">
+    <description>
+        Checks correctness, resource ownership and assertions in harnesses and replay fixtures.
+        Fuzz generators and independent oracles deliberately allocate values for each trial
+        and enumerate protocol variants, so their design and allocation metrics are diagnostic.
+    </description>
+
+    <rule ref="category/java/errorprone.xml">
+        <exclude name="AvoidCatchingGenericException"/>
+        <exclude name="AvoidDuplicateLiterals"/>
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
+        <exclude name="AvoidLiteralsInIfCondition"/>
+        <exclude name="NullAssignment"/>
+    </rule>
+
+    <rule ref="category/java/bestpractices.xml">
+        <exclude name="OnDemandImport"/>
+        <exclude name="TypeNameMismatch"/>
+        <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
+        <exclude name="UnitTestContainsTooManyAsserts"/>
+    </rule>
+
+    <rule ref="category/java/bestpractices.xml/TypeNameMismatch">
+        <properties>
+            <property name="violationSuppressXPath" value="self::*[@Visibility = 'package']"/>
+        </properties>
+    </rule>
+
+    <rule ref="category/java/multithreading.xml">
+        <!-- The standalone coverage driver registers a shutdown hook to retain crash evidence. -->
+        <exclude name="DoNotUseThreads"/>
+    </rule>
+    <rule ref="category/java/security.xml"/>
+</ruleset>

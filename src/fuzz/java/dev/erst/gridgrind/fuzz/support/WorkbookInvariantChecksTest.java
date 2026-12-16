@@ -563,7 +563,7 @@ class WorkbookInvariantChecksTest {
 
   @Test
   void acceptsWorkbookShapeWithNamedRanges() throws IOException {
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook
           .getOrCreateSheet("Budget")
@@ -587,7 +587,7 @@ class WorkbookInvariantChecksTest {
 
   @Test
   void acceptsWorkbookShapeWithB1SheetState() throws IOException {
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook.getOrCreateSheet("Alpha");
       workbook.getOrCreateSheet("Beta");
@@ -1208,7 +1208,7 @@ class WorkbookInvariantChecksTest {
 
   @Test
   void acceptsWorkbookShapeWithCharts() throws IOException {
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook
           .getOrCreateSheet("Ops")
@@ -1300,7 +1300,7 @@ class WorkbookInvariantChecksTest {
 
   @Test
   void acceptsWorkbookShapeWithPivots() throws IOException {
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook
           .getOrCreateSheet("Budget")

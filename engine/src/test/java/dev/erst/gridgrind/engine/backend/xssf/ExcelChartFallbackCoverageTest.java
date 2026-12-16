@@ -16,6 +16,7 @@ import dev.erst.gridgrind.core.vocabulary.ExcelChartAxisPosition;
 import dev.erst.gridgrind.core.vocabulary.ExcelChartGrouping;
 import dev.erst.gridgrind.engine.charts.ChartAdapter;
 import dev.erst.gridgrind.engine.charts.ChartAdapter.AxisRegistry;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
 import dev.erst.gridgrind.engine.formulas.FormulaContext;
 import dev.erst.gridgrind.engine.formulas.FormulaRuntime;
 import java.io.IOException;
@@ -44,26 +45,26 @@ class ExcelChartFallbackCoverageTest {
   @Test
   void sourceScalarWrappersAndRuntimeFallbacksStayDeterministic() throws IOException {
     assertEquals(
-        new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.STRING, "hello", 0d),
-        ChartAdapter.scalarFromFormula(new FormulaProbeCell(CellType.STRING, "hello", 0d, false)));
+        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "hello", 0d),
+        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.STRING, "hello", 0d, false)));
     assertEquals(
-        new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.NUMERIC, null, 42d),
-        ChartAdapter.scalarFromFormula(new FormulaProbeCell(CellType.NUMERIC, "", 42d, false)));
+        new ChartSources.CellScalar(ChartSources.CellScalarKind.NUMERIC, null, 42d),
+        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.NUMERIC, "", 42d, false)));
     assertEquals(
-        new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.STRING, "true", 0d),
-        ChartAdapter.scalarFromFormula(new FormulaProbeCell(CellType.BOOLEAN, "", 0d, true)));
+        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "true", 0d),
+        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.BOOLEAN, "", 0d, true)));
 
     IllegalArgumentException cachedErrorFailure =
         assertThrows(
             IllegalArgumentException.class,
             () ->
-                ChartAdapter.scalarFromFormula(
+                ChartSources.scalarFromFormula(
                     new FormulaProbeCell(CellType.ERROR, "", 0d, false)));
     assertTrue(cachedErrorFailure.getMessage().contains("must not cache error values"));
 
     assertEquals(
-        new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.STRING, "hello", 0d),
-        ChartAdapter.scalarFromFormula(
+        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "hello", 0d),
+        ChartSources.scalarFromFormula(
             new FormulaProbeCell(CellType.STRING, "hello", 0d, false), null));
 
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
@@ -72,11 +73,11 @@ class ExcelChartFallbackCoverageTest {
       sheet.getRow(1).createCell(3).setCellFormula("1+1");
 
       assertEquals(
-          "18.0", ChartAdapter.scalarText(sheet, new CellReference("Charts", 2, 1, true, true)));
-      assertEquals("18.0", ChartAdapter.scalarText(sheet, new CellReference(2, 1)));
+          "18.0", ChartSources.scalarText(sheet, new CellReference("Charts", 2, 1, true, true)));
+      assertEquals("18.0", ChartSources.scalarText(sheet, new CellReference(2, 1)));
       assertEquals(
-          new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.STRING, "", 0d),
-          ChartAdapter.scalarFromFormula(
+          new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "", 0d),
+          ChartSources.scalarFromFormula(
               sheet.getRow(1).getCell(3),
               FormulaRuntimeTestDouble.nullEvaluation(
                   workbook.getCreationHelper().createFormulaEvaluator())));
@@ -85,7 +86,7 @@ class ExcelChartFallbackCoverageTest {
           assertThrows(
               IllegalArgumentException.class,
               () ->
-                  ChartAdapter.scalarFromFormula(
+                  ChartSources.scalarFromFormula(
                       sheet.getRow(1).getCell(3), new EvaluatedTypeRuntime(CellType.FORMULA)));
       assertTrue(
           unresolvedFormulaFailure.getMessage().contains("must expose a cached scalar result"));

@@ -63,8 +63,10 @@ class XlsxPicturePackageInvariantSupportTest {
             () ->
                 XlsxPicturePackageInvariantSupport.requireCanonicalPicturePackageState(
                     mutatedWorkbook));
-    assertTrue(failure.getMessage().contains("picture refs must resolve"));
-    assertTrue(failure.getMessage().contains("rIdMissing"));
+    assertTrue(
+        java.util.Objects.requireNonNull(failure.getMessage())
+            .contains("picture refs must resolve"));
+    assertTrue(java.util.Objects.requireNonNull(failure.getMessage()).contains("rIdMissing"));
   }
 
   @Test
@@ -73,7 +75,7 @@ class XlsxPicturePackageInvariantSupportTest {
     Path workbookPath =
         Files.createTempFile(temporary, "gridgrind-picture-package-embedded-copy-", ".xlsx");
     Files.deleteIfExists(workbookPath);
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook.getOrCreateSheet("Ops");
       workbook
@@ -107,7 +109,7 @@ class XlsxPicturePackageInvariantSupportTest {
     Path workbookPath =
         Files.createTempFile(temporary, "gridgrind-picture-package-sheet-preview-", ".xlsx");
     Files.deleteIfExists(workbookPath);
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook.getOrCreateSheet("Ops");
       workbook
@@ -143,14 +145,15 @@ class XlsxPicturePackageInvariantSupportTest {
                 XlsxPicturePackageInvariantSupport.requireCanonicalPicturePackageState(
                     mutatedWorkbook));
     assertTrue(
-        failure.getMessage().contains("embedded object preview refs must target /xl/media parts"));
-    assertTrue(failure.getMessage().contains("xl/drawings/"));
+        java.util.Objects.requireNonNull(failure.getMessage())
+            .contains("embedded object preview refs must target /xl/media parts"));
+    assertTrue(java.util.Objects.requireNonNull(failure.getMessage()).contains("xl/drawings/"));
   }
 
   private Path workbookWithPicture(String prefix) throws IOException {
     Path workbookPath = Files.createTempFile(temporary, prefix, ".xlsx");
     Files.deleteIfExists(workbookPath);
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook.getOrCreateSheet("Ops");
       workbook
@@ -177,7 +180,6 @@ class XlsxPicturePackageInvariantSupportTest {
     return rewriteEntries(sourceWorkbook, Map.of(entryName, transformer));
   }
 
-  @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops")
   private Path rewriteEntries(Path sourceWorkbook, Map<String, UnaryOperator<String>> transformers)
       throws IOException {
     Path mutatedWorkbook =

@@ -110,6 +110,8 @@ final class XlsxPicturePackageInvariantSupport {
     }
   }
 
+  @SuppressWarnings(
+      "PMD.UseConcurrentHashMap") // The parser owns the map until it publishes a copy.
   private static Map<String, String> partRelationships(ZipFile zipFile, ZipEntry sourceEntry)
       throws IOException {
     String relsEntryName = relationshipEntryName(sourceEntry);

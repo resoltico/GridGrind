@@ -9,6 +9,7 @@ import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SequencedMap;
 
 /** Owns expected sheet-layout state captured before `.xlsx` round-tripping. */
 final class XlsxRoundTripExpectedLayoutSupport {
@@ -19,7 +20,7 @@ final class XlsxRoundTripExpectedLayoutSupport {
     Objects.requireNonNull(workbook, "workbook must not be null");
 
     WorkbookExecutionEngine readExecutor = new WorkbookExecutionEngine();
-    LinkedHashMap<String, XlsxRoundTripExpectedStateSupport.ExpectedSheetLayoutState>
+    SequencedMap<String, XlsxRoundTripExpectedStateSupport.ExpectedSheetLayoutState>
         expectedLayouts = new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       dev.erst.gridgrind.core.plan.SheetInspectionResult.SheetLayoutResult layoutResult =
@@ -43,7 +44,7 @@ final class XlsxRoundTripExpectedLayoutSupport {
       SheetLayoutReport layout) {
     Objects.requireNonNull(layout, "layout must not be null");
 
-    LinkedHashMap<Integer, XlsxRoundTripExpectedStateSupport.ExpectedRowLayoutState> expectedRows =
+    SequencedMap<Integer, XlsxRoundTripExpectedStateSupport.ExpectedRowLayoutState> expectedRows =
         new LinkedHashMap<>();
     for (RowLayoutReport row : layout.rows()) {
       expectedRows.put(
@@ -52,7 +53,7 @@ final class XlsxRoundTripExpectedLayoutSupport {
               row.hidden(), row.outlineLevel(), row.collapsed()));
     }
 
-    LinkedHashMap<Integer, XlsxRoundTripExpectedStateSupport.ExpectedColumnLayoutState>
+    SequencedMap<Integer, XlsxRoundTripExpectedStateSupport.ExpectedColumnLayoutState>
         expectedColumns = new LinkedHashMap<>();
     for (ColumnLayoutReport column : layout.columns()) {
       expectedColumns.put(

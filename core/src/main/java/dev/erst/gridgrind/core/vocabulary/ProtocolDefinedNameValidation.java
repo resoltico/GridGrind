@@ -42,7 +42,7 @@ public final class ProtocolDefinedNameValidation {
         > ProtocolConstraintValues.DEFINED_NAME_MAX_CODE_POINTS) {
       return Optional.of(Violation.TOO_LONG);
     }
-    if (!isSupportedIdentifier(name)) {
+    if (!hasIdentifierSyntax(name)) {
       return Optional.of(Violation.SYNTAX);
     }
     if (name.regionMatches(true, 0, "_xlnm.", 0, "_xlnm.".length())) {
@@ -70,7 +70,11 @@ public final class ProtocolDefinedNameValidation {
     return columnNumber <= Limit.MAX_COLUMN_INDEX + 1;
   }
 
-  private static boolean isSupportedIdentifier(String name) {
+  /** Checks the identifier characters independently of length, reservations and cell collisions. */
+  public static boolean hasIdentifierSyntax(String name) {
+    if (name.isEmpty()) {
+      return false;
+    }
     int firstCodePoint = name.codePointAt(0);
     if (!Character.isLetter(firstCodePoint) && firstCodePoint != '_' && firstCodePoint != '\\') {
       return false;

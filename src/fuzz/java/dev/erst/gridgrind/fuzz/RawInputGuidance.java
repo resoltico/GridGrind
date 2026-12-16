@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Date;
 import java.util.Random;
 
@@ -47,7 +48,7 @@ final class RawInputGuidance extends ZestGuidance {
 
   @Override
   public void beforeRun() {
-    runStart = new Date();
+    runStart = Date.from(Instant.now());
     branchCount = 0;
   }
 
@@ -119,7 +120,7 @@ final class RawInputGuidance extends ZestGuidance {
       if ((operation == 0 || child.values.isEmpty()) && child.values.size() < inputBound) {
         child.values.add(source.nextInt(child.values.size() + 1), source.nextInt(256));
       } else if (operation == 1 && !child.values.isEmpty()) {
-        child.values.remove(source.nextInt(child.values.size()));
+        child.values.remove(/* index */ source.nextInt(child.values.size()));
       }
       return child;
     }

@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SequencedMap;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.usermodel.PaneType;
@@ -601,7 +602,7 @@ final class XlsxRoundTripExpectationVerification {
           XlsxRoundTripExpectedStateSupport.NamedRangeKey,
           XlsxRoundTripExpectedStateSupport.ExpectedNamedRange>
       actualNamedRanges(XSSFWorkbook workbook) {
-    LinkedHashMap<
+    SequencedMap<
             XlsxRoundTripExpectedStateSupport.NamedRangeKey,
             XlsxRoundTripExpectedStateSupport.ExpectedNamedRange>
         actualNamedRanges = new LinkedHashMap<>();

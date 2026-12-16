@@ -23,7 +23,7 @@ public final class CommandSequenceHarness {
     } catch (IllegalArgumentException expected) {
       return;
     }
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       WorkbookExecutionEngine executor = new WorkbookExecutionEngine();
 

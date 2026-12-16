@@ -76,8 +76,8 @@ jobs:
             property: Shell quoting and static correctness
             tools: shellcheck
           - language: workflow
-            property: Workflow schema, runner mapping and shell correctness
-            tools: actionlint shellcheck
+            property: Workflow and action schema, runner mapping and shell correctness
+            tools: actionlint shellcheck action-validator
           - language: powershell
             property: PowerShell syntax and static correctness
             tools: PSScriptAnalyzer
@@ -176,33 +176,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="$BASE_COMMIT"
-          if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed=$(git diff --name-only "$base" "${{ github.sha }}" -- \
-            '.devcontainer' \
-            '.github/workflows/ci.yml' \
-            '.github/actions/setup-temurin' \
-            'release_tooling' \
-            'pyproject.toml' \
-            'Dockerfile' \
-            'release/container-runtime.properties' \
-            '.dockerignore' \
-            'scripts/lib/common.sh' \
-            'cli/build.gradle.kts' \
-            'build.gradle.kts' \
-            'settings.gradle.kts' \
-            'gradle' \
-            'cli/src/test/java/dev/erst/gridgrind/cli/golden/DevcontainerTest.java' \
-            'cli/src/test/java/dev/erst/gridgrind/cli/golden/DockerFixture.java' \
-            'scripts/devcontainer-prepare-user-home.sh')
-          if [[ -n "$changed" ]]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          bash .github/checks/devcontainer-changes.sh "$BASE_COMMIT" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
         env:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
 

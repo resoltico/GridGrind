@@ -6,15 +6,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.gradle.testkit.runner.GradleRunner;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Exercises the owned-build directory gate through its actual cacheable task path. */
+/** Exercises root source gates through their normal Gradle entry points. */
 class GridGrindRootConventionsPluginTest {
   @TempDir Path root;
 
-  @Test
-  void buildSrcGateReusesConfigurationAndRejectsOnlyOwnedBuildDirectories() throws IOException {
+  @BeforeEach
+  void configureFixture() throws IOException {
     Files.createDirectories(root.resolve("gradle/pmd"));
     Files.createDirectories(root.resolve("gradle/build-logic"));
     Files.createDirectories(root.resolve("module"));
@@ -42,13 +43,17 @@ class GridGrindRootConventionsPluginTest {
           root.resolve("gradle/pmd/" + name),
           "<ruleset name=\"fixture\" xmlns=\"http://pmd.sourceforge.net/ruleset/2.0.0\" />");
     }
+  }
+
+  @Test
+  void buildSrcGateReusesConfigurationAndRejectsOnlyOwnedBuildDirectories() throws IOException {
     // Generated output is not an owned Gradle project and must not broaden this gate's scope.
     Files.createDirectories(root.resolve("build/generated/buildSrc"));
-    runner().build();
-    var cached = runner().build();
+    runner("verifyNoLegacyBuildSrc").build();
+    var cached = runner("verifyNoLegacyBuildSrc").build();
     assertTrue(cached.getOutput().contains("Reusing configuration cache."), cached.getOutput());
     Files.createDirectories(root.resolve("module/buildSrc"));
-    var rejected = runner().buildAndFail();
+    var rejected = runner("verifyNoLegacyBuildSrc").buildAndFail();
     assertTrue(
         rejected.getOutput().contains("Legacy buildSrc directories are forbidden"),
         rejected.getOutput());
@@ -57,10 +62,39 @@ class GridGrindRootConventionsPluginTest {
         rejected.getOutput().contains(":verifyNoLegacyBuildSrc FAILED"), rejected.getOutput());
   }
 
-  private GradleRunner runner() {
+  @Test
+  void explicitImportsRecognizeJavaAndKotlinSyntax() throws IOException {
+    Path java = root.resolve("src/referenceTooling/java/ImportExample.java");
+    Path kotlin = root.resolve("gradle/build-logic/src/main/kotlin/ImportExample.kt");
+    Files.createDirectories(java.getParent());
+    Files.createDirectories(kotlin.getParent());
+    Files.writeString(
+        java,
+        "import java.util.List;\n"
+            + "class ImportExample { String example = \"\"\"\nimport java.util.*;\n\"\"\"; }\n");
+    Files.writeString(
+        kotlin,
+        "package import\n/* outer /* nested */ import java.util.* */\n"
+            + "import java.util.List\nval example = \"\"\"\nimport java.util.*\n\"\"\"\n");
+    runner("verifyExplicitImports").build();
+
+    Files.writeString(
+        java,
+        "import java.util.*; // trailing comment\nimport static java.util.Collections."
+            + "\\"
+            + "u002a;\n");
+    Files.writeString(kotlin, "package import\nimport java.util.*\nimport java.util./* comment */*\n");
+    String output = runner("verifyExplicitImports").buildAndFail().getOutput();
+    assertTrue(output.contains("ImportExample.java:1:"), output);
+    assertTrue(output.contains("ImportExample.java:2:"), output);
+    assertTrue(output.contains("ImportExample.kt:2:"), output);
+    assertTrue(output.contains("ImportExample.kt:3:"), output);
+  }
+
+  private GradleRunner runner(String task) {
     return GradleRunner.create()
         .withProjectDir(root.toFile())
         .withPluginClasspath()
-        .withArguments("verifyNoLegacyBuildSrc", "--configuration-cache", "--max-workers=1");
+        .withArguments(task, "--configuration-cache", "--max-workers=1", "--no-watch-fs");
   }
 }

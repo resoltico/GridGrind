@@ -17,17 +17,44 @@ import dev.erst.gridgrind.core.model.formula.ResolvedFormula;
 import dev.erst.gridgrind.core.model.value.CellValue;
 import dev.erst.gridgrind.core.plan.StructuredMutationAction;
 import dev.erst.gridgrind.core.vocabulary.ExcelChartDisplayBlanksAs;
-import dev.erst.gridgrind.engine.charts.ChartAdapter;
-import dev.erst.gridgrind.engine.charts.ChartAdapter.ResolvedChartSource;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
+import dev.erst.gridgrind.engine.charts.source.ChartSources.ResolvedChartSource;
 import dev.erst.gridgrind.engine.formulas.FormulaRuntime;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import org.apache.poi.ss.usermodel.FormulaError;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 
 /** Coverage for chart source resolution, cached scalar decoding, and failure messages. */
 class ExcelChartSourceResolutionTest {
+  @Test
+  void chartSourcesResolveUnicodeNamesAcrossCaseAndPreserveLocalPrecedence() throws IOException {
+    try (var workbook = new XSSFWorkbook()) {
+      var charts = workbook.createSheet("Charts");
+      var other = workbook.createSheet("Other");
+      var row = charts.createRow(0);
+      row.createCell(0).setCellValue(10d);
+      row.createCell(1).setCellValue(20d);
+
+      var global = workbook.createName();
+      global.setNameName("Pārskats");
+      global.setRefersToFormula("Charts!$A$1");
+      var local = workbook.createName();
+      local.setSheetIndex(workbook.getSheetIndex(charts));
+      local.setNameName("Pārskats");
+      local.setRefersToFormula("$B$1");
+
+      assertEquals(
+          List.of(20d), ChartSources.resolveChartSource(charts, "pĀRSKATS").numericValues());
+      assertEquals(
+          List.of(10d), ChartSources.resolveChartSource(other, "pĀRSKATS").numericValues());
+      assertEquals(
+          List.of(10d), ChartSources.resolveChartSource(other, "Charts!$A$1").numericValues());
+    }
+  }
+
   @Test
   void sourceResolutionReadbacksAndFailuresStayDeterministic() throws IOException {
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
@@ -211,7 +238,7 @@ class ExcelChartSourceResolutionTest {
               new ResolvedFormula("B3*2"));
 
       ResolvedChartSource resolved =
-          ChartAdapter.resolveChartSource(
+          ChartSources.resolveChartSource(
               sheet.xssfSheet(),
               "B2:B4",
               FormulaRuntime.poi(

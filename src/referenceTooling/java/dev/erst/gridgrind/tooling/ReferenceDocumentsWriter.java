@@ -23,10 +23,13 @@ public final class ReferenceDocumentsWriter {
   private static final java.util.regex.Pattern LIMIT_MEMBER =
       java.util.regex.Pattern.compile(
           "(?:dev\\.erst\\.gridgrind\\.core\\.limits\\.)?Limit\\s*\\.(ID_[A-Z0-9_]+)");
+  private static final java.util.regex.Pattern ANNOTATION_SEPARATOR =
+      java.util.regex.Pattern.compile(",");
   private static final String FENCE = Character.toString((char) 96).repeat(3);
 
   private ReferenceDocumentsWriter() {}
 
+  /** Checks or writes the generated reference for the supplied repository. */
   public static void main(String[] args) throws IOException {
     if (args.length != 2 || !List.of("--write", "--verify").contains(args[1])) {
       throw new IllegalArgumentException("ReferenceDocumentsWriter <repository> --write|--verify");
@@ -205,7 +208,9 @@ public final class ReferenceDocumentsWriter {
           var annotation = ANNOTATION.matcher(source);
           if (!annotation.find()) throw new IOException("Malformed limit annotation: " + path);
           var name = path.getFileName().toString().replace(".java", "");
-          for (String expression : annotation.group(1).split(",")) {
+          String members = annotation.group(1).stripTrailing();
+          if (members.endsWith(",")) members = members.substring(0, members.length() - 1);
+          for (String expression : ANNOTATION_SEPARATOR.split(members, -1)) {
             var member = LIMIT_MEMBER.matcher(expression.strip());
             if (!member.matches()) throw new IOException("Unknown limit declaration: " + path);
             String id;

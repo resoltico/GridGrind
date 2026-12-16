@@ -32,7 +32,8 @@ and their scoped constraints.
 
 Gradle's bundled Kotlin compiles the build scripts. The included build uses the explicitly pinned
 Kotlin JVM plugin to emit Java 27 bytecode, while its language and library API levels track
-Gradle's bundled Kotlin. JetBrains permits newer Gradle versions outside Kotlin's fully compatible
+Gradle's bundled Kotlin. The explicit import check uses the lexer from the same embedded Kotlin
+version. JetBrains permits newer Gradle versions outside Kotlin's fully compatible
 range. Use the wrapper and exercise the included-build tests when either tool changes.
 See the [Kotlin compatibility guidance](https://kotlinlang.org/docs/whatsnew25.html#gradle).
 

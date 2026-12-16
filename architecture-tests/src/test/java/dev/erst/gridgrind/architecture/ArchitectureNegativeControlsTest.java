@@ -116,6 +116,21 @@ class ArchitectureNegativeControlsTest {
   }
 
   @Test
+  void chartSourceResolutionRejectsDependenciesOnPlotAdapters() {
+    AssertionError failure =
+        assertThrows(
+            AssertionError.class,
+            () ->
+                ProductDependencyArchitectureRules.chartSourcesDoNotDependOnChartAdapters()
+                    .check(
+                        new ClassFileImporter()
+                            .importClasses(
+                                dev.erst.gridgrind.engine.charts.source.fixture
+                                    .ArchitectureChartSourceDependsOnPlot.class)));
+    assertTrue(failure.getMessage().contains("ChartAdapter"));
+  }
+
+  @Test
   void formulaWritesRejectMethodReferencesOutsideTheGateway() {
     assertThrows(
         AssertionError.class,
