@@ -49,5 +49,5 @@ project(":cli").tasks.withType<Test>().configureEach {
 }
 
 tasks.named("check") {
-    dependsOn("verifyGeneratedDocs")
+    dependsOn("verifyGeneratedDocs", "pmdReferenceTooling")
 }

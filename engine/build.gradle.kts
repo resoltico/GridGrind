@@ -202,10 +202,6 @@ val parityTest = tasks.register<Test>("parityTest") {
     failOnNoDiscoveredTests = true
     shouldRunAfter(tasks.named<Test>("test"))
 }
-tasks.named<org.gradle.api.plugins.quality.Pmd>("pmdParityTest") {
-    ruleSetFiles = files(rootProject.file("gradle/pmd/test-ruleset.xml"))
-    ruleSets = emptyList()
-}
 tasks.named("check") {
     dependsOn(parityTest, "pmdParityTest")
 }

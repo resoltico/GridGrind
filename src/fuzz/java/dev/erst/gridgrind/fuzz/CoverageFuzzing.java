@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class CoverageFuzzing {
   private CoverageFuzzing() {}
 
+  @SuppressWarnings(
+      "PMD.SystemPrintln") // The release verifier reads this progress from the CLI transcript.
   public static void main(String[] args) throws Throwable {
     if (args.length != 7)
       throw new IllegalArgumentException(
@@ -131,8 +133,7 @@ public final class CoverageFuzzing {
               + guidance.seedCount()
               + "; product coverage probes="
               + guidance.coverage());
-      Throwable primary = guidance.firstFailure() == null ? error : guidance.firstFailure();
-      if (primary != error) primary.addSuppressed(error);
+      Throwable primary = primaryFailure(guidance.firstFailure(), error);
       persist(findings, inFlight.get(), primary);
       throw primary;
     } finally {
@@ -141,6 +142,16 @@ public final class CoverageFuzzing {
     }
   }
 
+  @SuppressWarnings({"ReferenceEquality", "PMD.CompareObjectsWithEquals"})
+  private static Throwable primaryFailure(Throwable first, Throwable observed) {
+    if (first == null) return observed;
+    // Throwable rejects self-suppression. Distinct failures can define value equality.
+    if (first != observed) first.addSuppressed(observed);
+    return first;
+  }
+
+  @SuppressWarnings(
+      "PMD.SystemPrintln") // The standalone process reports an interrupted save to stderr.
   private static void persist(Path findings, byte[] bytes, Throwable primary) {
     if (bytes == null) return;
     try {

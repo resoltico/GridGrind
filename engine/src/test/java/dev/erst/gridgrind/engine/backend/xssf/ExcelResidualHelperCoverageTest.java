@@ -54,7 +54,8 @@ import dev.erst.gridgrind.core.vocabulary.RgbHex;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
 import dev.erst.gridgrind.engine.charts.ChartAdapter;
 import dev.erst.gridgrind.engine.charts.ChartAdapter.AxisRegistry;
-import dev.erst.gridgrind.engine.charts.ChartAdapter.ResolvedChartSource;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
+import dev.erst.gridgrind.engine.charts.source.ChartSources.ResolvedChartSource;
 import dev.erst.gridgrind.engine.comments.CommentAdapter;
 import dev.erst.gridgrind.engine.customxml.CustomXmlAdapter;
 import dev.erst.gridgrind.engine.drawing.DrawingAdapter;
@@ -213,22 +214,22 @@ class ExcelResidualHelperCoverageTest {
       lineChart.createValueAxis(AxisPosition.RIGHT);
       assertEquals(
           2,
-          ChartAdapter.toValueDataSource(sheet, new ChartDataSourceSpec.Reference("LocalNums"))
+          ChartSources.toValueDataSource(sheet, new ChartDataSourceSpec.Reference("LocalNums"))
               .getPointCount());
-      assertTrue(ChartAdapter.resolveChartSource(sheet, "LocalNums").numeric());
-      assertTrue(ChartAdapter.resolveChartSource(sheet, "WorkbookNums").numeric());
-      ResolvedChartSource sparseResolved = ChartAdapter.resolveChartSource(sheet, "SparseNums");
+      assertTrue(ChartSources.resolveChartSource(sheet, "LocalNums").numeric());
+      assertTrue(ChartSources.resolveChartSource(sheet, "WorkbookNums").numeric());
+      ResolvedChartSource sparseResolved = ChartSources.resolveChartSource(sheet, "SparseNums");
       assertFalse(sparseResolved.numeric());
       assertEquals(List.of("", ""), sparseResolved.stringValues());
       assertEquals(
           2,
-          ChartAdapter.toValueDataSource(
+          ChartSources.toValueDataSource(
                   sheet, new ChartDataSourceSpec.NumericLiteral(List.of(3d, 4d)))
               .getPointCount());
       assertThrows(
           IllegalArgumentException.class,
           () ->
-              ChartAdapter.toValueDataSource(
+              ChartSources.toValueDataSource(
                   sheet, new ChartDataSourceSpec.StringLiteral(List.of("Jan"))));
 
       ChartAdapter.createChart(

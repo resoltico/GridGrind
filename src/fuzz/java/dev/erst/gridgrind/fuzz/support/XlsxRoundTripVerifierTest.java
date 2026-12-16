@@ -420,7 +420,7 @@ class XlsxRoundTripVerifierTest {
     Path workbookPath = Files.createTempFile(temporary, prefix, ".xlsx");
     Files.deleteIfExists(workbookPath);
 
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       new WorkbookExecutionEngine().apply(workbook, commands);
       FuzzWorkbookIo.saveWorkbook(workbook, workbookPath);

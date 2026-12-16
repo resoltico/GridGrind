@@ -1,4 +1,3 @@
-import org.gradle.api.plugins.quality.Pmd
 import org.gradle.api.tasks.ClasspathNormalizer
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.testing.Test
@@ -61,10 +60,6 @@ gradle.projectsEvaluated {
     }
 }
 
-tasks.named<Pmd>("pmdArchitectureTest") {
-    ruleSetFiles = files(rootProject.file("gradle/pmd/test-ruleset.xml"))
-    ruleSets = emptyList()
-}
 
 tasks.named("check") {
     dependsOn(architectureTest)

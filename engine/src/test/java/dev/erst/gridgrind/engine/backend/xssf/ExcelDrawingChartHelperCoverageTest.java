@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.erst.gridgrind.core.model.chart.ChartReport;
 import dev.erst.gridgrind.engine.charts.ChartAdapter;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
 import dev.erst.gridgrind.engine.drawing.DrawingAdapter;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -29,7 +30,7 @@ class ExcelDrawingChartHelperCoverageTest extends ExcelDrawingCoverageTestSuppor
       assertThrows(
           IllegalArgumentException.class,
           () ->
-              ChartAdapter.requiredDefinedNameFormula(
+              ChartSources.requiredDefinedNameFormula(
                   new DefinedNameStub("BlankStringSource", " ", -1)));
 
       org.apache.poi.ss.usermodel.Name workbookScoped = workbook.createName();
@@ -37,13 +38,13 @@ class ExcelDrawingChartHelperCoverageTest extends ExcelDrawingCoverageTestSuppor
       workbookScoped.setRefersToFormula("Ops!$A$1");
       assertEquals(
           Optional.of(workbookScoped),
-          ChartAdapter.resolveDefinedNameReference(sheet, "ScopedSource"));
+          ChartSources.resolveDefinedNameReference(sheet, "ScopedSource"));
       org.apache.poi.ss.usermodel.Name otherSheetScoped = workbook.createName();
       otherSheetScoped.setNameName("OtherOnly");
       otherSheetScoped.setSheetIndex(workbook.getSheetIndex("Other"));
       otherSheetScoped.setRefersToFormula("Other!$A$1");
-      assertEquals(Optional.empty(), ChartAdapter.resolveDefinedNameReference(sheet, "OtherOnly"));
-      assertEquals(Optional.empty(), ChartAdapter.resolveDefinedNameReference(sheet, "Bad-1"));
+      assertEquals(Optional.empty(), ChartSources.resolveDefinedNameReference(sheet, "OtherOnly"));
+      assertEquals(Optional.empty(), ChartSources.resolveDefinedNameReference(sheet, "Bad-1"));
 
       XSSFDrawing drawing = sheet.createDrawingPatriarch();
       org.apache.poi.xssf.usermodel.XSSFChart firstChart =

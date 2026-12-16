@@ -49,13 +49,15 @@ class XlsxCommentPackageInvariantSupportTest {
             () ->
                 XlsxCommentPackageInvariantSupport.requireCanonicalCommentPackageState(
                     mutatedWorkbook));
-    assertTrue(failure.getMessage().contains("comment refs must be unique"));
+    assertTrue(
+        java.util.Objects.requireNonNull(failure.getMessage())
+            .contains("comment refs must be unique"));
   }
 
   private Path workbookWithComment(String prefix) throws IOException {
     Path workbookPath = Files.createTempFile(temporary, prefix, ".xlsx");
     Files.deleteIfExists(workbookPath);
-    try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+    try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
         XssfWorkbook workbook = XssfWorkbooks.create()) {
       workbook.getOrCreateSheet("Budget");
       workbook

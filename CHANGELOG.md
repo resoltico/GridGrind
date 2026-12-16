@@ -51,6 +51,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Failures after run admission return `FAILED`. Snapshot-budget errors name the source, observed size and budget; long formula diagnostics end at a grapheme boundary.
 - A `--secrets-provider` file is an invalid argument for run and doctor.
 - Authored chart series carry explicit default fills, and line chart series carry line colours, so viewers without a workbook theme can render them.
+- Chart sources resolve Unicode defined names case-insensitively and prefer the name scoped to the current sheet.
 - Literal `_xHHHH_` sequences survive save and reopen in cell text and comments, including across rich-text runs, and display as authored in chart titles.
 - GridGrind holds destination locks through publication to prevent concurrent writers from overwriting a stale snapshot. Busy writers report NOT_ATTEMPTED and can retry.
 - Refused workbook renames report NOT_PUBLISHED and remove private staging. Ambiguous commit errors can leave a private workbook sibling for inspection.
@@ -63,6 +64,8 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Contributors
 
+- The local gate checks fuzz and reference-tooling Java with PMD and Error Prone, including NullAway in JSpecify-marked scopes.
+- Workflow lint validates local action metadata, and the contributor-container check runs for changes to its shared test harness.
 - Run the ordinary `:json:test` suite on Windows. The JSON test worker enables native access for NTFS authoring tests.
 - Public CLI tests check the declared problem code and reason for documented workbook request limits.
 - The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.

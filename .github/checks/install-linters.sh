@@ -33,6 +33,11 @@ for tool in "$@"; do
                 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
             tar -xzOf "$scratch/download" actionlint > "$destination/actionlint"
             ;;
+        action-validator)
+            fetch mpalmer/action-validator/releases/download/v0.9.0/action-validator_linux_amd64 \
+                9f42f94fca5b8d04c13bccfbb331104b37a9250650d89ae58dc888d46206f9b9
+            cp "$scratch/download" "$destination/action-validator"
+            ;;
         staticcheck)
             fetch dominikh/go-tools/releases/download/2026.2.2/staticcheck_linux_amd64.tar.gz \
                 14c081e0f0d05b5a4d4c53fd3d357d4a5af9d20501465fefc9024ee828d3aa5c

@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SequencedMap;
 
 /** Summarizes generated workflow and command shapes for reports, replay, and telemetry. */
 public final class SequenceIntrospection {
@@ -19,7 +20,7 @@ public final class SequenceIntrospection {
   /** Counts protocol mutation kinds by stable wire-facing action name. */
   public static Map<String, Long> mutationKinds(List<MutationStep> mutations) {
     Objects.requireNonNull(mutations, "mutations must not be null");
-    LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
+    SequencedMap<String, Long> counts = new LinkedHashMap<>();
     mutations.forEach(mutation -> increment(counts, mutationKind(mutation)));
     return Map.copyOf(counts);
   }
@@ -27,7 +28,7 @@ public final class SequenceIntrospection {
   /** Counts protocol inspection kinds by stable wire-facing query name. */
   public static Map<String, Long> inspectionKinds(List<InspectionStep> inspections) {
     Objects.requireNonNull(inspections, "inspections must not be null");
-    LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
+    SequencedMap<String, Long> counts = new LinkedHashMap<>();
     inspections.forEach(inspection -> increment(counts, inspectionKind(inspection)));
     return Map.copyOf(counts);
   }
@@ -35,7 +36,7 @@ public final class SequenceIntrospection {
   /** Counts protocol assertion kinds by stable wire-facing assertion name. */
   public static Map<String, Long> assertionKinds(List<AssertionStep> assertions) {
     Objects.requireNonNull(assertions, "assertions must not be null");
-    LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
+    SequencedMap<String, Long> counts = new LinkedHashMap<>();
     assertions.forEach(assertion -> increment(counts, assertionKind(assertion)));
     return Map.copyOf(counts);
   }
@@ -43,7 +44,7 @@ public final class SequenceIntrospection {
   /** Counts workbook command kinds by stable engine-facing name. */
   public static Map<String, Long> commandKinds(List<ResolvedStep> commands) {
     Objects.requireNonNull(commands, "commands must not be null");
-    LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
+    SequencedMap<String, Long> counts = new LinkedHashMap<>();
     commands.forEach(command -> increment(counts, commandKind(command)));
     return Map.copyOf(counts);
   }
@@ -51,7 +52,7 @@ public final class SequenceIntrospection {
   /** Counts style-attribute labels observed in protocol style mutations. */
   public static Map<String, Long> styleKinds(List<MutationStep> mutations) {
     Objects.requireNonNull(mutations, "mutations must not be null");
-    LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
+    SequencedMap<String, Long> counts = new LinkedHashMap<>();
     mutations.forEach(mutation -> {
       if (mutation.action()
           instanceof dev.erst.gridgrind.core.plan.CellMutationAction.ApplyStyle applyStyle) {
@@ -65,7 +66,7 @@ public final class SequenceIntrospection {
   /** Counts style-attribute labels observed in engine style commands. */
   public static Map<String, Long> styleKindsFromCommands(List<ResolvedStep> commands) {
     Objects.requireNonNull(commands, "commands must not be null");
-    LinkedHashMap<String, Long> counts = new LinkedHashMap<>();
+    SequencedMap<String, Long> counts = new LinkedHashMap<>();
     commands.forEach(command -> {
       if (command.action()
           instanceof dev.erst.gridgrind.core.plan.CellMutationAction.ApplyStyle applyStyle) {

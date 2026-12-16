@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.erst.gridgrind.core.model.chart.ChartReport;
 import dev.erst.gridgrind.core.model.drawing.DrawingObjectReport;
 import dev.erst.gridgrind.engine.charts.ChartAdapter;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -37,7 +38,7 @@ class ExcelDrawingControllerChartSeamsTest {
       IllegalArgumentException failure =
           assertThrows(
               IllegalArgumentException.class,
-              () -> ChartAdapter.requiredDefinedNameFormula(blankName));
+              () -> ChartSources.requiredDefinedNameFormula(blankName));
       assertTrue(failure.getMessage().contains("Defined name 'BlankSource'"));
     }
   }
@@ -45,17 +46,17 @@ class ExcelDrawingControllerChartSeamsTest {
   @Test
   void formulaScalarDecoderHandlesBlankAndRejectsMissingCachedResults() {
     assertEquals(
-        new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.STRING, "", 0d),
-        ChartAdapter.scalarFromFormula(new FormulaProbeCell(CellType.BLANK, "", 0d, false)));
+        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "", 0d),
+        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.BLANK, "", 0d, false)));
     assertEquals(
-        new ChartAdapter.CellScalar(ChartAdapter.CellScalarKind.STRING, "", 0d),
-        ChartAdapter.scalarFromFormula(new FormulaProbeCell(CellType._NONE, "", 0d, false)));
+        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "", 0d),
+        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType._NONE, "", 0d, false)));
 
     IllegalArgumentException failure =
         assertThrows(
             IllegalArgumentException.class,
             () ->
-                ChartAdapter.scalarFromFormula(
+                ChartSources.scalarFromFormula(
                     new FormulaProbeCell(CellType.FORMULA, "", 0d, false)));
     assertTrue(failure.getMessage().contains("must expose a cached scalar result"));
   }

@@ -20,6 +20,7 @@ import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 
 /** Owns workbook-surface expectation capture for `.xlsx` round-trip verification. */
 final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
@@ -28,10 +29,10 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
   static Map<String, Map<XlsxRoundTripExpectedStateSupport.CellCoordinate, CellStyleReport>>
       expectedStyles(
           Map<String, List<CellReport>> candidateSnapshots, CellStyleReport defaultStyle) {
-    LinkedHashMap<String, Map<XlsxRoundTripExpectedStateSupport.CellCoordinate, CellStyleReport>>
+    SequencedMap<String, Map<XlsxRoundTripExpectedStateSupport.CellCoordinate, CellStyleReport>>
         expectedStylesBySheet = new LinkedHashMap<>();
     for (Map.Entry<String, List<CellReport>> entry : candidateSnapshots.entrySet()) {
-      LinkedHashMap<XlsxRoundTripExpectedStateSupport.CellCoordinate, CellStyleReport>
+      SequencedMap<XlsxRoundTripExpectedStateSupport.CellCoordinate, CellStyleReport>
           expectedStyles = new LinkedHashMap<>();
       for (CellReport snapshot : entry.getValue()) {
         if (!snapshot.style().orElseThrow().equals(defaultStyle)) {
@@ -54,14 +55,14 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
               XlsxRoundTripExpectedStateSupport.CellCoordinate,
               XlsxRoundTripExpectedStateSupport.ExpectedCellMetadata>>
       expectedMetadata(Map<String, List<CellReport>> candidateSnapshots) {
-    LinkedHashMap<
+    SequencedMap<
             String,
             Map<
                 XlsxRoundTripExpectedStateSupport.CellCoordinate,
                 XlsxRoundTripExpectedStateSupport.ExpectedCellMetadata>>
         expectedMetadataBySheet = new LinkedHashMap<>();
     for (Map.Entry<String, List<CellReport>> entry : candidateSnapshots.entrySet()) {
-      LinkedHashMap<
+      SequencedMap<
               XlsxRoundTripExpectedStateSupport.CellCoordinate,
               XlsxRoundTripExpectedStateSupport.ExpectedCellMetadata>
           expectedMetadata = new LinkedHashMap<>();
@@ -82,11 +83,11 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
 
   static Map<String, Map<XlsxRoundTripExpectedStateSupport.CellCoordinate, List<RichTextRunReport>>>
       expectedRichText(Map<String, List<CellReport>> candidateSnapshots) {
-    LinkedHashMap<
+    SequencedMap<
             String, Map<XlsxRoundTripExpectedStateSupport.CellCoordinate, List<RichTextRunReport>>>
         expectedRichTextBySheet = new LinkedHashMap<>();
     for (Map.Entry<String, List<CellReport>> entry : candidateSnapshots.entrySet()) {
-      LinkedHashMap<XlsxRoundTripExpectedStateSupport.CellCoordinate, List<RichTextRunReport>>
+      SequencedMap<XlsxRoundTripExpectedStateSupport.CellCoordinate, List<RichTextRunReport>>
           expectedRichText = new LinkedHashMap<>();
       for (CellReport snapshot : entry.getValue()) {
         if (snapshot instanceof CellReport.TextReport text && text.runs().isPresent()) {
@@ -106,7 +107,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
           XlsxRoundTripExpectedStateSupport.NamedRangeKey,
           XlsxRoundTripExpectedStateSupport.ExpectedNamedRange>
       expectedNamedRanges(XssfWorkbook workbook) {
-    LinkedHashMap<
+    SequencedMap<
             XlsxRoundTripExpectedStateSupport.NamedRangeKey,
             XlsxRoundTripExpectedStateSupport.ExpectedNamedRange>
         expectedNamedRanges = new LinkedHashMap<>();
@@ -144,7 +145,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
   static Map<String, dev.erst.gridgrind.core.result.SheetSummaryReport> expectedSheetSummaries(
       XssfWorkbook workbook) {
     WorkbookExecutionEngine readExecutor = new WorkbookExecutionEngine();
-    LinkedHashMap<String, dev.erst.gridgrind.core.result.SheetSummaryReport> expected =
+    SequencedMap<String, dev.erst.gridgrind.core.result.SheetSummaryReport> expected =
         new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       expected.put(
@@ -167,7 +168,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
 
   static Map<String, List<DataValidationEntryReport>> expectedDataValidations(
       XssfWorkbook workbook) {
-    LinkedHashMap<String, List<DataValidationEntryReport>> expected = new LinkedHashMap<>();
+    SequencedMap<String, List<DataValidationEntryReport>> expected = new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       List<DataValidationEntryReport> validations =
           workbook.sheet(sheetName).metadata().dataValidations();
@@ -181,7 +182,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
   static Map<String, List<ConditionalFormattingEntryReport>> expectedConditionalFormatting(
       XssfWorkbook workbook) {
     WorkbookExecutionEngine readExecutor = new WorkbookExecutionEngine();
-    LinkedHashMap<String, List<ConditionalFormattingEntryReport>> expected = new LinkedHashMap<>();
+    SequencedMap<String, List<ConditionalFormattingEntryReport>> expected = new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       var result =
           (dev.erst.gridgrind.core.plan.SheetInspectionResult.ConditionalFormattingResult)
@@ -204,7 +205,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
 
   static Map<String, List<AutofilterEntryReport>> expectedAutofilters(XssfWorkbook workbook) {
     WorkbookExecutionEngine readExecutor = new WorkbookExecutionEngine();
-    LinkedHashMap<String, List<AutofilterEntryReport>> expected = new LinkedHashMap<>();
+    SequencedMap<String, List<AutofilterEntryReport>> expected = new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       var result =
           (dev.erst.gridgrind.core.plan.SheetInspectionResult.AutofiltersResult)
@@ -226,7 +227,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
   }
 
   static Map<String, List<DrawingObjectReport>> expectedDrawingObjects(XssfWorkbook workbook) {
-    LinkedHashMap<String, List<DrawingObjectReport>> expected = new LinkedHashMap<>();
+    SequencedMap<String, List<DrawingObjectReport>> expected = new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       expected.put(sheetName, List.copyOf(workbook.sheet(sheetName).drawings().drawingObjects()));
     }
@@ -234,7 +235,7 @@ final class XlsxRoundTripExpectedWorkbookSurfaceSupport {
   }
 
   static Map<String, List<ChartReport>> expectedCharts(XssfWorkbook workbook) {
-    LinkedHashMap<String, List<ChartReport>> expected = new LinkedHashMap<>();
+    SequencedMap<String, List<ChartReport>> expected = new LinkedHashMap<>();
     for (String sheetName : workbook.sheets().sheetNames()) {
       expected.put(sheetName, List.copyOf(workbook.sheet(sheetName).drawings().charts()));
     }

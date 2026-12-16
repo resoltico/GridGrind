@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -31,9 +32,9 @@ final class XlsxRoundTripExpectedFootprintSupport {
 
   static XlsxRoundTripExpectedStateSupport.ExpectedWorkbookFootprint expectedWorkbookFootprint(
       List<ResolvedStep> commands) {
-    LinkedHashMap<String, Set<XlsxRoundTripExpectedStateSupport.CellCoordinate>>
+    SequencedMap<String, Set<XlsxRoundTripExpectedStateSupport.CellCoordinate>>
         candidateCoordinatesBySheet = new LinkedHashMap<>();
-    LinkedHashMap<String, Set<XlsxRoundTripExpectedStateSupport.CellCoordinate>>
+    SequencedMap<String, Set<XlsxRoundTripExpectedStateSupport.CellCoordinate>>
         valueBearingCoordinatesBySheet = new LinkedHashMap<>();
 
     for (ResolvedStep command : commands) {
@@ -355,7 +356,7 @@ final class XlsxRoundTripExpectedFootprintSupport {
       }
     }
 
-    LinkedHashMap<String, List<XlsxRoundTripExpectedStateSupport.CellCoordinate>>
+    SequencedMap<String, List<XlsxRoundTripExpectedStateSupport.CellCoordinate>>
         snapshotCoordinatesBySheet = new LinkedHashMap<>();
     candidateCoordinatesBySheet.forEach((sheetName, coordinates) -> {
       if (!coordinates.isEmpty()) {
@@ -369,7 +370,7 @@ final class XlsxRoundTripExpectedFootprintSupport {
   static Map<String, List<CellReport>> expectedCellSnapshots(
       XssfWorkbook workbook,
       XlsxRoundTripExpectedStateSupport.ExpectedWorkbookFootprint footprint) {
-    LinkedHashMap<String, List<CellReport>> snapshotsBySheet = new LinkedHashMap<>();
+    SequencedMap<String, List<CellReport>> snapshotsBySheet = new LinkedHashMap<>();
     for (Map.Entry<String, List<XlsxRoundTripExpectedStateSupport.CellCoordinate>> entry :
         footprint.candidateCoordinatesBySheet().entrySet()) {
       List<dev.erst.gridgrind.core.vocabulary.CellAddress> addresses =
@@ -466,7 +467,7 @@ final class XlsxRoundTripExpectedFootprintSupport {
 
   static List<XlsxRoundTripExpectedStateSupport.CellCoordinate> sortedCoordinates(
       Set<XlsxRoundTripExpectedStateSupport.CellCoordinate> coordinates) {
-    java.util.ArrayList<XlsxRoundTripExpectedStateSupport.CellCoordinate> sorted =
+    List<XlsxRoundTripExpectedStateSupport.CellCoordinate> sorted =
         new java.util.ArrayList<>(coordinates);
     sorted.sort((left, right) -> {
       int rowComparison = Integer.compare(left.rowIndex(), right.rowIndex());

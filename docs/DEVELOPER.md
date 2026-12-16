@@ -72,6 +72,10 @@ is not evidence for a complete campaign. Active fuzzing has its own limits in [F
 The aggregate Gate requires successful deterministic checks, distribution source checks, product Docker smoke and change
 detection. It accepts a skipped contributor-container check only when the successful change
 detector reports `changed=false`. The deterministic job does not install Docker build tooling.
+Branch protection requires the aggregate Gate. The native lifecycle and Windows qualification
+workflows provide platform evidence for release qualification and run independently of that
+merge requirement. The contributor-container detector covers the Docker, Gradle and shared
+golden-harness inputs to its suite.
 CI and advisory mutation jobs restore Gradle caches read-only outside the default branch.
 Docker jobs restore container build layers keyed by the Dockerfile and runtime inputs, and save
 them only from the default branch. Builds then reach the Ubuntu snapshot only when those
@@ -125,6 +129,14 @@ The [limits reference](LIMITATIONS.md) links to the code that enforces each rule
 Each lint gate checks that its tool detects a known defect. The workflow gate uses
 [local runner labels](../.github/actionlint.yaml) while the hosted labels are absent from
 [actionlint's built-in list](https://github.com/rhysd/actionlint/issues/682).
+The workflow gate also validates local action metadata with the pinned Action Validator.
+The [explicit import gate](../gradle/build-logic/src/main/kotlin/dev/erst/gridgrind/buildlogic/ExplicitImports.kt)
+reads Java import syntax and Kotlin tokens, including directives with comments.
+PMD uses the production profile for product Java, reference tooling and reusable test fixtures,
+the test profile for unit, parity and architecture tests, and the fuzz correctness profile for
+generators and replay fixtures. Fuzz checks cover correctness and assertions while deliberate
+per-trial allocations and generator shape are assessed separately. Error Prone checks fuzz
+and reference tooling, with NullAway enforcing contracts in JSpecify-marked scopes.
 
 Compiler outputs use Gradle's normal up-to-date tracking and stale-class cleanup. The bundled
 JAR also stays up to date locally, but is not stored in the build cache: each cached bundle

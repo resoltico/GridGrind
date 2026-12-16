@@ -32,7 +32,7 @@ public final class XlsxRoundTripHarness {
     Path workbookPath = directory.resolve("workbook.xlsx");
 
     try {
-      try (var nativeContext = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
+      try (var _ = NativeInvocationContext.enterOwned(ExecutionConventions.STANDARD);
           XssfWorkbook workbook = XssfWorkbooks.create()) {
         WorkbookExecutionEngine executor = new WorkbookExecutionEngine();
         try {

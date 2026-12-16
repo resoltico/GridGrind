@@ -97,6 +97,16 @@ enum ProductDependencyArchitectureRules {
         .because("engine internals and POI types must not leak through the public module seam");
   }
 
+  static ArchRule chartSourcesDoNotDependOnChartAdapters() {
+    return noClasses()
+        .that()
+        .resideInAPackage("dev.erst.gridgrind.engine.charts.source..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("dev.erst.gridgrind.engine.charts")
+        .because("chart inputs and scalar caches are independent of plot authoring and readback");
+  }
+
   static ArchCondition<JavaClass> exportedApiMustNotExposeImplementationTypes() {
     return NOT_EXPOSE_ENGINE_IMPLEMENTATION_TYPES;
   }

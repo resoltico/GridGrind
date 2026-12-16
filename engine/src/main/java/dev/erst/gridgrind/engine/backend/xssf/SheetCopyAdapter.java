@@ -28,8 +28,8 @@ import dev.erst.gridgrind.core.vocabulary.SheetName;
 import dev.erst.gridgrind.core.vocabulary.TableName;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import dev.erst.gridgrind.engine.autofilter.AutofilterAdapter;
-import dev.erst.gridgrind.engine.charts.ChartAdapter;
-import dev.erst.gridgrind.engine.charts.ChartAdapter.ResolvedAreaReference;
+import dev.erst.gridgrind.engine.charts.source.ChartSources;
+import dev.erst.gridgrind.engine.charts.source.ChartSources.ResolvedAreaReference;
 import dev.erst.gridgrind.engine.comments.CommentAdapter;
 import dev.erst.gridgrind.engine.conditionalformatting.ConditionalFormattingAdapter;
 import dev.erst.gridgrind.engine.drawing.DrawingAdapter;
@@ -1437,8 +1437,8 @@ final class SheetCopyAdapter {
     if (originalFormula.isEmpty() || originalFormula.orElseThrow().isBlank()) {
       return;
     }
-    String normalizedFormula = ChartAdapter.normalizeFormula(originalFormula.orElseThrow());
-    if (ChartAdapter.resolveDefinedNameReference(contextSheet, normalizedFormula).isEmpty()) {
+    String normalizedFormula = ChartSources.normalizeFormula(originalFormula.orElseThrow());
+    if (ChartSources.resolveDefinedNameReference(contextSheet, normalizedFormula).isEmpty()) {
       return;
     }
 
@@ -1477,9 +1477,9 @@ final class SheetCopyAdapter {
 
   static String explicitAreaFormula(XSSFSheet contextSheet, String formula) {
     Objects.requireNonNull(contextSheet, "contextSheet must not be null");
-    String normalizedFormula = ChartAdapter.normalizeFormula(formula);
+    String normalizedFormula = ChartSources.normalizeFormula(formula);
     ResolvedAreaReference resolved =
-        ChartAdapter.resolveAreaReference(contextSheet, normalizedFormula);
+        ChartSources.resolveAreaReference(contextSheet, normalizedFormula);
     return formatResolvedAreaReference(resolved.sheet(), resolved.areaReference());
   }
 

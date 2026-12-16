@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedMap;
 import org.jspecify.annotations.Nullable;
 
 /** Extracts stable style-attribute coverage labels from style patches. */
@@ -23,7 +24,7 @@ public final class StyleKindIntrospection {
   /** Returns attribute labels present on a canonical style patch. */
   public static Map<String, Long> styleKinds(CellStylePatch style) {
     Objects.requireNonNull(style, "style must not be null");
-    LinkedHashMap<String, Long> kinds = new LinkedHashMap<>();
+    SequencedMap<String, Long> kinds = new LinkedHashMap<>();
     increment(kinds, "number_format", style.numberFormat().isPresent());
     appendAlignmentKinds(kinds, style.alignment());
     appendFontKinds(kinds, style.font());

@@ -75,6 +75,17 @@ jobs:
 YAML
         expect_diagnostic SC2086 actionlint -shellcheck "$shellcheck" -config-file .github/actionlint.yaml "$scratch/bad.yml"
         actionlint -shellcheck "$shellcheck"
+        cat > "$scratch/action.yml" <<'YAML'
+name: Composite shell check
+description: A composite run step must declare its shell.
+runs:
+  using: composite
+  steps:
+    - run: echo ok
+YAML
+        expect_diagnostic '/runs/steps/0/shell' action-validator "$scratch/action.yml"
+        git ls-files -z -- ':(glob)**/action.yml' ':(glob)**/action.yaml' |
+            xargs -0 action-validator
         ;;
     go)
         printf 'package fixture\nfunc unformatted( ){}\n' > "$scratch/bad.go"
