@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -378,6 +379,88 @@ class CliArgumentsTest {
     assertThrows(
         CliArgumentsException.class,
         () -> CliArguments.parse(new String[] {"schema", "request", "--response", "-"}));
+  }
+
+  @Test
+  void responseRefusalProtectsGrantProviderAndTemplateInputPaths(@TempDir Path temp) {
+    for (String[] args :
+        List.of(
+            new String[] {
+              "run", "--request", "r.json", "--grant", "./out.json", "--response", "out.json"
+            },
+            new String[] {
+              "doctor",
+              "--request",
+              "r.json",
+              "--secrets-provider",
+              "./out.json",
+              "--response",
+              "out.json"
+            },
+            new String[] {
+              "template", "grant", "--bogus", "--for", "./out.json", "--response", "out.json"
+            },
+            new String[] {
+              "template", "grant", "--for", "out.json", "--response", "out.json", "--bogus"
+            },
+            new String[] {"template", "grant", "--for=out.json", "--response", "out.json"},
+            new String[] {
+              "template",
+              "grant",
+              "--for",
+              "other.json",
+              "--for",
+              "out.json",
+              "--response",
+              "out.json"
+            })) {
+      var refusal =
+          assertThrows(
+              CliArgumentsException.class,
+              () -> CliArguments.parse(args),
+              java.util.Arrays.toString(args));
+      assertTrue(refusal.responsePath().isEmpty(), java.util.Arrays.toString(args));
+    }
+    var distinct =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "template", "grant", "--bogus", "--for", "in.json", "--response", "out.json"
+                    }));
+    assertEquals(Optional.of(Path.of("out.json")), distinct.responsePath());
+    var reordered =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "template",
+                      "--for",
+                      "other.json",
+                      "--for",
+                      "out.json",
+                      "--response",
+                      "out.json",
+                      "grant"
+                    }));
+    assertTrue(reordered.responsePath().isEmpty());
+    var missingScratch =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "doctor",
+                      "--request",
+                      "r.json",
+                      "--temp-root",
+                      temp.resolve("missing-scratch-parent").toString(),
+                      "--response",
+                      "out.json"
+                    }));
+    assertEquals(Optional.of(Path.of("out.json")), missingScratch.responsePath());
   }
 
   @Test

@@ -16,7 +16,8 @@ enum ArgumentFailure {
   FILE_REQUEST_WITH_ROOT(
       "Remove --execution-root. The request file's directory is already the execution root."),
   CONFLICTING_STDIN("Pass a request file so stdin can carry the payload."),
-  RESPONSE_COLLISION("Choose a writable response path distinct from the request file."),
+  RESPONSE_COLLISION(
+      "Choose a writable response path distinct from command input and workbook paths."),
   RESPONSE_FILE_REQUIRED("Choose a response file with a filename."),
   RESPONSE_EXISTS(ResponseReservationFailure.EXISTS.resolution()),
   RESPONSE_DIRECTORY(ResponseReservationFailure.DIRECTORY.resolution()),

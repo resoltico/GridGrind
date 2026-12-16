@@ -48,8 +48,8 @@ final class HelpProtocol {
                     + " transport, doctor-finding, or internal failure."),
             new HelpSurfaceReport.DefinitionEntry(
                 "--response <path>",
-                "write the primary command output to one new file; parent directories are"
-                    + " created, but existing files are never replaced implicitly."
+                "write the primary command output to one new file in an existing parent directory."
+                    + " Use a path distinct from command inputs and workbook paths."
                     + " JSON-native payloads stay compact by default; pass --pretty when"
                     + " you want indented JSON."
                     + " Without --response, the command payload is the sole stdout"

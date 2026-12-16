@@ -15,6 +15,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
 - Reduce request JSON nesting to at most 128 containers.
 - Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
+- Give `--response` its own path, separate from command inputs and workbook paths. A collision now reports `INVALID_ARGUMENTS` on stdout.
 - Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
 - Choose another Windows path if a workbook component is named `CONIN$` or `CONOUT$`. Names with extensions such as `CONOUT$.json` are allowed.
 - Create the response file's parent and any explicit `--temp-root` directory before passing them to GridGrind.
@@ -24,7 +25,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
 - Formula and raw formula text accept one leading `=` and store the remaining OOXML body. A second leading `=` reports `INVALID_FORMULA`.
-- Doctor warns when an inline `SET_CELL` formula directly references its own cell, including through containing ranges or alongside defined names. See [CLI scope](docs/CLI.md).
+- Doctor warns when an inline `SET_CELL` formula directly references its own cell, including through containing ranges or alongside defined names. Structured table references can suppress the warning. See [CLI scope](docs/CLI.md).
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.

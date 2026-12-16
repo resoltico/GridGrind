@@ -92,6 +92,11 @@ final class RunCommand {
           prettyJson);
     }
 
+    CliExecutionArgumentValidation.validatePlanPaths(
+        command.responsePath(),
+        command.requestPath(),
+        command.executionRootPath(),
+        analysis.completePlan());
     RequestDiagnosticRedactor redactor = requestRedactor.orElseThrow();
     var decision =
         GridGrindEngine.admit(

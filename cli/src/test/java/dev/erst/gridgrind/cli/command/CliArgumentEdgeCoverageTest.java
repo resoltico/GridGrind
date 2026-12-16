@@ -38,22 +38,16 @@ class CliArgumentEdgeCoverageTest {
     assertThrows(
         CliArgumentsException.class,
         () ->
-            CliExecutionArgumentValidation.validateTerminalArguments(
-                Optional.of(Path.of("-")), Optional.empty(), Optional.empty(), Optional.empty()));
+            CliExecutionArgumentValidation.validateRequestRoot(
+                Optional.of(Path.of("-")), Optional.empty()));
     assertThrows(
         CliArgumentsException.class,
         () ->
-            CliExecutionArgumentValidation.validateTerminalArguments(
-                Optional.of(Path.of("r.json")),
-                Optional.of(Path.of("workspace")),
-                Optional.empty(),
-                Optional.empty()));
+            CliExecutionArgumentValidation.validateRequestRoot(
+                Optional.of(Path.of("r.json")), Optional.of(Path.of("workspace"))));
     assertDoesNotThrow(() ->
-        CliExecutionArgumentValidation.validateTerminalArguments(
-            Optional.of(Path.of("-")),
-            Optional.of(Path.of("workspace")),
-            Optional.empty(),
-            Optional.empty()));
+        CliExecutionArgumentValidation.validateRequestRoot(
+            Optional.of(Path.of("-")), Optional.of(Path.of("workspace"))));
   }
 
   @Test

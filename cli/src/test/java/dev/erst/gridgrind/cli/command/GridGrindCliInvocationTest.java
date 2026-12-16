@@ -129,6 +129,76 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
   }
 
   @Test
+  void responseCannotOccupyAMissingInputOrAuthorizedWorkbook(@TempDir Path temp)
+      throws IOException {
+    Path shared = temp.resolve("result.xlsx");
+    Path request =
+        Files.writeString(
+            temp.resolve("request.json"),
+            requestJson(
+                "{ \"type\": \"NEW\" }",
+                "{ \"type\": \"SAVE_AS\", \"path\": \"result.xlsx\", \"ifExists\": \"REJECT\" }",
+                """
+                [{"stepId":"sheet","target":{"type":"SHEET_BY_NAME","name":"S"},"action":{"type":"ENSURE_SHEET"}}]
+                """));
+    Path grant =
+        CliGrantFixtureSupport.saveAs(
+            List.of("ENSURE_SHEET"),
+            List.of(),
+            shared,
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists.REJECT);
+    for (String[] args :
+        List.of(
+            new String[] {
+              "run",
+              "--request",
+              request.toString(),
+              "--grant",
+              shared.toString(),
+              "--response",
+              shared.toString()
+            },
+            new String[] {
+              "doctor",
+              "--request",
+              request.toString(),
+              "--secrets-provider",
+              shared.toString(),
+              "--response",
+              shared.toString()
+            },
+            new String[] {
+              "template",
+              "grant",
+              "--bogus",
+              "--for",
+              shared.toString(),
+              "--response",
+              shared.toString()
+            },
+            new String[] {
+              "run",
+              "--request",
+              request.toString(),
+              "--grant",
+              grant.toString(),
+              "--response",
+              shared.toString()
+            },
+            new String[] {
+              "doctor", "--request", request.toString(), "--response", shared.toString()
+            })) {
+      var stdout = new ByteArrayOutputStream();
+      var stderr = new ByteArrayOutputStream();
+      assertEquals(2, new GridGrindCli().run(args, InputStream.nullInputStream(), stdout, stderr));
+      assertEquals(
+          GridGrindProblemCode.INVALID_ARGUMENTS,
+          commandErrorOnStdout(stdout, stderr).primaryProblem().code());
+      assertFalse(Files.exists(shared));
+    }
+  }
+
+  @Test
   void explicitStdinExecutionRequiresItsRootBeforeReading() throws IOException {
     var stdout = new ByteArrayOutputStream();
     var stderr = new ByteArrayOutputStream();

@@ -44,14 +44,7 @@ public final class CliPathArguments {
 
   static Path requirePathValue(
       String flagName, String value, String description, boolean allowStandardInput) {
-    String normalized = requireNonBlankValue(flagName, value, description);
-    if (!allowStandardInput && STANDARD_INPUT_PATH.equals(normalized)) {
-      throw new CliArgumentsException(
-          flagName,
-          flagName + " does not allow the standard-input path sentinel '-'",
-          ArgumentFailure.PATH_REQUIRED);
-    }
-    Path path = parsePath(flagName, normalized);
+    Path path = parsePathValue(flagName, value, description, allowStandardInput);
     if ("--response".equals(flagName)) requireResponseParent(path);
     if ("--temp-root".equals(flagName) && !Files.isDirectory(path)) {
       throw new CliArgumentsException(
@@ -60,6 +53,18 @@ public final class CliPathArguments {
           ArgumentFailure.DIRECTORY_REQUIRED);
     }
     return path;
+  }
+
+  static Path parsePathValue(
+      String flagName, String value, String description, boolean allowStandardInput) {
+    String normalized = requireNonBlankValue(flagName, value, description);
+    if (!allowStandardInput && STANDARD_INPUT_PATH.equals(normalized)) {
+      throw new CliArgumentsException(
+          flagName,
+          flagName + " does not allow the standard-input path sentinel '-'",
+          ArgumentFailure.PATH_REQUIRED);
+    }
+    return parsePath(flagName, normalized);
   }
 
   private static Path parsePath(String flagName, String value) {

@@ -69,7 +69,8 @@ public record RequestWarning(
         stepId,
         stepType,
         ("Formula directly references its own cell %s!%s. This check leaves defined names,"
-                + " INDIRECT and OFFSET targets, and 3D ranges spanning worksheets unresolved.")
+                + " INDIRECT and OFFSET targets, and 3D ranges spanning worksheets unresolved."
+                + " Structured table references can prevent inspection of the entire formula.")
             .formatted(sheet, address));
   }
 }

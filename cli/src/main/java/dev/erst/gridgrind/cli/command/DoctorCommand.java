@@ -80,6 +80,11 @@ final class DoctorCommand {
     try {
       byte[] requestBytes = requestReader.readBytes(command.requestPath(), stdin);
       RequestIntake analysis = GridGrindJson.analyzeRequest(requestBytes);
+      CliExecutionArgumentValidation.validatePlanPaths(
+          command.responsePath(),
+          command.requestPath(),
+          command.executionRootPath(),
+          analysis.completePlan());
       requestRedactor =
           Optional.of(
               RequestDiagnosticRedactor.forRequestType(
@@ -130,6 +135,8 @@ final class DoctorCommand {
           prettyJson);
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityUnexpectedException failure) {
       throw failure;
+    } catch (CliArgumentsException refusal) {
+      throw refusal;
     } catch (RuntimeException exception) {
       return writeFailure(command, stdout, stderr, exception, requestRedactor, prettyJson);
     }

@@ -7,8 +7,8 @@ or `-h` in an option position to show that command's usage. An option that takes
 still requires its value before another option. Structured output identifies these commands with
 `"command": "help"` or `"command": "version"`.
 
-    gridgrind run --request <path|-> --grant <path> [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <path>] [--pretty]
-    gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <path>] [--pretty]
+    gridgrind run --request <path|-> --grant <path> [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <dir>] [--pretty]
+    gridgrind doctor --request <path|-> [--grant <path>] [--response <path>] [--execution-root <dir>] [--temp-root <dir>] [--secrets-provider <dir>] [--pretty]
     gridgrind catalog [search <text> | show <group>:<id>] [--response <path>] [--pretty]
     gridgrind schema request|grant|response [--response <path>] [--pretty]
     gridgrind recipe list [--response <path>] [--pretty]
@@ -29,10 +29,9 @@ you to provide it.
 The format option is restricted to help, version and license; other commands already produce
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
 or leave it out to write to stdout. A valid response path also receives refusals for other
-arguments when it differs from the request path. A missing request value immediately followed
-by a recognized option still permits delivery to a valid response file. If the response argument
-itself is refused or the request argument leaves the request path uncertain, the problem goes
-to stdout. Spell a filename such as `--help` or `-h` with a directory prefix
+arguments. When the response argument is refused or a malformed input option leaves a possible
+collision, the problem goes to stdout. A missing input option value immediately followed by a
+recognized option still permits delivery to a valid response file. Spell a filename such as `--help` or `-h` with a directory prefix
 such as `./-h` so it is read as a path. A filesystem root or a reserved Windows device name is
 refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
 refuses to recreate either directory if it disappears before use. If `run` cannot reserve its
@@ -53,15 +52,22 @@ an encoding hint. Use `--response` for a new result file.
 
 A request path establishes its containing directory as the execution root. A request read from
 stdin uses --request - and requires an explicit --execution-root; that option cannot accompany
-a file request. Response files cannot overwrite request files. A run requires an explicit grant;
-the grant template is fail-closed unless `--for` names a request file. Review a derived draft
+a file request. Use a response path distinct from the normalized paths for the request, grant,
+secrets-provider directory, execution root and scratch parent. For template grant, keep it distinct
+from the request named by `--for`. For run and doctor, also keep it distinct from file inputs
+and the SAVE_AS destination in a decoded plan. Those paths resolve from the request's
+execution root. A collision reports `INVALID_ARGUMENTS` on stdout and leaves the colliding path
+untouched. A run requires an explicit grant. The grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
 Doctor reports required authority and can perform static diagnosis without a grant. The
 `DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly
 references its own cell, including containing ranges, whole rows and columns, and explicit
 qualifiers for the same worksheet. A formula such as `SUM(A1,Rate)` in A1 still warns about
 its direct A1 reference. The check leaves defined names, targets computed by `INDIRECT` or
-`OFFSET`, and 3D ranges spanning worksheets unresolved.
+`OFFSET`, and 3D ranges spanning worksheets unresolved. Structured table references are
+outside the static check and can prevent it from inspecting the entire formula. For example,
+`SUM(A1,Table1[Amount])` in A1 can produce no warning. Workbook execution validates formula
+syntax against the workbook.
 For an operation or target authority denial,
 `VALIDATE_STEP` identifies the authored step, operation and target in a run or
 doctor response. Supply a request file when the plan or grant needs a standard-input payload.

@@ -84,6 +84,9 @@ public final class GridGrindCli {
       }
       responsePath = invocation.responsePath();
       return dispatch(invocation, stdin, stdout, stderr);
+    } catch (CliArgumentsException refusal) {
+      return responseWriter.writeCommandError(
+          Optional.empty(), stdout, stderr, CommandErrors.reportFor(args, refusal), prettyJsonHint);
     } catch (CliPrimaryOutputException ignored) {
       return 1;
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityDocumentException refusal) {

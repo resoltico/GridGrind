@@ -4,6 +4,7 @@ import dev.erst.gridgrind.cli.render.HelpSurfaceReport;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,7 +43,7 @@ public final class CliArguments {
     Map<Option, String> values = new EnumMap<>(Option.class);
     List<String> operands = new ArrayList<>();
     CliArgumentsException refusal = null;
-    boolean unsafeRefusalDestination = false;
+    Set<Option> ambiguousPaths = EnumSet.noneOf(Option.class);
     int index = 1;
     while (index < args.length) {
       String token = args[index];
@@ -56,7 +57,7 @@ public final class CliArguments {
       } catch (CliArgumentsException failure) {
         // Keep the first refusal while recognizing the remaining options in their usual grammar.
         if (refusal == null) refusal = failure;
-        unsafeRefusalDestination |= blocksRefusalDestination(args, index, failure);
+        recordAmbiguousPath(args, index, failure, ambiguousPaths);
       }
     }
 
@@ -67,19 +68,23 @@ public final class CliArguments {
     } catch (CliArgumentsException failure) {
       if (refusal == null) refusal = failure;
     }
+    List<Option> protectedPaths = protectedPaths(operation);
     if (refusal != null) {
-      if (!unsafeRefusalDestination)
-        recordRefusalDestination(refusal, operation, operands, values, response);
+      if (!ambiguousPaths.contains(Option.RESPONSE)
+          && protectedPaths.stream().noneMatch(ambiguousPaths::contains)) {
+        recordRefusalDestination(refusal, operation, operands, values, protectedPaths, response);
+      }
       throw refusal;
     }
     try {
+      validateResponsePath(response, values, protectedPaths);
       Optional<CliOutputFormat> format =
           Optional.ofNullable(values.get(Option.FORMAT)).map(CliOutputFormat::parse);
       CliCommand command = command(operation, primary, operands, values, response);
       CliRenderOptionValidation.validate(command, format);
       return new CliInvocation(command, response, format, pretty);
     } catch (CliArgumentsException failure) {
-      recordRefusalDestination(failure, operation, operands, values, response);
+      recordRefusalDestination(failure, operation, operands, values, protectedPaths, response);
       throw failure;
     }
   }
@@ -116,15 +121,45 @@ public final class CliArguments {
     return valueIndex + 1;
   }
 
-  private static boolean blocksRefusalDestination(
-      String[] args, int next, CliArgumentsException failure) {
-    String option = Option.nameOf(failure.argument());
-    if (Option.RESPONSE.token.equals(option)) return true;
-    if (!Option.REQUEST.token.equals(option)) return false;
-    // A recognized option leaves no request value that could name the response file.
-    return failure.failure() != ArgumentFailure.MISSING_VALUE
-        || next == args.length
-        || !(Option.find(args[next]).isPresent() || CommandName.isHelpOption(args[next]));
+  private static void recordAmbiguousPath(
+      String[] args, int next, CliArgumentsException failure, Set<Option> ambiguousPaths) {
+    // When a value is missing before a recognized option, no input path is concealed.
+    boolean followedByOption =
+        failure.failure() == ArgumentFailure.MISSING_VALUE
+            && next < args.length
+            && (Option.find(args[next]).isPresent() || CommandName.isHelpOption(args[next]));
+    Option.find(Option.nameOf(failure.argument()))
+        .filter(option -> option == Option.RESPONSE || !followedByOption)
+        .ifPresent(ambiguousPaths::add);
+  }
+
+  private static List<Option> protectedPaths(CommandName operation) {
+    return switch (operation) {
+      case RUN, DOCTOR ->
+          List.of(
+              Option.REQUEST,
+              Option.GRANT,
+              Option.SECRETS_PROVIDER,
+              Option.EXECUTION_ROOT,
+              Option.TEMP_ROOT);
+      case TEMPLATE -> List.of(Option.FOR);
+      default -> List.of();
+    };
+  }
+
+  private static void validateResponsePath(
+      Optional<Path> response, Map<Option, String> values, List<Option> protectedPaths) {
+    if (response.isEmpty()) return;
+    for (Option option : protectedPaths) {
+      Optional<Path> path =
+          Optional.ofNullable(values.get(option))
+              .map(value ->
+                  CliPathArguments.parsePathValue(
+                      option.token, value, option.token.substring(2), option == Option.REQUEST));
+      if (option != Option.REQUEST || !CliPathArguments.isStandardInputPath(path)) {
+        CliExecutionArgumentValidation.requireDistinctResponse(response, path, option.token);
+      }
+    }
   }
 
   private static void recordRefusalDestination(
@@ -132,10 +167,15 @@ public final class CliArguments {
       CommandName operation,
       List<String> operands,
       Map<Option, String> values,
+      List<Option> protectedPaths,
       Optional<Path> response) {
-    if (!Option.RESPONSE.token.equals(refusal.argument())
-        && !isRecipeMaterialization(operation, operands)) {
-      refusal.setResponsePath(responseForRefusal(response, values));
+    if (Option.RESPONSE.token.equals(refusal.argument())
+        || isRecipeMaterialization(operation, operands)) return;
+    try {
+      validateResponsePath(response, values, protectedPaths);
+      refusal.setResponsePath(response);
+    } catch (CliArgumentsException ignored) {
+      // Keep the original refusal when the destination cannot be used safely.
     }
   }
 
@@ -143,19 +183,6 @@ public final class CliArguments {
     return operation == CommandName.RECIPE
         && !operands.isEmpty()
         && "materialize".equals(operands.getFirst());
-  }
-
-  private static Optional<Path> responseForRefusal(
-      Optional<Path> response, Map<Option, String> values) {
-    if (response.isEmpty()) return response;
-    try {
-      return CliExecutionArgumentValidation.requestAndResponseSharePath(
-              path(values, Option.REQUEST), response)
-          ? Optional.empty()
-          : response;
-    } catch (CliArgumentsException malformedRequest) {
-      return Optional.empty();
-    }
   }
 
   /** Selects a validated response destination when startup fails before CLI dispatch. */
@@ -265,8 +292,7 @@ public final class CliArguments {
     Optional<Path> request = path(values, Option.REQUEST);
     Optional<Path> executionRoot = path(values, Option.EXECUTION_ROOT);
     Optional<Path> grant = path(values, Option.GRANT);
-    CliExecutionArgumentValidation.validateTerminalArguments(
-        request, executionRoot, grant, response);
+    CliExecutionArgumentValidation.validateRequestRoot(request, executionRoot);
     return "run".equals(primary)
         ? new CliCommand.Run(
             request,
@@ -455,12 +481,14 @@ public final class CliArguments {
     GRANT(
         "--grant",
         "Explicit authority document; required for run and optional for static doctor analysis."),
-    RESPONSE("--response", "Primary output path instead of stdout; cannot overwrite the request."),
+    RESPONSE(
+        "--response",
+        "Primary output path instead of stdout; use a distinct path for inputs and workbooks."),
     EXECUTION_ROOT(
         "--execution-root", "Resolution root for stdin requests; cannot accompany a file request."),
     TEMP_ROOT("--temp-root", "Parent directory for a private per-run scratch directory."),
     SECRETS_PROVIDER(
-        "--secrets-provider", "Secrets-provider descriptor path, resolved by the host."),
+        "--secrets-provider", "Directory containing secret files, resolved by the host."),
     WORKSPACE("--workspace", "New directory atomically populated by recipe materialize."),
     DETAILS("--details", "Return recipe metadata and request profile with recipe show."),
     FORMAT("--format", "text or structured output for help, version and license."),
