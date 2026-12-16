@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /** Thin command-line transport and dispatcher for the GridGrind protocol. */
 public final class GridGrindCli {
@@ -61,7 +62,7 @@ public final class GridGrindCli {
     Objects.requireNonNull(stdin, "stdin must not be null");
     Objects.requireNonNull(stdout, "stdout must not be null");
     Objects.requireNonNull(stderr, "stderr must not be null");
-    Optional<Path> responsePath = Optional.empty();
+    CliResponseDestination destination = null;
     boolean prettyJsonHint = CliArguments.prettyJsonHint(args);
     try {
       CliInvocation invocation;
@@ -82,8 +83,8 @@ public final class GridGrindCli {
             CommandErrors.reportFor(args, refusal),
             prettyJsonHint);
       }
-      responsePath = invocation.responsePath();
-      return dispatch(invocation, stdin, stdout, stderr);
+      destination = new CliResponseDestination(invocation);
+      return dispatch(invocation, stdin, stdout, stderr, destination);
     } catch (CliArgumentsException refusal) {
       return responseWriter.writeCommandError(
           Optional.empty(), stdout, stderr, CommandErrors.reportFor(args, refusal), prettyJsonHint);
@@ -92,7 +93,7 @@ public final class GridGrindCli {
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityDocumentException refusal) {
       return CliAuthorityFailureSupport.write(
           args,
-          responsePath,
+          checkedPath(destination),
           prettyJsonHint,
           stdout,
           stderr,
@@ -100,18 +101,38 @@ public final class GridGrindCli {
           refusal.refusal());
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityIOException failure) {
       return CliAuthorityFailureSupport.write(
-          args, responsePath, prettyJsonHint, stdout, stderr, failure.authorityPath(), failure);
+          args,
+          checkedPath(destination),
+          prettyJsonHint,
+          stdout,
+          stderr,
+          failure.authorityPath(),
+          failure);
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityUnexpectedException failure) {
       return CliAuthorityFailureSupport.write(
-          args, responsePath, prettyJsonHint, stdout, stderr, failure.authorityPath(), failure);
+          args,
+          checkedPath(destination),
+          prettyJsonHint,
+          stdout,
+          stderr,
+          failure.authorityPath(),
+          failure);
     } catch (Throwable exception) {
       return CliUnexpectedFailureSupport.emit(
-          args, responsePath, prettyJsonHint, stdout, stderr, exception);
+          args, checkedPath(destination), prettyJsonHint, stdout, stderr, exception);
     }
   }
 
+  private static Optional<Path> checkedPath(@Nullable CliResponseDestination destination) {
+    return destination == null ? Optional.empty() : destination.path();
+  }
+
   private int dispatch(
-      CliInvocation invocation, InputStream stdin, OutputStream stdout, OutputStream stderr)
+      CliInvocation invocation,
+      InputStream stdin,
+      OutputStream stdout,
+      OutputStream stderr,
+      CliResponseDestination destination)
       throws IOException {
     CliCommand command = invocation.command();
     Optional<CliOutputFormat> outputFormat = invocation.outputFormat();
@@ -129,7 +150,7 @@ public final class GridGrindCli {
       case CliCommand.TemplateRequest cmd ->
           TemplateCommand.request(cmd, prettyJson, stdout, stderr, responseWriter);
       case CliCommand.TemplateGrant cmd ->
-          TemplateCommand.grant(cmd, prettyJson, stdout, stderr, responseWriter);
+          TemplateCommand.grant(cmd, prettyJson, stdout, stderr, responseWriter, destination);
       case CliCommand.RecipeList cmd ->
           RecipeCommand.recipeCatalog(cmd, prettyJson, stdout, stderr, responseWriter);
       case CliCommand.RecipeShow cmd ->
@@ -138,7 +159,8 @@ public final class GridGrindCli {
           RecipeCommand.materializeRecipe(cmd, prettyJson, stdout, stderr, responseWriter);
       case CliCommand.RecipeMatch cmd ->
           RecipeCommand.recipeKeywordMatch(cmd, prettyJson, stdout, stderr, responseWriter);
-      case CliCommand.Doctor doctor -> doctorCommand.run(doctor, stdin, stdout, stderr, prettyJson);
+      case CliCommand.Doctor doctor ->
+          doctorCommand.run(doctor, stdin, stdout, stderr, prettyJson, destination);
       case CliCommand.CatalogIndex cmd ->
           CatalogCommand.protocolCatalogIndex(cmd, prettyJson, stdout, stderr, responseWriter);
       case CliCommand.CatalogSearch cmd ->
@@ -146,7 +168,7 @@ public final class GridGrindCli {
       case CliCommand.CatalogShow cmd ->
           CatalogCommand.protocolCatalogLookup(cmd, prettyJson, stdout, stderr, responseWriter);
       case CliCommand.Run execute ->
-          executionCommands.executeCommand(execute, stdin, stdout, stderr, prettyJson);
+          executionCommands.executeCommand(execute, stdin, stdout, stderr, prettyJson, destination);
     };
   }
 }

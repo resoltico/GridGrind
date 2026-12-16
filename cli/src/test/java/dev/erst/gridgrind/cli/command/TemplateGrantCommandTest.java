@@ -137,7 +137,7 @@ class TemplateGrantCommandTest {
   }
 
   @Test
-  void refusesAResponseDraftWhenPublicationEscapesTheRequestRoot() throws Exception {
+  void reportsAnEscapingPublicationAtTheCheckedDistinctResponsePath() throws Exception {
     Path request = escapingRequest();
     Path draft = root.resolve("grant-draft.json");
     var output = new ByteArrayOutputStream();
@@ -150,9 +150,9 @@ class TemplateGrantCommandTest {
                 InputStream.nullInputStream(),
                 output,
                 new ByteArrayOutputStream());
-    assertFalse(Files.exists(draft));
+    assertEquals(0, output.size());
     assertEquals(2, exit);
-    String result = output.toString(StandardCharsets.UTF_8);
+    String result = Files.readString(draft);
     assertTrue(result.contains("PATH_ESCAPES_ROOT"));
     assertTrue(result.contains("persistence.path"));
   }

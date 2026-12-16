@@ -14,6 +14,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, `DESTINATION_BUSY`, and `DESTINATION_UNAVAILABLE`.
 - Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
 - Reduce request JSON nesting to at most 128 containers.
+- Read early refusals from stdout for `run`, `doctor`, and `template grant --for`. These commands use the response file after checking it against usable decoded workbook fragments.
 - Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
 - Give `--response` a separate path from command inputs, workbook destinations, and provider files, including for grant drafts. Collisions report `INVALID_ARGUMENTS` on stdout.
 - Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
@@ -62,6 +63,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Contributors
 
+- Run the ordinary `:json:test` suite on Windows. The JSON test worker enables native access for NTFS authoring tests.
 - Public CLI tests check the declared problem code and reason for documented workbook request limits.
 - The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.
 - Run the full release-tooling Python suite on Linux. Windows discovery reports why host-specific fixtures are skipped.

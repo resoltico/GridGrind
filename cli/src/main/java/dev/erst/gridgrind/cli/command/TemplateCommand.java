@@ -45,11 +45,12 @@ final class TemplateCommand {
       boolean prettyJson,
       OutputStream stdout,
       OutputStream stderr,
-      CliResponseWriter responseWriter)
+      CliResponseWriter responseWriter,
+      CliResponseDestination destination)
       throws IOException {
     if (command.forRequestPath().isEmpty()) {
       return responseWriter.writePayload(
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           GridGrindJsonOutput.writeGrantBytes(ExecutionGrant.denied(), prettyJson),
@@ -62,12 +63,7 @@ final class TemplateCommand {
       var intake =
           GridGrindJson.analyzeRequest(
               new CliRequestReader().readBytes(requestInput, InputStream.nullInputStream()));
-      CliExecutionArgumentValidation.validatePlanPaths(
-          command.responsePath(),
-          requestInput,
-          Optional.empty(),
-          Optional.empty(),
-          intake.boundFragments());
+      destination.checkRequest(intake, requestInput, Optional.empty(), Optional.empty());
       plan = GridGrindJson.requireValidRequest(intake);
     } catch (IOException
         | InvalidEncodingException
@@ -78,7 +74,7 @@ final class TemplateCommand {
           responseWriter,
           "template grant",
           command.forRequestPath(),
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           failure,
@@ -88,7 +84,7 @@ final class TemplateCommand {
     var admission = GridGrindEngine.admit(plan);
     if (!admission.report().valid()) {
       return responseWriter.writeCommandError(
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           CommandErrors.readRequestFailures("template grant", admission.report().problems()),
@@ -98,7 +94,7 @@ final class TemplateCommand {
         RequestPathReview.forPlan(plan, java.util.Objects.requireNonNull(requestPath.getParent()));
     if (!review.problems().isEmpty()) {
       return responseWriter.writeCommandError(
-          Optional.empty(),
+          destination.path(),
           stdout,
           stderr,
           CommandErrors.readRequestFailures("template grant", review.problems()),
@@ -106,7 +102,7 @@ final class TemplateCommand {
     }
     ExecutionGrant template = CliGrantDrafts.derive(review);
     return responseWriter.writePayload(
-        command.responsePath(),
+        destination.path(),
         stdout,
         stderr,
         GridGrindJsonOutput.writeGrantBytes(template, prettyJson),

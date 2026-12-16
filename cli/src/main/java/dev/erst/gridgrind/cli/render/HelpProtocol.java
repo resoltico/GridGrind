@@ -56,7 +56,9 @@ final class HelpProtocol {
                     + " content: CommandError for a rejected command, WorkbookResult"
                     + " for execution, or the command's own discovery, help, or doctor"
                     + " payload. With --response, that payload is written to the new"
-                    + " file. When stdout is writable, a response-file write failure"
+                    + " file. "
+                    + CliArguments.earlyResponseGuidance()
+                    + " When stdout is writable, a response-file write failure"
                     + " recovers the already-rendered payload there unchanged and adds one compact transport notice on stderr;"
                     + " GridGrind never moves a primary payload to stderr."),
             new HelpSurfaceReport.DefinitionEntry(

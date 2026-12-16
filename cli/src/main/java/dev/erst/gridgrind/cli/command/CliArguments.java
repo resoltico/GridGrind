@@ -44,6 +44,7 @@ public final class CliArguments {
     List<String> operands = new ArrayList<>();
     CliArgumentsException refusal = null;
     Set<Option> ambiguousPaths = EnumSet.noneOf(Option.class);
+    boolean authoredFor = false;
     int index = 1;
     while (index < args.length) {
       String token = args[index];
@@ -52,6 +53,7 @@ public final class CliArguments {
         if (refusal == null) return commandHelp(operation);
         continue;
       }
+      authoredFor |= Option.FOR.token.equals(Option.nameOf(token));
       try {
         index = readToken(args, index, token, primary, operands, values);
       } catch (CliArgumentsException failure) {
@@ -69,8 +71,16 @@ public final class CliArguments {
       if (refusal == null) refusal = failure;
     }
     List<Option> protectedPaths = protectedPaths(operation);
+    boolean readsRequest =
+        operation == CommandName.RUN
+            || operation == CommandName.DOCTOR
+            || (operation == CommandName.TEMPLATE
+                && !operands.isEmpty()
+                && "grant".equals(operands.getFirst())
+                && authoredFor);
     if (refusal != null) {
-      if (!ambiguousPaths.contains(Option.RESPONSE)
+      if (!readsRequest
+          && !ambiguousPaths.contains(Option.RESPONSE)
           && protectedPaths.stream().noneMatch(ambiguousPaths::contains)) {
         recordRefusalDestination(refusal, operation, operands, values, protectedPaths, response);
       }
@@ -84,7 +94,9 @@ public final class CliArguments {
       CliRenderOptionValidation.validate(command, format);
       return new CliInvocation(command, response, format, pretty);
     } catch (CliArgumentsException failure) {
-      recordRefusalDestination(failure, operation, operands, values, protectedPaths, response);
+      if (!readsRequest) {
+        recordRefusalDestination(failure, operation, operands, values, protectedPaths, response);
+      }
       throw failure;
     }
   }
@@ -188,7 +200,7 @@ public final class CliArguments {
   /** Selects a validated response destination when startup fails before CLI dispatch. */
   public static Optional<Path> failureResponsePath(String[] args) {
     try {
-      return parseInvocation(args).responsePath();
+      return parseInvocation(args).earlyResponsePath();
     } catch (CliArgumentsException refusal) {
       return refusal.responsePath();
     } catch (IllegalArgumentException refusal) {
@@ -408,6 +420,11 @@ public final class CliArguments {
         command, "Unexpected operands for " + command + ": " + String.join(" ", operands));
   }
 
+  /** Describes where to read requests' pre-intake refusals. */
+  public static String earlyResponseGuidance() {
+    return "Run, doctor and template grant --for send early refusals to stdout before usable workbook fragments are decoded.";
+  }
+
   /** Returns help entries from the exact parser option vocabulary. */
   public static List<HelpSurfaceReport.DefinitionEntry> optionHelp() {
     return java.util.Arrays.stream(Option.values())
@@ -483,7 +500,7 @@ public final class CliArguments {
         "Explicit authority document; required for run and optional for static doctor analysis."),
     RESPONSE(
         "--response",
-        "Primary output path instead of stdout; use a distinct path for inputs and workbooks."),
+        "Primary output path distinct from inputs and workbooks. " + earlyResponseGuidance()),
     EXECUTION_ROOT(
         "--execution-root", "Resolution root for stdin requests; cannot accompany a file request."),
     TEMP_ROOT("--temp-root", "Parent directory for a private per-run scratch directory."),

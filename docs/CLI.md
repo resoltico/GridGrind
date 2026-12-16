@@ -28,10 +28,12 @@ request with `--execution-root` tells you to remove it, while a stdin request wi
 you to provide it.
 The format option is restricted to help, version and license; other commands already produce
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
-or leave it out to write to stdout. A valid response path also receives refusals for other
-arguments. When the response argument is refused or a malformed input option leaves a possible
-collision, the problem goes to stdout. A missing input option value immediately followed by a
-recognized option still permits delivery to a valid response file. Spell a filename such as `--help` or `-h` with a directory prefix
+or leave it out to write to stdout. For `run`, `doctor`, and `template grant --for`, read early
+refusals from stdout. Argument and startup failures, prechecks, and request read or decode
+failures before usable workbook fragments leave the response file untouched. Invalid arguments
+are refused without reading stdin. Commands that do not read a request, including `template grant`
+without `--for`, can deliver refusals for other arguments to a valid response path. Refusals of
+the response argument itself go to stdout. Spell a filename such as `--help` or `-h` with a directory prefix
 such as `./-h` so it is read as a path. A filesystem root or a reserved Windows device name is
 refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
 refuses to recreate either directory if it disappears before use. If `run` cannot reserve its
@@ -59,9 +61,9 @@ also check file inputs and the SAVE_AS destination in independently decoded requ
 Those paths resolve
 from the request's execution root. A required file in the secrets-provider directory also
 needs its own path. A collision reports `INVALID_ARGUMENTS` on stdout and leaves the
-colliding path untouched. When CLI arguments are refused before the request is read, the
-CLI can compare only paths supplied in the arguments. Give the response a path reserved for
-command output. A run requires an explicit grant. The grant template is fail-closed unless `--for` names a request file. Review a derived draft
+colliding path untouched. Once intake binds a source, persistence target, authored formula
+environment or step, the CLI checks the known paths and uses a distinct response file for the
+result, including a refusal for another malformed part of the request. A run requires an explicit grant. The grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
 Doctor reports required authority and can perform static diagnosis without a grant. The
 `DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly

@@ -10,6 +10,15 @@ record CliInvocation(
     Optional<Path> responsePath,
     Optional<CliOutputFormat> outputFormat,
     boolean prettyJson) {
+  Optional<Path> earlyResponsePath() {
+    return switch (command) {
+      case CliCommand.Run _, CliCommand.Doctor _ -> Optional.empty();
+      case CliCommand.TemplateGrant grant when grant.forRequestPath().isPresent() ->
+          Optional.empty();
+      default -> responsePath;
+    };
+  }
+
   CliInvocation {
     Objects.requireNonNull(command, "command must not be null");
     Objects.requireNonNull(responsePath, "responsePath must not be null");

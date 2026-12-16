@@ -57,7 +57,7 @@ class CliArgumentsTest {
   }
 
   @Test
-  void missingRequestBeforeAnOptionKeepsTheResponsePath() {
+  void missingRequestBeforeAnOptionCannotAuthorizeTheResponsePath() {
     Path response = temp.resolve("out.json");
     var failure =
         assertThrows(
@@ -69,7 +69,31 @@ class CliArgumentsTest {
                     }));
     assertEquals("--request", failure.argument());
     assertEquals(ArgumentFailure.MISSING_VALUE, failure.failure());
-    assertEquals(response, failure.responsePath().orElseThrow());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @Test
+  void startupFallbackKeepsOnlyReadIndependentResponsePaths() {
+    String[] execution = {"run", "--request", "-", "--execution-root", ".", "--grant", "g.json"};
+    String[] doctor = {"doctor", "--request", "request.json"};
+    String[] derivedGrant = {"template", "grant", "--for", "request.json"};
+    String[] malformedGrant = {"template", "grant", "--for"};
+    String[] assignedGrant = {"template", "grant", "--for=request.json"};
+    for (String[] args : List.of(execution, doctor, derivedGrant, malformedGrant, assignedGrant)) {
+      var invocation = new java.util.ArrayList<>(List.of(args));
+      invocation.addAll(List.of("--response", "out.json"));
+      assertTrue(
+          CliArguments.failureResponsePath(invocation.toArray(String[]::new)).isEmpty(),
+          () -> invocation.toString());
+    }
+    assertEquals(
+        Optional.of(Path.of("out.json")),
+        CliArguments.failureResponsePath(
+            new String[] {"template", "grant", "--response", "out.json"}));
+    assertEquals(
+        Optional.of(Path.of("out.json")),
+        CliArguments.failureResponsePath(
+            new String[] {"version", "--bogus", "--response", "out.json"}));
   }
 
   @ParameterizedTest
@@ -429,7 +453,7 @@ class CliArgumentsTest {
                     new String[] {
                       "template", "grant", "--bogus", "--for", "in.json", "--response", "out.json"
                     }));
-    assertEquals(Optional.of(Path.of("out.json")), distinct.responsePath());
+    assertTrue(distinct.responsePath().isEmpty());
     var reordered =
         assertThrows(
             CliArgumentsException.class,
@@ -460,7 +484,7 @@ class CliArgumentsTest {
                       "--response",
                       "out.json"
                     }));
-    assertEquals(Optional.of(Path.of("out.json")), missingScratch.responsePath());
+    assertTrue(missingScratch.responsePath().isEmpty());
   }
 
   @Test

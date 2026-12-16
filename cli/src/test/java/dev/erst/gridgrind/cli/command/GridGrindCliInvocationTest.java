@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Focused invocation-path tests for stdin discovery and execution behavior. */
 class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
@@ -39,9 +41,8 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void noArgInvocationWithResponsePathWritesCommandErrorToFile() throws IOException {
-    Path responsePath = Files.createTempFile("gridgrind-no-request-response-", ".json");
-    Files.deleteIfExists(responsePath);
+  void missingRequiredRequestWritesCommandErrorToStdout(@TempDir Path temp) throws IOException {
+    Path responsePath = temp.resolve("out.json");
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
 
@@ -54,8 +55,8 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
                 stderr);
 
     assertEquals(2, exitCode);
-    assertEquals("", stdout.toString(StandardCharsets.UTF_8));
-    CommandError failure = commandError(Files.readAllBytes(responsePath));
+    assertFalse(Files.exists(responsePath));
+    CommandError failure = commandErrorOnStdout(stdout, stderr);
     assertEquals("", stderr.toString(StandardCharsets.UTF_8));
     assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, failure.primaryProblem().code());
     assertEquals(java.util.Optional.of("--request"), parseArgumentsContext(failure).argumentName());
@@ -83,7 +84,7 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void missingRequestBeforeGrantWritesTheRefusalToFile(@TempDir Path temp) throws IOException {
+  void missingRequestBeforeGrantWritesTheRefusalToStdout(@TempDir Path temp) throws IOException {
     Path response = temp.resolve("out.json");
     var stdout = new ByteArrayOutputStream();
     var stderr = new ByteArrayOutputStream();
@@ -97,11 +98,96 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
                 stdout,
                 stderr);
     assertEquals(2, exit);
-    assertEquals(0, stdout.size());
-    assertEquals(0, stderr.size());
-    var problem = commandError(Files.readAllBytes(response)).primaryProblem();
+    assertFalse(Files.exists(response));
+    var problem = commandErrorOnStdout(stdout, stderr).primaryProblem();
     assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
     assertEquals("Missing value for --request", problem.message());
+  }
+
+  @Test
+  void doctorRejectsAnInvalidProviderBeforeRequestIntake(@TempDir Path temp) throws IOException {
+    Path provider = Files.writeString(temp.resolve("provider.txt"), "not a directory");
+    Path response = Files.writeString(temp.resolve("result.xlsx"), "workbook sentinel");
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    try (var stdin =
+        new InputStream() {
+          @Override
+          public int read() {
+            throw new AssertionError("A precheck must not read the request");
+          }
+
+          @Override
+          public int read(byte[] bytes, int offset, int length) {
+            return read();
+          }
+        }) {
+      assertEquals(
+          2,
+          successfulCli()
+              .run(
+                  new String[] {
+                    "doctor",
+                    "--request",
+                    "-",
+                    "--execution-root",
+                    temp.toString(),
+                    "--secrets-provider",
+                    provider.toString(),
+                    "--response",
+                    response.toString()
+                  },
+                  stdin,
+                  stdout,
+                  stderr));
+    }
+    var failure = commandErrorOnStdout(stdout, stderr).primaryProblem();
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, failure.code());
+    assertEquals("--secrets-provider must name a directory", failure.message());
+    assertEquals("workbook sentinel", Files.readString(response));
+  }
+
+  @Test
+  void requestCommandsKeepMissingRequestRefusalsOnStdout(@TempDir Path temp) throws IOException {
+    assertEarlyRequestRefusals(temp, 1, "IO_ERROR");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"'{',INVALID_JSON", "'{}',INVALID_REQUEST_SHAPE"})
+  void requestCommandsKeepUndecodedRefusalsOnStdout(
+      String input, String problem, @TempDir Path temp) throws IOException {
+    Files.writeString(temp.resolve("request.json"), input);
+    assertEarlyRequestRefusals(temp, 2, problem);
+  }
+
+  private static void assertEarlyRequestRefusals(Path temp, int runExit, String problem)
+      throws IOException {
+    var cli = successfulCli();
+    String request = temp.resolve("request.json").toString();
+    Path response = temp.resolve("response.json");
+    assertEarlyRequestRefusal(
+        cli, response, runExit, problem, "run", "--request", request, "--grant", "not-read.json");
+    assertEarlyRequestRefusal(cli, response, 1, problem, "doctor", "--request", request);
+    assertEarlyRequestRefusal(
+        cli, response, runExit, problem, "template", "grant", "--for", request);
+  }
+
+  private static void assertEarlyRequestRefusal(
+      GridGrindCli cli, Path response, int exit, String problem, String... command)
+      throws IOException {
+    var args = new java.util.ArrayList<>(List.of(command));
+    args.addAll(List.of("--response", response.toString()));
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    assertEquals(
+        exit,
+        cli.run(args.toArray(String[]::new), InputStream.nullInputStream(), stdout, stderr),
+        args::toString);
+    assertTrue(
+        stdout.toString(StandardCharsets.UTF_8).contains("\"code\":\"" + problem + "\""),
+        args::toString);
+    assertEquals(0, stderr.size(), args::toString);
+    assertFalse(Files.exists(response), args::toString);
   }
 
   @Test
