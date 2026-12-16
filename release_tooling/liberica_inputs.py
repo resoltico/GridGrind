@@ -6,9 +6,11 @@ import shutil
 import stat
 import struct
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.error import URLError
 from urllib.parse import urlsplit
 
 from release_tooling.portable_archive import (
@@ -76,18 +78,32 @@ def runtime_assets(target):
 
 def fetch_inputs(target, destination):
     destination.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="liberica-download-", dir=destination) as scratch:
-        for asset in runtime_assets(target):
-            path = destination / asset.name
-            if not (path.exists() or path.is_symlink()):
+    for asset in runtime_assets(target):
+        path = destination / asset.name
+        if path.exists() or path.is_symlink():
+            check_file(path, asset.sha256, asset.bytes)
+        else:
+            _download_asset(asset, path)
+
+
+def _download_asset(asset, path):
+    for attempt in range(3):
+        # A timed-out transfer can leave a partial file. Give each attempt its own workspace.
+        with tempfile.TemporaryDirectory(prefix="liberica-download-", dir=path.parent) as scratch:
+            try:
                 received = fetch_pinned_asset(asset.url, asset.sha256, asset.bytes, Path(scratch))
+            except (TimeoutError, URLError) as error:
+                reason = error.reason if isinstance(error, URLError) else error
+                if attempt == 2 or not isinstance(reason, TimeoutError):
+                    raise
+            else:
                 check_file(received, asset.sha256, asset.bytes)
                 try:
                     os.link(received, path)
                 except FileExistsError:
                     check_file(path, asset.sha256, asset.bytes)
-            else:
-                check_file(path, asset.sha256, asset.bytes)
+                return
+        time.sleep(attempt + 1)
 
 
 def _members(archive, root):
