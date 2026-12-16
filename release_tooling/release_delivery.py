@@ -273,9 +273,9 @@ def verify_control_log(path):
     return int(matches[0])
 
 
-def release_control_tests():
+def release_control_tests(stream=None):
     suite = unittest.defaultTestLoader.discover("release_tooling/tests")
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     return result.wasSuccessful() and result.testsRun > 0 and not result.skipped
 
 
@@ -1103,7 +1103,8 @@ def main():
     a = sub.add_parser("assemble")
     a.add_argument("--components", type=Path, required=True)
     a.add_argument("--component-files", type=Path, required=True)
-    sub.add_parser("control-tests")
+    controls = sub.add_parser("control-tests")
+    controls.add_argument("--report", type=Path)
     sub.add_parser("verify-deterministic-reports")
     for phase in ("fuzz", "mutate"):
         sub.add_parser(phase).add_argument("--version", required=True)
@@ -1116,7 +1117,17 @@ def main():
     elif args.command == "assemble":
         assemble(args.components, args.component_files)
     elif args.command == "control-tests":
-        if not release_control_tests():
+        if args.report is None:
+            successful = release_control_tests()
+        else:
+            # Keep test diagnostics on their real process streams and retain only
+            # unittest result lines in the report used to seal the delivery.
+            with args.report.open("x", encoding="utf-8") as report:
+                successful = release_control_tests(report)
+            print(evidence_bytes(args.report).decode("utf-8"), end="")
+            if successful:
+                verify_control_log(args.report)
+        if not successful:
             p.exit(1, "Required release-control tests failed or skipped.\n")
     elif args.command == "verify-deterministic-reports":
         verify_deterministic_reports()
