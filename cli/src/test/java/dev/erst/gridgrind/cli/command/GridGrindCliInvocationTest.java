@@ -201,6 +201,127 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
     }
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "run, 2, file, save, book.xlsx", "doctor, 1, file, save, book.xlsx",
+    "run, 2, stdin, save, book.xlsx", "doctor, 1, stdin, save, book.xlsx",
+    "run, 2, file, source, book.xlsx", "doctor, 1, file, source, book.xlsx",
+    "run, 2, stdin, source, book.xlsx", "doctor, 1, stdin, source, book.xlsx",
+    "run, 2, file, input, content.txt", "doctor, 1, file, input, content.txt",
+    "run, 2, stdin, input, content.txt", "doctor, 1, stdin, input, content.txt"
+  })
+  void responseProtectsIndependentlyBoundPaths(
+      String command,
+      int distinctExit,
+      String transport,
+      String role,
+      String destination,
+      @TempDir Path temp)
+      throws IOException {
+    String document = partialRequest(role);
+    Path request = Files.writeString(temp.resolve("request.json"), document);
+    List<String> args = partialRequestArguments(command, transport, request);
+    var cli = new GridGrindCli();
+    Path distinct = temp.resolve("distinct.json");
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    assertEquals(distinctExit, invokeWithResponse(cli, args, document, distinct, stdout, stderr));
+    assertEquals(0, stdout.size());
+    assertEquals(0, stderr.size());
+    assertTrue(Files.readString(distinct).contains("INVALID_REQUEST_SHAPE"));
+
+    Path colliding = temp.resolve(destination);
+    assertCollision(cli, args, document, colliding, stdout, stderr);
+    assertFalse(Files.exists(colliding));
+    Files.writeString(colliding, "original content");
+    assertCollision(cli, args, document, colliding, stdout, stderr);
+    assertEquals("original content", Files.readString(colliding));
+  }
+
+  private static String partialRequest(String role) {
+    String source =
+        "source".equals(role)
+            ? """
+            {"type":"EXISTING","path":"book.xlsx"}
+            """
+            : """
+            {"type":"NEW"}
+            """;
+    String persistence =
+        "save".equals(role)
+            ? """
+            {"type":"SAVE_AS","path":"book.xlsx","ifExists":"REJECT"}
+            """
+            : """
+            {"type":"NONE"}
+            """;
+    String validStep =
+        "input".equals(role)
+            ? """
+            {"stepId":"text","target":{"type":"CELL_BY_ADDRESS","sheetName":"S","address":"A1"},
+             "action":{"type":"SET_CELL","value":{"type":"TEXT","value":{"type":"UTF8_FILE","path":"content.txt"}}}},
+            """
+            : "";
+    return requestJson(
+        source,
+        persistence,
+        "["
+            + validStep
+            + """
+            {"stepId":"invalid","target":{"type":"WORKBOOK_CURRENT"},"action":{"type":"UNKNOWN_ACTION"}}
+            ]
+            """);
+  }
+
+  private static List<String> partialRequestArguments(String command, String transport, Path file)
+      throws IOException {
+    Path grant = CliGrantFixtureSupport.noPublication(List.of());
+    if ("stdin".equals(transport)) {
+      return List.of(
+          command,
+          "--request",
+          "-",
+          "--execution-root",
+          file.getParent().toString(),
+          "--grant",
+          grant.toString());
+    }
+    return List.of(command, "--request", file.toString(), "--grant", grant.toString());
+  }
+
+  private static void assertCollision(
+      GridGrindCli cli,
+      List<String> args,
+      String document,
+      Path response,
+      ByteArrayOutputStream stdout,
+      ByteArrayOutputStream stderr)
+      throws IOException {
+    assertEquals(2, invokeWithResponse(cli, args, document, response, stdout, stderr));
+    assertEquals(
+        GridGrindProblemCode.INVALID_ARGUMENTS,
+        commandErrorOnStdout(stdout, stderr).primaryProblem().code());
+  }
+
+  private static int invokeWithResponse(
+      GridGrindCli cli,
+      List<String> args,
+      String document,
+      Path response,
+      ByteArrayOutputStream stdout,
+      ByteArrayOutputStream stderr)
+      throws IOException {
+    List<String> invocation = new java.util.ArrayList<>(args);
+    invocation.addAll(List.of("--response", response.toString()));
+    stdout.reset();
+    stderr.reset();
+    return cli.run(
+        invocation.toArray(String[]::new),
+        new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)),
+        stdout,
+        stderr);
+  }
+
   @Test
   void explicitStdinExecutionRequiresItsRootBeforeReading() throws IOException {
     var stdout = new ByteArrayOutputStream();

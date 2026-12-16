@@ -25,6 +25,7 @@ import dev.erst.gridgrind.json.codec.RequestDiagnosticRedactor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -96,7 +97,8 @@ final class RunCommand {
         command.responsePath(),
         command.requestPath(),
         command.executionRootPath(),
-        analysis.completePlan());
+        command.secretsProviderPath(),
+        analysis.boundFragments());
     RequestDiagnosticRedactor redactor = requestRedactor.orElseThrow();
     var decision =
         GridGrindEngine.admit(
@@ -197,7 +199,7 @@ final class RunCommand {
                 Optional.empty(), stdout, stderr, failure, exit, redactor, prettyJson)
             : responseWriter.writeReserved(
                 reserved, stdout, stderr, failure, exit, redactor, prettyJson);
-      } catch (IOException exception) {
+      } catch (IOException | UncheckedIOException exception) {
         result = CliExecutionFailureSupport.failureBeforeExecution(admitted.plan(), exception);
       }
       if (result instanceof WorkbookResult.Failure failure

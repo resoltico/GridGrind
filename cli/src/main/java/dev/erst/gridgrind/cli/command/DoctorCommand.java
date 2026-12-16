@@ -84,7 +84,8 @@ final class DoctorCommand {
           command.responsePath(),
           command.requestPath(),
           command.executionRootPath(),
-          analysis.completePlan());
+          command.secretsProviderPath(),
+          analysis.boundFragments());
       requestRedactor =
           Optional.of(
               RequestDiagnosticRedactor.forRequestType(

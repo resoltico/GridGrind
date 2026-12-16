@@ -42,6 +42,7 @@ import dev.erst.gridgrind.core.plan.TableRowSelector;
 import dev.erst.gridgrind.core.plan.WorkbookMutationAction;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.plan.WorkbookStep;
+import dev.erst.gridgrind.core.problem.RequestBoundFragments;
 import dev.erst.gridgrind.core.source.BinarySourceSpec;
 import dev.erst.gridgrind.core.source.SecretReference;
 import dev.erst.gridgrind.core.source.TextSourceSpec;
@@ -75,8 +76,17 @@ public final class RequestInputs {
 
   /** Supplies every declared external input in request order. */
   public static void forEach(WorkbookPlan plan, Consumer<Input> visitor) {
+    visit(plan, visitor);
+  }
+
+  /** Supplies external inputs in independently bound request branches, at their authored fields. */
+  public static void forEach(RequestBoundFragments fragments, Consumer<Input> visitor) {
+    visit(fragments, visitor);
+  }
+
+  private static void visit(Object authored, Consumer<Input> visitor) {
     matches(
-        plan,
+        authored,
         "",
         input -> {
           visitor.accept(input);
@@ -122,6 +132,11 @@ public final class RequestInputs {
               || at.child("formulaEnvironment", plan.formulaEnvironment())
               || at.child("persistence", plan.persistence())
               || at.child("steps", plan.steps());
+      case RequestBoundFragments fragments ->
+          at.child("source", fragments.source())
+              || at.child("formulaEnvironment", fragments.formulaEnvironment())
+              || at.child("persistence", fragments.persistence())
+              || boundSteps(fragments.steps(), at);
       case WorkbookStep step ->
           at.child("target", step.target())
               || (step instanceof MutationStep mutation && at.child("action", mutation.action()));
@@ -136,6 +151,13 @@ public final class RequestInputs {
       case MutationAction action -> mutationInputs(action, at);
       default -> workbookInputs(value, at) || valueInputs(value, at);
     };
+  }
+
+  private static boolean boundSteps(Optional<List<RequestBoundFragments.Step>> steps, At at) {
+    for (var step : steps.orElseGet(List::of)) {
+      if (at.child("steps[" + step.index() + "]", step.value())) return true;
+    }
+    return false;
   }
 
   private static boolean workbookInputs(Object value, At at) {

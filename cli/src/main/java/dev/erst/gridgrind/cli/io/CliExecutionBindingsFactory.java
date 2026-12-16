@@ -24,6 +24,11 @@ public final class CliExecutionBindingsFactory {
 
   private CliExecutionBindingsFactory() {}
 
+  /** Locates the file provider leaf without opening or reading it. */
+  public static Path secretFilePath(Path provider, SecretReference reference) {
+    return provider.resolve(CliFileSecretResolver.leafName(reference));
+  }
+
   /** Checks only readable referenced secrets in an explicitly selected provider. */
   public static List<RequestWarning> secretLineEndingWarnings(
       Path root, List<SecretReference> references) {

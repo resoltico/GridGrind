@@ -4,6 +4,7 @@ import dev.erst.gridgrind.cli.io.CliExecutionBindingsFactory;
 import dev.erst.gridgrind.cli.render.PathGuidance;
 import dev.erst.gridgrind.core.grant.RequestInputs;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
+import dev.erst.gridgrind.core.problem.RequestBoundFragments;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -49,18 +50,28 @@ final class CliExecutionArgumentValidation {
       Optional<Path> response,
       Optional<Path> requestPath,
       Optional<Path> executionRoot,
-      Optional<WorkbookPlan> plan) {
-    if (response.isEmpty() || plan.isEmpty()) return;
+      Optional<Path> secretsProvider,
+      RequestBoundFragments fragments) {
+    if (response.isEmpty()) return;
     Path root = CliExecutionBindingsFactory.executionWorkingDirectory(requestPath, executionRoot);
-    WorkbookPlan workbook = plan.orElseThrow();
     RequestInputs.forEach(
-        workbook,
+        fragments,
         input -> {
-          if (input instanceof RequestInputs.File file) {
-            requireDistinctResponse(response, requestOwnedPath(root, file.path()), file.field());
+          switch (input) {
+            case RequestInputs.File file ->
+                requireDistinctResponse(
+                    response, requestOwnedPath(root, file.path()), file.field());
+            case RequestInputs.Secret secret ->
+                requireDistinctResponse(
+                    response,
+                    secretsProvider.map(provider ->
+                        CliExecutionBindingsFactory.secretFilePath(provider, secret.reference())),
+                    "A referenced secret-provider file");
+            case RequestInputs.StandardInput _ -> {}
           }
         });
-    if (workbook.persistence() instanceof WorkbookPlan.WorkbookPersistence.SaveAs target) {
+    if (fragments.persistence().orElse(null)
+        instanceof WorkbookPlan.WorkbookPersistence.SaveAs target) {
       requireDistinctResponse(response, requestOwnedPath(root, target.path()), "persistence.path");
     }
   }

@@ -41,7 +41,9 @@ to run or doctor with `--secrets-provider <directory>`, and list each permitted 
 `allowedSecretReferences` as `{"id":"the-id"}`. The file's decoded text is the secret; no newline
 is removed. Each file must be at most 65,536 bytes. Symbolic links and nonregular files are
 refused. Keep this directory outside source control and use access permissions appropriate to
-the account that runs GridGrind.
+the account that runs GridGrind. A required provider file that cannot be read reports
+`IO_ERROR`. Use a response path distinct from both the provider directory and its referenced
+files. Diagnoses can identify the secret by ID and exclude its value.
 
 Doctor checks readable referenced files when you supply `--secrets-provider`. It reports
 `SECRET_TRAILING_LINE_BREAK` for files ending in CR or LF. If a password with that ending fails

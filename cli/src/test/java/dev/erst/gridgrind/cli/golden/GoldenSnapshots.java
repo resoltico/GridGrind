@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -102,7 +104,8 @@ final class GoldenSnapshots {
     assertTrue(Files.isRegularFile(snapshot), () -> "Missing golden snapshot: " + snapshot);
     assertEquals(
         expectedForVersion(
-            Files.readString(snapshot), System.getProperty("gridgrind.test.expectedVersion")),
+            Files.readString(snapshot).replace("\r\n", "\n"),
+            System.getProperty("gridgrind.test.expectedVersion")),
         actual,
         () -> "Golden drift: " + snapshot);
   }
@@ -142,7 +145,8 @@ final class GoldenSnapshots {
       Path workspace,
       Set<String> certifiedGeneratedPreviews,
       Set<String> certifiedGeneratedSetupIds) {
-    return JSON.writerWithDefaultPrettyPrinter()
+    return JSON.writer()
+            .with(new DefaultPrettyPrinter().withObjectIndenter(new DefaultIndenter("  ", "\n")))
             .writeValueAsString(
                 normalize(
                     node,

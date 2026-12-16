@@ -55,9 +55,12 @@ stdin uses --request - and requires an explicit --execution-root; that option ca
 a file request. Use a response path distinct from the normalized paths for the request, grant,
 secrets-provider directory, execution root and scratch parent. For template grant, keep it distinct
 from the request named by `--for`. For run and doctor, also keep it distinct from file inputs
-and the SAVE_AS destination in a decoded plan. Those paths resolve from the request's
-execution root. A collision reports `INVALID_ARGUMENTS` on stdout and leaves the colliding path
-untouched. A run requires an explicit grant. The grant template is fail-closed unless `--for` names a request file. Review a derived draft
+and the SAVE_AS destination in independently decoded request fragments. Those paths resolve
+from the request's execution root. A required file in the secrets-provider directory also
+needs its own path. A collision reports `INVALID_ARGUMENTS` on stdout and leaves the
+colliding path untouched. When CLI arguments are refused before the request is read, the
+CLI can compare only paths supplied in the arguments. Give the response a path reserved for
+command output. A run requires an explicit grant. The grant template is fail-closed unless `--for` names a request file. Review a derived draft
 before use; [grant and secret-provider guidance](GRANTS_AND_SECRETS.md) explains its fields.
 Doctor reports required authority and can perform static diagnosis without a grant. The
 `DIRECT_SELF_REFERENCE` warning identifies a parsed inline `SET_CELL` formula that directly

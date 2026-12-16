@@ -779,6 +779,103 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     assertFalse(Files.exists(requestDirectory.resolve(".gridgrind")));
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"run", "doctor"})
+  void missingProviderLeafIsOperationalAndCannotBecomeAResponse(
+      String command, @org.junit.jupiter.api.io.TempDir Path workspace) throws IOException {
+    Path workbook = workspace.resolve("encrypted.xlsx");
+    Files.copy(
+        locateRepoRoot()
+            .resolve("examples/package-security-assets/gridgrind-package-security.xlsx"),
+        workbook);
+    var secret = new dev.erst.gridgrind.core.source.SecretReference("source-open-password");
+    Path request =
+        Files.writeString(
+            workspace.resolve("request.json"),
+            requestJson(
+                """
+                {"type":"EXISTING","path":"encrypted.xlsx","security":{"passwordRef":{"id":"source-open-password"}}}
+                """,
+                "{ \"type\": \"NONE\" }",
+                "[]"));
+    Path provider = Files.createDirectory(workspace.resolve("provider"));
+    Path leaf = provider.resolve(secret.id());
+    Path grant =
+        CliGrantFixtureSupport.noPublication(List.of(), List.of(workbook), List.of(secret));
+    var cli = new GridGrindCli();
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    Path first = workspace.resolve("missing.json");
+    assertEquals(
+        1, invokeWithProvider(cli, command, request, provider, grant, first, stdout, stderr));
+    assertEquals(0, stdout.size());
+    assertEquals(0, stderr.size());
+    String missing = Files.readString(first);
+    assertTrue(missing.contains("\"code\":\"IO_ERROR\""), missing);
+    assertFalse(missing.contains(provider.toString().replace("\\", "\\\\")));
+    assertFalse(Files.exists(leaf));
+
+    assertEquals(
+        2, invokeWithProvider(cli, command, request, provider, grant, leaf, stdout, stderr));
+    assertEquals(
+        GridGrindProblemCode.INVALID_ARGUMENTS,
+        commandErrorOnStdout(stdout, stderr).primaryProblem().code());
+    assertFalse(Files.exists(leaf));
+
+    Files.createDirectory(leaf);
+    Path unreadable = workspace.resolve("unreadable.json");
+    assertEquals(
+        1, invokeWithProvider(cli, command, request, provider, grant, unreadable, stdout, stderr));
+    assertTrue(Files.readString(unreadable).contains("\"code\":\"IO_ERROR\""));
+    assertTrue(Files.isDirectory(leaf));
+    Files.delete(leaf);
+
+    String synthetic = "deliberately-wrong-fixture-value";
+    Files.writeString(leaf, synthetic);
+    Path wrong = workspace.resolve("wrong.json");
+    assertEquals(
+        1, invokeWithProvider(cli, command, request, provider, grant, wrong, stdout, stderr));
+    String refused = Files.readString(wrong);
+    assertTrue(refused.contains("\"code\":\"INVALID_WORKBOOK_PASSWORD\""), refused);
+    assertFalse(refused.contains(synthetic));
+    assertEquals(
+        2, invokeWithProvider(cli, command, request, provider, grant, leaf, stdout, stderr));
+    assertEquals(
+        GridGrindProblemCode.INVALID_ARGUMENTS,
+        commandErrorOnStdout(stdout, stderr).primaryProblem().code());
+    assertFalse(stdout.toString(StandardCharsets.UTF_8).contains(synthetic));
+    assertEquals(synthetic, Files.readString(leaf));
+  }
+
+  private static int invokeWithProvider(
+      GridGrindCli cli,
+      String command,
+      Path request,
+      Path provider,
+      Path grant,
+      Path response,
+      ByteArrayOutputStream stdout,
+      ByteArrayOutputStream stderr)
+      throws IOException {
+    stdout.reset();
+    stderr.reset();
+    return cli.run(
+        new String[] {
+          command,
+          "--request",
+          request.toString(),
+          "--grant",
+          grant.toString(),
+          "--secrets-provider",
+          provider.toString(),
+          "--response",
+          response.toString()
+        },
+        InputStream.nullInputStream(),
+        stdout,
+        stderr);
+  }
+
   @Test
   void writesCommandErrorOnlyToTheResponsePathWhenExecutionIsRejectedBeforeItBegins()
       throws IOException {
