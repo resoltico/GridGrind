@@ -5,6 +5,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
 
 from release_tooling import liberica_inputs
 
@@ -76,3 +77,48 @@ class LibericaInputsTest(unittest.TestCase):
     def test_devices_are_refused_during_vendor_intake(self):
         with self.assertRaisesRegex(ValueError, "Unsupported Liberica JRE entry"):
             self.snapshot("CON.dll")
+
+    def test_timeout_retries_use_clean_downloads_and_keep_verified_inputs(self):
+        asset = pinned_asset(self.source)
+        attempts = []
+
+        def fetch(_url, _sha, _size, scratch):
+            target = scratch / asset.name
+            with target.open("xb") as downloaded:
+                attempts.append(scratch)
+                if len(attempts) == 1:
+                    downloaded.write(b"partial")
+                    raise TimeoutError("read timed out")
+                if len(attempts) == 2:
+                    raise URLError(TimeoutError("connection timed out"))
+                downloaded.write(self.source.read_bytes())
+            return target
+
+        with (
+            patch.object(liberica_inputs, "runtime_assets", return_value=(asset,)),
+            patch.object(liberica_inputs, "fetch_pinned_asset", side_effect=fetch),
+            patch.object(liberica_inputs.time, "sleep") as sleep,
+        ):
+            liberica_inputs.fetch_inputs("windows-x64", self.destination)
+            liberica_inputs.fetch_inputs("windows-x64", self.destination)
+        self.assertEqual(self.source.read_bytes(), (self.destination / asset.name).read_bytes())
+        self.assertEqual(3, len(set(attempts)))
+        self.assertTrue(all(not scratch.exists() for scratch in attempts))
+        self.assertEqual([1, 2], [call.args[0] for call in sleep.call_args_list])
+
+    def test_download_refuses_a_bad_digest_without_retrying(self):
+        asset = pinned_asset(self.source)
+
+        def fetch(_url, _sha, size, scratch):
+            target = scratch / asset.name
+            target.write_bytes(b"x" * size)
+            return target
+
+        with (
+            patch.object(liberica_inputs, "runtime_assets", return_value=(asset,)),
+            patch.object(liberica_inputs, "fetch_pinned_asset", side_effect=fetch) as download,
+        ):
+            with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+                liberica_inputs.fetch_inputs("windows-x64", self.destination)
+        download.assert_called_once()
+        self.assertEqual([], list(self.destination.iterdir()))
