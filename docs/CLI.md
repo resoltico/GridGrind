@@ -39,7 +39,8 @@ refused before output. An explicit `--temp-root` also needs an existing director
 refuses to recreate either directory if it disappears before use. If `run` cannot reserve its
 response file, it writes an `INVALID_ARGUMENTS` problem to stdout and exits 2 before running the
 workbook plan. Choose a new response path or remove the previous response file before retrying.
-Failures writing an already prepared response payload use the output fallback described below.
+Failures writing an already prepared response payload use the
+[output fallback](#output-and-diagnostics).
 
 ## Windows shells
 
@@ -51,6 +52,8 @@ In Windows PowerShell 5.1, use UTF-8 request and response files instead of pipes
 `Out-File` and `>` write UTF-16 by default. Set `$OutputEncoding` to UTF-8 when passing text
 through native-command pipes. PowerShell 7 defaults to UTF-8. A UTF-16 request is refused with
 an encoding hint. Use `--response` for a new result file.
+
+## Request paths and authority
 
 A request path establishes its containing directory as the execution root. A request read from
 stdin uses --request - and requires an explicit --execution-root; that option cannot accompany
@@ -87,6 +90,8 @@ Relative `readableResources` FILE paths and
 working directory, not from the grant file or request directory. Use absolute authority paths
 or include the workspace prefix. See the [worked path example](QUICK_START.md).
 
+## Recipe materialization
+
 Asset-backed recipes require recipe materialize into a new workspace. The command publishes
 the request and declared assets together. It does not execute the workbook plan. Materialization
 emits the request on stdout and does not accept a separate response path.
@@ -106,6 +111,8 @@ encodings and OS paths that cannot round-trip through UTF-8 fail before publicat
 
 Recipe show emits the executable plan by default. With --details it emits the recipe descriptor,
 including portability, intent tags and the exact request profile; it does not execute the plan.
+
+## Output and diagnostics
 
 Detected console-write failures, including broken pipes, cause a nonzero process exit.
 Transport failure does not undo workbook publication that already completed; inspect the

@@ -1,6 +1,7 @@
 # Development
 
-GridGrind uses one pinned Eclipse Temurin 27 JDK for build, development and runtime. Start
+GridGrind uses a pinned Eclipse Temurin 27 JDK for build, development and container execution.
+Portable packages bundle the runtime for their [target](../release_tooling/portable_targets.py). Start
 with the [contributor container](#contributor-container) or the [local toolchain setup](#toolchain-and-dependencies).
 Use the checked-in Gradle wrapper. Configuration and lockfiles own the exact inputs; see
 [toolchain and dependencies](#toolchain-and-dependencies).
@@ -51,6 +52,9 @@ absolute BuildKit cache directory: a filled one is imported, an empty one is fil
 excluded from normal test and coverage prerequisites. Mutation and coverage reports are advisory, without score thresholds.
 Active fuzzing is described in [FUZZING.md](./FUZZING.md); ordinary check includes all committed
 seed inputs and generator/invariant regressions.
+
+See [Java 27 launch and performance qualification](JAVA_27_QUALIFICATION.md) for strict
+module launch checks and measured CLI workloads.
 
 ## Campaign resources
 
@@ -201,8 +205,6 @@ only. A Markdown page in the reference directory can be retired automatically wh
 with the generated marker. Example files outside the registry are left alone.
 Generated workbooks belong in build or test-owned temporary directories.
 
-See [Java 27 qualification](JAVA_27_QUALIFICATION.md) for strict launch and performance checks.
-
 ## Toolchain and dependencies
 
 Use the authoritative configuration for exact versions:
@@ -210,7 +212,7 @@ Use the authoritative configuration for exact versions:
 - [gradle.properties](../gradle.properties): Java runtime/compiler, bytecode target and local version.
 - [Version catalog](../gradle/libs.versions.toml) and module lockfiles: dependencies and build plugins.
 - [Wrapper properties](../gradle/wrapper/gradle-wrapper.properties): Gradle distribution and checksum.
-- [Runtime inputs](../release/container-runtime.properties) and [Dockerfile](../Dockerfile): one pinned Temurin JDK/Ubuntu image and authenticated package snapshot for every Java role.
+- [Runtime inputs](../release/container-runtime.properties) and [Dockerfile](../Dockerfile): the pinned Temurin JDK/Ubuntu image and authenticated package snapshot for the application and contributor containers.
 - [GitHub workflows](../.github/workflows): action SHAs, hosted runners and CI tool versions.
 - [Managed CI JDK setup](../.github/actions/setup-temurin/action.yml): installs the checksum-verified archive selected by the runtime pins and [verifies its full runtime, source and build identities](../release_tooling/verify_managed_jdk.py).
 

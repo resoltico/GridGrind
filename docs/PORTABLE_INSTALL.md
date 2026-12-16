@@ -4,21 +4,18 @@ GridGrind's portable archives include the Java runtime. Use the installer and ar
 same version and native architecture from a trusted source. The installer checks the archive's
 length and SHA-256 against its embedded values. Keep the matching installer for offline removal.
 
-| Platform | Target | Package |
-| --- | --- | --- |
-| Apple Silicon macOS 15 or later | `macos-arm64` | `gridgrind-<version>-macos-arm64.tar.gz` |
-| Native Linux x64 | `linux-x64` | `gridgrind-<version>-linux-x64.tar.gz` |
-| Native Linux ARM64 | `linux-arm64` | `gridgrind-<version>-linux-arm64.tar.gz` |
-| Native Windows x64 | `windows-x64` | `gridgrind-<version>-windows-x64.zip` |
-| Native Windows ARM64 | `windows-arm64` | `gridgrind-<version>-windows-arm64.zip` |
+| Platform | Target | Package | Availability |
+| --- | --- | --- | --- |
+| Apple Silicon macOS | `macos-arm64` | `gridgrind-<version>-macos-arm64.tar.gz` | Public release |
+| Native Linux x64 | `linux-x64` | `gridgrind-<version>-linux-x64.tar.gz` | Public release |
+| Native Linux ARM64 | `linux-arm64` | `gridgrind-<version>-linux-arm64.tar.gz` | Public release |
+| Native Windows x64 | `windows-x64` | `gridgrind-<version>-windows-x64.zip` | Desktop qualification kit |
+| Native Windows ARM64 | `windows-arm64` | `gridgrind-<version>-windows-arm64.zip` | Desktop qualification kit |
 
-Choose a [published release](https://github.com/resoltico/GridGrind/releases) that carries the
-files for your target. The following macOS and Linux commands use the executable installer
-`install-gridgrind-<target>`. To install the published v0.79.0 macOS package, follow its
-[original installation guide](https://github.com/resoltico/GridGrind/blob/v0.79.0/docs/PORTABLE_MACOS.md).
-On Windows, the zip and `bin\gridgrind.cmd` route in the [quick start](QUICK_START.md) works
-without running an unsigned installer. The installer is an alternative; Windows App Control
-may block unsigned executable files.
+For macOS and Linux, download from a [published release](https://github.com/resoltico/GridGrind/releases)
+that carries the files for your target. The commands below use the executable installer
+`install-gridgrind-<target>`. For Windows, see [qualification kits](#windows-qualification)
+and [running from the extracted ZIP](#run-without-installing).
 
 ## macOS and Linux
 
@@ -67,33 +64,17 @@ after other `PATH` changes in the startup file for how you start your shell.
   `XDG_CONFIG_HOME`. The supplied line moves the bin to the front of `PATH`.
 
 Start a fresh shell in that mode and run `gridgrind version`. You can also use the absolute path
-printed by the installer. The installer leaves shell profiles alone. Native Linux qualification
-uses Ubuntu 26.04.
+printed by the installer. The installer leaves shell profiles alone. The native qualification
+baselines are macOS 15 on APFS and Ubuntu 26.04 on ext4.
 
 Before materializing recipes on Linux or macOS, select a locale that gives Java a UTF-8 native
 filename encoding. Run `locale charmap` in the same shell to check for `UTF-8`. On Ubuntu 26.04,
 `export LC_ALL=C.UTF-8` selects such a locale. See the [CLI filename requirements](CLI.md).
 
-### Upgrade from v0.79.0 on macOS
-
-The installer refuses v0.79.0 state under `~/.local/bin/.gridgrind-install` or the corresponding
-custom bin directory. It reports the location. Use the original
-[`install-gridgrind-macos-arm64.sh` from v0.79.0](https://github.com/resoltico/GridGrind/releases/tag/v0.79.0)
-to remove that installation first.
-
-```sh
-/bin/sh ./install-gridgrind-macos-arm64.sh --uninstall
-```
-
-If you installed into a custom bin, pass the old script the same `--install-dir` value used for
-that installation. Once removal succeeds, install with the executable and archive from the
-version you want. Earlier qualification layouts also have to be removed with the installer
-that created them.
-
 ## Windows qualification
 
 Use the matching `install-gridgrind-<target>.exe` and ZIP from a
-[verified desktop kit](https://github.com/resoltico/GridGrind/issues/280). Verify the files
+[verified desktop kit](PORTABLE_BUILD.md#windows-desktop-qualification-kit). Verify the files
 against the kit's measured checksums. Installing and launching require the native Microsoft
 Visual C++ v14 Redistributable. The installer reports the minimum version if the system runtime
 needs an update. Ask your administrator if you cannot install the runtime yourself.
@@ -150,9 +131,8 @@ the embedded GridGrind version and target. Use each flag on its own.
 To update in place from the immediately preceding published release for your target, run the
 installer for the desired version with its matching archive. If you skip releases, update one
 release at a time or uninstall with the installer that created the installation before installing
-the desired version. The standalone installer refuses the v0.79.0 layout and state from
-earlier unpublished candidates that lack the supported installation record format. Follow the
-refusal's removal or update instructions. Installation keeps the active and previous versions.
+the desired version. The installer refuses unsupported installation layouts and reports how
+to remove or update them. Installation keeps the active and previous versions.
 On Windows, pruning reports older versions held open by a process and retries on a later
 operation. Reinstalling the same active archive reports that GridGrind is already installed.
 An archive with different bytes cannot replace a recorded version.

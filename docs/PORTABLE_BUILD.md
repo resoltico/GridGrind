@@ -50,8 +50,8 @@ python3 -B -m release_tooling.qualify_portable_macos --candidate "$local_candida
 
 The producer verifies the reconstructed inventory and vendor runtime signature. The hosted
 native rehearsal uses macOS 15 ARM64 on APFS. It executes the detached native installer after
-command-line transfer and verifies that the published v0.79.0 layout remains usable after a
-refused candidate install or uninstall. It uses the published remover, then exercises
+command-line transfer and verifies that a protected prior layout remains usable after a
+refused candidate install or uninstall. It removes that layout with its matching installer, then exercises
 candidate install, identical reinstall and offline uninstall. Workbook checks compare the
 installed and extracted launchers with the full reference JDK and record native-access and
 final-field denial controls.

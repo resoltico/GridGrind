@@ -1,15 +1,8 @@
 # Quick start
 
-On Windows, extract the matching portable zip, then run `bin\gridgrind.cmd` inside the
-extracted `gridgrind-<version>` directory. From that directory, add its `bin` folder to the
-current PowerShell session's PATH:
-
-```powershell
-$env:Path = "$(Join-Path $PWD bin);$env:Path"
-```
-
-The [portable installer](PORTABLE_INSTALL.md) is an alternative. On macOS and Linux, follow
-that guide to install a bundled-Java package. Then run `gridgrind` by name:
+On Apple Silicon macOS or native Linux x64 or ARM64, follow the
+[portable install guide](PORTABLE_INSTALL.md) to install a bundled-Java package. Then run
+`gridgrind` by name:
 
     gridgrind help
 
@@ -20,6 +13,8 @@ and the checked-in Gradle wrapper:
     java -jar cli/build/libs/gridgrind.jar help
 
 Use `java -jar cli/build/libs/gridgrind.jar` in place of `gridgrind` for the checkout commands.
+For a downloaded JAR, use its path in the same command with the pinned Java 27 runtime.
+For native Windows testing, see the [qualification kit instructions](PORTABLE_INSTALL.md#windows-qualification).
 
 For recipe materialization on Linux or macOS, use a UTF-8 locale. Check the encoding with
 `locale charmap`. On Ubuntu 26.04, `export LC_ALL=C.UTF-8` selects a UTF-8 locale. See the
@@ -53,13 +48,6 @@ The request document and STANDARD_INPUT payloads cannot consume the same stream.
 publication creates a new file. Before rerunning the example, choose a fresh `--response` path
 or remove `budget-workspace/result.json`. The request also needs publication authority for any
 existing workbook the rerun is intended to replace.
-
-## Portable installation
-
-The portable packages for Apple Silicon macOS and native Linux x64 and ARM64 bundle
-Java. Use the [portable install guide](PORTABLE_INSTALL.md) to choose the matching
-installer and archive, run `gridgrind` by name, or remove it offline. The guide also
-covers the Windows installer alternative.
 
 ## Container
 
