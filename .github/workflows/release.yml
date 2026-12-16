@@ -140,6 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B -m release_tooling.release_delivery control-tests 2>&1 | tee build/release-work/control-tests.log
+          python3 -B -m release_tooling.release_delivery verify-control-log build/release-work/control-tests.log
       - name: Check and build the exact versioned delivery
         shell: bash
         run: |

@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import traceback
 import unittest
@@ -275,7 +276,9 @@ def verify_control_log(path):
 
 def release_control_tests():
     suite = unittest.defaultTestLoader.discover("release_tooling/tests")
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    # Keep successful test output out of the structured result lines. Failures still
+    # show the captured diagnostics, and one stream preserves transcript ordering.
+    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2, buffer=True).run(suite)
     return result.wasSuccessful() and result.testsRun > 0 and not result.skipped
 
 
@@ -1104,6 +1107,8 @@ def main():
     a.add_argument("--components", type=Path, required=True)
     a.add_argument("--component-files", type=Path, required=True)
     sub.add_parser("control-tests")
+    control_log = sub.add_parser("verify-control-log")
+    control_log.add_argument("log", type=Path)
     sub.add_parser("verify-deterministic-reports")
     for phase in ("fuzz", "mutate"):
         sub.add_parser(phase).add_argument("--version", required=True)
@@ -1118,6 +1123,8 @@ def main():
     elif args.command == "control-tests":
         if not release_control_tests():
             p.exit(1, "Required release-control tests failed or skipped.\n")
+    elif args.command == "verify-control-log":
+        verify_control_log(args.log)
     elif args.command == "verify-deterministic-reports":
         verify_deterministic_reports()
     elif args.command in ("fuzz", "mutate"):

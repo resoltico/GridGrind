@@ -29,7 +29,11 @@ jobs:
           cache: false
 
       - name: Verify release-control boundaries without publishing
-        run: python3 -B -m release_tooling.release_delivery control-tests
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/release-control-tests.log"
+          python3 -B -m release_tooling.release_delivery control-tests 2>&1 | tee "$log"
+          python3 -B -m release_tooling.release_delivery verify-control-log "$log"
 
       - name: Test native Linux installation and host-runnable archive verification
         run: go -C release/installer test -count=1 -v ./...

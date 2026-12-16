@@ -1,10 +1,13 @@
 """Verify that release counts must be backed by executed evidence."""
 
+import contextlib
 import io
+import sys
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from release_tooling import release_delivery as delivery
 from release_tooling.release_candidate import CandidateError
@@ -147,6 +150,23 @@ class ReleaseEvidenceTest(unittest.TestCase):
         for label, output in rejected.items():
             with self.subTest(label=label), self.assertRaises(CandidateError):
                 delivery.verify_control_log(self.write("control-tests.log", output))
+
+    def test_control_runner_buffers_test_output_before_retaining_results(self):
+        class NoisyTest(unittest.TestCase):
+            def test_reports_diagnostics(self):
+                print("test stdout")
+                print("test stderr", file=sys.stderr)
+
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(NoisyTest)
+        combined = io.StringIO()
+        with (
+            mock.patch.object(unittest.defaultTestLoader, "discover", return_value=suite),
+            contextlib.redirect_stdout(combined),
+            contextlib.redirect_stderr(combined),
+        ):
+            successful = delivery.release_control_tests()
+        self.assertTrue(successful)
+        self.assertEqual(delivery.verify_control_log(self.write("control-tests.log", combined.getvalue())), 1)
 
     def test_retained_run_counts_must_match_raw_evidence(self):
         evidence = self.payload / "evidence"
