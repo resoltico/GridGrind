@@ -147,6 +147,9 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
             List.of(),
             shared,
             dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists.REJECT);
+    var cli = new GridGrindCli();
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
     for (String[] args :
         List.of(
             new String[] {
@@ -188,9 +191,9 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
             new String[] {
               "doctor", "--request", request.toString(), "--response", shared.toString()
             })) {
-      var stdout = new ByteArrayOutputStream();
-      var stderr = new ByteArrayOutputStream();
-      assertEquals(2, new GridGrindCli().run(args, InputStream.nullInputStream(), stdout, stderr));
+      stdout.reset();
+      stderr.reset();
+      assertEquals(2, cli.run(args, InputStream.nullInputStream(), stdout, stderr));
       assertEquals(
           GridGrindProblemCode.INVALID_ARGUMENTS,
           commandErrorOnStdout(stdout, stderr).primaryProblem().code());
