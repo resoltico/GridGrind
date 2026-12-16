@@ -72,20 +72,22 @@ class CliArgumentsTest {
     assertTrue(failure.responsePath().isEmpty());
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "run --request - --execution-root . --grant g.json",
+        "doctor --request request.json",
+        "template grant --for request.json",
+        "template grant --for",
+        "template grant --for=request.json"
+      })
+  void startupFallbackCannotUseAResponsePathForARequestCommand(String command) {
+    var invocation = (command + " --response out.json").split(" ");
+    assertTrue(CliArguments.failureResponsePath(invocation).isEmpty());
+  }
+
   @Test
-  void startupFallbackKeepsOnlyReadIndependentResponsePaths() {
-    String[] execution = {"run", "--request", "-", "--execution-root", ".", "--grant", "g.json"};
-    String[] doctor = {"doctor", "--request", "request.json"};
-    String[] derivedGrant = {"template", "grant", "--for", "request.json"};
-    String[] malformedGrant = {"template", "grant", "--for"};
-    String[] assignedGrant = {"template", "grant", "--for=request.json"};
-    for (String[] args : List.of(execution, doctor, derivedGrant, malformedGrant, assignedGrant)) {
-      var invocation = new java.util.ArrayList<>(List.of(args));
-      invocation.addAll(List.of("--response", "out.json"));
-      assertTrue(
-          CliArguments.failureResponsePath(invocation.toArray(String[]::new)).isEmpty(),
-          () -> invocation.toString());
-    }
+  void startupFallbackKeepsReadIndependentResponsePaths() {
     assertEquals(
         Optional.of(Path.of("out.json")),
         CliArguments.failureResponsePath(
