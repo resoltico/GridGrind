@@ -13,8 +13,8 @@ reporting API. Review the publisher metadata and exercise that owner's path befo
 
 | Components | Owner and retained relationship |
 | --- | --- |
-| Durian SWT OS, OkHttp and Okio | Spotless's Solstice provisioning subtree owns these transport/provisioning APIs. |
-| Error Prone dataflow | Error Prone owns its compiler-analysis implementation. |
+| Durian SWT OS, Eclipse OSGi, OkHttp and Okio | Spotless's Solstice provisioning subtree owns these transport/provisioning APIs. |
+| Error Prone dataflow, Protobuf and SafeRE | Error Prone owns its compiler-analysis implementation and its serialized data and regex libraries. |
 | NullAway dataflow and checker-qual | NullAway owns its analysis framework tuple. |
 | PMD checker-qual and PCollections | PMD owns its analysis dependencies; Error Prone can independently require a different PCollections family. |
 | Saxon-HE and XMLResolver | PMD owns the XPath engine and resolver API pair. |

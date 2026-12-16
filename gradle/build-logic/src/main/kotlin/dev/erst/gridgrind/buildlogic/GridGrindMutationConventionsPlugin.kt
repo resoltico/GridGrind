@@ -2,6 +2,7 @@ package dev.erst.gridgrind.buildlogic
 
 import info.solidsoft.gradle.pitest.PitestPlugin
 import info.solidsoft.gradle.pitest.PitestPluginExtension
+import info.solidsoft.gradle.pitest.PitestTask
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -31,6 +32,8 @@ class GridGrindMutationConventionsPlugin : Plugin<Project> {
         val pitestTestSourceSets = setOf(sourceSets.getByName("test"))
         val reportDirectory = project.layout.buildDirectory.dir("reports/pitest")
         val scratchDirectory = project.layout.buildDirectory.dir("tmp/pitest")
+        val workingDirectory = project.layout.projectDirectory.asFile
+        val relativeScratch = workingDirectory.toPath().relativize(scratchDirectory.get().asFile.toPath())
         val mutationWorkers = minOf(
             4,
             Runtime.getRuntime().availableProcessors(),
@@ -71,7 +74,8 @@ class GridGrindMutationConventionsPlugin : Plugin<Project> {
             failWhenNoMutations.set(true)
             val scratchArgument = "-Djava.io.tmpdir=" + scratchDirectory.get().asFile.absolutePath
             jvmArgs.set(listOf("-Xmx512m", "--enable-native-access=ALL-UNNAMED", scratchArgument))
-            mainProcessJvmArgs.set(listOf("-Xmx512m", scratchArgument))
+            // A relative path keeps PIT's Unix socket address short. https://github.com/resoltico/GridGrind/issues/312
+            mainProcessJvmArgs.set(listOf("-Xmx512m", "-Djava.io.tmpdir=" + relativeScratch))
             jvmPath.set(
                 toolchains.launcherFor { val spec = this
                     spec.languageVersion.set(javaVersion.map(JavaLanguageVersion::of))
@@ -79,8 +83,9 @@ class GridGrindMutationConventionsPlugin : Plugin<Project> {
             )
         }
 
-        val pitestTask = project.tasks.named(PitestPlugin.PITEST_TASK_NAME)
+        val pitestTask = project.tasks.named(PitestPlugin.PITEST_TASK_NAME, PitestTask::class.java)
         pitestTask.configure { val task = this
+            task.workingDir(workingDirectory)
             // Do not delete declared outputs in a prerequisite: that defeats Gradle reuse.
             task.doFirst {
                 for (directory in listOf(reportDirectory.get().asFile, scratchDirectory.get().asFile)) {

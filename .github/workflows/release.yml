@@ -110,7 +110,7 @@ jobs:
           print("matrix=" + json.dumps({"include": rows}, separators=(",", ":")))
           PY
       - uses: ./.github/actions/setup-temurin
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - name: Read the qualified Docker server pin
@@ -120,7 +120,7 @@ jobs:
           set -euo pipefail
           source release/transfer-tools.properties
           printf 'version=v%s\n' "$DOCKER_SERVER_VERSION" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5.7.0
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
         with:
           version: ${{ steps.docker-version.outputs.version }}
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
@@ -130,7 +130,7 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           version: v0.39.1
-          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: release/installer/go.mod

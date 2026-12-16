@@ -35,15 +35,29 @@ class DevcontainerTest {
 
   @Test
   void workspaceConfigurationAndImageProvideTheDeclaredTools() throws Exception {
+    Path configurationDirectory = GoldenLauncher.REPOSITORY.resolve(".devcontainer");
     var config =
         GoldenSnapshots.JSON.readTree(
-            Files.readString(GoldenLauncher.REPOSITORY.resolve(".devcontainer/devcontainer.json")));
-    assertTrue(
-        config
-            .path("features")
-            .has(
-                "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.3@sha256:b499ed838d362615b0681c2eca96525b009ecdbc1f2679351930b10fd3894bcd"));
-    var feature = config.path("features").properties().iterator().next().getValue();
+            Files.readString(configurationDirectory.resolve("devcontainer.json")));
+    assertEquals(1, config.path("features").size());
+    var dockerFeature = config.path("features").properties().iterator().next();
+    String repository = "ghcr.io/devcontainers/features/docker-outside-of-docker";
+    var reference =
+        java.util.regex.Pattern.compile(
+                java.util.regex.Pattern.quote(repository)
+                    + ":([0-9]+\\.[0-9]+\\.[0-9]+)@(sha256:[0-9a-f]{64})")
+            .matcher(dockerFeature.getKey());
+    assertTrue(reference.matches(), dockerFeature.getKey());
+    var locks =
+        GoldenSnapshots.JSON
+            .readTree(Files.readString(configurationDirectory.resolve("devcontainer-lock.json")))
+            .path("features");
+    assertEquals(1, locks.size());
+    var lock = locks.path(dockerFeature.getKey());
+    assertEquals(reference.group(1), lock.path("version").asString());
+    assertEquals(reference.group(2), lock.path("integrity").asString());
+    assertEquals(repository + "@" + reference.group(2), lock.path("resolved").asString());
+    var feature = dockerFeature.getValue();
     assertEquals("none", feature.path("dockerDashComposeVersion").asString());
     assertFalse(feature.path("installDockerBuildx").asBoolean());
     assertFalse(feature.path("installDockerComposeSwitch").asBoolean());
@@ -91,7 +105,9 @@ class DevcontainerTest {
       pins.load(input);
     }
     assertTrue(tools.contains("build " + pins.getProperty("TEMURIN_VERSION")), tools);
-    assertTrue(tools.contains("Docker version " + pins.getProperty("DOCKER_CLI_VERSION")), tools);
+    var dockerVersion = pins.getProperty("DOCKER_CLI_VERSION");
+    assertEquals(dockerVersion, feature.path("version").asString());
+    assertTrue(tools.contains("Docker version " + dockerVersion + ","), tools);
     assertTrue(tools.contains("buildx v" + pins.getProperty("BUILDX_VERSION")), tools);
   }
 

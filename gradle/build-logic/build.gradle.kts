@@ -104,4 +104,6 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
     useJUnitPlatform()
     systemProperty("gridgrind.repository.root", projectDir.parentFile.parentFile.absolutePath)
+    systemProperty("gridgrind.pitest.version", libs.versions.pitest.asProvider().get())
+    systemProperty("gridgrind.pitest.junit5.version", libs.versions.pitest.junit5.plugin.get())
 }

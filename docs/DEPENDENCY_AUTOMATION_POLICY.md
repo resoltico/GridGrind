@@ -19,6 +19,9 @@ authorization are separate; automation never authorizes a merge.
 - Use exact immutable workflow/image/tool pins and authenticated fixed OS snapshots. A pinned
   installer that internally chooses `latest` does not make the installed tools reproducible.
 
+After changing a contributor devcontainer feature, regenerate its lock with
+`devcontainer build --workspace-folder .` and verify it with `--frozen-lockfile`.
+
 For a Temurin update, run the [pin refresh command](../release_tooling/refresh_temurin_pins.py) with
 the published Adoptium binary version and the exact Docker Hub image tag. It requires `gh`,
 Python 3, Docker with Buildx, and an engine that can run both supported Linux architectures.

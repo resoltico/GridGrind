@@ -17,10 +17,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** Functional contract for the shared mutation convention plugin. */
 class GridGrindMutationConventionsPluginTest {
-  @TempDir Path projectDirectory;
+  @TempDir Path tempDirectory;
+  private Path projectDirectory;
 
   @Test
   void wiresAdvisoryPitReportsWithoutDeletingReusableOutput() throws IOException {
+    // The absolute working directory alone exceeds the native Unix socket path limit.
+    projectDirectory = tempDirectory.resolve("checkout-" + "x".repeat(110));
     Files.createDirectories(projectDirectory.resolve("gradle"));
     Files.writeString(
         projectDirectory.resolve("settings.gradle"), "rootProject.name = 'fixture'\n");
@@ -67,8 +70,12 @@ class GridGrindMutationConventionsPluginTest {
         """);
 
     BuildResult policy = runner("printMutationPolicy", "--max-workers=1").build();
-    assertTrue(policy.getOutput().contains("pitestVersion=1.30.2"));
-    assertTrue(policy.getOutput().contains("junit5PluginVersion=1.2.3"));
+    var policyLines = policy.getOutput().lines().toList();
+    assertTrue(
+        policyLines.contains("pitestVersion=" + System.getProperty("gridgrind.pitest.version")));
+    assertTrue(
+        policyLines.contains(
+            "junit5PluginVersion=" + System.getProperty("gridgrind.pitest.junit5.version")));
     assertTrue(policy.getOutput().contains("mutators=[STRONGER]"));
     assertTrue(policy.getOutput().contains("mutationThresholdConfigured=false"));
     assertTrue(policy.getOutput().contains("coverageThresholdConfigured=false"));
@@ -118,8 +125,8 @@ class GridGrindMutationConventionsPluginTest {
         }
         repositories { mavenCentral() }
         dependencies {
-          testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
-          testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.1.3'
+          testImplementation libs.junit.jupiter
+          testRuntimeOnly libs.junit.platform.launcher
         }
         pitest {
           targetClasses.convention(['example.Target'] as Set)
@@ -147,6 +154,8 @@ class GridGrindMutationConventionsPluginTest {
             .task(":pitest")
             .getOutcome());
     assertFalse(Files.exists(staleReport));
+    assertTrue(Files.readString(staleReport.resolveSibling("mutations.xml")).contains("<mutation "));
+    assertTrue(Files.isRegularFile(staleReport.resolveSibling("index.html")));
     assertFalse(Files.exists(projectDirectory.resolve("build/tmp/pitest")));
     assertEquals(
         TaskOutcome.UP_TO_DATE,

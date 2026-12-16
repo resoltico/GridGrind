@@ -1,6 +1,5 @@
 # Changelog
 
-Notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 
 ## [Unreleased]
@@ -30,6 +29,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
+- Container images use the authenticated 16 December Ubuntu package snapshot.
 - The file hyperlink health example uses a relative checklist path so its generated request is the same on Windows and Unix.
 - Use `--help` or `-h` after a command to show its usage. Help stacks labels above their descriptions in narrow terminals.
 
@@ -73,6 +73,9 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Run Gradle tasks that write artifacts sequentially within each checkout.
 - The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
 - Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
+- Mutation reports use PIT 1.31.0 and local Unix-domain sockets. Ruff checks use 0.17.7.
+- Contributor and release tooling uses Docker 29.10.2, BuildKit 0.35.2, regctl 0.12.0, and updated devcontainer and workflow pins.
+- The contributor devcontainer includes a generated feature lock for frozen builds.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).
 
 ## [0.80.0] - 2026-12-07

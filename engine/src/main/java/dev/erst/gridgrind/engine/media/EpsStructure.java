@@ -254,12 +254,15 @@ final class EpsStructure {
       in.budget.syntaxDepth(containers.size() + depth);
       while (depth > 0) {
         int c = in.u8();
-        if (c == '\\') {
-          escape();
-        } else if (c == '(') {
-          depth++;
-          in.budget.syntaxDepth(containers.size() + depth);
-        } else if (c == ')') depth--;
+        switch (c) {
+          case '\\' -> escape();
+          case '(' -> {
+            depth++;
+            in.budget.syntaxDepth(containers.size() + depth);
+          }
+          case ')' -> depth--;
+          default -> {}
+        }
       }
     }
 
