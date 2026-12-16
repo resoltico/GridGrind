@@ -136,11 +136,7 @@ jobs:
           go-version-file: release/installer/go.mod
           cache: false
       - name: Exercise release-control failure boundaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -B -m release_tooling.release_delivery control-tests 2>&1 | tee build/release-work/control-tests.log
-          python3 -B -m release_tooling.release_delivery verify-control-log build/release-work/control-tests.log
+        run: python3 -B -m release_tooling.release_delivery control-tests --report build/release-work/control-tests.log
       - name: Check and build the exact versioned delivery
         shell: bash
         run: |

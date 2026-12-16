@@ -113,7 +113,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("runs-on: macos-15", mac_job)
         self.assertIn(signature_check, mac_job)
         continuous = (ROOT / ".github/workflows/ci.yml").read_text()
-        self.assertIn("run: python3 -B -m release_tooling.release_delivery control-tests", continuous)
+        control_tests = "run: python3 -B -m release_tooling.release_delivery control-tests --report "
+        self.assertIn(control_tests + '"$RUNNER_TEMP/release-control-tests.log"', continuous)
+        self.assertIn(control_tests + "build/release-work/control-tests.log", self.jobs["prepare"])
         discovered = unittest.defaultTestLoader.discover(str(ROOT / "release_tooling/tests"))
 
         def test_ids(suite):
