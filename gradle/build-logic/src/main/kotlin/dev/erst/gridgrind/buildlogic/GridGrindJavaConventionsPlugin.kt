@@ -8,6 +8,7 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.junitplatform.JUnitPlatformOptions
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import org.gradle.api.tasks.bundling.Jar
@@ -140,6 +141,10 @@ class GridGrindJavaConventionsPlugin : Plugin<Project> {
                             }
                         }
                         test.useJUnitPlatform()
+                        // Keep Windows-only cases out of discovery on other hosts.
+                        if (!System.getProperty("os.name").startsWith("Windows")) {
+                            (test.options as JUnitPlatformOptions).excludeTags("windows-only")
+                        }
 
                         val progressPulseEnabled =
                             providers.environmentVariable("GRIDGRIND_TEST_PULSE")

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,7 +15,7 @@ class RequestPathIdentityTest {
   @TempDir Path root;
 
   @Test
-  @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+  @Tag("windows-only")
   void windowsGrantMatchesTheCanonicalParentAndAsciiLeafCase() throws Exception {
     Files.createDirectory(root.resolve("Mixed Directory"));
     RequestPathIdentity identity = new RequestPathIdentity(root);

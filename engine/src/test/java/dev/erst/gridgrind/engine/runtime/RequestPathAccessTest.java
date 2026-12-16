@@ -16,10 +16,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Direct behavioral coverage for request-owned no-follow path capabilities. */
@@ -27,7 +26,7 @@ class RequestPathAccessTest {
   @TempDir Path executionRoot;
 
   @Test
-  @EnabledOnOs(OS.WINDOWS)
+  @Tag("windows-only")
   void publishesThroughOrdinaryTildeNames() throws Exception {
     Path staged = Files.write(executionRoot.resolve("staged.xlsx"), new byte[] {3, 2, 1});
     String output = "team~share/notes~v2.xlsx";
@@ -43,7 +42,7 @@ class RequestPathAccessTest {
   }
 
   @Test
-  @EnabledOnOs(OS.WINDOWS)
+  @Tag("windows-only")
   void refusesNewAliasShapedLeavesWithShortNameGuidance() throws Exception {
     try (RequestPathAccess access = requestPathAccess()) {
       var refusal =
@@ -61,7 +60,7 @@ class RequestPathAccessTest {
   }
 
   @Test
-  @EnabledOnOs(OS.WINDOWS)
+  @Tag("windows-only")
   void refusesTheShortAliasOfAnExistingFile() throws Exception {
     Path source = Files.writeString(executionRoot.resolve("LongExampleWorkbook.xlsx"), "content");
     Path alias = executionRoot.resolve("LONGEX~1.XLS");

@@ -167,6 +167,11 @@ def xml_counts(root):
     return test_report_counts((str(file), evidence_bytes(file)) for file in files)
 
 
+def verify_deterministic_reports():
+    for lane in DETERMINISTIC_LANES:
+        xml_counts(lane)
+
+
 def evidence_bytes(file):
     require(
         file.is_file() and not file.is_symlink() and 0 < file.stat().st_size <= MAX_EVIDENCE_FILE,
@@ -747,8 +752,7 @@ def assemble(component_file, component_files):
     version = value["version"]
     require(not DELIVERY.exists(), "Delivery staging must be absent")
     # Refuse unusable portable evidence before building and testing OCI images.
-    for lane in DETERMINISTIC_LANES:
-        xml_counts(lane)
+    verify_deterministic_reports()
     assets = DELIVERY / "assets"
     assets.mkdir(parents=True)
     for source, name in [
@@ -1100,6 +1104,7 @@ def main():
     a.add_argument("--components", type=Path, required=True)
     a.add_argument("--component-files", type=Path, required=True)
     sub.add_parser("control-tests")
+    sub.add_parser("verify-deterministic-reports")
     for phase in ("fuzz", "mutate"):
         sub.add_parser(phase).add_argument("--version", required=True)
     sub.add_parser("seal")
@@ -1113,6 +1118,8 @@ def main():
     elif args.command == "control-tests":
         if not release_control_tests():
             p.exit(1, "Required release-control tests failed or skipped.\n")
+    elif args.command == "verify-deterministic-reports":
+        verify_deterministic_reports()
     elif args.command in ("fuzz", "mutate"):
         exercise(args.command, args.version)
     else:
