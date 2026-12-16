@@ -253,9 +253,10 @@ final class SchemaGenerator {
         case FieldConstraint.NumberRange range -> {
           java.math.BigDecimal minimum = java.math.BigDecimal.valueOf(range.minimum());
           java.math.BigDecimal maximum = java.math.BigDecimal.valueOf(range.maximum());
+          boolean integer = "integer".equals(value.path("type").asString());
           if (!value.has("minimum")
               || minimum.compareTo(value.path("minimum").decimalValue()) > 0) {
-            if ("integer".equals(value.path("type").asText())) {
+            if (integer) {
               value.put("minimum", minimum.toBigIntegerExact());
             } else {
               value.put("minimum", minimum);
@@ -263,7 +264,7 @@ final class SchemaGenerator {
           }
           if (!value.has("maximum")
               || maximum.compareTo(value.path("maximum").decimalValue()) < 0) {
-            if ("integer".equals(value.path("type").asText())) {
+            if (integer) {
               value.put("maximum", maximum.toBigIntegerExact());
             } else {
               value.put("maximum", maximum);

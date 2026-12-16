@@ -297,31 +297,35 @@ final class BitmapStructure {
         x += count;
         continue;
       }
-      if (value == 0) {
-        x = 0;
-        y++;
-        in.require(y <= height, MediaStructureReason.COUNT);
-      } else if (value == 1) end = true;
-      else if (value == 2) {
-        x += in.u8();
-        y += in.u8();
-        in.require(x <= width && y < height, MediaStructureReason.COUNT);
-      } else {
-        in.require(y < height && value <= width - x, MediaStructureReason.COUNT);
-        int bytes = bits == 4 ? (value + 1) / 2 : bits == 24 ? value * 3 : value;
-        var literals = in.take(bytes);
-        if (bits == 8)
-          while (literals.remaining() > 0)
-            in.require(literals.u8() < palette, MediaStructureReason.CODE);
-        else if (bits == 4)
-          for (int i = 0; i < value; i++) {
-            int packed = in.bytes[literals.start + i / 2] & 255;
-            in.budget.inspect(1);
-            in.require(
-                (i % 2 == 0 ? packed >> 4 : packed & 15) < palette, MediaStructureReason.CODE);
-          }
-        if ((bytes & 1) != 0) in.u8();
-        x += value;
+      switch (value) {
+        case 0 -> {
+          x = 0;
+          y++;
+          in.require(y <= height, MediaStructureReason.COUNT);
+        }
+        case 1 -> end = true;
+        case 2 -> {
+          x += in.u8();
+          y += in.u8();
+          in.require(x <= width && y < height, MediaStructureReason.COUNT);
+        }
+        default -> {
+          in.require(y < height && value <= width - x, MediaStructureReason.COUNT);
+          int bytes = bits == 4 ? (value + 1) / 2 : bits == 24 ? value * 3 : value;
+          var literals = in.take(bytes);
+          if (bits == 8)
+            while (literals.remaining() > 0)
+              in.require(literals.u8() < palette, MediaStructureReason.CODE);
+          else if (bits == 4)
+            for (int i = 0; i < value; i++) {
+              int packed = in.bytes[literals.start + i / 2] & 255;
+              in.budget.inspect(1);
+              in.require(
+                  (i % 2 == 0 ? packed >> 4 : packed & 15) < palette, MediaStructureReason.CODE);
+            }
+          if ((bytes & 1) != 0) in.u8();
+          x += value;
+        }
       }
     }
     in.require(end, MediaStructureReason.TERMINATOR);
