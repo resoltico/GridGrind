@@ -15,7 +15,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
 - Reduce request JSON nesting to at most 128 containers.
 - Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
-- Give `--response` its own path, separate from command inputs, workbook destinations, and referenced provider files. Collisions report `INVALID_ARGUMENTS` on stdout.
+- Give `--response` a separate path from command inputs, workbook destinations, and provider files, including for grant drafts. Collisions report `INVALID_ARGUMENTS` on stdout.
 - Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
 - Choose another Windows path if a workbook component is named `CONIN$` or `CONOUT$`. Names with extensions such as `CONOUT$.json` are allowed.
 - Create the response file's parent and any explicit `--temp-root` directory before passing them to GridGrind.
@@ -34,7 +34,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
-- Missing or unreadable required secret-provider files report `IO_ERROR`. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
+- Unreadable secret-provider directories and required files report `IO_ERROR` and identify which failed. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
 - Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
 - The catalog and [limits reference](docs/LIMITATIONS.md) show the messages emitted for authored media budgets and the shared civil date boundary.
 - The CLI refuses filesystem roots and Windows device names as response paths. Refusals about `--response`, including `--response=...`, go to stdout without creating a file.

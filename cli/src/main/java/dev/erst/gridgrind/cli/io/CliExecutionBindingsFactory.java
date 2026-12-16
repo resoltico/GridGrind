@@ -9,6 +9,7 @@ import dev.erst.gridgrind.engine.api.GridGrindRequestInputs;
 import dev.erst.gridgrind.engine.api.GridGrindRequestRequirements;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -96,7 +97,8 @@ public final class CliExecutionBindingsFactory {
           try {
             return CliFileSecretResolver.open(path);
           } catch (IOException exception) {
-            throw new CliSecretReadException(path.toString(), exception);
+            throw new UncheckedIOException(
+                "Unable to open the secret-provider directory " + path, exception);
           }
         });
     ManagedTempRoot tempRoot;

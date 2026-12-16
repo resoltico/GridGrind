@@ -814,6 +814,26 @@ class GridGrindCliTest extends GridGrindCliTestSupport {
     assertTrue(missing.contains("\"code\":\"IO_ERROR\""), missing);
     assertFalse(missing.contains(provider.toString().replace("\\", "\\\\")));
     assertFalse(Files.exists(leaf));
+    assertTrue(missing.contains("Unable to resolve secret reference " + secret.id()), missing);
+
+    Path absentDirectory = workspace.resolve("absent-provider");
+    Path directoryError = workspace.resolve("directory-error.json");
+    assertEquals(
+        1,
+        invokeWithProvider(
+            cli, command, request, absentDirectory, grant, directoryError, stdout, stderr));
+    assertEquals(0, stdout.size());
+    assertEquals(0, stderr.size());
+    String directoryFailure = Files.readString(directoryError);
+    assertTrue(directoryFailure.contains("\"code\":\"IO_ERROR\""), directoryFailure);
+    assertTrue(
+        directoryFailure.contains("Unable to open the secret-provider directory"),
+        directoryFailure);
+    assertTrue(
+        directoryFailure.contains(absentDirectory.getFileName().toString()), directoryFailure);
+    assertTrue(directoryFailure.contains("\"type\":\"EXECUTE_REQUEST\""), directoryFailure);
+    assertFalse(directoryFailure.contains("Unable to resolve secret reference"), directoryFailure);
+    assertFalse(Files.exists(absentDirectory));
 
     assertEquals(
         2, invokeWithProvider(cli, command, request, provider, grant, leaf, stdout, stderr));

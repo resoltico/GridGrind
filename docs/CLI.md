@@ -53,9 +53,10 @@ an encoding hint. Use `--response` for a new result file.
 A request path establishes its containing directory as the execution root. A request read from
 stdin uses --request - and requires an explicit --execution-root; that option cannot accompany
 a file request. Use a response path distinct from the normalized paths for the request, grant,
-secrets-provider directory, execution root and scratch parent. For template grant, keep it distinct
-from the request named by `--for`. For run and doctor, also keep it distinct from file inputs
-and the SAVE_AS destination in independently decoded request fragments. Those paths resolve
+secrets-provider directory, execution root and scratch parent. For `template grant --for`,
+keep the draft path distinct from the named request file. Run, doctor and template grant
+also check file inputs and the SAVE_AS destination in independently decoded request fragments.
+Those paths resolve
 from the request's execution root. A required file in the secrets-provider directory also
 needs its own path. A collision reports `INVALID_ARGUMENTS` on stdout and leaves the
 colliding path untouched. When CLI arguments are refused before the request is read, the

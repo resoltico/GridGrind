@@ -58,10 +58,17 @@ final class TemplateCommand {
     Path requestPath = command.forRequestPath().orElseThrow().toAbsolutePath().normalize();
     WorkbookPlan plan;
     try {
-      plan =
-          GridGrindJson.readRequest(
-              new CliRequestReader()
-                  .readBytes(Optional.of(requestPath), InputStream.nullInputStream()));
+      var requestInput = Optional.of(requestPath);
+      var intake =
+          GridGrindJson.analyzeRequest(
+              new CliRequestReader().readBytes(requestInput, InputStream.nullInputStream()));
+      CliExecutionArgumentValidation.validatePlanPaths(
+          command.responsePath(),
+          requestInput,
+          Optional.empty(),
+          Optional.empty(),
+          intake.boundFragments());
+      plan = GridGrindJson.requireValidRequest(intake);
     } catch (IOException
         | InvalidEncodingException
         | InvalidJsonException

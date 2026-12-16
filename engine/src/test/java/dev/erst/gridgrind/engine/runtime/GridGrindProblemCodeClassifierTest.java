@@ -38,6 +38,17 @@ class GridGrindProblemCodeClassifierTest {
   }
 
   @Test
+  void mapsCheckedAndUncheckedIoAtTheSharedProblemBoundary() {
+    var cause = new java.io.IOException("host diagnostic");
+    var wrapped =
+        new java.io.UncheckedIOException("Failed to create embedded object 'fixture'", cause);
+    assertEquals(GridGrindProblemCode.IO_ERROR, GridGrindProblemCodeClassifier.codeFor(cause));
+    var recorded = GridGrindProblems.causesFor(wrapped).getFirst();
+    assertEquals(GridGrindProblemCode.IO_ERROR, recorded.code());
+    assertEquals("Failed to create embedded object 'fixture'", recorded.message());
+  }
+
+  @Test
   void mapsLossyNumericTokensToTheDedicatedProtocolCode() {
     assertEquals(
         GridGrindProblemCode.NUMBER_NOT_REPRESENTABLE,

@@ -275,9 +275,9 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
     Path scratchParent = workspace.resolve("scratch");
 
     try (java.io.Closeable _ = () -> CliExecutionBindingsFactory.deleteTreeIfExists(workspace)) {
-      CliSecretReadException exception =
+      java.io.UncheckedIOException exception =
           assertThrows(
-              CliSecretReadException.class,
+              java.io.UncheckedIOException.class,
               () ->
                   CliExecutionBindingsFactory.create(
                       Optional.empty(),
@@ -288,7 +288,9 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
                       true,
                       InputStream.nullInputStream()));
 
-      assertEquals(missingProvider.toString(), exception.referenceId());
+      assertEquals(
+          "Unable to open the secret-provider directory " + missingProvider,
+          exception.getMessage());
       assertTrue(Files.notExists(scratchParent));
     }
   }
