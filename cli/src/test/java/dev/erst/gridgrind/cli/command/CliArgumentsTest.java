@@ -56,6 +56,82 @@ class CliArgumentsTest {
   }
 
   @Test
+  void missingRequestBeforeAnOptionKeepsTheResponsePath() {
+    Path response = temp.resolve("out.json");
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run", "--request", "--grant", "g.json", "--response", response.toString()
+                    }));
+    assertEquals("--request", failure.argument());
+    assertEquals(ArgumentFailure.MISSING_VALUE, failure.failure());
+    assertEquals(response, failure.responsePath().orElseThrow());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void assignedResponseOptionCannotRouteARefusalToAnotherResponse(int assignedOptionIndex) {
+    var args =
+        new java.util.ArrayList<>(
+            List.of("version", "--response", temp.resolve("out.json").toString()));
+    args.add(assignedOptionIndex, "--response=bad.json");
+    var failure =
+        assertThrows(
+            CliArgumentsException.class, () -> CliArguments.parse(args.toArray(String[]::new)));
+    assertTrue(failure.getMessage().contains("Use a space"));
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"--request=out.json", "--request", "--request --unrecognized"})
+  void uncertainRequestSpellingPreventsResponseRouting(String malformed) {
+    var args = new java.util.ArrayList<>(List.of("run", "--response", "out.json"));
+    args.addAll(List.of(malformed.split(" ")));
+    var failure =
+        assertThrows(
+            CliArgumentsException.class, () -> CliArguments.parse(args.toArray(String[]::new)));
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {" ", "\0bad"})
+  void unusableRequestValuePreventsResponseRouting(String malformed) {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run", "--bogus", "--request", malformed, "--response", "out.json"
+                    }));
+    assertEquals("--bogus", failure.argument());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @Test
+  void duplicateRequestCannotCreateTheFileNamedByTheRefusedValue() {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run",
+                      "--request",
+                      "other.json",
+                      "--request",
+                      "out.json",
+                      "--response",
+                      "out.json"
+                    }));
+    assertEquals(ArgumentFailure.DUPLICATE_OPTION, failure.failure());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @Test
   void unrelatedRefusalCannotRouteToTheRequestPath() {
     var failure =
         assertThrows(

@@ -29,8 +29,10 @@ you to provide it.
 The format option is restricted to help, version and license; other commands already produce
 JSON. Pretty changes JSON indentation. Use `--response` with a filename in an existing parent
 or leave it out to write to stdout. A valid response path also receives refusals for other
-arguments when it differs from the request path. If the response argument itself is refused,
-the problem goes to stdout. Spell a filename such as `--help` or `-h` with a directory prefix
+arguments when it differs from the request path. A missing request value immediately followed
+by a recognized option still permits delivery to a valid response file. If the response argument
+itself is refused or the request argument leaves the request path uncertain, the problem goes
+to stdout. Spell a filename such as `--help` or `-h` with a directory prefix
 such as `./-h` so it is read as a path. A filesystem root or a reserved Windows device name is
 refused before output. An explicit `--temp-root` also needs an existing directory. GridGrind
 refuses to recreate either directory if it disappears before use. If `run` cannot reserve its

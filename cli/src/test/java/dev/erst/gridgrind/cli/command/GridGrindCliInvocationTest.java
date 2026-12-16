@@ -2,6 +2,7 @@ package dev.erst.gridgrind.cli.command;
 
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,6 +80,52 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
     CommandError failure = commandError(Files.readAllBytes(response));
     assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, failure.primaryProblem().code());
     assertEquals(Optional.of("--bogus"), parseArgumentsContext(failure).argumentName());
+  }
+
+  @Test
+  void missingRequestBeforeGrantWritesTheRefusalToFile(@TempDir Path temp) throws IOException {
+    Path response = temp.resolve("out.json");
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    int exit =
+        successfulCli()
+            .run(
+                new String[] {
+                  "run", "--request", "--grant", "g.json", "--response", response.toString()
+                },
+                InputStream.nullInputStream(),
+                stdout,
+                stderr);
+    assertEquals(2, exit);
+    assertEquals(0, stdout.size());
+    assertEquals(0, stderr.size());
+    var problem = commandError(Files.readAllBytes(response)).primaryProblem();
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
+    assertEquals("Missing value for --request", problem.message());
+  }
+
+  @Test
+  void malformedAssignedResponseWritesTheRefusalToStdout(@TempDir Path temp) throws IOException {
+    Path response = temp.resolve("out.json");
+    Path malformed = temp.resolve("bad.json");
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
+    int exit =
+        successfulCli()
+            .run(
+                new String[] {
+                  "version", "--response", response.toString(), "--response=" + malformed
+                },
+                InputStream.nullInputStream(),
+                stdout,
+                stderr);
+    assertEquals(2, exit);
+    var problem = commandErrorOnStdout(stdout, stderr).primaryProblem();
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
+    assertEquals(
+        "Use a space between the option and its value: --response <value>", problem.message());
+    assertFalse(Files.exists(response));
+    assertFalse(Files.exists(malformed));
   }
 
   @Test

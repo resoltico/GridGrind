@@ -35,7 +35,7 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 - Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
 - The catalog and [limits reference](docs/LIMITATIONS.md) show the messages emitted for authored media budgets and the shared civil date boundary.
-- The CLI refuses filesystem roots and Windows device names as response paths. Argument refusals about `--response` go to stdout without creating a file.
+- The CLI refuses filesystem roots and Windows device names as response paths. Refusals about `--response`, including `--response=...`, go to stdout without creating a file.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - The Windows response writer classifies an existing response file as a destination collision and preserves its contents.

@@ -42,7 +42,7 @@ public final class CliArguments {
     Map<Option, String> values = new EnumMap<>(Option.class);
     List<String> operands = new ArrayList<>();
     CliArgumentsException refusal = null;
-    boolean malformedPathOption = false;
+    boolean unsafeRefusalDestination = false;
     int index = 1;
     while (index < args.length) {
       String token = args[index];
@@ -56,8 +56,7 @@ public final class CliArguments {
       } catch (CliArgumentsException failure) {
         // Keep the first refusal while recognizing the remaining options in their usual grammar.
         if (refusal == null) refusal = failure;
-        malformedPathOption |=
-            Option.RESPONSE.token.equals(token) || Option.REQUEST.token.equals(token);
+        unsafeRefusalDestination |= blocksRefusalDestination(args, index, failure);
       }
     }
 
@@ -69,7 +68,7 @@ public final class CliArguments {
       if (refusal == null) refusal = failure;
     }
     if (refusal != null) {
-      if (!malformedPathOption)
+      if (!unsafeRefusalDestination)
         recordRefusalDestination(refusal, operation, operands, values, response);
       throw refusal;
     }
@@ -115,6 +114,17 @@ public final class CliArguments {
     }
     values.put(option, CliPathArguments.requireNonBlankValue(token, value, token.substring(2)));
     return valueIndex + 1;
+  }
+
+  private static boolean blocksRefusalDestination(
+      String[] args, int next, CliArgumentsException failure) {
+    String option = Option.nameOf(failure.argument());
+    if (Option.RESPONSE.token.equals(option)) return true;
+    if (!Option.REQUEST.token.equals(option)) return false;
+    // A recognized option leaves no request value that could name the response file.
+    return failure.failure() != ArgumentFailure.MISSING_VALUE
+        || next == args.length
+        || !(Option.find(args[next]).isPresent() || CommandName.isHelpOption(args[next]));
   }
 
   private static void recordRefusalDestination(
@@ -464,17 +474,24 @@ public final class CliArguments {
     }
 
     private static Option forToken(String token) {
-      if (token.startsWith("--") && token.contains("=")) {
+      String name = nameOf(token);
+      if (!name.equals(token)) {
         throw new CliArgumentsException(
-            token,
-            "Use a space between the option and its value: "
-                + token.substring(0, token.indexOf('='))
-                + " <value>");
+            token, "Use a space between the option and its value: " + name + " <value>");
       }
+      return find(token)
+          .orElseThrow(() -> new CliArgumentsException(token, "Unknown option: " + token));
+    }
+
+    private static String nameOf(String token) {
+      int separator = token.indexOf('=');
+      return token.startsWith("--") && separator >= 0 ? token.substring(0, separator) : token;
+    }
+
+    private static Optional<Option> find(String token) {
       return java.util.Arrays.stream(values())
           .filter(option -> option.token.equals(token))
-          .findFirst()
-          .orElseThrow(() -> new CliArgumentsException(token, "Unknown option: " + token));
+          .findFirst();
     }
   }
 }
