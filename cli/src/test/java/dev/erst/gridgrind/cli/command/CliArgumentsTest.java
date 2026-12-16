@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -225,10 +226,9 @@ class CliArgumentsTest {
   }
 
   @ParameterizedTest
+  @Tag("windows-only")
   @ValueSource(strings = {"NUL", "CON.xlsx", "CON ", "com1.txt", "LPT9", "COM¹", "CONIN$"})
   void windowsDeviceNamesAreRefusedBeforeOutput(String name) {
-    org.junit.jupiter.api.Assumptions.assumeTrue(
-        System.getProperty("os.name").startsWith("Windows"));
     var failure =
         assertThrows(
             CliArgumentsException.class,
