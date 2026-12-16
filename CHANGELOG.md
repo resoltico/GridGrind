@@ -14,16 +14,19 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 - Update strict response readers for `HEAP_EXHAUSTED`, `FORMULA_EVALUATION_LIMIT`, `DESTINATION_BUSY`, and `DESTINATION_UNAVAILABLE`.
 - Allow `DIRECT_SELF_REFERENCE` in strict warning readers and `exceptionType` and `frame` in sanitized internal causes.
 - Reduce request JSON nesting to at most 128 containers.
+- Read early refusals from stdout for `run`, `doctor`, and `template grant --for`. These commands use the response file after checking it against usable decoded workbook fragments.
 - Update callers to read `run` response reservation refusals from stdout as `INVALID_ARGUMENTS` with exit 2. The workbook plan never starts on those refusals.
+- Give `--response` a separate path from command inputs, workbook destinations, and provider files, including for grant drafts. Collisions report `INVALID_ARGUMENTS` on stdout.
 - Allow `SECRET_TRAILING_LINE_BREAK` in strict doctor warning readers. Encrypted-source password refusals also identify a trailing line break by secret ID.
 - Choose another Windows path if a workbook component is named `CONIN$` or `CONOUT$`. Names with extensions such as `CONOUT$.json` are allowed.
 - Create the response file's parent and any explicit `--temp-root` directory before passing them to GridGrind.
+- Use a directory prefix such as `./-h` for a response file named `-h`. The CLI now treats bare `-h` after `--response` as a missing value.
 
 ### Changes
 
 - Derive reviewable grants with `template grant --for`; doctor reports required authority and recipe details list secret IDs. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
 - Formula and raw formula text accept one leading `=` and store the remaining OOXML body. A second leading `=` reports `INVALID_FORMULA`.
-- Doctor warns when a parsed inline `SET_CELL` formula directly references its cell, including ranges that contain it and whole-row or whole-column references.
+- Doctor warns about direct self-references in inline `SET_CELL` formulas, including ranges and formulas with names. Structured table references can suppress it. See [CLI scope](docs/CLI.md).
 - Windows launchers include `bin\gridgrind.cmd` for Smart App Control. Scripts can use the bundled `java.exe`. See the [install guide](docs/PORTABLE_INSTALL.md).
 - Windows command-line arguments keep their full Unicode text instead of being refused outside the ANSI code page. The installation path must still fit that code page.
 - Apache POI 6.0.1 changes displayed values for fractions, percentages, `mmm` month names, elapsed times, and General formats with literal text.
@@ -32,8 +35,10 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Fixed
 
+- Unreadable secret-provider directories and required files report `IO_ERROR` and identify which failed. See [grants and secrets](docs/GRANTS_AND_SECRETS.md).
 - Windows paths accept ordinary names containing `~` and explain refusals involving NTFS 8.3 short names.
-- The CLI refuses filesystem roots and Windows device names as response paths.
+- The catalog and [limits reference](docs/LIMITATIONS.md) show the messages emitted for authored media budgets and the shared civil date boundary.
+- The CLI refuses filesystem roots and Windows device names as response paths. Refusals about `--response`, including `--response=...`, go to stdout without creating a file.
 - CLI argument refusals give a correction for the specific failure, such as removing a duplicate option or an execution root supplied with a file request.
 - Existing or concurrently claimed recipe workspaces report `INVALID_ARGUMENTS` instead of an internal failure.
 - The Windows response writer classifies an existing response file as a destination collision and preserves its contents.
@@ -58,10 +63,14 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ### Contributors
 
+- Run the ordinary `:json:test` suite on Windows. The JSON test worker enables native access for NTFS authoring tests.
 - Public CLI tests check the declared problem code and reason for documented workbook request limits.
 - The Windows argument recovery test counts candidate checks, so gate load no longer affects its search bound.
 - Run the full release-tooling Python suite on Linux. Windows discovery reports why host-specific fixtures are skipped.
-- Windows installer link tests use a directory junction on standard accounts and skip the symlink case when the account lacks permission.
+- Windows installer and sealed workbook checks use junctions or hard links on standard accounts. File-symlink checks require permission to create them.
+- WSL installer shell tests suppress login banners in their test-owned home directories.
+- Windows source resolver tests run host-neutral cases independently of the POSIX symlink fixtures.
+- Run Gradle tasks that write artifacts sequentially within each checkout.
 - The publication race gate verifies source and output digests and persisted writes, and requires 50 pairs with one publication and one refusal within 100 attempts.
 - Contributors need Go 1.27.5 for installer work; the Gradle wrapper uses 9.9.4, and pinned Maven and Go dependencies are updated.
 - CI reuses pinned container build layers, so Ubuntu snapshot outages rarely fail it. Docker suites accept `-PcontainerBuildCache=DIR`; see the [developer guide](docs/DEVELOPER.md).

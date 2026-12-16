@@ -12,6 +12,7 @@ import org.apache.poi.ss.formula.SheetIdentifier;
 import org.apache.poi.ss.formula.ptg.Area2DPtgBase;
 import org.apache.poi.ss.formula.ptg.Area3DPxg;
 import org.apache.poi.ss.formula.ptg.AreaPtgBase;
+import org.apache.poi.ss.formula.ptg.NamePtg;
 import org.apache.poi.ss.formula.ptg.Ptg;
 import org.apache.poi.ss.formula.ptg.Pxg3D;
 import org.apache.poi.ss.formula.ptg.Ref3DPxg;
@@ -72,13 +73,13 @@ public final class DirectFormulaReferences {
         && cell.columnIndex() <= area.getLastColumn();
   }
 
-  /** Named sheet references parse even when the request has yet to create the sheets. */
+  /** Names and sheet qualifiers remain available to the parser without workbook definitions. */
   private enum ReferenceContext implements FormulaParsingWorkbook {
     INSTANCE;
 
     @Override
-    public @Nullable EvaluationName getName(String name, int sheetIndex) {
-      return null;
+    public EvaluationName getName(String name, int sheetIndex) {
+      return new UnresolvedName(name);
     }
 
     @Override
@@ -92,8 +93,8 @@ public final class DirectFormulaReferences {
     }
 
     @Override
-    public @Nullable Ptg getNameXPtg(String name, @Nullable SheetIdentifier sheet) {
-      return null;
+    public Ptg getNameXPtg(String name, @Nullable SheetIdentifier sheet) {
+      return new UnresolvedName(name).createPtg();
     }
 
     @Override
@@ -129,6 +130,41 @@ public final class DirectFormulaReferences {
     private static FormulaParseException unavailableSymbol() {
       return new FormulaParseException(
           "Workbook definitions are unavailable during static analysis");
+    }
+  }
+
+  /** Carries an authored name through syntax parsing without supplying any target. */
+  private record UnresolvedName(String name) implements EvaluationName {
+    @Override
+    public String getNameText() {
+      return name;
+    }
+
+    @Override
+    public boolean isFunctionName() {
+      // POI also consults getName for calls to functions outside its built-ins.
+      return true;
+    }
+
+    @Override
+    public boolean hasFormula() {
+      return false;
+    }
+
+    @Override
+    public Ptg[] getNameDefinition() {
+      return new Ptg[0];
+    }
+
+    @Override
+    public boolean isRange() {
+      return true;
+    }
+
+    @Override
+    public NamePtg createPtg() {
+      // The parser needs a fresh token, and this analysis never looks up its index.
+      return new NamePtg(0);
     }
   }
 }

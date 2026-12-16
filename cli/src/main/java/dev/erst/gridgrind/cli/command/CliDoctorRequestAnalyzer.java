@@ -12,6 +12,7 @@ import dev.erst.gridgrind.engine.api.GridGrindRequestDoctor;
 import dev.erst.gridgrind.engine.runtime.RequestPathReview;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -99,23 +100,30 @@ final class CliDoctorRequestAnalyzer {
               stdin);
     } catch (CliExecutionBindingsFactory.StandardInputAlreadyAssigned conflict) {
       return standardInputConflict(request, staticReport);
+    } catch (UncheckedIOException failure) {
+      return executionFailure(staticReport, request, failure);
     }
     RequestDoctorReport report = null;
     try (bindings) {
       report = requestDoctor.diagnose(admitted, bindings.inputs());
     } catch (Exception exception) {
       if (report == null) throw exception;
-      var problem =
-          dev.erst.gridgrind.engine.api.GridGrindProblems.fromException(
-              exception,
-              new dev.erst.gridgrind.core.problem.ProblemContext.ExecuteRequest(
-                  requestShape(request)));
-      return RequestDoctorReport.invalid(
-          report.summary(),
-          report.warnings(),
-          Stream.concat(report.problems().stream(), Stream.of(problem)).toList());
+      return executionFailure(report, request, exception);
     }
     return report;
+  }
+
+  private static RequestDoctorReport executionFailure(
+      RequestDoctorReport report, WorkbookPlan request, Exception failure) {
+    var problem =
+        dev.erst.gridgrind.engine.api.GridGrindProblems.fromException(
+            failure,
+            new dev.erst.gridgrind.core.problem.ProblemContext.ExecuteRequest(
+                requestShape(request)));
+    return RequestDoctorReport.invalid(
+        report.summary(),
+        report.warnings(),
+        Stream.concat(report.problems().stream(), Stream.of(problem)).toList());
   }
 
   private static RequestDoctorReport standardInputConflict(

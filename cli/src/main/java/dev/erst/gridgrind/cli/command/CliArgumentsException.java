@@ -1,6 +1,8 @@
 package dev.erst.gridgrind.cli.command;
 
+import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /** Signals an unrecognized or malformed CLI argument. */
@@ -9,6 +11,7 @@ final class CliArgumentsException extends IllegalArgumentException {
 
   private final String argument;
   private final ArgumentFailure failure;
+  private transient @Nullable Path responsePath;
 
   CliArgumentsException(String argument, String message) {
     this(argument, message, ArgumentFailure.USAGE);
@@ -32,6 +35,14 @@ final class CliArgumentsException extends IllegalArgumentException {
   static CliArgumentsException unsupportedOption(String argument, String command) {
     return new CliArgumentsException(
         argument, command + " does not allow " + argument, ArgumentFailure.UNSUPPORTED_OPTION);
+  }
+
+  void setResponsePath(Optional<Path> responsePath) {
+    this.responsePath = responsePath.orElse(null);
+  }
+
+  Optional<Path> responsePath() {
+    return Optional.ofNullable(responsePath);
   }
 
   ArgumentFailure failure() {

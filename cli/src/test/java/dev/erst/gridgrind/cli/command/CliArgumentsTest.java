@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,7 +18,7 @@ class CliArgumentsTest {
   @Test
   void refusedMaterializationCannotWriteAnAuthoredResponseFile() {
     assertTrue(
-        CliPathArguments.responsePathHint(
+        CliArguments.failureResponsePath(
                 new String[] {
                   "recipe",
                   "materialize",
@@ -28,6 +29,152 @@ class CliArgumentsTest {
                   "result.json"
                 })
             .isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"--help", "-h", "--request"})
+  void responseReportsOptionTokensAsMissingValues(String option) {
+    CliArgumentsException failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () -> CliArguments.parse(new String[] {"version", "--response", option}));
+    assertEquals("--response", failure.argument());
+    assertEquals(ArgumentFailure.MISSING_VALUE, failure.failure());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void unknownOptionKeepsAValidatedResponseRegardlessOfPosition(int unknownOptionIndex) {
+    Path response = temp.resolve("out.json");
+    var args = new java.util.ArrayList<>(List.of("version", "--response", response.toString()));
+    args.add(unknownOptionIndex, "--bogus");
+    var failure =
+        assertThrows(
+            CliArgumentsException.class, () -> CliArguments.parse(args.toArray(String[]::new)));
+    assertEquals("--bogus", failure.argument());
+    assertEquals(response, failure.responsePath().orElseThrow());
+  }
+
+  @Test
+  void missingRequestBeforeAnOptionCannotAuthorizeTheResponsePath() {
+    Path response = temp.resolve("out.json");
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run", "--request", "--grant", "g.json", "--response", response.toString()
+                    }));
+    assertEquals("--request", failure.argument());
+    assertEquals(ArgumentFailure.MISSING_VALUE, failure.failure());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "run --request - --execution-root . --grant g.json",
+        "doctor --request request.json",
+        "template grant --for request.json",
+        "template grant --for",
+        "template grant --for=request.json"
+      })
+  void startupFallbackCannotUseAResponsePathForARequestCommand(String command) {
+    var invocation = (command + " --response out.json").split(" ");
+    assertTrue(CliArguments.failureResponsePath(invocation).isEmpty());
+  }
+
+  @Test
+  void startupFallbackKeepsReadIndependentResponsePaths() {
+    assertEquals(
+        Optional.of(Path.of("out.json")),
+        CliArguments.failureResponsePath(
+            new String[] {"template", "grant", "--response", "out.json"}));
+    assertEquals(
+        Optional.of(Path.of("out.json")),
+        CliArguments.failureResponsePath(
+            new String[] {"version", "--bogus", "--response", "out.json"}));
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void assignedResponseOptionCannotRouteARefusalToAnotherResponse(int assignedOptionIndex) {
+    var args =
+        new java.util.ArrayList<>(
+            List.of("version", "--response", temp.resolve("out.json").toString()));
+    args.add(assignedOptionIndex, "--response=bad.json");
+    var failure =
+        assertThrows(
+            CliArgumentsException.class, () -> CliArguments.parse(args.toArray(String[]::new)));
+    assertTrue(failure.getMessage().contains("Use a space"));
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"--request=out.json", "--request", "--request --unrecognized"})
+  void uncertainRequestSpellingPreventsResponseRouting(String malformed) {
+    var args = new java.util.ArrayList<>(List.of("run", "--response", "out.json"));
+    args.addAll(List.of(malformed.split(" ")));
+    var failure =
+        assertThrows(
+            CliArgumentsException.class, () -> CliArguments.parse(args.toArray(String[]::new)));
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {" ", "\0bad"})
+  void unusableRequestValuePreventsResponseRouting(String malformed) {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run", "--bogus", "--request", malformed, "--response", "out.json"
+                    }));
+    assertEquals("--bogus", failure.argument());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @Test
+  void duplicateRequestCannotCreateTheFileNamedByTheRefusedValue() {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run",
+                      "--request",
+                      "other.json",
+                      "--request",
+                      "out.json",
+                      "--response",
+                      "out.json"
+                    }));
+    assertEquals(ArgumentFailure.DUPLICATE_OPTION, failure.failure());
+    assertTrue(failure.responsePath().isEmpty());
+  }
+
+  @Test
+  void unrelatedRefusalCannotRouteToTheRequestPath() {
+    var failure =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "run",
+                      "--bogus",
+                      "--response",
+                      "request.json",
+                      "--request",
+                      "a/../request.json"
+                    }));
+    assertEquals("--bogus", failure.argument());
+    assertTrue(failure.responsePath().isEmpty());
   }
 
   @Test
@@ -258,6 +405,88 @@ class CliArgumentsTest {
     assertThrows(
         CliArgumentsException.class,
         () -> CliArguments.parse(new String[] {"schema", "request", "--response", "-"}));
+  }
+
+  @Test
+  void responseRefusalProtectsGrantProviderAndTemplateInputPaths(@TempDir Path temp) {
+    for (String[] args :
+        List.of(
+            new String[] {
+              "run", "--request", "r.json", "--grant", "./out.json", "--response", "out.json"
+            },
+            new String[] {
+              "doctor",
+              "--request",
+              "r.json",
+              "--secrets-provider",
+              "./out.json",
+              "--response",
+              "out.json"
+            },
+            new String[] {
+              "template", "grant", "--bogus", "--for", "./out.json", "--response", "out.json"
+            },
+            new String[] {
+              "template", "grant", "--for", "out.json", "--response", "out.json", "--bogus"
+            },
+            new String[] {"template", "grant", "--for=out.json", "--response", "out.json"},
+            new String[] {
+              "template",
+              "grant",
+              "--for",
+              "other.json",
+              "--for",
+              "out.json",
+              "--response",
+              "out.json"
+            })) {
+      var refusal =
+          assertThrows(
+              CliArgumentsException.class,
+              () -> CliArguments.parse(args),
+              java.util.Arrays.toString(args));
+      assertTrue(refusal.responsePath().isEmpty(), java.util.Arrays.toString(args));
+    }
+    var distinct =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "template", "grant", "--bogus", "--for", "in.json", "--response", "out.json"
+                    }));
+    assertTrue(distinct.responsePath().isEmpty());
+    var reordered =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "template",
+                      "--for",
+                      "other.json",
+                      "--for",
+                      "out.json",
+                      "--response",
+                      "out.json",
+                      "grant"
+                    }));
+    assertTrue(reordered.responsePath().isEmpty());
+    var missingScratch =
+        assertThrows(
+            CliArgumentsException.class,
+            () ->
+                CliArguments.parse(
+                    new String[] {
+                      "doctor",
+                      "--request",
+                      "r.json",
+                      "--temp-root",
+                      temp.resolve("missing-scratch-parent").toString(),
+                      "--response",
+                      "out.json"
+                    }));
+    assertTrue(missingScratch.responsePath().isEmpty());
   }
 
   @Test

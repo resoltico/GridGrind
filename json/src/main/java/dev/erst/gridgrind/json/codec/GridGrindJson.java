@@ -12,6 +12,7 @@ import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.json.intake.GridGrindRequestDecoder;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -31,14 +32,24 @@ public final class GridGrindJson {
 
   /** Reads a request from a byte array. */
   public static WorkbookPlan readRequest(byte[] bytes) throws IOException {
-    Objects.requireNonNull(bytes, "bytes must not be null");
-    return GridGrindRequestDecoder.read(bytes);
+    return requireValidRequest(analyzeRequest(bytes));
   }
 
   /** Reads a request from one in-memory JSON string without exposing a checked I/O seam. */
   public static WorkbookPlan readRequest(String json) {
     Objects.requireNonNull(json, "json must not be null");
-    return GridGrindRequestDecoder.read(json);
+    return requireValidRequest(analyzeRequest(json.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  /** Completes strict reading of an analyzed request, refusing its first structural problem. */
+  public static WorkbookPlan requireValidRequest(RequestIntake intake) {
+    Objects.requireNonNull(intake, "intake must not be null");
+    intake.structuralProblems().stream()
+        .findFirst()
+        .ifPresent(problem -> {
+          throw problem.exception();
+        });
+    return intake.requireCompletePlan();
   }
 
   /** Analyses one request byte stream without discarding valid sibling fragments after a defect. */

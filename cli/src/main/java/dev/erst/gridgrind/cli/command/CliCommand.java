@@ -80,15 +80,7 @@ public sealed interface CliCommand
     public TemplateGrant {
       Objects.requireNonNull(forRequestPath, "forRequestPath must not be null");
       Objects.requireNonNull(responsePath, "responsePath must not be null");
-      if (forRequestPath.isPresent()
-          && responsePath.isPresent()
-          && forRequestPath
-              .orElseThrow()
-              .toAbsolutePath()
-              .normalize()
-              .equals(responsePath.orElseThrow().toAbsolutePath().normalize())) {
-        throw new IllegalArgumentException("--response must differ from --for");
-      }
+      CliExecutionArgumentValidation.requireDistinctResponse(responsePath, forRequestPath, "--for");
     }
   }
 

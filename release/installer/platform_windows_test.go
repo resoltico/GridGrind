@@ -181,15 +181,7 @@ func TestArchiveAccessFailureIsReportedBeforeDirectoryAuthority(t *testing.T) {
 
 func TestLinkedDirectoryRefusalNamesWindowsPhysicalPath(t *testing.T) {
 	t.Run("junction", func(t *testing.T) {
-		checkLinkedDirectoryRefusal(t, func(physical, linked string) error {
-			cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
-			cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /v:off /c mklink /J "%GG_TEST_LINK%" "%GG_TEST_TARGET%"`}
-			cmd.Env = append(os.Environ(), "GG_TEST_LINK="+linked, "GG_TEST_TARGET="+physical)
-			if output, err := cmd.CombinedOutput(); err != nil {
-				return fmt.Errorf("mklink /J: %w: %s", err, output)
-			}
-			return nil
-		})
+		checkLinkedDirectoryRefusal(t, createTestJunction)
 	})
 	t.Run("symlink", func(t *testing.T) {
 		checkLinkedDirectoryRefusal(t, func(physical, linked string) error {
@@ -200,6 +192,16 @@ func TestLinkedDirectoryRefusalNamesWindowsPhysicalPath(t *testing.T) {
 			return err
 		})
 	})
+}
+
+func createTestJunction(physical, linked string) error {
+	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /v:off /c mklink /J "%GG_TEST_LINK%" "%GG_TEST_TARGET%"`}
+	cmd.Env = append(os.Environ(), "GG_TEST_LINK="+linked, "GG_TEST_TARGET="+physical)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("mklink /J: %w: %s", err, output)
+	}
+	return nil
 }
 
 func checkLinkedDirectoryRefusal(t *testing.T, link func(physical, linked string) error) {

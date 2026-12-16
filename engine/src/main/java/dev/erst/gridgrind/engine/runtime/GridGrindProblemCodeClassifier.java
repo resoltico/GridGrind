@@ -85,7 +85,7 @@ final class GridGrindProblemCodeClassifier {
           GridGrindProblemCode.INVALID_SIGNING_CONFIGURATION;
       case WorkbookSecurityException _ -> GridGrindProblemCode.WORKBOOK_SECURITY_ERROR;
       case WorkbookPublicationException publication -> publicationCode(publication);
-      case IOException _ -> GridGrindProblemCode.IO_ERROR;
+      case IOException _, java.io.UncheckedIOException _ -> GridGrindProblemCode.IO_ERROR;
       case IllegalArgumentException _ -> GridGrindProblemCode.INVALID_REQUEST;
       case DateTimeException _ -> GridGrindProblemCode.INVALID_REQUEST;
       default -> GridGrindProblemCode.INTERNAL_ERROR;

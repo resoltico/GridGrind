@@ -12,7 +12,8 @@ Run the normal development gate:
     ./check.sh
 
 The wrapper checks the shell JDK and enters one Gradle graph for check, coverage, the fat JAR
-and both launcher distributions. Valid test execution data is reused with unchanged inputs.
+and both launcher distributions. Run Gradle tasks that write artifacts sequentially within
+each checkout. Valid test execution data is reused with unchanged inputs.
 Container suites, active fuzzing and product mutation campaigns use explicit tasks. The
 included-build tests exercise a bounded real PIT fixture to verify the mutation machinery.
 
@@ -107,6 +108,7 @@ discovery also runs host-independent checks and reports why POSIX fixtures are s
 Run the Go suite on the target host. On Windows the link-refusal tests exercise a directory
 junction on standard accounts and also exercise a symbolic link when the account can create one.
 The Go module pins the toolchain for the native installer and Windows launcher.
+The ordinary `:json:test` task enables native access in its Windows test worker for the NTFS authoring fixtures.
 
 ```sh
 python3 -B -m unittest discover -s release_tooling/tests

@@ -48,15 +48,17 @@ final class HelpProtocol {
                     + " transport, doctor-finding, or internal failure."),
             new HelpSurfaceReport.DefinitionEntry(
                 "--response <path>",
-                "write the primary command output to one new file; parent directories are"
-                    + " created, but existing files are never replaced implicitly."
+                "write the primary command output to one new file in an existing parent directory."
+                    + " Use a path distinct from command inputs and workbook paths."
                     + " JSON-native payloads stay compact by default; pass --pretty when"
                     + " you want indented JSON."
                     + " Without --response, the command payload is the sole stdout"
                     + " content: CommandError for a rejected command, WorkbookResult"
                     + " for execution, or the command's own discovery, help, or doctor"
                     + " payload. With --response, that payload is written to the new"
-                    + " file. When stdout is writable, a response-file write failure"
+                    + " file. "
+                    + CliArguments.earlyResponseGuidance()
+                    + " When stdout is writable, a response-file write failure"
                     + " recovers the already-rendered payload there unchanged and adds one compact transport notice on stderr;"
                     + " GridGrind never moves a primary payload to stderr."),
             new HelpSurfaceReport.DefinitionEntry(

@@ -5,7 +5,8 @@ A run needs a host grant. Start with a materialized request and derive a draft:
     gridgrind template grant --for workspace/request.json --response workspace/grant.json
     gridgrind doctor --request workspace/request.json --grant workspace/grant.json
 
-Review the grant before running the request. The draft lists the request's file and standard-input
+Keep the draft at a path distinct from the request, its file inputs and its workbook
+destination. Review the grant before running the request. The draft lists the request's file and standard-input
 reads, operation IDs, workbook-wide target authority, publication target and secret IDs. Doctor
 also reports these requirements in `requiredAuthority`. `template grant` without `--for` emits
 a fail-closed grant. An unknown operation ID is refused when the grant is read.
@@ -41,7 +42,10 @@ to run or doctor with `--secrets-provider <directory>`, and list each permitted 
 `allowedSecretReferences` as `{"id":"the-id"}`. The file's decoded text is the secret; no newline
 is removed. Each file must be at most 65,536 bytes. Symbolic links and nonregular files are
 refused. Keep this directory outside source control and use access permissions appropriate to
-the account that runs GridGrind.
+the account that runs GridGrind. A provider directory that cannot be opened and a required
+provider file that cannot be read both report `IO_ERROR`. The diagnostic identifies the directory
+or referenced secret ID. Use a response path distinct from both the provider directory and its referenced
+files. Diagnoses can identify the secret by ID and exclude its value.
 
 Doctor checks readable referenced files when you supply `--secrets-provider`. It reports
 `SECRET_TRAILING_LINE_BREAK` for files ending in CR or LF. If a password with that ending fails

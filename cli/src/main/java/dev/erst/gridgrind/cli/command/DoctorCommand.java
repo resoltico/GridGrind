@@ -43,7 +43,8 @@ final class DoctorCommand {
       InputStream stdin,
       OutputStream stdout,
       OutputStream stderr,
-      boolean prettyJson)
+      boolean prettyJson,
+      CliResponseDestination destination)
       throws IOException {
     if (command.secretsProviderPath().isPresent()
         && java.nio.file.Files.exists(
@@ -51,7 +52,7 @@ final class DoctorCommand {
         && !java.nio.file.Files.isDirectory(
             command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
       return responseWriter.writeCommandError(
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           CommandErrors.invalidArguments(
@@ -64,7 +65,7 @@ final class DoctorCommand {
     if (CliPathArguments.isStandardInputPath(command.requestPath())
         && command.executionRootPath().isEmpty()) {
       return responseWriter.writeCommandError(
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           CommandErrors.invalidArguments(
@@ -80,6 +81,11 @@ final class DoctorCommand {
     try {
       byte[] requestBytes = requestReader.readBytes(command.requestPath(), stdin);
       RequestIntake analysis = GridGrindJson.analyzeRequest(requestBytes);
+      destination.checkRequest(
+          analysis,
+          command.requestPath(),
+          command.executionRootPath(),
+          command.secretsProviderPath());
       requestRedactor =
           Optional.of(
               RequestDiagnosticRedactor.forRequestType(
@@ -112,7 +118,8 @@ final class DoctorCommand {
         | InvalidJsonException
         | InvalidRequestShapeException
         | InvalidRequestException exception) {
-      return writeFailure(command, stdout, stderr, exception, requestRedactor, prettyJson);
+      return writeFailure(
+          command, stdout, stderr, exception, requestRedactor, prettyJson, destination);
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityIOException authorityIo) {
       throw authorityIo;
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityDocumentException authorityDocument) {
@@ -122,7 +129,7 @@ final class DoctorCommand {
           responseWriter,
           "doctor",
           command.requestPath(),
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           exception,
@@ -130,11 +137,14 @@ final class DoctorCommand {
           prettyJson);
     } catch (dev.erst.gridgrind.cli.io.CliAuthorityUnexpectedException failure) {
       throw failure;
+    } catch (CliArgumentsException refusal) {
+      throw refusal;
     } catch (RuntimeException exception) {
-      return writeFailure(command, stdout, stderr, exception, requestRedactor, prettyJson);
+      return writeFailure(
+          command, stdout, stderr, exception, requestRedactor, prettyJson, destination);
     }
     return responseWriter.writeDoctorReport(
-        command.responsePath(), stdout, stderr, report, requestRedactor.orElseThrow(), prettyJson);
+        destination.path(), stdout, stderr, report, requestRedactor.orElseThrow(), prettyJson);
   }
 
   private int writeFailure(
@@ -143,7 +153,8 @@ final class DoctorCommand {
       OutputStream stderr,
       RuntimeException exception,
       Optional<RequestDiagnosticRedactor> requestRedactor,
-      boolean prettyJson)
+      boolean prettyJson,
+      CliResponseDestination destination)
       throws IOException {
     RequestDoctorReport report =
         RequestDoctorReport.invalid(
@@ -156,15 +167,9 @@ final class DoctorCommand {
                     new ProblemContextRequestSurfaces.JsonLocation.Unavailable())));
     if (requestRedactor.isPresent()) {
       return responseWriter.writeDoctorReport(
-          command.responsePath(),
-          stdout,
-          stderr,
-          report,
-          requestRedactor.orElseThrow(),
-          prettyJson);
+          destination.path(), stdout, stderr, report, requestRedactor.orElseThrow(), prettyJson);
     }
-    return responseWriter.writeDoctorReport(
-        command.responsePath(), stdout, stderr, report, prettyJson);
+    return responseWriter.writeDoctorReport(destination.path(), stdout, stderr, report, prettyJson);
   }
 
   private static RequestDoctorReport appendAnalysisWarnings(

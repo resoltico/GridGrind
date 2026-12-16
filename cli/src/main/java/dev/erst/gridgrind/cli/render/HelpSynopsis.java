@@ -47,6 +47,7 @@ final class HelpSynopsis {
             "Without --response, the command payload is the sole stdout content. With --response,"
                 + " that payload is written to a new file; existing response files are not"
                 + " replaced.",
+            CliArguments.earlyResponseGuidance(),
             "A response-file write failure with writable stdout recovers the already-rendered"
                 + " payload there unchanged and adds one compact transport notice on stderr."
                 + " GridGrind never moves a primary payload to stderr. Standalone stderr may also"

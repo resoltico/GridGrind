@@ -23,7 +23,121 @@ class TemplateGrantCommandTest {
   @TempDir Path root;
 
   @Test
-  void refusesAResponseDraftWhenPublicationEscapesTheRequestRoot() throws Exception {
+  void refusesDraftAtCreateOnlyDestinationAndAcceptsASeparateDraft() throws Exception {
+    Path request =
+        Files.writeString(
+            root.resolve("request.json"),
+            """
+            {"protocolVersion":1,"source":{"type":"NEW"},
+             "persistence":{"type":"SAVE_AS","path":"result.xlsx","ifExists":"REJECT"},
+             "steps":[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Data"},
+                       "action":{"type":"ENSURE_SHEET"}}]}
+            """);
+    Path workbook = root.resolve("result.xlsx");
+    var cli = new GridGrindCli();
+    var stdout = new ByteArrayOutputStream();
+    assertDraftCollision(cli, request, workbook, stdout, "persistence.path");
+    assertFalse(Files.exists(workbook));
+    Files.writeString(workbook, "existing workbook bytes");
+    assertDraftCollision(cli, request, workbook, stdout, "persistence.path");
+    assertEquals("existing workbook bytes", Files.readString(workbook));
+
+    Files.delete(workbook);
+    Path draft = root.resolve("grant.json");
+    assertEquals(0, writeDraft(cli, request, draft, stdout));
+    assertEquals(0, stdout.size());
+    var grant = GridGrindJson.readGrant(Files.readAllBytes(draft), root);
+    var save =
+        assertInstanceOf(
+            ExecutionGrant.PublicationAuthority.SaveAs.class, grant.publicationAuthority());
+    assertEquals(workbook, save.path());
+    assertEquals(
+        0,
+        cli.run(
+            new String[] {"run", "--request", request.toString(), "--grant", draft.toString()},
+            InputStream.nullInputStream(),
+            stdout,
+            new ByteArrayOutputStream()));
+    assertTrue(Files.isRegularFile(workbook));
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "NEW, SAVE_AS, result.xlsx, persistence.path",
+    "EXISTING, NONE, source.xlsx, source.path"
+  })
+  void refusesDraftAtIndependentlyBoundPathsInMalformedRequests(
+      String source, String persistence, String filename, String field) throws Exception {
+    Path request =
+        Files.writeString(root.resolve("request.json"), partialRequest(source, persistence));
+    Path target = root.resolve(filename);
+    var cli = new GridGrindCli();
+    var stdout = new ByteArrayOutputStream();
+    Path distinct = root.resolve("refusal.json");
+    assertEquals(2, writeDraft(cli, request, distinct, stdout));
+    assertEquals(0, stdout.size());
+    assertTrue(Files.readString(distinct).contains("INVALID_REQUEST_SHAPE"));
+
+    assertDraftCollision(cli, request, target, stdout, field);
+    assertFalse(Files.exists(target));
+    Files.writeString(target, "untouched fixture");
+    assertDraftCollision(cli, request, target, stdout, field);
+    assertEquals("untouched fixture", Files.readString(target));
+  }
+
+  private static String partialRequest(String source, String persistence) {
+    String input =
+        "NEW".equals(source)
+            ? """
+            {"type":"NEW"}
+            """
+            : """
+            {"type":"EXISTING","path":"source.xlsx"}
+            """;
+    String output =
+        "NONE".equals(persistence)
+            ? """
+            {"type":"NONE"}
+            """
+            : """
+            {"type":"SAVE_AS","path":"result.xlsx","ifExists":"REJECT"}
+            """;
+    return """
+    {"protocolVersion":1,"source":%s,"persistence":%s,
+     "steps":[{"stepId":"bad","target":{"type":"WORKBOOK_CURRENT"},"action":{"type":"UNKNOWN"}}]}
+    """
+        .formatted(input, output);
+  }
+
+  private static void assertDraftCollision(
+      GridGrindCli cli, Path request, Path draft, ByteArrayOutputStream stdout, String field)
+      throws java.io.IOException {
+    assertEquals(2, writeDraft(cli, request, draft, stdout));
+    var problem = GridGrindCliTestSupport.commandError(stdout.toByteArray()).primaryProblem();
+    assertEquals(
+        dev.erst.gridgrind.core.problem.GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
+    assertTrue(problem.message().contains(field), problem.message());
+  }
+
+  private static int writeDraft(
+      GridGrindCli cli, Path request, Path draft, ByteArrayOutputStream stdout)
+      throws java.io.IOException {
+    stdout.reset();
+    var stderr = new ByteArrayOutputStream();
+    int exit =
+        cli.run(
+            new String[] {
+              "template", "grant", "--for", request.toString(), "--response", draft.toString()
+            },
+            InputStream.nullInputStream(),
+            stdout,
+            stderr);
+    assertEquals(0, stderr.size());
+    return exit;
+  }
+
+  @Test
+  void reportsAnEscapingPublicationAtTheCheckedDistinctResponsePath() throws Exception {
     Path request = escapingRequest();
     Path draft = root.resolve("grant-draft.json");
     var output = new ByteArrayOutputStream();
@@ -36,9 +150,9 @@ class TemplateGrantCommandTest {
                 InputStream.nullInputStream(),
                 output,
                 new ByteArrayOutputStream());
-    assertFalse(Files.exists(draft));
+    assertEquals(0, output.size());
     assertEquals(2, exit);
-    String result = output.toString(StandardCharsets.UTF_8);
+    String result = Files.readString(draft);
     assertTrue(result.contains("PATH_ESCAPES_ROOT"));
     assertTrue(result.contains("persistence.path"));
   }

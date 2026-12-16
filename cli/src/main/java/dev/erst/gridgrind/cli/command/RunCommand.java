@@ -25,6 +25,7 @@ import dev.erst.gridgrind.json.codec.RequestDiagnosticRedactor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -48,12 +49,13 @@ final class RunCommand {
       InputStream stdin,
       OutputStream stdout,
       OutputStream stderr,
-      boolean prettyJson)
+      boolean prettyJson,
+      CliResponseDestination destination)
       throws IOException {
     if (CliPathArguments.isStandardInputPath(command.requestPath())
         && command.executionRootPath().isEmpty()) {
       return responseWriter.writeCommandError(
-          command.responsePath(), stdout, stderr, stdinExecutionRootFailure("run"), prettyJson);
+          destination.path(), stdout, stderr, stdinExecutionRootFailure("run"), prettyJson);
     }
 
     RequestIntake analysis;
@@ -73,7 +75,7 @@ final class RunCommand {
           responseWriter,
           "run",
           command.requestPath(),
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           exception,
@@ -84,7 +86,7 @@ final class RunCommand {
           responseWriter,
           "run",
           command.requestPath(),
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           exception,
@@ -92,6 +94,11 @@ final class RunCommand {
           prettyJson);
     }
 
+    destination.checkRequest(
+        analysis,
+        command.requestPath(),
+        command.executionRootPath(),
+        command.secretsProviderPath());
     RequestDiagnosticRedactor redactor = requestRedactor.orElseThrow();
     var decision =
         GridGrindEngine.admit(
@@ -103,11 +110,11 @@ final class RunCommand {
             .map(RequestDoctorReport.Summary::requiresStandardInputBinding)
             .orElse(false)) {
       return responseWriter.writeCommandError(
-          command.responsePath(), stdout, stderr, stdinPayloadConflict(), redactor, prettyJson);
+          destination.path(), stdout, stderr, stdinPayloadConflict(), redactor, prettyJson);
     }
     if (!(decision instanceof GridGrindAdmission.Admitted admitted)) {
       return responseWriter.writeCommandError(
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           CommandErrors.readRequestFailures("run", decision.report().problems()),
@@ -121,7 +128,7 @@ final class RunCommand {
         && !java.nio.file.Files.isDirectory(
             command.secretsProviderPath().orElseThrow(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
       return responseWriter.writeCommandError(
-          command.responsePath(),
+          destination.path(),
           stdout,
           stderr,
           CommandErrors.invalidArguments(
@@ -135,9 +142,10 @@ final class RunCommand {
 
     Optional<CliResponseReservation> reservation;
     try {
+      var responsePath = destination.path();
       reservation =
-          command.responsePath().isPresent()
-              ? Optional.of(CliResponseReservation.reserve(command.responsePath().orElseThrow()))
+          responsePath.isPresent()
+              ? Optional.of(CliResponseReservation.reserve(responsePath.orElseThrow()))
               : Optional.empty();
     } catch (CliResponseReservation.ResponseReservationException exception) {
       return responseWriter.writeCommandError(
@@ -192,7 +200,7 @@ final class RunCommand {
                 Optional.empty(), stdout, stderr, failure, exit, redactor, prettyJson)
             : responseWriter.writeReserved(
                 reserved, stdout, stderr, failure, exit, redactor, prettyJson);
-      } catch (IOException exception) {
+      } catch (IOException | UncheckedIOException exception) {
         result = CliExecutionFailureSupport.failureBeforeExecution(admitted.plan(), exception);
       }
       if (result instanceof WorkbookResult.Failure failure

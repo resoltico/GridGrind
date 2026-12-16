@@ -23,7 +23,7 @@ public final class CliStandaloneFailureSupport {
     try {
       return new CliResponseWriter()
           .writeCommandError(
-              CliPathArguments.responsePathHint(args),
+              CliArguments.failureResponsePath(args),
               stdout,
               stderr,
               error,

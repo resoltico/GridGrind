@@ -66,7 +66,7 @@
       },
       "execution" : {
         "label" : "Execution",
-        "lines" : [ "Without --response, the command payload is the sole stdout content. With --response, that payload is written to a new file; existing response files are not replaced.", "A response-file write failure with writable stdout recovers the already-rendered payload there unchanged and adds one compact transport notice on stderr. GridGrind never moves a primary payload to stderr. Standalone stderr may also contain bounded NATIVE_DIAGNOSTIC metadata frames; see docs/CLI.md for framing and logging settings.", "Use --format structured for JSON help, version and license reports. Use --pretty to indent JSON output.", "GridGrind executes ordered steps in sequence, then saves the workbook (unless persistence is NONE); if any step fails, no workbook is written.", "source.type=NEW starts with zero sheets; ENSURE_SHEET creates the first sheet.", "execution is optional; omit it for FULL_XSSF / SUMMARY / DO_NOT_CALCULATE, or supply only the nested execution.mode, execution.journal, and execution.calculation fields that need non-default behavior." ]
+        "lines" : [ "Without --response, the command payload is the sole stdout content. With --response, that payload is written to a new file; existing response files are not replaced.", "Run, doctor and template grant --for send early refusals to stdout before usable workbook fragments are decoded.", "A response-file write failure with writable stdout recovers the already-rendered payload there unchanged and adds one compact transport notice on stderr. GridGrind never moves a primary payload to stderr. Standalone stderr may also contain bounded NATIVE_DIAGNOSTIC metadata frames; see docs/CLI.md for framing and logging settings.", "Use --format structured for JSON help, version and license reports. Use --pretty to indent JSON output.", "GridGrind executes ordered steps in sequence, then saves the workbook (unless persistence is NONE); if any step fails, no workbook is written.", "source.type=NEW starts with zero sheets; ENSURE_SHEET creates the first sheet.", "execution is optional; omit it for FULL_XSSF / SUMMARY / DO_NOT_CALCULATE, or supply only the nested execution.mode, execution.journal, and execution.calculation fields that need non-default behavior." ]
       },
       "fileWorkflow" : {
         "entries" : [ {
@@ -89,7 +89,7 @@
           "value" : "0 means the command completed successfully; 2 means a CLI argument or request-contract rejection; 1 means an execution, resource, I/O, transport, doctor-finding, or internal failure."
         }, {
           "label" : "--response <path>",
-          "value" : "write the primary command output to one new file; parent directories are created, but existing files are never replaced implicitly. JSON-native payloads stay compact by default; pass --pretty when you want indented JSON. Without --response, the command payload is the sole stdout content: CommandError for a rejected command, WorkbookResult for execution, or the command's own discovery, help, or doctor payload. With --response, that payload is written to the new file. When stdout is writable, a response-file write failure recovers the already-rendered payload there unchanged and adds one compact transport notice on stderr; GridGrind never moves a primary payload to stderr."
+          "value" : "write the primary command output to one new file in an existing parent directory. Use a path distinct from command inputs and workbook paths. JSON-native payloads stay compact by default; pass --pretty when you want indented JSON. Without --response, the command payload is the sole stdout content: CommandError for a rejected command, WorkbookResult for execution, or the command's own discovery, help, or doctor payload. With --response, that payload is written to the new file. Run, doctor and template grant --for send early refusals to stdout before usable workbook fragments are decoded. When stdout is writable, a response-file write failure recovers the already-rendered payload there unchanged and adds one compact transport notice on stderr; GridGrind never moves a primary payload to stderr."
         }, {
           "label" : "Relative CLI flag paths",
           "value" : "--request and --response resolve from the current working directory, as do --execution-root and --temp-root."
@@ -111,7 +111,7 @@
           "value" : "Explicit authority document; required for run and optional for static doctor analysis."
         }, {
           "label" : "--response",
-          "value" : "Primary output path instead of stdout; cannot overwrite the request."
+          "value" : "Primary output path distinct from inputs and workbooks. Run, doctor and template grant --for send early refusals to stdout before usable workbook fragments are decoded."
         }, {
           "label" : "--execution-root",
           "value" : "Resolution root for stdin requests; cannot accompany a file request."
@@ -120,7 +120,7 @@
           "value" : "Parent directory for a private per-run scratch directory."
         }, {
           "label" : "--secrets-provider",
-          "value" : "Secrets-provider descriptor path, resolved by the host."
+          "value" : "Directory containing secret files, resolved by the host."
         }, {
           "label" : "--workspace",
           "value" : "New directory atomically populated by recipe materialize."

@@ -2,6 +2,7 @@ package dev.erst.gridgrind.cli.command;
 
 import static dev.erst.gridgrind.testing.InjectedFailure.raiseInjectedFailure;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.erst.gridgrind.core.problem.GridGrindProblemCategory;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
@@ -14,12 +15,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Argument and diagnostic-classification integration tests for GridGrindCli. */
 class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
@@ -331,10 +334,10 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void classifiesIoErrorsWhenRequestFileCannotBeRead() throws IOException {
+  void classifiesIoErrorsWhenRequestFileCannotBeRead(@TempDir Path temp) throws IOException {
     ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    String missingPath = "/tmp/does-not-exist.json";
+    Path missingPath = temp.resolve("missing.json");
 
     int exitCode =
         new GridGrindCli()
@@ -342,7 +345,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
                 new String[] {
                   "run",
                   "--request",
-                  missingPath,
+                  missingPath.toString(),
                   "--grant",
                   CliGrantFixtureSupport.noPublication(java.util.List.of()).toString()
                 },
@@ -355,9 +358,8 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
     assertEquals(1, exitCode);
     assertEquals(GridGrindProblemCode.IO_ERROR, failure.primaryProblem().code());
     assertEquals("run", failure.command());
-    assertEquals(Optional.of(missingPath), requestIntakeContext(failure).requestPath());
-    assertEquals(
-        "Request file not found: " + Path.of(missingPath), failure.primaryProblem().message());
+    assertEquals(Optional.of(missingPath.toString()), requestIntakeContext(failure).requestPath());
+    assertEquals("Request file not found: " + missingPath, failure.primaryProblem().message());
   }
 
   @Test
@@ -393,8 +395,11 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
   }
 
   @Test
-  void classifiesIoErrorsWhenRequestFileIsUnreadable() throws IOException {
-    Path unreadableFile = Files.createTempFile("gridgrind-unreadable-request-", ".json");
+  void classifiesIoErrorsWhenRequestFileIsUnreadable(@TempDir Path temp) throws IOException {
+    assumeTrue(
+        Files.getFileStore(temp).supportsFileAttributeView(PosixFileAttributeView.class),
+        "The unreadable request fixture requires POSIX file permissions.");
+    Path unreadableFile = temp.resolve("unreadable.json");
     String requestBody =
         """
         {

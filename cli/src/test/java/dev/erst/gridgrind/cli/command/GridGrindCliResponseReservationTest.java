@@ -309,7 +309,7 @@ class GridGrindCliResponseReservationTest {
   }
 
   @Test
-  void invalidTempRootUsesTheResponseDescriptorBeforeBindingConstruction() throws Exception {
+  void invalidTempRootReturnsOnStdoutBeforeBindingConstruction() throws Exception {
     Path tempRootFile = Files.createTempFile(temporaryDirectory, "not-a-directory-", ".tmp");
     Path responsePath = temporaryDirectory.resolve("response.json");
     AtomicInteger executorCalls = new AtomicInteger();
@@ -320,6 +320,8 @@ class GridGrindCliResponseReservationTest {
               java.util.List.of(), java.util.List.of(), java.util.List.of());
         });
 
+    var stdout = new ByteArrayOutputStream();
+    var stderr = new ByteArrayOutputStream();
     int exitCode =
         cli.run(
             new String[] {
@@ -336,15 +338,17 @@ class GridGrindCliResponseReservationTest {
               CliGrantFixtureSupport.noPublication(java.util.List.of()).toString()
             },
             new ByteArrayInputStream(validRequestBytes()),
-            new ByteArrayOutputStream(),
-            new ByteArrayOutputStream());
+            stdout,
+            stderr);
 
-    String response = Files.readString(responsePath);
     assertEquals(2, exitCode);
     assertEquals(0, executorCalls.get());
-    org.junit.jupiter.api.Assertions.assertTrue(response.contains("\"status\":\"REJECTED\""));
-    org.junit.jupiter.api.Assertions.assertTrue(
-        response.contains("\"code\":\"INVALID_ARGUMENTS\""));
+    assertEquals(0, stderr.size());
+    assertFalse(Files.exists(responsePath));
+    var problem =
+        GridGrindCliJson.readBytes(stdout.toByteArray(), CommandError.class).primaryProblem();
+    assertEquals(GridGrindProblemCode.INVALID_ARGUMENTS, problem.code());
+    assertEquals("--temp-root must name an existing directory", problem.message());
   }
 
   private static byte[] validRequestBytes() {

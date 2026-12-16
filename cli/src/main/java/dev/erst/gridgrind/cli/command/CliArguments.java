@@ -4,6 +4,7 @@ import dev.erst.gridgrind.cli.render.HelpSurfaceReport;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +27,7 @@ public final class CliArguments {
       return new CliInvocation(
           new CliCommand.Help(CliCommand.HelpTopic.OVERVIEW, Optional.empty()),
           Optional.empty(),
+          Optional.empty(),
           false);
     }
     String commandToken = args[0];
@@ -40,63 +42,178 @@ public final class CliArguments {
     String primary = operation.token();
     Map<Option, String> values = new EnumMap<>(Option.class);
     List<String> operands = new ArrayList<>();
-    boolean pretty = false;
+    CliArgumentsException refusal = null;
+    Set<Option> ambiguousPaths = EnumSet.noneOf(Option.class);
+    boolean authoredFor = false;
     int index = 1;
     while (index < args.length) {
       String token = args[index];
-      if (!token.startsWith("-")) {
-        if (token.isBlank())
-          throw new CliArgumentsException(
-              operandName(primary, operands),
-              operandName(primary, operands) + " must not be blank");
-        operands.add(token);
-        index++;
-        continue;
-      }
+      index++;
       if (CommandName.isHelpOption(token)) {
-        return commandHelp(operation);
-      }
-      Option option = Option.forToken(token);
-      if (option == Option.DETAILS) {
-        if (values.containsKey(option))
-          throw new CliArgumentsException(
-              token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
-        values.put(option, "true");
-        index++;
+        if (refusal == null) return commandHelp(operation);
         continue;
       }
-      if (option == Option.PRETTY) {
-        if (pretty)
-          throw new CliArgumentsException(
-              token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
-        pretty = true;
-        index++;
-        continue;
+      authoredFor |= Option.FOR.token.equals(Option.nameOf(token));
+      try {
+        index = readToken(args, index, token, primary, operands, values);
+      } catch (CliArgumentsException failure) {
+        // Keep the first refusal while recognizing the remaining options in their usual grammar.
+        if (refusal == null) refusal = failure;
+        recordAmbiguousPath(args, index, failure, ambiguousPaths);
       }
-      if (values.containsKey(option)) {
-        throw new CliArgumentsException(
-            token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
-      }
-      int valueIndex = CliPathArguments.nextValueIndex(args, index, token);
-      String value = args[valueIndex];
-      if (value.startsWith("--"))
-        throw new CliArgumentsException(
-            token, "Missing value for " + token, ArgumentFailure.MISSING_VALUE);
-      values.put(option, CliPathArguments.requireNonBlankValue(token, value, token.substring(2)));
-      index = valueIndex + 1;
     }
-    Optional<Path> response = path(values, Option.RESPONSE);
-    Optional<CliOutputFormat> format =
-        Optional.ofNullable(values.get(Option.FORMAT)).map(CliOutputFormat::parse);
-    CliCommand command = command(operation, primary, operands, values, response);
-    CliInvocation invocation = new CliInvocation(command, format, pretty);
-    CliRenderOptionValidation.validate(command, format);
-    return invocation;
+
+    boolean pretty = values.remove(Option.PRETTY) != null;
+    Optional<Path> response = Optional.empty();
+    try {
+      response = path(values, Option.RESPONSE);
+    } catch (CliArgumentsException failure) {
+      if (refusal == null) refusal = failure;
+    }
+    List<Option> protectedPaths = protectedPaths(operation);
+    boolean readsRequest =
+        operation == CommandName.RUN
+            || operation == CommandName.DOCTOR
+            || (operation == CommandName.TEMPLATE
+                && !operands.isEmpty()
+                && "grant".equals(operands.getFirst())
+                && authoredFor);
+    if (refusal != null) {
+      if (!readsRequest
+          && !ambiguousPaths.contains(Option.RESPONSE)
+          && protectedPaths.stream().noneMatch(ambiguousPaths::contains)) {
+        recordRefusalDestination(refusal, operation, operands, values, protectedPaths, response);
+      }
+      throw refusal;
+    }
+    try {
+      validateResponsePath(response, values, protectedPaths);
+      Optional<CliOutputFormat> format =
+          Optional.ofNullable(values.get(Option.FORMAT)).map(CliOutputFormat::parse);
+      CliCommand command = command(operation, primary, operands, values, response);
+      CliRenderOptionValidation.validate(command, format);
+      return new CliInvocation(command, response, format, pretty);
+    } catch (CliArgumentsException failure) {
+      if (!readsRequest) {
+        recordRefusalDestination(failure, operation, operands, values, protectedPaths, response);
+      }
+      throw failure;
+    }
+  }
+
+  private static int readToken(
+      String[] args,
+      int next,
+      String token,
+      String command,
+      List<String> operands,
+      Map<Option, String> values) {
+    if (!token.startsWith("-")) {
+      String name = operandName(command, operands);
+      if (token.isBlank()) throw new CliArgumentsException(name, name + " must not be blank");
+      operands.add(token);
+      return next;
+    }
+    Option option = Option.forToken(token);
+    if (values.containsKey(option)) {
+      throw new CliArgumentsException(
+          token, "Duplicate argument: " + token, ArgumentFailure.DUPLICATE_OPTION);
+    }
+    if (option == Option.DETAILS || option == Option.PRETTY) {
+      values.put(option, "true");
+      return next;
+    }
+    int valueIndex = CliPathArguments.nextValueIndex(args, next - 1, token);
+    String value = args[valueIndex];
+    if (value.startsWith("--") || (option == Option.RESPONSE && CommandName.isHelpOption(value))) {
+      throw new CliArgumentsException(
+          token, "Missing value for " + token, ArgumentFailure.MISSING_VALUE);
+    }
+    values.put(option, CliPathArguments.requireNonBlankValue(token, value, token.substring(2)));
+    return valueIndex + 1;
+  }
+
+  private static void recordAmbiguousPath(
+      String[] args, int next, CliArgumentsException failure, Set<Option> ambiguousPaths) {
+    // When a value is missing before a recognized option, no input path is concealed.
+    boolean followedByOption =
+        failure.failure() == ArgumentFailure.MISSING_VALUE
+            && next < args.length
+            && (Option.find(args[next]).isPresent() || CommandName.isHelpOption(args[next]));
+    Option.find(Option.nameOf(failure.argument()))
+        .filter(option -> option == Option.RESPONSE || !followedByOption)
+        .ifPresent(ambiguousPaths::add);
+  }
+
+  private static List<Option> protectedPaths(CommandName operation) {
+    return switch (operation) {
+      case RUN, DOCTOR ->
+          List.of(
+              Option.REQUEST,
+              Option.GRANT,
+              Option.SECRETS_PROVIDER,
+              Option.EXECUTION_ROOT,
+              Option.TEMP_ROOT);
+      case TEMPLATE -> List.of(Option.FOR);
+      default -> List.of();
+    };
+  }
+
+  private static void validateResponsePath(
+      Optional<Path> response, Map<Option, String> values, List<Option> protectedPaths) {
+    if (response.isEmpty()) return;
+    for (Option option : protectedPaths) {
+      Optional<Path> path =
+          Optional.ofNullable(values.get(option))
+              .map(value ->
+                  CliPathArguments.parsePathValue(
+                      option.token, value, option.token.substring(2), option == Option.REQUEST));
+      if (option != Option.REQUEST || !CliPathArguments.isStandardInputPath(path)) {
+        CliExecutionArgumentValidation.requireDistinctResponse(response, path, option.token);
+      }
+    }
+  }
+
+  private static void recordRefusalDestination(
+      CliArgumentsException refusal,
+      CommandName operation,
+      List<String> operands,
+      Map<Option, String> values,
+      List<Option> protectedPaths,
+      Optional<Path> response) {
+    if (Option.RESPONSE.token.equals(refusal.argument())
+        || isRecipeMaterialization(operation, operands)) return;
+    try {
+      validateResponsePath(response, values, protectedPaths);
+      refusal.setResponsePath(response);
+    } catch (CliArgumentsException ignored) {
+      // Keep the original refusal when the destination cannot be used safely.
+    }
+  }
+
+  private static boolean isRecipeMaterialization(CommandName operation, List<String> operands) {
+    return operation == CommandName.RECIPE
+        && !operands.isEmpty()
+        && "materialize".equals(operands.getFirst());
+  }
+
+  /** Selects a validated response destination when startup fails before CLI dispatch. */
+  public static Optional<Path> failureResponsePath(String[] args) {
+    try {
+      return parseInvocation(args).earlyResponsePath();
+    } catch (CliArgumentsException refusal) {
+      return refusal.responsePath();
+    } catch (IllegalArgumentException refusal) {
+      return Optional.empty();
+    }
   }
 
   private static CliInvocation commandHelp(CommandName operation) {
     return new CliInvocation(
-        new CliCommand.Help(operation.helpTopic(), Optional.empty()), Optional.empty(), false);
+        new CliCommand.Help(operation.helpTopic(), Optional.empty()),
+        Optional.empty(),
+        Optional.empty(),
+        false);
   }
 
   private static CliCommand command(
@@ -187,8 +304,7 @@ public final class CliArguments {
     Optional<Path> request = path(values, Option.REQUEST);
     Optional<Path> executionRoot = path(values, Option.EXECUTION_ROOT);
     Optional<Path> grant = path(values, Option.GRANT);
-    CliExecutionArgumentValidation.validateTerminalArguments(
-        request, executionRoot, grant, response);
+    CliExecutionArgumentValidation.validateRequestRoot(request, executionRoot);
     return "run".equals(primary)
         ? new CliCommand.Run(
             request,
@@ -304,6 +420,11 @@ public final class CliArguments {
         command, "Unexpected operands for " + command + ": " + String.join(" ", operands));
   }
 
+  /** Describes where to read requests' pre-intake refusals. */
+  public static String earlyResponseGuidance() {
+    return "Run, doctor and template grant --for send early refusals to stdout before usable workbook fragments are decoded.";
+  }
+
   /** Returns help entries from the exact parser option vocabulary. */
   public static List<HelpSurfaceReport.DefinitionEntry> optionHelp() {
     return java.util.Arrays.stream(Option.values())
@@ -377,12 +498,14 @@ public final class CliArguments {
     GRANT(
         "--grant",
         "Explicit authority document; required for run and optional for static doctor analysis."),
-    RESPONSE("--response", "Primary output path instead of stdout; cannot overwrite the request."),
+    RESPONSE(
+        "--response",
+        "Primary output path distinct from inputs and workbooks. " + earlyResponseGuidance()),
     EXECUTION_ROOT(
         "--execution-root", "Resolution root for stdin requests; cannot accompany a file request."),
     TEMP_ROOT("--temp-root", "Parent directory for a private per-run scratch directory."),
     SECRETS_PROVIDER(
-        "--secrets-provider", "Secrets-provider descriptor path, resolved by the host."),
+        "--secrets-provider", "Directory containing secret files, resolved by the host."),
     WORKSPACE("--workspace", "New directory atomically populated by recipe materialize."),
     DETAILS("--details", "Return recipe metadata and request profile with recipe show."),
     FORMAT("--format", "text or structured output for help, version and license."),
@@ -396,17 +519,24 @@ public final class CliArguments {
     }
 
     private static Option forToken(String token) {
-      if (token.startsWith("--") && token.contains("=")) {
+      String name = nameOf(token);
+      if (!name.equals(token)) {
         throw new CliArgumentsException(
-            token,
-            "Use a space between the option and its value: "
-                + token.substring(0, token.indexOf('='))
-                + " <value>");
+            token, "Use a space between the option and its value: " + name + " <value>");
       }
+      return find(token)
+          .orElseThrow(() -> new CliArgumentsException(token, "Unknown option: " + token));
+    }
+
+    private static String nameOf(String token) {
+      int separator = token.indexOf('=');
+      return token.startsWith("--") && separator >= 0 ? token.substring(0, separator) : token;
+    }
+
+    private static Optional<Option> find(String token) {
       return java.util.Arrays.stream(values())
           .filter(option -> option.token.equals(token))
-          .findFirst()
-          .orElseThrow(() -> new CliArgumentsException(token, "Unknown option: " + token));
+          .findFirst();
     }
   }
 }

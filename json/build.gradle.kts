@@ -22,6 +22,9 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+    }
     systemProperty("gridgrind.root.dir", rootProject.projectDir.absolutePath)
     inputs.dir(rootProject.layout.projectDirectory.dir("examples")).withPropertyName("exampleRequests")
     inputs.dir(rootProject.layout.projectDirectory.dir("docs/reference/schema")).withPropertyName("schemaReferences")

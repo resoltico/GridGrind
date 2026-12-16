@@ -78,17 +78,20 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
 
   @Override
   public char[] resolve(SecretReference reference) {
-    Objects.requireNonNull(reference, "reference must not be null");
+    Path leaf = leafName(reference);
     try {
       if (windowsDirectory.isPresent()) {
-        return decode(readWindowsLeaf(windowsDirectory.orElseThrow(), reference.id()));
+        return decode(readWindowsLeaf(windowsDirectory.orElseThrow(), leaf.toString()));
       }
-      Path leaf = Path.of(reference.id());
       verifyRegularFile(leaf);
       return decode(readProviderLeaf(leaf));
     } catch (IOException exception) {
       throw new CliSecretReadException(reference.id(), exception);
     }
+  }
+
+  static Path leafName(SecretReference reference) {
+    return Path.of(Objects.requireNonNull(reference, "reference must not be null").id());
   }
 
   private static ByteBuffer readWindowsLeaf(WindowsCliFiles.SecretFolder provider, String name)
@@ -109,7 +112,7 @@ final class CliFileSecretResolver implements GridGrindSecretResolver, AutoClosea
             .getFileAttributeView(leaf, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
             .readAttributes();
     if (!attributes.isRegularFile()) {
-      throw new IllegalArgumentException("secret reference does not name a regular provider file");
+      throw new IOException("secret reference does not name a regular provider file");
     }
   }
 

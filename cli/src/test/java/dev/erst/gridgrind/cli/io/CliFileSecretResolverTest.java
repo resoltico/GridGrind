@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.erst.gridgrind.core.source.SecretReference;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,11 +37,11 @@ class CliFileSecretResolverTest {
   @Test
   void rejectsProviderLeafSymlinks() throws Exception {
     Path target = Files.writeString(temporaryDirectory.resolve("target"), "secret");
-    Files.createSymbolicLink(temporaryDirectory.resolve("report-password"), target.getFileName());
+    createSymlink(temporaryDirectory.resolve("report-password"), target.getFileName());
 
     try (CliFileSecretResolver resolver = CliFileSecretResolver.open(temporaryDirectory)) {
       assertThrows(
-          IllegalArgumentException.class,
+          CliSecretReadException.class,
           () -> resolver.resolve(new SecretReference("report-password")));
     }
   }
@@ -48,9 +50,20 @@ class CliFileSecretResolverTest {
   void rejectsProviderRootSymlinks() throws Exception {
     Path provider = Files.createDirectory(temporaryDirectory.resolve("provider"));
     Path alias = temporaryDirectory.resolve("provider-alias");
-    Files.createSymbolicLink(alias, provider.getFileName());
+    createSymlink(alias, provider.getFileName());
 
     assertThrows(IOException.class, () -> CliFileSecretResolver.open(alias));
+  }
+
+  private static void createSymlink(Path link, Path target) throws IOException {
+    try {
+      Files.createSymbolicLink(link, target);
+    } catch (AccessDeniedException denied) {
+      assumeTrue(
+          !System.getProperty("os.name").startsWith("Windows"),
+          "This Windows account cannot create the symbolic-link fixture");
+      throw denied;
+    }
   }
 
   @Test
@@ -121,6 +134,9 @@ class CliFileSecretResolverTest {
   void actualEofDeterminesSecretLengthWhenTheSizeHintIsStale() throws Exception {
     Files.writeString(temporaryDirectory.resolve("report-password"), "secret");
     try (DirectoryStream<Path> nativeStream = Files.newDirectoryStream(temporaryDirectory)) {
+      assumeTrue(
+          nativeStream instanceof SecureDirectoryStream<?>,
+          "The stale-size fixture requires a secure directory stream");
       SecureDirectoryStream<Path> nativeDirectory = (SecureDirectoryStream<Path>) nativeStream;
       try (CliFileSecretResolver resolver =
           new CliFileSecretResolver(

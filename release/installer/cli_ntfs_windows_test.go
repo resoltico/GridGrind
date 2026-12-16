@@ -73,7 +73,7 @@ func qualifyNativeRecipe(t *testing.T, launcher, direct string) {
 		t.Fatalf("the occupied recipe changed a caller file: %q (%v)", kept, err)
 	}
 	outside := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(workspace, "reparse-parent")); err != nil {
+	if err := createTestJunction(outside, filepath.Join(workspace, "reparse-parent")); err != nil {
 		t.Fatal(err)
 	}
 	refused, _ = runNativeCli(t, launcher, workspace, 2,
