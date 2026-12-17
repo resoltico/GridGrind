@@ -83,6 +83,9 @@ class ArtifactService:
                 "head_sha": "1" * 40,
                 "status": "completed",
                 "conclusion": "success",
+                "created_at": "2026-12-17T03:00:00Z",
+                "started_at": "2026-12-17T03:00:01Z",
+                "completed_at": "2026-12-17T03:01:00Z",
             }
             for name in ["Prepare Linux delivery", *(target_job(t) for t in TARGETS)]
         ]
@@ -797,6 +800,11 @@ class JoinTest(unittest.TestCase):
         def fetch_fixtures(destination, _targets):
             self.vendor_dir = destination
 
+        def copy_execution(job, attempt):
+            copied = {**job, "run_attempt": attempt, "created_at": f"2026-12-17T03:0{attempt}:00Z"}
+            self.api.jobs.append(copied)
+            return copied
+
         mac = target_role("macos-arm64")
         old_mac = next(job for job in self.api.jobs if job["name"] == target_job("macos-arm64"))
         old_mac["conclusion"] = "failure"
@@ -806,6 +814,7 @@ class JoinTest(unittest.TestCase):
 
         assembly = {**IDENTITY, "runAttempt": 5}
         self.api.run["run_attempt"] = 5
+        copy_execution(self.api.jobs[0], 5)
         fetched = join.fetch_retained_jar(
             self.api,
             assembly,
@@ -831,6 +840,8 @@ class JoinTest(unittest.TestCase):
         verification.mkdir()
         qa_ident = {**IDENTITY, "runAttempt": 6}
         self.api.run["run_attempt"] = 6
+        assembly_job = next(job for job in self.api.jobs if job["name"] == join.ASSEMBLE_JOB)
+        copy_execution(assembly_job, 6)
         with patch.object(join, "fetch_vendors", side_effect=fetch_fixtures):
             receipt = join.check_prepared(self.api, qa_ident, self.references[join.PREPARED_ROLE], verification)
         self.assertEqual(receipt["identity"], qa_ident)
@@ -846,6 +857,7 @@ class JoinTest(unittest.TestCase):
         # A gated Windows retry can advance the overall attempt without replacing either reviewed artifact.
         publication = {**IDENTITY, "runAttempt": 7}
         self.api.run["run_attempt"] = 7
+        copied_qa = copy_execution(qa_job, 7)
 
         def download(output):
             return download_prepared(
@@ -865,7 +877,7 @@ class JoinTest(unittest.TestCase):
         with patch.dict(qa_job, {"run_attempt": 4}):
             with self.assertRaisesRegex(CandidateError, "predates its verified inputs"):
                 download("qa-before-candidate")
-        self.api.jobs.append({**qa_job, "run_attempt": 7, "conclusion": "failure"})
+        copied_qa["conclusion"] = "failure"
         with self.assertRaisesRegex(CandidateError, "Required job did not succeed"):
             download("stale-qa")
         self.assertFalse((self.work / "stale-qa").exists())

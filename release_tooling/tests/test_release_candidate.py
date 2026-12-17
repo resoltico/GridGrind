@@ -328,6 +328,9 @@ class CandidateContractTest(unittest.TestCase):
             "head_sha": IDENTITY["sourceCommit"],
             "status": "completed",
             "conclusion": "success",
+            "created_at": "2026-12-17T03:00:00Z",
+            "started_at": "2026-12-17T03:00:01Z",
+            "completed_at": "2026-12-17T03:01:00Z",
         }
         api.get = lambda _: {"jobs": [row]}
         api.require_jobs(IDENTITY, {row["name"]})
@@ -339,6 +342,36 @@ class CandidateContractTest(unittest.TestCase):
         api.get = lambda _: {"jobs": [row, row]}
         with self.assertRaisesRegex(c.CandidateError, "missing or ambiguous"):
             api.require_jobs(IDENTITY, {row["name"]})
+
+    def test_carry_forward_requires_the_same_previous_execution(self):
+        api = object.__new__(c.Github)
+        name = "Prepare Linux delivery"
+        original = {
+            "name": name,
+            "run_id": IDENTITY["runId"],
+            "run_attempt": 2,
+            "head_sha": IDENTITY["sourceCommit"],
+            "status": "completed",
+            "conclusion": "success",
+            "created_at": "2026-12-17T03:00:00Z",
+            "started_at": "2026-12-17T03:00:01Z",
+            "completed_at": "2026-12-17T03:01:00Z",
+            "runner_id": 123,
+            "steps": [{"name": "Build", "conclusion": "success"}],
+        }
+        carried = {**original, "run_attempt": 3, "created_at": "2026-12-17T03:02:00Z"}
+        latest = {**carried, "run_attempt": 4, "created_at": "2026-12-17T03:03:00Z"}
+        api.get = lambda _: {"jobs": [latest, original, carried]}
+        self.assertEqual(api.require_jobs(IDENTITY, {name})[name]["runAttempt"], 2)
+
+        for records in (
+            [latest, carried],
+            [latest, {**carried, "runner_id": 42}, original],
+            [latest, {**carried, "conclusion": "failure"}, original],
+        ):
+            with self.subTest(records=records), self.assertRaisesRegex(c.CandidateError, "Carried job"):
+                api.get = lambda _, records=records: {"jobs": records}
+                api.require_jobs(IDENTITY, {name})
 
     def test_pair_excludes_later_acceptance_and_distinguishes_service_roles(self):
         pair = c.reviewed_pair(IDENTITY, {"id": 7, "digest": D}, D, {"id": 8, "digest": Q}, Q)

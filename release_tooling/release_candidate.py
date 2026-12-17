@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from release_tooling import github_release
@@ -395,6 +396,35 @@ def extract_zip(archive, output, expected_digest, *, expected_files=None):
             require(copied == entry.file_size, "Truncated archive member")
 
 
+def completed_job_attempt(executions):
+    """Follow GitHub's carry-forward records back to the job that ran."""
+    history = sorted(executions, key=lambda job: job["run_attempt"])
+    execution_fields = ("status", "conclusion", "started_at", "completed_at", "runner_id", "steps")
+    for index in range(len(history) - 1, -1, -1):
+        job = history[index]
+        try:
+            created, started, completed = (
+                datetime.fromisoformat(job[key]) for key in ("created_at", "started_at", "completed_at")
+            )
+        except (KeyError, TypeError, ValueError):
+            raise CandidateError("Invalid execution timestamps for required job: " + job["name"]) from None
+        require(
+            all(clock.tzinfo is not None for clock in (created, started, completed)) and started <= completed,
+            "Invalid execution timestamps for required job: " + job["name"],
+        )
+        if created <= started:
+            return job["run_attempt"]
+        # A partial rerun can assign a new job ID and attempt to a completed job
+        # without executing it. The original execution must still be in the history.
+        require(
+            completed <= created
+            and index > 0
+            and all(job.get(key) == history[index - 1].get(key) for key in execution_fields),
+            "Carried job does not match its previous execution: " + job["name"],
+        )
+    raise CandidateError("Missing original execution for required job")
+
+
 # Reuse the existing bounded API/no-ambiguous-mutation implementation.
 class Github:
     def __init__(self, repo, token):
@@ -495,8 +525,7 @@ class Github:
 
     def require_jobs(self, ident, required):
         """Resolve each required producer from its latest execution in the same run."""
-        latest = {}
-        seen = set()
+        history = {}
         for page in range(1, 101):
             data = self.get(f"/actions/runs/{ident['runId']}/jobs?filter=all&per_page=100&page={page}")
             rows = data.get("jobs")
@@ -514,19 +543,21 @@ class Github:
                     and job.get("head_sha") == ident["sourceCommit"],
                     "Required job belongs to another run, attempt or source: " + name,
                 )
-                require((name, attempt) not in seen, "Required job is missing or ambiguous: " + name)
-                seen.add((name, attempt))
-                if name not in latest or attempt > latest[name]["run_attempt"]:
-                    latest[name] = job
+                attempts = history.setdefault(name, {})
+                require(attempt not in attempts, "Required job is missing or ambiguous: " + name)
+                attempts[attempt] = job
             if len(rows) < 100:
                 break
         else:
             raise CandidateError("Job pagination exceeds bound")
+        producers = {}
         for name in sorted(required):
-            require(name in latest, "Required job is missing or ambiguous: " + name)
-            job = latest[name]
+            require(name in history, "Required job is missing or ambiguous: " + name)
+            attempts = history[name]
+            job = attempts[max(attempts)]
             require(
                 job.get("status") == "completed" and job.get("conclusion") == "success",
                 "Required job did not succeed: " + name,
             )
-        return {name: {**ident, "runAttempt": job["run_attempt"]} for name, job in latest.items()}
+            producers[name] = {**ident, "runAttempt": completed_job_attempt(attempts.values())}
+        return producers
