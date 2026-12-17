@@ -20,7 +20,7 @@ on:
         description: Exact preparation run ID (publication only)
         type: string
       candidate_run_attempt:
-        description: Exact preparation attempt (publication only)
+        description: Current preparation run attempt, which must have succeeded (publication only)
         type: string
       candidate_artifact_id:
         description: Exact immutable prepared delivery artifact ID (publication only)

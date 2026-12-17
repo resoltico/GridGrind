@@ -32,6 +32,8 @@ from release_tooling.portable_targets import (
 from release_tooling.portable_workbook_evidence import verify_workbooks
 from release_tooling.release_artifacts import download_role, expected_identity
 from release_tooling.release_candidate import (
+    ASSEMBLE_JOB,
+    LINUX_JOB,
     LINUX_STAGE,
     Github,
     canonical,
@@ -63,16 +65,11 @@ RETAINED_FILES = frozenset({"gridgrind.jar", "retained-jar.json"})
 RECEIPT = "qualification.json"
 PREPARED_ROLE = "prepared-delivery"
 PREPARED_QA_ROLE = "prepared-qa"
-ASSEMBLE_JOB = "Assemble prepared delivery"
-QA_JOB = "Independently verify prepared delivery"
 LINUX_CHECKSUMS = "evidence/linux-stage-SHA256SUMS"
 
 
-def producer_roles(targets):
-    return {LINUX_STAGE, JAR_ROLE, *(target_role(target) for target in targets)}
-
-
-POSIX_ROLES = producer_roles(targets_for("darwin", "linux"))
+def producer_jobs(targets):
+    return {LINUX_STAGE: LINUX_JOB, JAR_ROLE: LINUX_JOB, **{target_role(t): target_job(t) for t in targets}}
 
 
 def stage_jar(source, output, linux_ref):
@@ -213,7 +210,7 @@ def require_protected_source(api, ident):
 
 def require_preparation(api, ident, jobs=()):
     require_protected_source(api, ident)
-    api.require_jobs(ident, {"Prepare Linux delivery", *jobs})
+    return api.require_jobs(ident, {LINUX_JOB, *jobs})
 
 
 def download_exact_role(api, ident, role, ref, output):
@@ -251,7 +248,7 @@ def fetch_retained_jar(api, ident, jar_ref, linux_ref, output):
     reference(linux_ref)
     require(jar_ref["id"] != linux_ref["id"], "Duplicate artifact service roles")
     require(not os.path.lexists(output), "Choose a new retained JAR directory")
-    require_preparation(api, ident)
+    ident = require_preparation(api, ident)[LINUX_JOB]
     linux = service_artifact(api.artifact(linux_ref["id"]), role_name(LINUX_STAGE, ident), ident)
     require(linux == linux_ref, "Artifact service identity differs for the linked Linux delivery")
     with tempfile.TemporaryDirectory(prefix=".gridgrind-fetch-jar-", dir=output.parent) as scratch:
@@ -297,8 +294,8 @@ def distinct_references(references, roles):
     return refs
 
 
-def discover_roles(api, ident, roles):
-    expected_names = {role_name(role, ident): role for role in roles}
+def discover_roles(api, ident, producers):
+    expected_names = {role_name(role, producer): role for role, producer in producers.items()}
     refs = {}
     for page in range(1, 21):
         response = api.get("/actions/runs/%s/artifacts?per_page=100&page=%s" % (ident["runId"], page))
@@ -308,10 +305,10 @@ def discover_roles(api, ident, roles):
             role = expected_names.get(row.get("name"))
             if role is not None:
                 require(role not in refs, f"Ambiguous artifact service role: {role}")
-                refs[role] = service_artifact(api.artifact(positive(row.get("id"))), row["name"], ident)
+                refs[role] = service_artifact(api.artifact(positive(row.get("id"))), row["name"], producers[role])
                 require(refs[role]["id"] == row["id"], "Artifact service returned another identifier")
         if len(rows) < 100:
-            return distinct_references(refs, roles)
+            return distinct_references(refs, producers)
     raise ValueError("Artifact pagination exceeds bound")
 
 
@@ -330,21 +327,24 @@ def fetch_vendors(output, targets):
 
 def inspect_posix_roles(api, ident, work, vendor_dir=None):
     identity(ident)
-    require_preparation(api, ident, {target_job(target) for target in targets_for("darwin", "linux")})
-    refs = discover_roles(api, ident, POSIX_ROLES)
+    targets = targets_for("darwin", "linux")
+    roles = producer_jobs(targets)
+    jobs = require_preparation(api, ident, roles.values())
+    producers = {role: jobs[job] for role, job in roles.items()}
+    refs = discover_roles(api, ident, producers)
     fetched = fetch_retained_jar(api, ident, refs[JAR_ROLE], refs[LINUX_STAGE], work / JAR_ROLE)
     jar = work / JAR_ROLE / "gridgrind.jar"
     jar_sha = fetched["jar"]["sha256"]
     if vendor_dir is None:
         vendor_dir = work / "vendor"
-        fetch_vendors(vendor_dir, targets_for("darwin", "linux"))
+        fetch_vendors(vendor_dir, targets)
     reports = {}
-    for target in targets_for("darwin", "linux"):
+    for target in targets:
         role = target_role(target)
-        payload = download_exact_role(api, ident, role, refs[role], work / role)
+        payload = download_exact_role(api, producers[role], role, refs[role], work / role)
         reports[target] = {
             "service": refs[role],
-            **inspect_target(payload, target, ident, refs[JAR_ROLE], jar, jar_sha, vendor_dir),
+            **inspect_target(payload, target, jobs[LINUX_JOB], refs[JAR_ROLE], jar, jar_sha, vendor_dir),
         }
     return {
         "role": "native-posix-preflight",
@@ -356,24 +356,32 @@ def inspect_posix_roles(api, ident, work, vendor_dir=None):
     }
 
 
-def verify_roles(api, ident, references, work, vendor_dir, *, targets=None, rehearsal=False):
+def verify_roles(api, ident, references, work, vendor_dir, *, targets=None, rehearsal=False, jobs=None):
     identity(ident)
     targets = tuple(TARGETS) if targets is None else targets
-    refs = distinct_references(references, producer_roles(targets))
-    require_preparation(api, ident, {target_job(target) for target in targets})
+    roles = producer_jobs(targets)
+    refs = distinct_references(references, roles)
+    if jobs is None:
+        jobs = require_preparation(api, ident, roles.values())
+    require(
+        all(jobs[job]["runAttempt"] <= ident["runAttempt"] for job in roles.values()),
+        "Prepared delivery predates a retained producer",
+    )
+    linux_ident = jobs[LINUX_JOB]
 
     def download(role):
-        return download_exact_role(api, ident, role, refs[role], work / role)
+        return download_exact_role(api, jobs[roles[role]], role, refs[role], work / role)
 
-    retained, jar = verify_retained_jar(download(JAR_ROLE), ident, refs[LINUX_STAGE])
+    retained, jar = verify_retained_jar(download(JAR_ROLE), linux_ident, refs[LINUX_STAGE])
     jar_sha = retained["jar"]["sha256"]
     linux = download(LINUX_STAGE)
-    neutral = verify_neutral_delivery(linux, ident, retained, jar_sha)
+    neutral = verify_neutral_delivery(linux, linux_ident, retained, jar_sha)
     bound = {}
     measure = inspect_target if rehearsal else target_receipt
     for target in targets:
         role = target_role(target)
-        checked = measure(download(role), target, ident, refs[JAR_ROLE], jar, jar_sha, vendor_dir)
+        # The artifact name binds the native job; its receipt binds the Linux inputs it tested.
+        checked = measure(download(role), target, linux_ident, refs[JAR_ROLE], jar, jar_sha, vendor_dir)
         bound[target] = {"service": refs[role], **checked}
     return {"identity": ident, "stage": refs[JAR_ROLE], "jarSha256": jar_sha, "linux": neutral, "targets": bound}
 
@@ -504,7 +512,9 @@ def read_prepared(directory):
     return record
 
 
-def verify_candidate(api, ident, references, candidate_reference, work, vendor_dir, *, targets=None, rehearsal=False):
+def verify_candidate(
+    api, ident, references, candidate_reference, work, vendor_dir, *, targets=None, rehearsal=False, jobs=None
+):
     identity(ident)
     candidate_ref = reference(candidate_reference)
     require(
@@ -512,10 +522,15 @@ def verify_candidate(api, ident, references, candidate_reference, work, vendor_d
         "Prepared candidate must have its own artifact service ID",
     )
     candidate = work / PREPARED_ROLE
-    observed = download_role(api, ident, candidate_ref["id"], candidate_ref["digest"], PREPARED_ROLE, candidate)
+    candidate_ident = ident if jobs is None else jobs[ASSEMBLE_JOB]
+    observed = download_role(
+        api, candidate_ident, candidate_ref["id"], candidate_ref["digest"], PREPARED_ROLE, candidate
+    )
     require(observed == candidate_ref, "Prepared candidate service identity differs")
     record = read_prepared(candidate)
-    actual = verify_roles(api, ident, references, work, vendor_dir, targets=targets, rehearsal=rehearsal)
+    actual = verify_roles(
+        api, candidate_ident, references, work, vendor_dir, targets=targets, rehearsal=rehearsal, jobs=jobs
+    )
     require(
         canonical(record["qualification"]) == canonical(actual),
         "Prepared candidate differs from the verified native roles and Linux delivery",
@@ -524,25 +539,28 @@ def verify_candidate(api, ident, references, candidate_reference, work, vendor_d
     return {"candidate": candidate_ref, "qualification": actual, "inventorySha256": record["inventorySha256"]}
 
 
-def prepare_inputs(api, ident, work, jobs=()):
+def prepare_inputs(api, ident, work, extra_jobs=()):
     targets = publishable_targets()
     validate_publication_targets(targets)
-    require_preparation(api, ident, {*jobs, *(target_job(target) for target in targets)})
-    references = discover_roles(api, ident, producer_roles(targets))
+    roles = producer_jobs(targets)
+    jobs = require_preparation(api, ident, {*extra_jobs, *roles.values()})
+    references = discover_roles(api, ident, {role: jobs[job] for role, job in roles.items()})
     vendor_dir = work / "vendor"
     fetch_vendors(vendor_dir, targets)
-    return targets, references, vendor_dir
+    return targets, references, vendor_dir, jobs
 
 
 def assemble_prepared(api, ident, work, output):
-    targets, references, vendor_dir = prepare_inputs(api, ident, work)
-    return assemble_candidate(api, ident, references, work, vendor_dir, output, targets=targets, rehearsal=True)
+    targets, references, vendor_dir, jobs = prepare_inputs(api, ident, work)
+    return assemble_candidate(
+        api, ident, references, work, vendor_dir, output, targets=targets, rehearsal=True, jobs=jobs
+    )
 
 
 def check_prepared(api, ident, candidate_reference, work):
-    targets, references, vendor_dir = prepare_inputs(api, ident, work, (ASSEMBLE_JOB,))
+    targets, references, vendor_dir, jobs = prepare_inputs(api, ident, work, (ASSEMBLE_JOB,))
     verified = verify_candidate(
-        api, ident, references, candidate_reference, work, vendor_dir, targets=targets, rehearsal=True
+        api, ident, references, candidate_reference, work, vendor_dir, targets=targets, rehearsal=True, jobs=jobs
     )
     return {
         "formatVersion": 2,
@@ -601,12 +619,14 @@ def verify_joined_payload(candidate, qualification, work):
         require(actual[name] == expected[name], f"Joined candidate bytes differ: {name}")
 
 
-def assemble_candidate(api, ident, references, work, vendor_dir, output, *, targets=None, rehearsal=False):
+def assemble_candidate(api, ident, references, work, vendor_dir, output, *, targets=None, rehearsal=False, jobs=None):
     require(
         not os.path.lexists(output) and not output.resolve().is_relative_to((work / LINUX_STAGE).resolve()),
         "Choose a new candidate directory outside the Linux delivery",
     )
-    qualification = verify_roles(api, ident, references, work, vendor_dir, targets=targets, rehearsal=rehearsal)
+    qualification = verify_roles(
+        api, ident, references, work, vendor_dir, targets=targets, rehearsal=rehearsal, jobs=jobs
+    )
     _, additions, generated = joined_payload(qualification, work)
     shutil.copytree(work / LINUX_STAGE, output)
     (output / "assets/SHA256SUMS").rename(output / LINUX_CHECKSUMS)

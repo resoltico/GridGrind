@@ -23,10 +23,13 @@ MAX_ARCHIVE = 16 * 1024**3
 MAX_EXPANDED = 32 * 1024**3
 MAX_FILES = 20000
 WORKFLOW_PATH = ".github/workflows/release.yml"
+LINUX_JOB = "Prepare Linux delivery"
+ASSEMBLE_JOB = "Assemble prepared delivery"
+QA_JOB = "Independently verify prepared delivery"
 REQUIRED_JOBS = {
-    "Prepare Linux delivery",
-    "Assemble prepared delivery",
-    "Independently verify prepared delivery",
+    LINUX_JOB,
+    ASSEMBLE_JOB,
+    QA_JOB,
     *(target_job(target) for target in publishable_targets()),
 }
 LINUX_STAGE = "linux-stage"
@@ -488,35 +491,42 @@ class Github:
                 run.get("status") == "completed" and run.get("conclusion") == "success",
                 "Preparation run did not finish successfully",
             )
-            self.require_jobs(ident, REQUIRED_JOBS)
-        return run
+            return self.require_jobs(ident, REQUIRED_JOBS)
 
     def require_jobs(self, ident, required):
-        jobs = []
+        """Resolve each required producer from its latest execution in the same run."""
+        latest = {}
+        seen = set()
         for page in range(1, 101):
-            data = self.get(
-                "/actions/runs/%s/attempts/%s/jobs?per_page=100&page=%s" % (ident["runId"], ident["runAttempt"], page)
-            )
+            data = self.get(f"/actions/runs/{ident['runId']}/jobs?filter=all&per_page=100&page={page}")
             rows = data.get("jobs")
             require(isinstance(rows, list) and all(isinstance(row, dict) for row in rows), "Invalid job service record")
-            jobs.extend(rows)
+            for job in rows:
+                name = job.get("name")
+                if not isinstance(name, str) or name not in required:
+                    continue
+                attempt = job.get("run_attempt")
+                require(
+                    type(job.get("run_id")) is int
+                    and job["run_id"] == ident["runId"]
+                    and type(attempt) is int
+                    and 1 <= attempt <= ident["runAttempt"]
+                    and job.get("head_sha") == ident["sourceCommit"],
+                    "Required job belongs to another run, attempt or source: " + name,
+                )
+                require((name, attempt) not in seen, "Required job is missing or ambiguous: " + name)
+                seen.add((name, attempt))
+                if name not in latest or attempt > latest[name]["run_attempt"]:
+                    latest[name] = job
             if len(rows) < 100:
                 break
         else:
             raise CandidateError("Job pagination exceeds bound")
         for name in sorted(required):
-            matches = [job for job in jobs if job.get("name") == name]
-            require(len(matches) == 1, "Required job is missing or ambiguous: " + name)
-            job = matches[0]
-            require(
-                type(job.get("run_id")) is int
-                and job["run_id"] == ident["runId"]
-                and type(job.get("run_attempt")) is int
-                and job["run_attempt"] == ident["runAttempt"]
-                and job.get("head_sha") == ident["sourceCommit"],
-                "Required job belongs to another run, attempt or source: " + name,
-            )
+            require(name in latest, "Required job is missing or ambiguous: " + name)
+            job = latest[name]
             require(
                 job.get("status") == "completed" and job.get("conclusion") == "success",
                 "Required job did not succeed: " + name,
             )
+        return {name: {**ident, "runAttempt": job["run_attempt"]} for name, job in latest.items()}

@@ -7,8 +7,11 @@ import zipfile
 from pathlib import Path
 
 from release_tooling.release_candidate import (
+    ASSEMBLE_JOB,
     COMMIT,
+    LINUX_JOB,
     LINUX_STAGE,
+    QA_JOB,
     VERSION,
     canonical,
     digest,
@@ -68,27 +71,34 @@ def download_prepared(api, ident, candidate_id, candidate_digest, qa_id, qa_dige
     from release_tooling.portable_targets import validate_publication_targets
     from release_tooling.release_targets import PREPARED_QA_ROLE, PREPARED_ROLE, read_prepared
 
-    api.validate_run(ident, True)
+    jobs = api.validate_run(ident, True)
+    candidate_ident = jobs[ASSEMBLE_JOB]
+    qa_ident = jobs[QA_JOB]
+    require(
+        all(job["runAttempt"] <= candidate_ident["runAttempt"] for name, job in jobs.items() if name != QA_JOB)
+        and candidate_ident["runAttempt"] <= qa_ident["runAttempt"],
+        "Prepared delivery or QA predates its verified inputs",
+    )
     require(candidate_id != qa_id, "Prepared candidate and independent QA must be different artifacts")
     output = Path(output)
     require(not output.exists(), "Prepared delivery destination must be absent")
     output.mkdir(parents=True)
     delivery = output / "delivery"
-    candidate_service = download_role(api, ident, candidate_id, candidate_digest, PREPARED_ROLE, delivery)
+    candidate_service = download_role(api, candidate_ident, candidate_id, candidate_digest, PREPARED_ROLE, delivery)
     sealed = read_prepared(delivery)
     qualification = sealed["qualification"]
-    require(qualification["identity"] == ident, "Prepared delivery source or attempt differs")
+    require(qualification["identity"] == candidate_ident, "Prepared delivery source or attempt differs")
     targets = validate_publication_targets(qualification["targets"])
     qa = output / "qa"
     receipt_service = download_role(
-        api, ident, qa_id, qa_digest, PREPARED_QA_ROLE, qa, expected_files={"artifact-qa.json"}
+        api, qa_ident, qa_id, qa_digest, PREPARED_QA_ROLE, qa, expected_files={"artifact-qa.json"}
     )
     receipt_path = qa / "artifact-qa.json"
     receipt = read_json(receipt_path, 64 * 1024)
     expected = {
         "formatVersion": 2,
         "role": PREPARED_QA_ROLE,
-        "identity": ident,
+        "identity": qa_ident,
         "candidate": candidate_service,
         "qualificationSha256": sha_bytes(canonical(qualification)),
         "inventorySha256": sealed["inventorySha256"],
@@ -101,7 +111,7 @@ def download_prepared(api, ident, candidate_id, candidate_digest, qa_id, qa_dige
     require(sha_file(manifest_path) == qualification["linux"]["manifestSha256"], "Linux stage manifest changed")
     manifest = read_json(manifest_path)
     exact(manifest["oci"], ("source", "runtime"))
-    require(manifest["identity"] == ident, "Linux stage source or attempt differs")
+    require(manifest["identity"] == jobs[LINUX_JOB], "Linux stage source or attempt differs")
     jar = delivery / "assets/gridgrind.jar"
     require(sha_file(jar) == qualification["jarSha256"], "Prepared JAR differs from the native roles")
     write_json(output / "prepared-review.json", record)
