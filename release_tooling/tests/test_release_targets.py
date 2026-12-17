@@ -96,7 +96,7 @@ class ArtifactService:
             return {"sha": "1" * 40, "committer": {"date": "1970-01-01T00:00:01Z"}}
         if endpoint == "/actions/runs/3":
             return self.run
-        if endpoint == "/actions/runs/3/attempts/4/jobs?per_page=100&page=1":
+        if endpoint == "/actions/runs/3/jobs?filter=all&per_page=100&page=1":
             return {"jobs": self.jobs}
         if endpoint == "/actions/runs/3/artifacts?per_page=100&page=1":
             return {"artifacts": [{"id": identifier, "name": name} for identifier, name in self.names.items()]}
@@ -432,7 +432,7 @@ class JoinTest(unittest.TestCase):
                 (root / "lib/gridgrind.jar").write_bytes(jar)
                 make_archive(root, out)
 
-    def add_role(self, role, folder, ident):
+    def add_role(self, role, folder, ident, *, attempt=IDENTITY["runAttempt"]):
         blob = self.work / f"artifact-{ident}.zip"
         with zipfile.ZipFile(blob, "w") as archive:
             for path in sorted(folder.rglob("*")):
@@ -440,7 +440,7 @@ class JoinTest(unittest.TestCase):
                     archive.write(path, path.relative_to(folder).as_posix())
         self.folders[role] = folder
         self.api.payload[ident] = blob
-        self.api.names[ident] = role_name(role, IDENTITY)
+        self.api.names[ident] = role_name(role, {**IDENTITY, "runAttempt": attempt})
         self.references[role] = {"id": ident, "digest": sha_file(blob)}
 
     def change_target(self, target, change):
@@ -616,14 +616,14 @@ class JoinTest(unittest.TestCase):
             self.fetch_jar()
         self.assertFalse((self.work / "native-jar").exists())
 
-    def test_exact_five_roles_require_downloaded_payloads_and_same_attempt_jobs(self):
+    def test_exact_five_roles_require_downloaded_payloads_and_trusted_jobs(self):
         result = self.verify()
         self.assertEqual(set(result["targets"]), set(TARGETS))
         self.assertEqual(result["jarSha256"], JAR_SHA)
         self.assertEqual(len(self.api.downloaded), 7)
         self.assertEqual(self.pair_calls, list(TARGETS))
         for replacement in [
-            {**self.api.jobs[-1], "run_attempt": 3},
+            {**self.api.jobs[-1], "run_attempt": 5},
             {**self.api.jobs[-1], "run_attempt": 4.0},
             {**self.api.jobs[-1], "conclusion": "skipped"},
         ]:
@@ -656,7 +656,7 @@ class JoinTest(unittest.TestCase):
         del self.api.names[45]
         producer = next(job for job in self.api.jobs if job["name"] == target_job("linux-arm64"))
         producer["run_attempt"] -= 1
-        with self.assertRaisesRegex(CandidateError, "another run, attempt or source"):
+        with self.assertRaisesRegex(CandidateError, "Unexpected or missing contract fields"):
             join.inspect_posix_roles(self.api, IDENTITY, output, self.work)
         self.assertEqual(self.api.downloaded, [])
 
@@ -792,6 +792,83 @@ class JoinTest(unittest.TestCase):
         completion = {"Assemble prepared delivery", "Independently verify prepared delivery"}
         self.api.jobs.extend({**self.api.jobs[0], "name": name} for name in completion - names)
         self.api.run.update(status="completed", conclusion="success")
+
+    def test_partial_reruns_reuse_successful_producers_candidate_and_qa(self):
+        def fetch_fixtures(destination, _targets):
+            self.vendor_dir = destination
+
+        mac = target_role("macos-arm64")
+        old_mac = next(job for job in self.api.jobs if job["name"] == target_job("macos-arm64"))
+        old_mac["conclusion"] = "failure"
+        with self.assertRaisesRegex(CandidateError, "Required job did not succeed"):
+            self.verify()
+        self.assertEqual(self.api.downloaded, [])
+
+        assembly = {**IDENTITY, "runAttempt": 5}
+        self.api.run["run_attempt"] = 5
+        fetched = join.fetch_retained_jar(
+            self.api,
+            assembly,
+            self.references[join.JAR_ROLE],
+            self.references[join.LINUX_STAGE],
+            self.work / "retained",
+        )
+        self.assertEqual(fetched["identity"], IDENTITY)
+        self.api.jobs.append({**old_mac, "run_attempt": 5, "conclusion": "success"})
+        self.add_role(mac, self.folders[mac], 75, attempt=5)
+
+        stage = self.work / "assembly"
+        stage.mkdir()
+        candidate = self.work / "prepared"
+        with patch.object(join, "fetch_vendors", side_effect=fetch_fixtures):
+            assembled = join.assemble_prepared(self.api, assembly, stage, candidate)
+        self.assertEqual(assembled["qualification"]["identity"], assembly)
+        self.assertEqual(assembled["qualification"]["targets"]["macos-arm64"]["service"]["id"], 75)
+        self.add_role(join.PREPARED_ROLE, candidate, 81, attempt=5)
+        self.api.jobs.append({**self.api.jobs[0], "name": join.ASSEMBLE_JOB, "run_attempt": 5})
+
+        verification = self.work / "verification"
+        verification.mkdir()
+        qa_ident = {**IDENTITY, "runAttempt": 6}
+        self.api.run["run_attempt"] = 6
+        with patch.object(join, "fetch_vendors", side_effect=fetch_fixtures):
+            receipt = join.check_prepared(self.api, qa_ident, self.references[join.PREPARED_ROLE], verification)
+        self.assertEqual(receipt["identity"], qa_ident)
+        self.assertEqual(receipt["candidateSha256"], sha_file(candidate / "candidate.json"))
+        qa = self.work / "qa-artifact"
+        qa.mkdir()
+        self.write(qa / "artifact-qa.json", receipt)
+        self.add_role(join.PREPARED_QA_ROLE, qa, 82, attempt=6)
+        self.complete_preparation_run()
+        qa_job = next(job for job in self.api.jobs if job["name"] == "Independently verify prepared delivery")
+        qa_job["run_attempt"] = 6
+
+        # A gated Windows retry can advance the overall attempt without replacing either reviewed artifact.
+        publication = {**IDENTITY, "runAttempt": 7}
+        self.api.run["run_attempt"] = 7
+
+        def download(output):
+            return download_prepared(
+                self.api,
+                publication,
+                81,
+                self.references[join.PREPARED_ROLE]["digest"],
+                82,
+                self.references[join.PREPARED_QA_ROLE]["digest"],
+                self.work / output,
+            )
+
+        record, manifest = download("publisher")
+        self.assertEqual(record["pair"]["identity"], publication)
+        self.assertEqual(manifest["identity"], IDENTITY)
+        self.assertEqual(record["pair"]["receiptSha256"], sha_file(qa / "artifact-qa.json"))
+        with patch.dict(qa_job, {"run_attempt": 4}):
+            with self.assertRaisesRegex(CandidateError, "predates its verified inputs"):
+                download("qa-before-candidate")
+        self.api.jobs.append({**qa_job, "run_attempt": 7, "conclusion": "failure"})
+        with self.assertRaisesRegex(CandidateError, "Required job did not succeed"):
+            download("stale-qa")
+        self.assertFalse((self.work / "stale-qa").exists())
 
     def test_successful_three_target_preparation_binds_exact_sealed_candidate_and_qa(self):
         def fetch_fixtures(destination, _targets):

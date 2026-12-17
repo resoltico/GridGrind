@@ -38,15 +38,16 @@ manifests, JAR bytes, legal material and corresponding source.
 [Build and dependency inputs](DEVELOPER.md#toolchain-and-dependencies)
 
 The preparation run retains the common assets and a small measured JAR artifact. Each native
-producer verifies the JAR artifact, the linked common delivery and the attempt before packaging.
+producer verifies the JAR artifact, the linked common delivery and their producer attempt before packaging.
 The target table selects the macOS and Linux publication roles. Preparation also builds the
 gated Windows kits from the retained release JAR and version and uploads them separately for
 clean desktop qualification. A separate job joins the exact successful publication roles, and an independent job
-reacquires and verifies the sealed delivery and role evidence within the same dispatch.
+reacquires and verifies the sealed delivery and role evidence within the same workflow run.
 [Target table](../release_tooling/portable_targets.py) · [Windows desktop qualification](https://github.com/resoltico/GridGrind/issues/280)
 
 Record `prepared-delivery-X.Y.Z-RUN-ATTEMPT` and `prepared-qa-X.Y.Z-RUN-ATTEMPT` from the
-successful preparation run. These immutable Actions artifacts have seven-day retention.
+successful preparation run. In each name, `ATTEMPT` is the attempt of the job that produced the
+artifact. These immutable Actions artifacts have seven-day retention.
 Preparation uploads artifacts with read-only repository and package permissions. Publication
 has its own authorized dispatch. See the [portable build guide](PORTABLE_BUILD.md) for the
 native installer and workbook controls.
@@ -59,11 +60,15 @@ digests from GitHub.
 ```sh
 gh run list --repo "$repo" --workflow release.yml --branch main --commit "$source_commit"
 gh api "repos/$repo/actions/runs/$candidate_run_id"
+gh api --paginate "repos/$repo/actions/runs/$candidate_run_id/jobs?filter=all"
 gh api --paginate "repos/$repo/actions/runs/$candidate_run_id/artifacts"
 ```
 
-Set `candidate_run_id`, `candidate_run_attempt`, `candidate_id`, `candidate_digest`, `qa_id`
-and `qa_digest` to those values. Service digests use `sha256:` followed by 64 lowercase
+Set `candidate_run_attempt` to the run's current `run_attempt`. The latest execution of each
+required job must have succeeded. Select the artifacts from those executions of
+**Assemble prepared delivery** and **Independently verify prepared delivery**. Set
+`candidate_id`, `candidate_digest`, `qa_id` and `qa_digest` to those artifacts' IDs and digests.
+Service digests use `sha256:` followed by 64 lowercase
 hexadecimal digits. Set `GH_TOKEN` to a credential that can read Actions artifacts and use a
 new output directory.
 
@@ -196,9 +201,22 @@ details. The release-control tests exercise these cases in ordinary CI.
 
 ## Expiry, changes and retries
 
-Use both artifact roles from the same successful preparation attempt. Missing, deleted or
-expired artifacts refuse publication. A new preparation attempt needs new roles and independent
-acceptance. Start a new preparation and review if main, its controls or product inputs change.
+After a runner cancellation or transient download failure, rerun the affected job in the same
+preparation run. GitHub reruns that job and its dependents. GridGrind checks the source
+and revalidates the artifacts retained by successful producers, including their original
+attempts, service digests and payload bindings.
+
+```sh
+gh run rerun "$candidate_run_id" --repo "$repo" --job "$job_id"
+```
+
+Use `--failed` to retry all failed jobs together. For a missing or expired artifact, rerun
+its producer to regenerate it and its dependents. Publication requires the latest run attempt to succeed
+and independent acceptance bound to its reviewed pair. Start a new preparation and review
+if main, its controls or product inputs change.
+
+If the local review download is interrupted, retry it with the same artifact IDs and digests
+and a fresh output directory.
 
 If a previous publication created a tag or draft, inspect that remote state first. Retry
 publication with a new authorized `publish-prepared` dispatch bound to the same valid reviewed

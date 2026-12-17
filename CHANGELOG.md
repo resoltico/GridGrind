@@ -4,6 +4,10 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+### Contributors
+
+- Rerun failed release preparation jobs to reuse verified artifacts from successful jobs in the same run. See the [release guide](docs/RELEASING.md).
+
 ## [0.81.0] - 2026-12-16
 
 ### Action required
