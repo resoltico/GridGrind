@@ -288,7 +288,7 @@ func qualifyResponseFiles(t *testing.T, launcher string) {
 			}
 		}
 	}
-	if err := json.Unmarshal(stdout, &refusal); err != nil || refusal.ProtocolVersion != 1 ||
+	if err := json.Unmarshal(stdout, &refusal); err != nil || refusal.ProtocolVersion != 2 ||
 		refusal.Command != "run" || refusal.Status != "REJECTED" || len(refusal.Problems) != 1 || len(stderr) != 0 {
 		t.Fatalf("unexpected occupied-response refusal: %s, stderr: %s (%v)", stdout, stderr, err)
 	}
