@@ -101,11 +101,13 @@ class ResolvedPlanExecutionTest {
       try (var workbook = XssfWorkbooks.create()) {
         workbook.getOrCreateSheet("Budget");
         var origins = new FormulaOriginTracker();
+        var journal = ExecutionContextFixtureSupport.startJournal(request);
         executor.execute(
             workbook,
             text,
             origins,
-            ExecutionStepContextFactory.referenceFor(0, text.authoredStep()));
+            ExecutionStepContextFactory.referenceFor(0, text.authoredStep()),
+            journal.beginStep(0, text.authoredStep()));
         assertEquals(
             "Prepared title",
             workbook
@@ -117,7 +119,8 @@ class ResolvedPlanExecutionTest {
             workbook,
             pendingProtection,
             origins,
-            ExecutionStepContextFactory.referenceFor(1, pendingProtection.authoredStep()));
+            ExecutionStepContextFactory.referenceFor(1, pendingProtection.authoredStep()),
+            journal.beginStep(1, pendingProtection.authoredStep()));
         assertEquals(1, resolutions.get());
         assertArrayEquals(new char[supplied.length], supplied);
         workbook

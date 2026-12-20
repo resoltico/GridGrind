@@ -54,7 +54,8 @@ public sealed interface CalculationStrategySpec {
   /** Evaluate one explicit set of formula-cell targets after mutation steps complete. */
   @Variant(
       id = "EVALUATE_TARGETS",
-      summary = "Preflight and evaluate the explicit formula-cell target list only.")
+      summary =
+          "Evaluate distinct resolved formula cells. Refuse publication if any target is invalid, duplicate, or unevaluable.")
   record EvaluateTargets(List<FormulaCellTarget> cells) implements CalculationStrategySpec {
     public EvaluateTargets {
       Objects.requireNonNull(cells, "cells must not be null");
@@ -74,18 +75,6 @@ public sealed interface CalculationStrategySpec {
     @Override
     public String strategyType() {
       return GridGrindProtocolTypeNames.calculationStrategyTypeName(EvaluateTargets.class);
-    }
-  }
-
-  /** Evaluate every formula and fail when any formula cannot be evaluated immediately. */
-  @Variant(
-      id = "REQUIRE_EVALUATION",
-      summary =
-          "Preflight and evaluate every formula cell, failing when any formula cannot be evaluated immediately.")
-  record RequireEvaluation() implements CalculationStrategySpec {
-    @Override
-    public String strategyType() {
-      return GridGrindProtocolTypeNames.calculationStrategyTypeName(RequireEvaluation.class);
     }
   }
 

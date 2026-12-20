@@ -19,7 +19,7 @@ class RequestIntakeLocationTest {
     String request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": [
@@ -52,7 +52,7 @@ class RequestIntakeLocationTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": []
@@ -73,7 +73,7 @@ class RequestIntakeLocationTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": [{
@@ -88,7 +88,7 @@ class RequestIntakeLocationTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": [{

@@ -56,10 +56,16 @@ class WorkbookExecutionEvidenceTest {
                 List.of()));
     WorkbookExecutionEvidence.TaskSpecific.Assertion passedAssertion =
         new WorkbookExecutionEvidence.TaskSpecific.Assertion(
-            WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED, passed);
+            WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED,
+            0,
+            WorkbookExecutionEvidence.TaskSpecific.View.ORDERED_PLAN_STATE,
+            passed);
     WorkbookExecutionEvidence.TaskSpecific.Assertion failedAssertion =
         new WorkbookExecutionEvidence.TaskSpecific.Assertion(
-            WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED, failed);
+            WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED,
+            0,
+            WorkbookExecutionEvidence.TaskSpecific.View.VERIFIED_STAGED_WORKBOOK,
+            failed);
     WorkbookExecutionEvidence evidence =
         new WorkbookExecutionEvidence(
             new WorkbookExecutionEvidence.Admission(
@@ -109,6 +115,8 @@ class WorkbookExecutionEvidenceTest {
                 List.of(
                     new WorkbookExecutionEvidence.TaskSpecific.Assertion(
                         WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED,
+                        0,
+                        WorkbookExecutionEvidence.TaskSpecific.View.ORDERED_PLAN_STATE,
                         new AssertionResult.Passed(
                             new StepId("assert-cell"), "EXPECT_CELL_VALUE")))));
     assertThrows(
@@ -139,6 +147,8 @@ class WorkbookExecutionEvidenceTest {
             List.of());
     return new WorkbookExecutionEvidence.TaskSpecific.Assertion(
         WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED,
+        0,
+        WorkbookExecutionEvidence.TaskSpecific.View.VERIFIED_STAGED_WORKBOOK,
         new AssertionResult.Failed(new StepId("assert-cell"), "EXPECT_CELL_VALUE", failure));
   }
 }

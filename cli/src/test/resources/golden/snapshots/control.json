@@ -343,7 +343,7 @@
       "requestedPath" : "control.xlsx",
       "type" : "SAVE_AS"
     },
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

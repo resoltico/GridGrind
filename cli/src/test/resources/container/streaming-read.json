@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "EXISTING",
     "path": "books odd/nested/office streaming [docker #smoke].xlsx"

@@ -118,7 +118,7 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
     byte[] requestBytes =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW", "unexpected": true },
           "persistence": null,
           "steps": [
@@ -158,7 +158,7 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
         new RecordingDoctor((request, inputs) -> RequestDoctorReport.clean(summaryFor(request)));
     byte[] requestBytes =
         minimalRequestJson("{ \"type\": \"NEW\" }", "{ \"type\": \"NONE\" }", "[]")
-            .replace("\"protocolVersion\": 1", "\"protocolVersion\": \"V1\"")
+            .replace("\"protocolVersion\": 2", "\"protocolVersion\": \"V1\"")
             .getBytes(StandardCharsets.UTF_8);
 
     RequestDoctorReport report =
@@ -304,7 +304,7 @@ class CliDoctorRequestAnalyzerTest extends GridGrindCliTestSupport {
                     minimalRequestJson(
                             "{ \"type\": \"NEW\" }",
                             "{ \"type\": \"SAVE_AS\", \"path\": \"output.xlsx\", \"ifExists\":"
-                                + " \"REPLACE\" }",
+                                + " \"REJECT\" }",
                             standardInputSteps())
                         .getBytes(StandardCharsets.UTF_8)),
                 InputStream.nullInputStream());

@@ -12,7 +12,7 @@ under src/fuzz/java. Committed raw inputs live in src/fuzz/resources/seeds.
 
     ./gradlew fuzzReplay
 
-The same replay runs in ./gradlew check. It discovers all 94 committed inputs across four
+The same replay runs in ./gradlew check. It discovers all committed inputs across four
 harnesses and fails if any harness has no inputs. Ordinary JUnit also exercises generators,
 invariants and cleanup regressions. Replay does not start active coverage-guided fuzzing.
 Its temporary files belong to build/tmp/fuzzReplay; actual execution resets that owned scratch.

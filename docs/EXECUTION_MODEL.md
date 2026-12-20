@@ -115,14 +115,24 @@ STREAMING_WRITE have explicit reduced operation capabilities; unsupported operat
 Admission selects the concrete backend and its required full-workbook views once. Eligible
 EVENT_READ requests against an existing source without publication validate package security,
 passwords and workbook metadata through the event path, retaining the readable source for
-execution. FULL_XSSF retains its prepared native source and formula environment for execution;
+execution. A scanned worksheet summary requires an OOXML worksheet root and one direct
+worksheet data section, which may be empty. Event-only summaries read row and cell
+coordinates, column definitions, sheet views and sheet protection from their worksheet XML
+paths. An omitted index follows the greatest previously resolved index on its axis. Column
+inference starts fresh in each row. Both readers use OOXML protection defaults. Opaque extension content
+does not contribute to these summaries.
+Worksheet coordinates and formula structure are checked when the request uses a full native workbook view.
+FULL_XSSF retains its prepared native source and formula environment for execution;
 other admitted EVENT_READ requests require XSSF materialization.
 
 STREAMING_WRITE uses SXSSF for append authoring followed by terminal observations, which share
 one serialized snapshot and full XSSF view. A plan that mutates after an observation selects the
 reported FULL_XSSF backend so each observation sees its authored state; that plan requires full
 workbook memory. Streaming source, operation and calculation restrictions still apply. Host terminal assertions share one final artifact view, and
-persisted output is reopened through full XSSF for staged-artifact verification. Required host
+scalar append-only publication verifies staged worksheet relationships, the worksheet data hierarchy,
+row and cell addresses, and typed cell values with a streaming XML reader. Append targets use
+the same exact-first, unique NFC case-insensitive worksheet matching as full workbook execution.
+The journal and bounded artifact verification use the stored worksheet spelling. Styled, formula and terminal-observation routes use a full workbook view. Required host
 acceptance is never dropped to preserve a mode label. Neither mode guarantees bounded
 end-to-end heap use.
 
@@ -136,6 +146,124 @@ Steps preserve authored order. Assertions may collect after the terminal asserti
 begins; no later mutation is legal. Inspections may interleave. Factual observations retain
 stored labels and unsupported details without authoring them as new valid identifiers.
 
+### Formula, display and reporting evidence
+
+Formula reads evaluate a scalar without writing the workbook cache. `VALUE` gives the fresh
+scalar; `STORED_VALUE` exposes a usable typed cache as a stored fact. An absent
+or unusable cache yields no stored value. An explicit numeric zero and an explicit empty
+string are valid stored values. A nonzero numeric literal that rounds to zero yields no stored value. After edits, deferred
+calculation clears potentially stale caches. Targeted calculation clears potentially stale
+caches outside the evaluated targets after workbook mutations. `EVALUATE_TARGETS` requires every
+listed formula cell to be evaluable. The preflight resolves stored worksheet identities before
+checking the formulas, refuses aliases that select the same formula cell twice, and lists invalid
+or duplicate selections in `targetFailures`. Formula counts include distinct, resolved
+formula cells only. `EVALUATE_ALL` applies that requirement to the entire workbook.
+Either strategy fails before publication when its required calculation cannot finish. A formula can successfully evaluate to a spreadsheet error. The recalculation-on-open
+flag records client intent separately from completed calculation.
+
+Numeric display and temporal interpretation select the active number-format section using the
+number and workbook date system. Calendar interpretation is millisecond-precision. The result
+reports unsupported elapsed civil interpretations and fictitious 1900 serial 60 explicitly. For serial 60, GridGrind omits Gregorian date display. Whole-second
+display at the final supported civil date stays within the calendar domain; native clients can use
+different rendering rules.
+
+Host terminal assertions over saved workbooks observe the verified staged workbook. A stored
+formula assertion requires an actual cache value, even when fresh calculation produces the same
+expected number. A completed no-save workflow reports the view it observed. Assertion evidence
+identifies the origin, the occurrence within that origin, and the observation point.
+
+Supported authored chart caches are finalized against staged worksheet values. Copies of charts authored in the same execution keep that finalization and verification requirement. Each copy uses its final bound sources. Published chart references to workbook-scoped names use the destination filename for Excel lookup. Imported
+chart snapshots expose the stored references and caches, whose freshness is unknown. Saving an
+existing workbook under a new filename rebinds chart references proved to target its own
+workbook-scoped names. The staged check verifies the rebound formulas and preserved imported caches.
+Ambiguous self-qualifiers cause a refusal. A Save As using the source basename still checks its
+local name bindings. Deleting a defined name or table is refused when it would break a
+surviving worksheet formula, validation or conditional-formatting formula, defined name,
+chart, pivot table or document hyperlink. The preflight follows scoped name bindings,
+including expressions, and checks structured table references. It also refuses an affected
+reference it cannot resolve. Clear the dependent first to release its source. External
+references keep their original targets. Validation health follows defined-name bindings
+in scope. Missing or cyclic bindings and deleted references are errors. External
+references and other formulas that cannot be assessed produce warnings. Quoted text is read
+as a literal.
+Pivot refresh intent, cache records and occupied report cells are independent facts. Persisted row
+visibility is independent of autofilter criteria.
+
+### Resolved targets and structural refusals
+
+The step journal records resolved target identities. For example, a keyed table cell is
+reported by its worksheet and cell address. An entity query or assertion records the
+matching objects. A step that finds no target or fails before binding can have an empty
+`resolvedTargets` list. Problem contexts still identify the authored selector. Scoped defined
+name lookups use the exact stored spelling first and accept a case-insensitive Unicode match
+only when it is unique within that scope. A by-name query can report matches across scopes.
+
+Before renaming, deleting, moving or copying a sheet, or inserting, deleting or shifting rows
+or columns, the engine inspects raw OOXML relationships. It checks relationship type, link mode,
+and the source and destination part types. Unknown, unsupported or dangling links cause a
+refusal before the structural change. This includes links owned by other sheets because they can
+refer to the edited sheet. The engine also checks references stored inside parts. Sheet renames
+rewrite supported direct formulas, metadata and document hyperlinks. A sheet copy rebinds
+references to the copied sheet and its tables across worksheet formulas, modeled rule formulas
+and local defined names. Structured references keep their table and column semantics after the copy.
+External references, unrelated references and literal text are preserved. Copy checks that a
+packaged external workbook link has a modeled binding and an absolute target URI. Copy refuses
+affected references whose binding cannot be established. Deletion refuses surviving dependencies on the
+removed sheet. Sheet rename and copy update both the stored and live versions of affected
+shared formulas. Row edits expand affected shared groups into per-cell formulas where their
+references or coordinates can change independently. Row edits refuse groups whose expansion
+would lose structured table bindings. Row and column insertion and deletion shift references to following worksheet
+coordinates, including empty cells beyond populated data. Column edits
+still refuse workbooks with unsupported formulas. Insertions refuse populated cells, column
+definitions or supported metadata that would overflow. References to discarded
+empty coordinates become `#REF!` or contract if part of the range survives. Insertion refuses
+array groups it would move or split. An entire array group can still be shifted as a unit. A structural edit refuses a merge or hyperlink range that it can only move
+or overwrite partially. A complete move preserves the range. Fully displaced hyperlink records
+and unused relationship IDs are removed, while moved hyperlinks keep their targets. Coordinate edits refuse affected chart, pivot and document
+hyperlink targets when the operation cannot preserve them. Destructive row and column edits also
+refuse affected validation formulas, even when their covered cells would stay in place. Operations that change sheet order
+or shift coordinates refuse three-dimensional formula ranges when their impact is unresolved.
+Ordinary cell edits do not invoke these package-wide checks.
+
+Workbook admission requires one internal root officeDocument relationship to a supported
+workbook part with a SpreadsheetML workbook root. It also requires a canonical OPC
+content-types manifest with direct declarations
+and unique extension and part mappings. Relationship targets must be valid URI references.
+An omitted relationship mode means Internal. An explicit mode must be Internal or External.
+Workbook admission also requires the OPC relationship root and direct relationship entries. It
+checks stored IDs before the native reader can replace a relationship with another entry. The workbook must contain one direct sheets section, which
+may be empty. Before reading a sheet, both readers check sheet entry names, IDs,
+relationship roles, target part types and distinct internal part ownership. The event
+reader checks these bindings without opening any full worksheet view. An active tab outside the available sheet
+indices falls back to the first sheet for summary purposes.
+
+Full workbook open also checks each worksheet hyperlink anchor with an explicit relationship
+ID. The ID must bind to a hyperlink relationship. Location-only document links need no
+relationship. Event-only worksheet summaries do not inspect hyperlink anchors.
+
+Full workbook open requires one worksheet data section and checks stored row and cell
+coordinates before binding cells. An omitted
+coordinate advances past the highest previous row in the worksheet or column in the row.
+The native workbook records inferred addresses explicitly so later edits preserve their identity.
+GridGrind refuses duplicate or invalid coordinates and explicit cell addresses that disagree
+with their enclosing row.
+
+Full workbook open also checks stored shared formula identity before evaluation. Each
+worksheet index must identify one master, and each physical shared follower must belong to
+its declared range. A shared range can contain holes. Full staged reopens and XLSX workbooks
+admitted as calculation bindings use the same coordinate and shared formula checks.
+Coordinate and group refusals report the known worksheet part and field with repair guidance.
+Array formula membership comes from the declared rectangle. Cell observations refuse
+missing members. Calculation and formula reads that need fresh values check array completeness
+across the workbook because a formula can depend on cells outside its own sheet. Formula text
+and cache observations of present array members check their sheet. Staged publication checks
+the entire workbook's array declarations and members before host acceptance. An array
+diagnostic identifies its stored master and names the affected member where one is known. Targeted evaluation of a
+complete group can store a cache for one selected member. Cell and range value writes refuse
+changes to multi-cell array members before creating cells. `CLEAR_ARRAY_FORMULA` removes the
+entire group when addressed through any member. A clear may materialize missing cell records
+and is limited to 250,000 cells per group.
+
 ## Publication and evidence
 
 Publication requires matching host authority. The engine stages and verifies a complete artifact
@@ -146,11 +274,11 @@ pathname-based commit; descriptor-relative reads and topology rechecks do not cl
 pathname scheduling gap. Unsupported required primitives fail closed.
 
 GridGrind holds a per-destination sibling lock from before destination reverification through
-commit. A concurrent writer that reaches the lock while it is held reports NOT_ATTEMPTED with
-DESTINATION_BUSY. A writer whose earlier destination snapshot became stale also reports
-NOT_ATTEMPTED. Thus writers competing from one original destination cannot both publish a lost
-update. A writer that begins after an earlier commit may read the new state and publish later.
-Edits by other programs inside the reverification-to-commit window remain outside this guarantee.
+commit. Replacement requires an existing workbook and the host's approved destination SHA-256.
+A competing writer reports `DESTINATION_BUSY` while the lock is held. When the destination has
+changed, replacement reports `DESTINATION_PRECONDITION_FAILED`. Both outcomes leave publication
+at `NOT_ATTEMPTED`. A later request can replace newly approved bytes. Edits by other programs inside
+the final reverification-to-commit window remain outside the coordinated-writer guarantee.
 The lock is `.<destination leaf>.gridgrind-lock`; for leaves too long to fit the filesystem's
 entry limit with that suffix, its name uses a SHA-256 digest of the leaf instead.
 On POSIX, the writer keeps the lock and its verification descriptor open until publication
@@ -163,7 +291,7 @@ evidence, with directory-sync evidence reported separately. UNCERTAIN preserves 
 primitive returned successfully and requires inspection before retrying. Identical destination
 bytes alone never establish this run's commit. Cleanup and optional progress failures cannot erase
 known publication occurrence or completed assertion and inspection results.
-Definite access-denied, sharing, busy and collision refusals return NOT_PUBLISHED with
+Definite access-denied, sharing and collision refusals from the primitive return NOT_PUBLISHED with
 DESTINATION_UNAVAILABLE and permit retry after the destination is available. The private sibling
 is deleted after these refusals. If the commit call gives an ambiguous result, publication
 remains UNCERTAIN and a private staging sibling may remain for inspection.

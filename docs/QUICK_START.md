@@ -10,9 +10,9 @@ To run the same examples from a checkout, use the [pinned contributor JDK](DEVEL
 and the checked-in Gradle wrapper:
 
     ./gradlew :cli:shadowJar
-    java -jar cli/build/libs/gridgrind.jar help
+    java -jar cli/build/jars/shadowJar/gridgrind.jar help
 
-Use `java -jar cli/build/libs/gridgrind.jar` in place of `gridgrind` for the checkout commands.
+Use `java -jar cli/build/jars/shadowJar/gridgrind.jar` in place of `gridgrind` for the checkout commands.
 For a downloaded JAR, use its path in the same command with the pinned Java 27 runtime.
 For native Windows testing, see the [qualification kit instructions](PORTABLE_INSTALL.md#windows-qualification).
 
@@ -40,14 +40,15 @@ publication-authority paths inside the grant also use that process directory. Fo
 commands above, the request's `generated-workbooks/gridgrind-budget.xlsx` refers to
 `budget-workspace/generated-workbooks/gridgrind-budget.xlsx` from the shell's working directory;
 use that latter path or its absolute equivalent in `publicationAuthority.path`. The grant file's
-own directory does not establish an authority root. Stdin requires an explicit request root:
+own directory does not establish an authority root. To check the request structure over stdin,
+supply its workspace as the execution root and run doctor without a grant:
 
-    gridgrind run --request - --execution-root budget-workspace --grant budget-workspace/grant.json < budget-workspace/budget-request.json
+    gridgrind doctor --request - --execution-root budget-workspace < budget-workspace/budget-request.json
 
-The request document and STANDARD_INPUT payloads cannot consume the same stream. Response
-publication creates a new file. Before rerunning the example, choose a fresh `--response` path
-or remove `budget-workspace/result.json`. The request also needs publication authority for any
-existing workbook the rerun is intended to replace.
+The request document and STANDARD_INPUT payloads cannot consume the same stream. The
+Budget recipe creates a new workbook and the response writer creates a new response file.
+Use a fresh workspace for another run of the recipe. For an intentional replacement, follow
+the [version-pinned update workflow](VERSION_PINNED_UPDATE.md).
 
 ## Container
 
@@ -64,7 +65,7 @@ files remain caller-owned:
 
     ./gradlew :cli:shadowJar
     stage="$(mktemp -d)"
-    material="$(python3 -B -m release_tooling.stage_container cli/build/libs/gridgrind.jar "$stage/runtime")"
+    material="$(python3 -B -m release_tooling.stage_container cli/build/jars/shadowJar/gridgrind.jar "$stage/runtime")"
     docker buildx build --load -t gridgrind-local \
       --build-arg "GRIDGRIND_VERSION=${material%% *}" \
       --build-arg "GRIDGRIND_JAR_SHA256=${material#* }" "$stage/runtime"
@@ -72,7 +73,8 @@ files remain caller-owned:
     workspace="$(pwd)"
     docker run --rm --user "$(id -u):$(id -g)" -v "$workspace:$workspace" -w "$workspace" gridgrind-local help
 
-For a prepared request and grant in the mounted directory:
+To run the Budget recipe in the container, use the following command in place of the earlier
+native `run` command, while the workbook destination is still absent:
 
     docker run --rm --user "$(id -u):$(id -g)" -v "$workspace:$workspace" -w "$workspace" gridgrind-local run --request budget-workspace/budget-request.json --grant budget-workspace/grant.json --response budget-workspace/container-result.json
 
@@ -82,7 +84,7 @@ This complete plan can be inspected by doctor without publication:
 
 ```json
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "NEW"
   },

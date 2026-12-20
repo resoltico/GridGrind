@@ -65,7 +65,10 @@ final class CommandErrors {
     return commandError(
         command,
         GridGrindProblems.fromException(
-            new IllegalStateException("CLI runner failed unexpectedly", exception), context));
+            exception instanceof OutOfMemoryError
+                ? exception
+                : new IllegalStateException("CLI runner failed unexpectedly", exception),
+            context));
   }
 
   private static CommandError commandError(

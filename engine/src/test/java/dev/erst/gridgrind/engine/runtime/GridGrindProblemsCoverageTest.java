@@ -166,13 +166,13 @@ class GridGrindProblemsCoverageTest {
 
     assertEquals(GridGrindProblemCode.IO_ERROR, saveAsConflict.code());
     assertEquals(
-        "Choose a new SAVE_AS destination path, remove the conflicting file, or set"
-            + " SAVE_AS.ifExists=REPLACE before retrying.",
+        "Choose a new SAVE_AS destination path or approve the exact existing destination bytes for"
+            + " SAVE_AS.ifExists=REPLACE_EXISTING before retrying.",
         saveAsConflict.resolution());
     assertEquals(
         "Could not write workbook to /tmp/out.xlsx: already exists; SAVE_AS.ifExists=REJECT"
-            + " requires a new destination path. Use ifExists=REPLACE to allow"
-            + " create-or-replace.",
+            + " requires a new destination path. Approve an existing destination digest to use"
+            + " ifExists=REPLACE_EXISTING.",
         saveAsConflict.message());
 
     assertEquals(

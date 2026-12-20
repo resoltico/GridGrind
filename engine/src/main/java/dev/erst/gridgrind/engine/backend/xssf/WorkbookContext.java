@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
 import dev.erst.gridgrind.core.model.security.OoxmlPackageSecurityReport;
+import dev.erst.gridgrind.engine.cells.ArrayFormulas;
 import dev.erst.gridgrind.engine.formulas.FormulaRuntime;
 import dev.erst.gridgrind.engine.styles.StyleAdapter;
 import java.nio.file.Path;
@@ -13,6 +14,7 @@ final class WorkbookContext {
   private final XSSFWorkbook workbook;
   private final StyleAdapter styleRegistry;
   private final FormulaRuntime formulaRuntime;
+  private final ArrayFormulas arrayFormulas = new ArrayFormulas();
   private final Optional<Path> sourcePath;
   private final OoxmlPackageSecurityReport loadedPackageSecurity;
   private final Optional<String> sourceEncryptionPassword;
@@ -44,6 +46,10 @@ final class WorkbookContext {
 
   FormulaRuntime formulaRuntime() {
     return formulaRuntime;
+  }
+
+  ArrayFormulas arrayFormulas() {
+    return arrayFormulas;
   }
 
   Optional<Path> sourcePath() {

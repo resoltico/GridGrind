@@ -40,9 +40,6 @@
         }, {
           "effects" : [ "READ_WORKBOOK" ],
           "operationId" : "GET_CELLS"
-        }, {
-          "effects" : [ "READ_WORKBOOK" ],
-          "operationId" : "EXPORT_CUSTOM_XML_MAPPING"
         } ]
       },
       "computational" : {
@@ -396,7 +393,7 @@
       "type" : "NONE"
     },
     "planId" : "custom-xml-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

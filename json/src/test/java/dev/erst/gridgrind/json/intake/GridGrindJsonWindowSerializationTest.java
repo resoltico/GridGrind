@@ -40,7 +40,7 @@ final class GridGrindJsonWindowSerializationTest {
             GridGrindJson.readRequest(
                 """
                 {
-                  "protocolVersion": 1,
+                  "protocolVersion": 2,
                   "source": { "type": "NEW" },
                   "persistence": { "type": "NONE" },
                   "steps": [
@@ -63,7 +63,7 @@ final class GridGrindJsonWindowSerializationTest {
             GridGrindJson.readRequest(
                 """
                 {
-                  "protocolVersion": 1,
+                  "protocolVersion": 2,
                   "source": { "type": "NEW" },
                   "persistence": { "type": "NONE" },
                   "steps": [

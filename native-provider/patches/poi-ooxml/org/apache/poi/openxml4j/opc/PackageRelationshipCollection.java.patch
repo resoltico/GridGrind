@@ -1,0 +1,116 @@
+--- a/org/apache/poi/openxml4j/opc/PackageRelationshipCollection.java
++++ b/org/apache/poi/openxml4j/opc/PackageRelationshipCollection.java
+@@ -36,6 +36,37 @@
+  * given PackagePart or the Package.
+  */
+ public final class PackageRelationshipCollection implements Iterable<PackageRelationship> {
++
++    /** Stored provenance for an invalid OPC relationship declaration. */
++    @org.apache.poi.util.Internal
++    public static final class StoredRelationshipException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++        public enum Kind { INVALID_ROOT, NESTED_ENTRY, DUPLICATE_ID, INVALID_TARGET, INVALID_MODE }
++
++        private final Kind kind;
++        private final String partName;
++        private final int position;
++
++        private StoredRelationshipException(Kind kind, PackagePart part, int position) {
++            super("Invalid stored package relationships.");
++            this.kind = kind;
++            this.partName = part.getPartName().getName();
++            this.position = position;
++        }
++
++        public Kind getKind() {
++            return kind;
++        }
++
++        public String getPartName() {
++            return partName;
++        }
++
++        /** One-based ordinal among relationship entries read from the part. */
++        public int getPosition() {
++            return position;
++        }
++    }
+ 
+     private static final Logger LOG = PoiLogManager.getLogger(PackageRelationshipCollection.class);
+ 
+@@ -312,16 +343,28 @@
+ 
+             // Browse default types
+             Element root = xmlRelationshipsDoc.getDocumentElement();
++            if (!PackageNamespaces.RELATIONSHIPS.equals(root.getNamespaceURI())
++                    || !PackageRelationship.RELATIONSHIPS_TAG_NAME.equals(root.getLocalName())) {
++                throw new StoredRelationshipException(StoredRelationshipException.Kind.INVALID_ROOT, relPart, 0);
++            }
+ 
+             // Check OPC compliance M4.1 rule
+             boolean fCorePropertiesRelationship = false;
+ 
+             NodeList nodeList = root.getElementsByTagNameNS(PackageNamespaces.RELATIONSHIPS, PackageRelationship.RELATIONSHIP_TAG_NAME);
+             int nodeCount = nodeList.getLength();
++            // The signature reader can reuse this collection for another stored part.
++            Set<String> storedIds = new HashSet<>();
+             for (int i = 0; i < nodeCount; i++) {
+                 Element element = (Element)nodeList.item(i);
++                if (!root.isSameNode(element.getParentNode())) {
++                    throw new StoredRelationshipException(StoredRelationshipException.Kind.NESTED_ENTRY, relPart, i + 1);
++                }
+                 // Relationship ID
+                 String id = element.getAttribute(PackageRelationship.ID_ATTRIBUTE_NAME);
++                if (!storedIds.add(id)) {
++                    throw new StoredRelationshipException(StoredRelationshipException.Kind.DUPLICATE_ID, relPart, i + 1);
++                }
+                 // Relationship type
+                 String type = element.getAttribute(PackageRelationship.TYPE_ATTRIBUTE_NAME);
+ 
+@@ -336,29 +379,30 @@
+ 
+                 /* End OPC Compliance */
+ 
+-                // TargetMode (default value "Internal")
+-                Attr targetModeAttr = element.getAttributeNode(PackageRelationship.TARGET_MODE_ATTRIBUTE_NAME);
+-                TargetMode targetMode = TargetMode.INTERNAL;
+-                if (targetModeAttr != null) {
+-                    targetMode = targetModeAttr.getValue().toLowerCase(Locale.ROOT)
+-                            .equals("internal") ? TargetMode.INTERNAL
+-                            : TargetMode.EXTERNAL;
++                Attr mode = element.getAttributeNode(PackageRelationship.TARGET_MODE_ATTRIBUTE_NAME);
++                TargetMode targetMode;
++                if (mode == null || "Internal".equals(mode.getValue())) {
++                    targetMode = TargetMode.INTERNAL;
++                } else if ("External".equals(mode.getValue())) {
++                    targetMode = TargetMode.EXTERNAL;
++                } else {
++                    throw new StoredRelationshipException(StoredRelationshipException.Kind.INVALID_MODE, relPart, i + 1);
+                 }
+ 
+-                // Target converted in URI
+-                URI target = PackagingURIHelper.toURI("http://invalid.uri"); // dummy url
+                 String value = element.getAttribute(PackageRelationship.TARGET_ATTRIBUTE_NAME);
++                if (value.isEmpty()) {
++                    throw new StoredRelationshipException(StoredRelationshipException.Kind.INVALID_TARGET, relPart, i + 1);
++                }
++                URI target;
+                 try {
+-                    // when parsing of the given uri fails, we can either
+-                    // ignore this relationship, which leads to IllegalStateException
+-                    // later on, or use a dummy value and thus enable processing of the
+-                    // package
+-                    target = PackagingURIHelper.toURI(value);
+-                } catch (URISyntaxException e) {
+-                    LOG.atError().withThrowable(e).log("Cannot convert {} in a valid relationship URI-> dummy-URI used", value);
++                    target = new URI(value);
++                } catch (URISyntaxException failure) {
++                    throw new StoredRelationshipException(StoredRelationshipException.Kind.INVALID_TARGET, relPart, i + 1);
+                 }
+                 addRelationship(target, targetMode, type, id);
+             }
++        } catch (StoredRelationshipException failure) {
++            throw failure;
+         } catch (Exception e) {
+             throw new InvalidFormatException("Failed to parse relationships", e);
+         }

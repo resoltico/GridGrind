@@ -22,6 +22,13 @@ final class RequestPathPublicationTestSupport {
     return new PublicationOutcome.StagedArtifactVerification();
   }
 
+  static java.util.Optional<String> expectedDestination(RequestPathBinding binding)
+      throws IOException {
+    return binding.hasExistingLeaf()
+        ? java.util.Optional.of(RequestPathDigest.sha256(binding.resolvedPath()))
+        : java.util.Optional.empty();
+  }
+
   static void writeOneByteThenFail(
       Path stagedArtifact, RequestPathBinding binding, Path siblingName) throws IOException {
     try (var sibling =

@@ -58,7 +58,11 @@ public record CalculationReport(
       summary = "Formula capability classification captured before server-side evaluation begins.",
       displayOrder = 13)
   public record Preflight(
-      Scope scope, int checkedFormulaCount, Summary summary, List<FormulaCapability> formulas) {
+      Scope scope,
+      int checkedFormulaCount,
+      Summary summary,
+      List<FormulaCapability> formulas,
+      Optional<List<TargetFailure>> targetFailures) {
     public Preflight {
       Objects.requireNonNull(scope, "scope must not be null");
       if (checkedFormulaCount < 0) {
@@ -66,6 +70,14 @@ public record CalculationReport(
       }
       Objects.requireNonNull(summary, "summary must not be null");
       formulas = copyValues(formulas, "formulas");
+      targetFailures =
+          Objects.requireNonNull(targetFailures, "targetFailures must not be null")
+              .map(failures -> copyValues(failures, "targetFailures"));
+      if (targetFailures.isPresent()
+          && (scope != Scope.TARGETS || targetFailures.orElseThrow().isEmpty())) {
+        throw new IllegalArgumentException(
+            "targetFailures requires a nonempty list in TARGETS preflight");
+      }
       if (checkedFormulaCount != formulas.size()) {
         throw new IllegalArgumentException("checkedFormulaCount must equal formulas.size()");
       }
@@ -75,6 +87,20 @@ public record CalculationReport(
           != checkedFormulaCount) {
         throw new IllegalArgumentException("summary counts must add up to checkedFormulaCount");
       }
+    }
+  }
+
+  /** A requested calculation target that did not bind to a unique formula cell. */
+  @CatalogType(
+      id = "CalculationTargetFailure",
+      summary = "A missing, non-formula, ambiguous or duplicate target rejected during preflight.",
+      displayOrder = 16)
+  public record TargetFailure(
+      FormulaCellTarget cell, GridGrindProblemCode problemCode, String message) {
+    public TargetFailure {
+      Objects.requireNonNull(cell, "cell must not be null");
+      Objects.requireNonNull(problemCode, "problemCode must not be null");
+      TextValidation.requireNonBlank(message, "message");
     }
   }
 

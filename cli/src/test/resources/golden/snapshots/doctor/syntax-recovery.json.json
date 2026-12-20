@@ -75,7 +75,7 @@
       "resolution" : "Replace field 'steps[1].query.type' with one supported type value. Inspect the protocol catalog when you need the allowed values.",
       "title" : "Invalid request shape"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

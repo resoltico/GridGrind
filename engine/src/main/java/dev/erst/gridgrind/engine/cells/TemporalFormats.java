@@ -7,7 +7,90 @@ import org.jspecify.annotations.Nullable;
 
 /** Shared number-format heuristics for projected temporal readback metadata. */
 public final class TemporalFormats {
+  private static final java.util.regex.Pattern CONDITION =
+      java.util.regex.Pattern.compile(
+          "^(?:\\[(?:[A-Za-z]+|Color[0-9]+)\\])*\\[(<=|>=|<>|<|>|=)([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[Ee][+-]?\\d+)?)\\]");
+
   private TemporalFormats() {}
+
+  /** Selects the applicable numeric section before either formatting or temporal classification. */
+  static ActiveSection activeSection(double number, String format) {
+    var sections = splitSections(format);
+    boolean conditional = false;
+    for (int index = 0; index < Math.min(sections.size(), 3); index++) {
+      String section = sections.get(index);
+      var condition = CONDITION.matcher(section);
+      if (condition.find()) {
+        conditional = true;
+        double threshold = Double.parseDouble(condition.group(2));
+        if (conditionMatches(number, condition.group(1), threshold)) {
+          return new ActiveSection(condition.replaceFirst(""), number);
+        }
+      } else if (conditional) {
+        return new ActiveSection(section, number);
+      }
+    }
+    if (conditional) return new ActiveSection("General", number);
+    int index = number < 0 && sections.size() > 1 ? 1 : number == 0 && sections.size() > 2 ? 2 : 0;
+    return new ActiveSection(sections.get(index), index == 1 ? Math.abs(number) : number);
+  }
+
+  private static java.util.List<String> splitSections(String format) {
+    var sections = new java.util.ArrayList<String>(4);
+    int start = 0;
+    boolean quoted = false;
+    boolean bracket = false;
+    int index = 0;
+    while (index < format.length()) {
+      char symbol = format.charAt(index);
+      index++;
+      if (symbol == '"') quoted = !quoted;
+      if (quoted) continue;
+      switch (symbol) {
+        case '\\', '_', '*' -> index++;
+        case '[' -> bracket = true;
+        case ']' -> bracket = false;
+        case ';' -> {
+          if (!bracket) {
+            sections.add(format.substring(start, index - 1));
+            start = index;
+          }
+        }
+        default -> {}
+      }
+    }
+    sections.add(format.substring(start));
+    return sections;
+  }
+
+  private static boolean conditionMatches(double number, String operator, double threshold) {
+    return switch (operator) {
+      case "<" -> number < threshold;
+      case "<=" -> number <= threshold;
+      case ">" -> number > threshold;
+      case ">=" -> number >= threshold;
+      case "=" -> number == threshold;
+      case "<>" -> number != threshold;
+      default -> throw new IllegalStateException("Unknown number-format condition");
+    };
+  }
+
+  record ActiveSection(String format, double displayNumber) {}
+
+  static double civilDisplaySerial(
+      ActiveSection section, dev.erst.gridgrind.core.model.value.ExcelDateSystem calendar) {
+    double number = section.displayNumber();
+    if (number >= calendar.maximumSerial() + 1
+        || number < calendar.maximumSerial() + 1 - 0.5 / 86_400
+        || normalizeFormat(section.format()).matches("(?s).*s\\.0+.*")) {
+      return number;
+    }
+    return switch (observedKind(section.format()).orElse(null)) {
+      case DATE, DATE_TIME -> calendar.maximumSerial() + 1 - 1.0 / 86_400;
+      case null -> number;
+      case TIME, ELAPSED -> number;
+    };
+  }
 
   /** Returns the temporal semantic implied by one Excel number format, when any. */
   public static Optional<dev.erst.gridgrind.core.model.value.CellTemporalKind> observedKind(

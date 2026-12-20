@@ -274,7 +274,7 @@ class GridGrindCommandErrorClassificationTest extends GridGrindCliTestSupport {
                 new ByteArrayInputStream(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "execution": {

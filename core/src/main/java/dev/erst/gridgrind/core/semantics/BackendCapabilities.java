@@ -62,12 +62,33 @@ public final class BackendCapabilities {
             || (backend
                     == dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.Backend
                         .STREAMING_WRITE
-                && (!(request.persistence() instanceof WorkbookPlan.WorkbookPersistence.None)
-                    || request.steps().stream()
-                        .anyMatch(
-                            step -> !(step instanceof dev.erst.gridgrind.core.plan.MutationStep))));
+                && request.steps().stream().anyMatch(BackendCapabilities::requiresFullAppendView));
     return new dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.ExecutionStrategy(
         backend, fullMaterialization);
+  }
+
+  private static boolean requiresFullAppendView(dev.erst.gridgrind.core.plan.WorkbookStep step) {
+    if (!(step instanceof dev.erst.gridgrind.core.plan.MutationStep mutation)) return true;
+    if (!(mutation.action() instanceof CellMutationAction.AppendRow append)) return false;
+    return switch (append.values()) {
+      case dev.erst.gridgrind.core.model.value.CellRowSpec.NumberValues _,
+          dev.erst.gridgrind.core.model.value.CellRowSpec.TextValues _,
+          dev.erst.gridgrind.core.model.value.CellRowSpec.BooleanValues _ ->
+          false;
+      case dev.erst.gridgrind.core.model.value.CellRowSpec.Typed typed ->
+          typed.cells().stream()
+              .anyMatch(cell ->
+                  switch (cell) {
+                    case dev.erst.gridgrind.core.model.value.CellValueSpec.NumberValue _,
+                        dev.erst.gridgrind.core.model.value.CellValueSpec.BooleanValue _ ->
+                        false;
+                    case dev.erst.gridgrind.core.model.value.CellValueSpec.Text text ->
+                        !(text.value()
+                            instanceof dev.erst.gridgrind.core.source.TextSourceSpec.Inline);
+                    default -> true;
+                  });
+      default -> true;
+    };
   }
 
   private static boolean hasMutationAfterObservation(WorkbookPlan request) {

@@ -25,7 +25,7 @@ public class GridGrindProviderProbe {
         if (realms.stream().allMatch(ref -> ref.get() == null)) break;
       }
       require(realms.stream().allMatch(ref -> ref.get() == null), "A provider realm remained reachable");
-      System.out.println("{\"protocolVersion\":1,\"invocations\":8,\"isolatedRealms\":8,"
+      System.out.println("{\"protocolVersion\":2,\"invocations\":8,\"isolatedRealms\":8,"
           + "\"retainedRealms\":0,\"scratchEmpty\":true,\"hostStatePreserved\":true}");
     } finally {
       Files.delete(scratch);

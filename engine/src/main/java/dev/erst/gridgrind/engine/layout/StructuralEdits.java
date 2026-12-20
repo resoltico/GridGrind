@@ -43,14 +43,21 @@ public final class StructuralEdits {
 
   public static void insertRows(XSSFSheet sheet, int rowIndex, int rowCount) {
     Objects.requireNonNull(sheet, "sheet must not be null");
+    requireSupportedRelatedParts(sheet, "INSERT_ROWS");
     requireInsertRowBounds(sheet, rowIndex, rowCount);
+    var shift = WorksheetAxisShift.insertion(WorksheetAxisShift.Axis.ROW, rowIndex, rowCount);
+    requireInsertOverflowSafe(sheet, shift);
+    requireArrayImpactSupported(sheet, "INSERT_ROWS", range -> range.getLastRow() >= rowIndex);
     int lastRowIndex = sheet.getLastRowNum();
     List<org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDataValidation> expectedValidations =
         dev.erst.gridgrind.engine.validation.DataValidationAdapter
             .expectedValidationsAfterInsertRows(sheet, rowIndex, rowCount);
     rejectAffectedRowStructuresForInsert(sheet, rowIndex);
+    var displacedLinks = StructuralAxisMetadata.plan(sheet, shift, "INSERT_ROWS");
+    SharedRowFormulaEdits.materializeAffected(sheet, shift, "INSERT_ROWS");
+    StructuralAxisMetadata.removeDisplacedLinks(sheet, displacedLinks);
+    sheet.shiftRows(shift.firstMoved(), shift.lastMoved(), shift.delta(), true, false);
     if (rowIndex <= lastRowIndex) {
-      sheet.shiftRows(rowIndex, lastRowIndex, rowCount, true, false);
       copyAdjacentVisualFormattingIntoInsertedRows(sheet, rowIndex, rowCount, lastRowIndex);
     }
     dev.erst.gridgrind.engine.validation.DataValidationAdapter.replaceDataValidations(
@@ -59,6 +66,7 @@ public final class StructuralEdits {
 
   public static void deleteRows(XSSFSheet sheet, ExcelRowSpan rows) {
     Objects.requireNonNull(sheet, "sheet must not be null");
+    requireSupportedRelatedParts(sheet, "DELETE_ROWS");
     Objects.requireNonNull(rows, "rows must not be null");
     int lastRowIndex = sheet.getLastRowNum();
     if (lastRowIndex < 0) {
@@ -72,24 +80,118 @@ public final class StructuralEdits {
               + ExcelIndexDisplay.describe("lastRowIndex", rows.lastRowIndex()));
     }
     rejectAffectedRowStructuresForDelete(sheet, rows);
-    if (rows.lastRowIndex() < lastRowIndex) {
-      sheet.shiftRows(rows.lastRowIndex() + 1, lastRowIndex, -rows.count(), true, false);
-    }
-    int clearStart = Math.max(rows.firstRowIndex(), lastRowIndex - rows.count() + 1);
-    for (int rowIndex = clearStart; rowIndex <= lastRowIndex; rowIndex++) {
-      Row row = sheet.getRow(rowIndex);
-      if (row != null) {
-        sheet.removeRow(row);
+    requireArrayImpactSupported(
+        sheet, "DELETE_ROWS", range -> range.getLastRow() >= rows.firstRowIndex());
+    var shift =
+        WorksheetAxisShift.deletion(
+            WorksheetAxisShift.Axis.ROW, rows.firstRowIndex(), rows.lastRowIndex());
+    DataValidationAdapter.requireStableValidationFormulas(
+        sheet, shift.formulasFor(sheet), "DELETE_ROWS");
+    var displacedLinks = StructuralAxisMetadata.plan(sheet, shift, "DELETE_ROWS");
+    SharedRowFormulaEdits.materializeAffected(sheet, shift, "DELETE_ROWS");
+    StructuralAxisMetadata.removeDisplacedLinks(sheet, displacedLinks);
+    sheet.shiftRows(shift.firstMoved(), shift.lastMoved(), shift.delta(), true, false);
+  }
+
+  private static void requireArrayImpactSupported(
+      XSSFSheet sheet,
+      String operation,
+      java.util.function.Predicate<org.apache.poi.ss.util.CellRangeAddress> affected) {
+    for (var row : sheet) {
+      for (var cell : row) {
+        var formula = ((org.apache.poi.xssf.usermodel.XSSFCell) cell).getCTCell().getF();
+        if (formula != null
+            && org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellFormulaType.ARRAY.equals(
+                formula.getT())
+            && (formula.getRef() == null
+                || affected.test(
+                    org.apache.poi.ss.util.CellRangeAddress.valueOf(formula.getRef())))) {
+          throw unsupportedStructure(
+              operation,
+              sheet,
+              "array formula " + cell.getAddress(),
+              "the array range cannot be preserved by this edit");
+        }
       }
     }
   }
 
   public static void shiftRows(XSSFSheet sheet, ExcelRowSpan rows, int delta) {
     Objects.requireNonNull(sheet, "sheet must not be null");
+    requireSupportedRelatedParts(sheet, "SHIFT_ROWS");
     Objects.requireNonNull(rows, "rows must not be null");
     requireShiftedRowBounds(rows, delta);
     rejectAffectedRowStructuresForShift(sheet, rows, delta);
-    sheet.shiftRows(rows.firstRowIndex(), rows.lastRowIndex(), delta, true, false);
+    requireArrayImpactSupported(
+        sheet,
+        "SHIFT_ROWS",
+        range -> {
+          int first = range.getFirstRow();
+          int last = range.getLastRow();
+          boolean wholeGroupMoves = rows.firstRowIndex() <= first && last <= rows.lastRowIndex();
+          return !wholeGroupMoves
+              && (overlaps(first, last, rows.firstRowIndex(), rows.lastRowIndex())
+                  || overlaps(
+                      first, last, rows.firstRowIndex() + delta, rows.lastRowIndex() + delta));
+        });
+    var shift =
+        new WorksheetAxisShift(
+            WorksheetAxisShift.Axis.ROW, rows.firstRowIndex(), rows.lastRowIndex(), delta);
+    DataValidationAdapter.requireStableValidationFormulas(
+        sheet, shift.formulasFor(sheet), "SHIFT_ROWS");
+    var displacedLinks = StructuralAxisMetadata.plan(sheet, shift, "SHIFT_ROWS");
+    SharedRowFormulaEdits.materializeAffected(sheet, shift, "SHIFT_ROWS");
+    StructuralAxisMetadata.removeDisplacedLinks(sheet, displacedLinks);
+    sheet.shiftRows(shift.firstMoved(), shift.lastMoved(), shift.delta(), true, false);
+  }
+
+  private static boolean overlaps(int first, int last, int otherFirst, int otherLast) {
+    return first <= otherLast && otherFirst <= last;
+  }
+
+  private static void requireSupportedRelatedParts(XSSFSheet affected, String operation) {
+    StructuralRelationships.requireKnownImpact(affected, operation);
+    new StructuralFormulaImpact(affected.getWorkbook(), operation, true, null)
+        .check(affected.getWorkbook(), null);
+    for (var candidate : affected.getWorkbook()) {
+      var sheet = (XSSFSheet) candidate;
+      SheetRename.requirePreservedMetadata(sheet, affected, operation);
+      var drawing = sheet.getDrawingPatriarch();
+      if (drawing != null) {
+        for (var chart : drawing.getCharts()) {
+          for (var reference :
+              chart
+                  .getCTChartSpace()
+                  .selectPath(
+                      "declare namespace c='http://schemas.openxmlformats.org/drawingml/2006/chart'; .//c:f")) {
+            try (var cursor = reference.newCursor()) {
+              var area =
+                  dev.erst.gridgrind.engine.charts.source.ChartSources.resolveAreaReference(
+                      sheet, cursor.getTextValue());
+              if (area.sheet().equals(affected)) {
+                throw unsupportedStructure(
+                    operation,
+                    affected,
+                    "chart source ranges",
+                    "source transformations are unresolved");
+              }
+            }
+          }
+        }
+      }
+      for (var pivot : sheet.getPivotTables()) {
+        var cacheSource =
+            pivot.getPivotCacheDefinition().getCTPivotCacheDefinition().getCacheSource();
+        var source = cacheSource == null ? null : cacheSource.getWorksheetSource();
+        if (sheet.equals(affected)
+            || source == null
+            || source.isSetName()
+            || affected.getSheetName().equalsIgnoreCase(source.getSheet())) {
+          throw unsupportedStructure(
+              operation, affected, "pivot ranges", "pivot transformations are unresolved");
+        }
+      }
+    }
   }
 
   public static void setRowVisibility(XSSFSheet sheet, ExcelRowSpan rows, boolean hidden) {
@@ -152,6 +254,51 @@ public final class StructuralEdits {
     }
   }
 
+  private static void requireInsertOverflowSafe(XSSFSheet sheet, WorksheetAxisShift shift) {
+    int lastMovable = shift.lastMoved();
+    if (shift.firstMoved() > lastMovable || sheet.getLastRowNum() > lastMovable) {
+      throw unsupportedStructure(
+          "INSERT_ROWS",
+          sheet,
+          "worksheet row bounds",
+          "the insertion has no in-bounds shift band or would move populated rows beyond the worksheet");
+    }
+    boolean rangesOverflow =
+        sheet.getMergedRegions().stream().anyMatch(range -> range.getLastRow() > lastMovable)
+            || sheet.getHyperlinkList().stream().anyMatch(link -> link.getLastRow() > lastMovable)
+            || sheet.getCellComments().keySet().stream()
+                .anyMatch(address -> address.getRow() > lastMovable);
+    if (rangesOverflow || rowMetadataOverflows(sheet, lastMovable)) {
+      throw unsupportedStructure(
+          "INSERT_ROWS",
+          sheet,
+          "worksheet metadata",
+          "the insertion would move or truncate a stored anchor or range at the worksheet limit");
+    }
+  }
+
+  private static boolean rowMetadataOverflows(XSSFSheet sheet, int lastMovable) {
+    var formatting = sheet.getSheetConditionalFormatting();
+    for (int i = 0; i < formatting.getNumConditionalFormattings(); i++) {
+      for (var range : formatting.getConditionalFormattingAt(i).getFormattingRanges()) {
+        if (range.getLastRow() > lastMovable) return true;
+      }
+    }
+    var drawing = sheet.getDrawingPatriarch();
+    if (drawing == null) return false;
+    for (var row :
+        drawing
+            .getCTDrawing()
+            .selectPath(
+                "declare namespace d='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'; "
+                    + ".//d:from/d:row | .//d:to/d:row")) {
+      try (var cursor = row.newCursor()) {
+        if (Integer.parseInt(cursor.getTextValue()) > lastMovable) return true;
+      }
+    }
+    return false;
+  }
+
   private static void requireShiftedRowBounds(ExcelRowSpan rows, int delta) {
     if (rows.firstRowIndex() + delta < 0) {
       throw new IllegalArgumentException(
@@ -176,8 +323,14 @@ public final class StructuralEdits {
 
   public static void insertColumns(XSSFSheet sheet, int columnIndex, int columnCount) {
     Objects.requireNonNull(sheet, "sheet must not be null");
+    requireSupportedRelatedParts(sheet, "INSERT_COLUMNS");
     requireInsertColumnBounds(sheet, columnIndex, columnCount);
     rejectFormulaBearingWorkbookForColumnEdit(sheet.getWorkbook(), "INSERT_COLUMNS");
+    var shift =
+        WorksheetAxisShift.insertion(WorksheetAxisShift.Axis.COLUMN, columnIndex, columnCount);
+    requireInsertColumnOverflowSafe(sheet, shift);
+    rejectAffectedColumnStructuresForInsert(sheet, columnIndex);
+    var displacedLinks = StructuralAxisMetadata.plan(sheet, shift, "INSERT_COLUMNS");
     LayoutAdapter.normalizeColumnDefinitionContainer(sheet);
     int lastColumnIndex = lastColumnIndex(sheet);
     Map<Integer, CTCol> explicitColumns = LayoutAdapter.snapshotColumnDefinitions(sheet);
@@ -191,12 +344,12 @@ public final class StructuralEdits {
       expectedComments =
           commentRepairSupport.expectedCommentsAfterInsertColumns(columnIndex, columnCount);
     }
-    rejectAffectedColumnStructuresForInsert(sheet, columnIndex);
     Map<Integer, CTCol> shiftedExplicitColumns =
         LayoutAdapter.mutableColumnDefinitionsCopy(
             LayoutAdapter.shiftedForInsert(explicitColumns, columnIndex, columnCount));
+    StructuralAxisMetadata.removeDisplacedLinks(sheet, displacedLinks);
+    SparseColumnShift.apply(sheet, shift);
     if (columnIndex <= lastColumnIndex) {
-      sheet.shiftColumns(columnIndex, lastColumnIndex, columnCount);
       copyAdjacentVisualFormattingIntoInsertedColumns(
           sheet, shiftedExplicitColumns, columnIndex, columnCount, lastColumnIndex);
     }
@@ -209,6 +362,7 @@ public final class StructuralEdits {
 
   public static void deleteColumns(XSSFSheet sheet, ExcelColumnSpan columns) {
     Objects.requireNonNull(sheet, "sheet must not be null");
+    requireSupportedRelatedParts(sheet, "DELETE_COLUMNS");
     Objects.requireNonNull(columns, "columns must not be null");
     int lastColumnIndex = lastColumnIndex(sheet);
     if (lastColumnIndex < 0) {
@@ -222,6 +376,14 @@ public final class StructuralEdits {
               + ExcelIndexDisplay.describe("lastColumnIndex", columns.lastColumnIndex()));
     }
     rejectFormulaBearingWorkbookForColumnEdit(sheet.getWorkbook(), "DELETE_COLUMNS");
+    rejectAffectedColumnStructuresForDelete(sheet, columns);
+    var shift =
+        WorksheetAxisShift.deletion(
+            WorksheetAxisShift.Axis.COLUMN, columns.firstColumnIndex(), columns.lastColumnIndex());
+    DataValidationAdapter.requireStableValidationFormulas(
+        sheet, shift.formulasFor(sheet), "DELETE_COLUMNS");
+    requirePreservableColumnDeletionAnchors(sheet, columns);
+    var displacedLinks = StructuralAxisMetadata.plan(sheet, shift, "DELETE_COLUMNS");
     LayoutAdapter.normalizeColumnDefinitionContainer(sheet);
     Map<Integer, CTCol> explicitColumns = LayoutAdapter.snapshotColumnDefinitions(sheet);
     CommentAdapter commentRepairSupport = new CommentAdapter(sheet);
@@ -230,12 +392,8 @@ public final class StructuralEdits {
     if (repairComments) {
       expectedComments = commentRepairSupport.expectedCommentsAfterDeleteColumns(columns);
     }
-    rejectAffectedColumnStructuresForDelete(sheet, columns);
-    if (columns.lastColumnIndex() < lastColumnIndex) {
-      sheet.shiftColumns(columns.lastColumnIndex() + 1, lastColumnIndex, -columns.count());
-    }
-    int clearStart = Math.max(columns.firstColumnIndex(), lastColumnIndex - columns.count() + 1);
-    LayoutAdapter.clearTrailingCells(sheet, clearStart, lastColumnIndex);
+    StructuralAxisMetadata.removeDisplacedLinks(sheet, displacedLinks);
+    SparseColumnShift.apply(sheet, shift);
     LayoutAdapter.rebuildColumnDefinitions(
         sheet, LayoutAdapter.shiftedForDelete(explicitColumns, columns));
     if (repairComments) {
@@ -245,9 +403,20 @@ public final class StructuralEdits {
 
   public static void shiftColumns(XSSFSheet sheet, ExcelColumnSpan columns, int delta) {
     Objects.requireNonNull(sheet, "sheet must not be null");
+    requireSupportedRelatedParts(sheet, "SHIFT_COLUMNS");
     Objects.requireNonNull(columns, "columns must not be null");
     requireShiftedColumnBounds(columns, delta);
     rejectFormulaBearingWorkbookForColumnEdit(sheet.getWorkbook(), "SHIFT_COLUMNS");
+    rejectAffectedColumnStructuresForShift(sheet, columns, delta);
+    var shift =
+        new WorksheetAxisShift(
+            WorksheetAxisShift.Axis.COLUMN,
+            columns.firstColumnIndex(),
+            columns.lastColumnIndex(),
+            delta);
+    DataValidationAdapter.requireStableValidationFormulas(
+        sheet, shift.formulasFor(sheet), "SHIFT_COLUMNS");
+    var displacedLinks = StructuralAxisMetadata.plan(sheet, shift, "SHIFT_COLUMNS");
     LayoutAdapter.normalizeColumnDefinitionContainer(sheet);
     Map<Integer, CTCol> explicitColumns = LayoutAdapter.snapshotColumnDefinitions(sheet);
     CommentAdapter commentRepairSupport = new CommentAdapter(sheet);
@@ -256,8 +425,8 @@ public final class StructuralEdits {
     if (repairComments) {
       expectedComments = commentRepairSupport.expectedCommentsAfterShiftColumns(columns, delta);
     }
-    rejectAffectedColumnStructuresForShift(sheet, columns, delta);
-    sheet.shiftColumns(columns.firstColumnIndex(), columns.lastColumnIndex(), delta);
+    StructuralAxisMetadata.removeDisplacedLinks(sheet, displacedLinks);
+    SparseColumnShift.apply(sheet, shift);
     LayoutAdapter.rebuildColumnDefinitions(
         sheet, LayoutAdapter.shiftedForShift(explicitColumns, columns, delta));
     if (repairComments) {
@@ -323,6 +492,66 @@ public final class StructuralEdits {
               + ExcelIndexDisplay.columnValue(columnIndex + columnCount - 1)
               + "; maximum is "
               + ExcelIndexDisplay.columnValue(Limit.MAX_COLUMN_INDEX));
+    }
+  }
+
+  private static void requireInsertColumnOverflowSafe(XSSFSheet sheet, WorksheetAxisShift shift) {
+    int lastMovable = shift.lastMoved();
+    if (shift.firstMoved() > lastMovable || lastColumnIndex(sheet) > lastMovable) {
+      throw unsupportedStructure(
+          "INSERT_COLUMNS",
+          sheet,
+          "worksheet column bounds",
+          "the insertion has no in-bounds shift band or would move populated or formatted columns beyond the worksheet");
+    }
+    var formatting = sheet.getSheetConditionalFormatting();
+    for (int i = 0; i < formatting.getNumConditionalFormattings(); i++) {
+      for (var range : formatting.getConditionalFormattingAt(i).getFormattingRanges()) {
+        if (range.getLastColumn() > lastMovable) throw columnMetadataOverflow(sheet);
+      }
+    }
+    if (sheet.getMergedRegions().stream().anyMatch(range -> range.getLastColumn() > lastMovable)
+        || sheet.getHyperlinkList().stream().anyMatch(link -> link.getLastColumn() > lastMovable)
+        || drawingColumnMatches(sheet, column -> column > lastMovable)) {
+      throw columnMetadataOverflow(sheet);
+    }
+  }
+
+  private static IllegalArgumentException columnMetadataOverflow(XSSFSheet sheet) {
+    return unsupportedStructure(
+        "INSERT_COLUMNS",
+        sheet,
+        "worksheet metadata",
+        "the insertion would move or truncate a stored anchor or range at the worksheet limit");
+  }
+
+  private static boolean drawingColumnMatches(
+      XSSFSheet sheet, java.util.function.IntPredicate matches) {
+    var drawing = sheet.getDrawingPatriarch();
+    if (drawing == null) return false;
+    for (var marker :
+        drawing
+            .getCTDrawing()
+            .selectPath(
+                "declare namespace d='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'; "
+                    + ".//d:from/d:col | .//d:to/d:col")) {
+      try (var cursor = marker.newCursor()) {
+        if (matches.test(Integer.parseInt(cursor.getTextValue()))) return true;
+      }
+    }
+    return false;
+  }
+
+  private static void requirePreservableColumnDeletionAnchors(
+      XSSFSheet sheet, ExcelColumnSpan columns) {
+    if (drawingColumnMatches(
+        sheet,
+        column -> column >= columns.firstColumnIndex() && column <= columns.lastColumnIndex())) {
+      throw unsupportedStructure(
+          "DELETE_COLUMNS",
+          sheet,
+          "drawing anchors",
+          "a drawing marker is inside the deleted columns");
     }
   }
 

@@ -51,7 +51,7 @@ Preflight and evaluate every formula cell after mutation steps complete.
 
 ## EVALUATE_TARGETS
 
-Preflight and evaluate the explicit formula-cell target list only.
+Evaluate distinct resolved formula cells. Refuse publication if any target is invalid, duplicate, or unevaluable.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ Preflight and evaluate the explicit formula-cell target list only.
 ```json
 {
   "id" : "EVALUATE_TARGETS",
-  "summary" : "Preflight and evaluate the explicit formula-cell target list only.",
+  "summary" : "Evaluate distinct resolved formula cells. Refuse publication if any target is invalid, duplicate, or unevaluable.",
   "fields" : [ {
     "name" : "cells",
     "requirement" : "REQUIRED",
@@ -73,22 +73,6 @@ Preflight and evaluate the explicit formula-cell target list only.
     },
     "enumValues" : [ ]
   } ],
-  "targetSelectors" : [ ]
-}
-```
-
-## REQUIRE_EVALUATION
-
-Preflight and evaluate every formula cell, failing when any formula cannot be evaluated immediately.
-
-| Field | Requirement | Shape | Default |
-| --- | --- | --- | --- |
-
-```json
-{
-  "id" : "REQUIRE_EVALUATION",
-  "summary" : "Preflight and evaluate every formula cell, failing when any formula cannot be evaluated immediately.",
-  "fields" : [ ],
   "targetSelectors" : [ ]
 }
 ```

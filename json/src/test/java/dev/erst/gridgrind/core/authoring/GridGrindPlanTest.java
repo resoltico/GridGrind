@@ -201,7 +201,7 @@ class GridGrindPlanTest {
 
     GridGrindPlan plan =
         GridGrindPlan.newWorkbook()
-            .saveAs(outputPath, WorkbookPlan.WorkbookPersistence.IfExists.REPLACE)
+            .saveAs(outputPath, WorkbookPlan.WorkbookPersistence.IfExists.REJECT)
             .journal(ExecutionJournalLevel.VERBOSE)
             .mutate(Targets.sheet(new SheetName("Budget")).ensureExists())
             .mutate(
@@ -258,7 +258,7 @@ class GridGrindPlanTest {
                                 "EXPECT_CELL_VALUE"),
                             new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
                             new ExecutionGrant.PublicationAuthority.SaveAs(
-                                outputPath, WorkbookPlan.WorkbookPersistence.IfExists.REPLACE),
+                                outputPath, WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
                             List.of(),
                             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum())),
                     GridGrindProgressSink.NOOP));

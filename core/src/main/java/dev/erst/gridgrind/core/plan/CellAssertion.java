@@ -9,6 +9,7 @@ import java.util.Objects;
 /** Assertions over cell values, display values, formulas, and styles. */
 public sealed interface CellAssertion extends Assertion
     permits CellAssertion.Value,
+        CellAssertion.StoredValue,
         CellAssertion.DisplayValue,
         CellAssertion.FormulaText,
         CellAssertion.CellStyle {
@@ -29,6 +30,22 @@ public sealed interface CellAssertion extends Assertion
           && !Double.isFinite(number.value())) {
         throw new IllegalArgumentException("expectedValue.value must be finite");
       }
+    }
+  }
+
+  @Variant(
+      id = "EXPECT_STORED_CELL_VALUE",
+      summary =
+          "Require the exact stored scalar, including a persisted formula cache when present.",
+      targetSelectors = {
+        CellSelector.ByAddress.class,
+        CellSelector.ByAddresses.class,
+        TableCellSelector.ByColumnName.class
+      },
+      profile = dev.erst.gridgrind.core.semantics.OperationProfile.READ)
+  record StoredValue(CellValue expectedValue) implements CellAssertion {
+    public StoredValue {
+      new Value(expectedValue);
     }
   }
 

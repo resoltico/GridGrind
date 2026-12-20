@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "planId": "chart-workflow",
   "source": {
     "type": "NEW"
@@ -7,7 +7,7 @@
   "persistence": {
     "type": "SAVE_AS",
     "path": "generated-workbooks/gridgrind-chart.xlsx",
-    "ifExists": "REPLACE"
+    "ifExists": "REJECT"
   },
   "steps": [
     {

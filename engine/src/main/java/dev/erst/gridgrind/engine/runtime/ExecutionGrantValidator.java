@@ -157,10 +157,12 @@ final class ExecutionGrantValidator {
         if (!(grant.publicationAuthority()
                 instanceof ExecutionGrant.PublicationAuthority.SaveAs allowed)
             || !paths.matchesGrant(allowed.path(), requestedPath)
-            || allowed.ifExists() != saveAs.ifExists()) {
+            || allowed.ifExists() != saveAs.ifExists()
+            || (saveAs.ifExists() == WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING
+                && allowed.expectedDestinationSha256().isEmpty())) {
           violations.add(
               new ExecutionAuthorityDeniedException(
-                  "host grant does not permit SAVE_AS publication to request path "
+                  "host grant must permit the SAVE_AS mode, path and any required destination SHA-256 for "
                       + requestedPath
                       + "; grant path "
                       + (grant.publicationAuthority()
@@ -171,10 +173,11 @@ final class ExecutionGrantValidator {
       }
       case WorkbookPlan.WorkbookPersistence.Overwrite _ -> {
         if (!(grant.publicationAuthority()
-            instanceof ExecutionGrant.PublicationAuthority.OverwriteSource)) {
+                instanceof ExecutionGrant.PublicationAuthority.OverwriteSource allowed)
+            || allowed.expectedDestinationSha256().isEmpty()) {
           violations.add(
               new ExecutionAuthorityDeniedException(
-                  "host grant does not permit overwriting the source workbook"));
+                  "host grant must supply the expected destination SHA-256 to overwrite the source workbook"));
         }
       }
     }

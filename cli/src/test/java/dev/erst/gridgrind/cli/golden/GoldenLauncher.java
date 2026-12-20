@@ -36,7 +36,7 @@ enum GoldenLauncher implements WorkbookLauncher {
     command.add("--illegal-native-access=deny");
     command.add("--illegal-final-field-mutation=deny");
     command.add("-jar");
-    command.add(REPOSITORY.resolve("cli/build/libs/gridgrind.jar").toString());
+    command.add(REPOSITORY.resolve("cli/build/jars/shadowJar/gridgrind.jar").toString());
     command.addAll(List.of(arguments));
     return runProcess(command, workspace, 60);
   }

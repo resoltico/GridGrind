@@ -215,10 +215,10 @@ class RequestPathAccessTest {
                   "persistence",
                   WorkbookArtifactWriteDisposition.CREATE_NEW));
       access.prepareOutput(
-          "output/replaced.xlsx", "persistence", WorkbookArtifactWriteDisposition.REPLACE_EXISTING);
-      assertEquals(executionRoot.resolve("output/replaced.xlsx"), access.outputPath());
+          "output/existing.xlsx", "persistence", WorkbookArtifactWriteDisposition.REPLACE_EXISTING);
+      assertEquals(executionRoot.resolve("output/existing.xlsx"), access.outputPath());
       access.prepareOutput(
-          "output/replaced.xlsx", "persistence", WorkbookArtifactWriteDisposition.REPLACE_EXISTING);
+          "output/existing.xlsx", "persistence", WorkbookArtifactWriteDisposition.REPLACE_EXISTING);
       assertThrows(
           IllegalStateException.class,
           () ->

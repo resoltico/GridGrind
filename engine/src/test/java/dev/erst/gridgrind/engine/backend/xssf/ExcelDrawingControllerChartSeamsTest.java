@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.UnaryOperator;
-import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xddf.usermodel.chart.AxisCrosses;
@@ -41,24 +40,6 @@ class ExcelDrawingControllerChartSeamsTest {
               () -> ChartSources.requiredDefinedNameFormula(blankName));
       assertTrue(failure.getMessage().contains("Defined name 'BlankSource'"));
     }
-  }
-
-  @Test
-  void formulaScalarDecoderHandlesBlankAndRejectsMissingCachedResults() {
-    assertEquals(
-        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "", 0d),
-        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.BLANK, "", 0d, false)));
-    assertEquals(
-        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "", 0d),
-        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType._NONE, "", 0d, false)));
-
-    IllegalArgumentException failure =
-        assertThrows(
-            IllegalArgumentException.class,
-            () ->
-                ChartSources.scalarFromFormula(
-                    new FormulaProbeCell(CellType.FORMULA, "", 0d, false)));
-    assertTrue(failure.getMessage().contains("must expose a cached scalar result"));
   }
 
   @Test

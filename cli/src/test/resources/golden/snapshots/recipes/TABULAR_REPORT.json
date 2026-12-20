@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Totals rows and formula-backed summaries.", "Cell styling and print-layout refinements.", "Assertions on key balances or counts." ],
       "outcomes" : [ "Sheet structure is created intentionally instead of ad hoc cell drift.", "Rows can be modeled as a table so filtering and later readback stay authoritative.", "Critical facts can be inspected before the workbook is persisted." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "tabular-report-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -1275,19 +1275,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "tabular-report-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/tabular-report.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "tabular-report-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1457,12 +1457,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/tabular-report.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "tabular-report-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

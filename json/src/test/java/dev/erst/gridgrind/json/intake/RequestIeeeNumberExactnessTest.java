@@ -86,7 +86,7 @@ class RequestIeeeNumberExactnessTest {
   private static String request(String number) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "steps": [

@@ -60,7 +60,7 @@ class GridGrindJsonTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": []
@@ -103,7 +103,7 @@ class GridGrindJsonTest {
             () ->
                 GridGrindJson.readRequest(
                     """
-                    {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
+                    {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
                      "execution":{"assertionMode":"NOT_A_MODE"},"steps":[]}
                     """
                         .getBytes(StandardCharsets.UTF_8)));
@@ -122,7 +122,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "planId": null,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
@@ -150,7 +150,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "execution": null,
@@ -165,7 +165,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -238,7 +238,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "SAVE_AS", "path": "budget.xlsx" },
                       "steps": []
@@ -262,7 +262,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "EXISTING", "path": "budget.txt" },
                       "persistence": { "type": "NONE" },
                       "steps": []
@@ -276,7 +276,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "SAVE_AS", "path": "budget.txt", "ifExists": "REJECT" },
                       "steps": []
@@ -290,7 +290,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "formulaEnvironment": {
@@ -435,7 +435,7 @@ class GridGrindJsonTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": {
@@ -471,7 +471,7 @@ class GridGrindJsonTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": {
@@ -529,7 +529,7 @@ class GridGrindJsonTest {
         new TrackingInputStream(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": {
@@ -565,7 +565,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -585,7 +585,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -605,7 +605,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -647,7 +647,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -667,7 +667,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -687,7 +687,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -707,7 +707,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": {
                         "type": "FILE",
                         "path": "budget.xlsx"
@@ -724,7 +724,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": {
                         "type": "ARCHIVE",
                         "path": "budget.xlsx"
@@ -749,7 +749,7 @@ class GridGrindJsonTest {
     byte[] request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": [
@@ -788,7 +788,7 @@ class GridGrindJsonTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [

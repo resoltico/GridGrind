@@ -1,0 +1,425 @@
+--- a/org/apache/poi/xssf/usermodel/XSSFSheet.java
++++ b/org/apache/poi/xssf/usermodel/XSSFSheet.java
+@@ -25,8 +25,11 @@
+ import java.io.InputStream;
+ import java.io.OutputStream;
+ import java.util.*;
++import java.util.regex.Pattern;
++import java.util.function.Supplier;
+ 
+ import javax.xml.namespace.QName;
++import javax.xml.parsers.ParserConfigurationException;
+ import javax.xml.stream.XMLStreamException;
+ import javax.xml.stream.XMLStreamReader;
+ 
+@@ -55,6 +58,7 @@
+ import org.apache.poi.util.Removal;
+ import org.apache.poi.util.StringUtil;
+ import org.apache.poi.util.Units;
++import org.apache.poi.util.XMLHelper;
+ import org.apache.poi.xssf.model.Comments;
+ import org.apache.poi.xssf.usermodel.XSSFPivotTable.PivotTableReferenceConfigurator;
+ import org.apache.poi.xssf.usermodel.helpers.ColumnHelper;
+@@ -66,6 +70,9 @@
+ import org.apache.xmlbeans.XmlObject;
+ import org.apache.xmlbeans.XmlOptions;
+ import org.openxmlformats.schemas.spreadsheetml.x2006.main.*;
++import org.xml.sax.Attributes;
++import org.xml.sax.SAXException;
++import org.xml.sax.helpers.XMLFilterImpl;
+ 
+ /**
+  * High level representation of a SpreadsheetML worksheet.
+@@ -155,7 +162,9 @@
+ 
+     protected void read(InputStream is) throws IOException {
+         try {
+-            worksheet = WorksheetDocument.Factory.parse(is, DEFAULT_XML_OPTIONS).getWorksheet();
++            worksheet = WorksheetDocument.Factory.parse(is, storedDocumentOptions("worksheet",
++                    () -> coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_WORKSHEET_ROOT,
++                            0, null, null))).getWorksheet();
+         } catch (XmlException e){
+             throw new POIXMLException(e);
+         }
+@@ -181,6 +190,33 @@
+         initHyperlinks();
+     }
+ 
++    static XmlOptions storedDocumentOptions(String expected, Supplier<? extends RuntimeException> refusal) {
++        try {
++            var reader = new XMLFilterImpl(XMLHelper.newXMLReader()) {
++                private boolean seenRoot;
++
++                @Override
++                public void startElement(String uri, String local, String qualified, Attributes attributes)
++                        throws SAXException {
++                    if (!seenRoot && (!XSSFRelation.NS_SPREADSHEETML.equals(uri) || !expected.equals(local))) {
++                        throw refusal.get();
++                    }
++                    seenRoot = true;
++                    super.startElement(uri, local, qualified, attributes);
++                }
++            };
++            return new XmlOptions(DEFAULT_XML_OPTIONS).setLoadUseXMLReader(reader);
++        } catch (ParserConfigurationException | SAXException failure) {
++            throw new POIXMLException(failure);
++        }
++    }
++
++    /** Tests the root expected of an OOXML worksheet part. */
++    @Internal
++    public static boolean isWorksheetRoot(String uri, String local) {
++        return XSSFRelation.NS_SPREADSHEETML.equals(uri) && "worksheet".equals(local);
++    }
++
+     /**
+      * Initialize worksheet data when creating a new sheet.
+      */
+@@ -193,15 +229,13 @@
+     }
+ 
+     private void initRows(CTWorksheet worksheetParam) {
+-        if (worksheetParam.getSheetData() == null || worksheetParam.getSheetData().getRowArray() == null) {
+-            throw new IllegalArgumentException("Had empty sheet data when initializing the sheet");
+-        }
+-
++        CTRow[] storedRows = requireSheetData(worksheetParam).getRowArray();
++        bindStoredCoordinates(storedRows);
+         _rows.clear();
+         tables = new TreeMap<>();
+         sharedFormulas = new HashMap<>();
+         arrayFormulas = new ArrayList<>();
+-        for (CTRow row : worksheetParam.getSheetData().getRowArray()) {
++        for (CTRow row : storedRows) {
+             XSSFRow r = new XSSFRow(row, this);
+             // Performance optimization: explicit boxing is slightly faster than auto-unboxing, though may use more memory
+             //noinspection UnnecessaryBoxing
+@@ -210,6 +244,180 @@
+         }
+     }
+ 
++    private CTSheetData requireSheetData(CTWorksheet worksheetParam) {
++        CTSheetData data = worksheetParam.getSheetData();
++        if (data != null) {
++            try (XmlCursor cursor = data.newCursor()) {
++                if (!cursor.toNextSibling(XSSFRelation.NS_SPREADSHEETML, "sheetData")) {
++                    return data;
++                }
++            }
++        }
++        throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_SHEET_DATA, 0, null, null);
++    }
++
++    private static final Pattern STORED_CELL_REFERENCE =
++            Pattern.compile("\\$?([A-Za-z]{1,3})\\$?([0-9]+)");
++
++    private void bindStoredCoordinates(CTRow[] storedRows) {
++        if (storedRows.length == 0) return;
++
++        var rows = new StoredCoordinateCursor();
++        var columns = new StoredCoordinateCursor();
++        BitSet seenRows = new BitSet();
++        // One stamp per column suffices because each effective row number is unique.
++        int[] seenColumnInRow = new int[SpreadsheetVersion.EXCEL2007.getMaxColumns()];
++        for (CTRow row : storedRows) {
++            int number = storedRowNumber(row, rows.nextIndex() + 1);
++            if (seenRows.get(number)) {
++                throw coordinateFault(InvalidStoredCoordinateException.Kind.DUPLICATE_ROW, number, null, null);
++            }
++            seenRows.set(number);
++            rows.include(number - 1);
++            // Bind inferred coordinates before formula registration and subsequent structural edits.
++            if (!row.isSetR()) row.setR(number);
++            columns.clear();
++            bindStoredCells(row, number, seenColumnInRow, columns);
++        }
++    }
++
++    /** Effective positions for a worksheet row axis or one row's column axis. */
++    @Internal
++    public static final class StoredCoordinateCursor {
++        private int lastIndex = -1;
++
++        /** Accounts for a zero-based stored coordinate, including an explicit out-of-order one. */
++        public void include(int index) {
++            lastIndex = Math.max(lastIndex, index);
++        }
++
++        /** Inferred zero-based position of the next record with an omitted coordinate. */
++        public int nextIndex() {
++            return lastIndex + 1;
++        }
++
++        /** Highest coordinate encountered so far, or minus one when there are no records. */
++        public int lastIndex() {
++            return lastIndex;
++        }
++
++        /** Starts the coordinate axis again for the next row. */
++        public void clear() {
++            lastIndex = -1;
++        }
++    }
++
++    private int storedRowNumber(CTRow row, int inferred) {
++        long number;
++        try {
++            // POI places an omitted row number after the highest row bound so far.
++            number = row.isSetR() ? row.getR() : inferred;
++        } catch (IllegalArgumentException invalid) {
++            throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_ROW, 0, null, invalid);
++        }
++        if (number < 1 || number > SpreadsheetVersion.EXCEL2007.getMaxRows()) {
++            throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_ROW, 0, null, null);
++        }
++        return (int) number;
++    }
++
++    private void bindStoredCells(
++            CTRow row, int rowNumber, int[] seenColumnInRow, StoredCoordinateCursor columns) {
++        for (CTCell cell : row.getCArray()) {
++            String reference = cell.getR();
++            // The native row uses the highest column already bound for an omitted address.
++            int column = reference == null ? columns.nextIndex() : storedColumn(reference, rowNumber);
++            if (column >= seenColumnInRow.length) {
++                throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_CELL, rowNumber, null, null);
++            }
++            if (seenColumnInRow[column] == rowNumber) {
++                throw coordinateFault(InvalidStoredCoordinateException.Kind.DUPLICATE_CELL,
++                        rowNumber, new CellReference(rowNumber - 1, column).formatAsString(), null);
++            }
++            // Preserve the address when a neighboring cell moves. See GridGrind issue #323.
++            // https://github.com/resoltico/GridGrind/issues/323
++            if (reference == null) {
++                cell.setR(new CellReference(rowNumber - 1, column).formatAsString());
++            }
++            seenColumnInRow[column] = rowNumber;
++            columns.include(column);
++        }
++    }
++
++    private int storedColumn(String reference, int rowNumber) {
++        var match = STORED_CELL_REFERENCE.matcher(reference);
++        if (!match.matches()) {
++            throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_CELL, rowNumber, null, null);
++        }
++
++        int explicitRow;
++        try {
++            explicitRow = Integer.parseInt(match.group(2));
++        } catch (NumberFormatException invalid) {
++            throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_CELL, rowNumber, null, invalid);
++        }
++        int column = CellReference.convertColStringToIndex(match.group(1));
++        var version = SpreadsheetVersion.EXCEL2007;
++        if (explicitRow < 1 || explicitRow > version.getMaxRows() || column >= version.getMaxColumns()) {
++            throw coordinateFault(InvalidStoredCoordinateException.Kind.INVALID_CELL, rowNumber, null, null);
++        }
++        if (explicitRow != rowNumber) {
++            throw coordinateFault(InvalidStoredCoordinateException.Kind.ROW_MISMATCH,
++                    rowNumber, new CellReference(explicitRow - 1, column).formatAsString(), null);
++        }
++        return column;
++    }
++
++    private InvalidStoredCoordinateException coordinateFault(
++            InvalidStoredCoordinateException.Kind kind, int rowNumber, String cellAddress, Throwable cause) {
++        PackagePart part = getPackagePart();
++        return new InvalidStoredCoordinateException(kind,
++                part == null ? null : part.getPartName().getName(), rowNumber, cellAddress, cause);
++    }
++
++    /** Source provenance for a rejected coordinate before it can enter native maps. */
++    @Internal
++    public static final class InvalidStoredCoordinateException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++
++        /** Stored coordinate faults detected before native row and cell binding. */
++        public enum Kind {
++            INVALID_WORKSHEET_ROOT, INVALID_SHEET_DATA, INVALID_ROW, DUPLICATE_ROW,
++            INVALID_CELL, DUPLICATE_CELL, ROW_MISMATCH
++        }
++
++        private final Kind kind;
++        private final String partName;
++        private final int rowNumber;
++        private final String cellAddress;
++
++        private InvalidStoredCoordinateException(
++                Kind kind, String partName, int rowNumber, String cellAddress, Throwable cause) {
++            super("A stored worksheet coordinate is invalid or ambiguous.", cause);
++            this.kind = kind;
++            this.partName = partName;
++            this.rowNumber = rowNumber;
++            this.cellAddress = cellAddress;
++        }
++
++        public Kind getKind() {
++            return kind;
++        }
++
++        public String getPartName() {
++            return partName;
++        }
++
++        /** One-based enclosing row number, or zero when it cannot be established. */
++        public int getRowNumber() {
++            return rowNumber;
++        }
++
++        public String getCellAddress() {
++            return cellAddress;
++        }
++    }
++
+     /**
+      * Read hyperlink relations, link them with CTHyperlink beans in this worksheet
+      * and initialize the internal array of XSSFHyperlink objects
+@@ -225,17 +433,41 @@
+             PackageRelationshipCollection hyperRels =
+                     getPackagePart().getRelationshipsByType(XSSFRelation.SHEET_HYPERLINKS.getRelation());
+ 
+-            // Turn each one into a XSSFHyperlink
+-            for(CTHyperlink hyperlink : worksheet.getHyperlinks().getHyperlinkArray()) {
+-                PackageRelationship hyperRel = null;
+-                if(hyperlink.getId() != null) {
+-                    hyperRel = hyperRels.getRelationshipByID(hyperlink.getId());
++            // Validate each explicit anchor binding before constructing a native hyperlink.
++            int position = 0;
++            for (CTHyperlink hyperlink : worksheet.getHyperlinks().getHyperlinkArray()) {
++                position++;
++                String id = hyperlink.getId();
++                PackageRelationship hyperRel = id == null ? null : hyperRels.getRelationshipByID(id);
++                if (id != null && hyperRel == null) {
++                    throw new InvalidHyperlinkBindingException(getPackagePart().getPartName().getName(), position);
+                 }
+-
+-                hyperlinks.add( new XSSFHyperlink(hyperlink, hyperRel) );
++                hyperlinks.add(new XSSFHyperlink(hyperlink, hyperRel));
+             }
+         } catch (InvalidFormatException e){
+             throw new POIXMLException(e);
++        }
++    }
++
++    /** Identifies an anchor whose explicit relationship did not bind to a hyperlink edge. */
++    @Internal
++    public static final class InvalidHyperlinkBindingException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++        private final String partName;
++        private final int position;
++
++        private InvalidHyperlinkBindingException(String partName, int position) {
++            super("Invalid stored worksheet hyperlink binding.");
++            this.partName = partName;
++            this.position = position;
++        }
++
++        public String getPartName() {
++            return partName;
++        }
++
++        public int getPosition() {
++            return position;
+         }
+     }
+ 
+@@ -3256,6 +3488,9 @@
+      * so it is refreshed from the cells once they and their formulas were shifted.
+      */
+     private void rebuildFormulaBookkeeping() {
++        // GridGrind issue #322: discard the old array ranges before re-registering cells.
++        // https://github.com/resoltico/GridGrind/issues/322
++        arrayFormulas.clear();
+         for (XSSFRow row : _rows.values()) {
+             for (Cell cell : row) {
+                 onReadCell((XSSFCell) cell);
+@@ -3860,7 +4095,69 @@
+             registerSharedFormula(cell, f);
+         }
+         if (f != null && f.getT() == STCellFormulaType.ARRAY && f.getRef() != null) {
+-            arrayFormulas.add(CellRangeAddress.valueOf(f.getRef()));
++            arrayFormulas.add(readFormulaRange(cell, f));
++        }
++    }
++
++    private CellRangeAddress readFormulaRange(XSSFCell cell, CTCellFormula formula) {
++        try {
++            return CellRangeAddress.valueOf(formula.getRef());
++        } catch (IllegalArgumentException malformed) {
++            var field = formula.getT() == STCellFormulaType.SHARED
++                    ? MalformedFormulaDeclarationException.Field.SHARED_RANGE
++                    : MalformedFormulaDeclarationException.Field.ARRAY_RANGE;
++            throw malformedDeclaration(cell, field, malformed);
++        }
++    }
++
++    private int readSharedFormulaIndex(XSSFCell cell, CTCellFormula formula) {
++        try {
++            return Math.toIntExact(formula.getSi());
++        } catch (ArithmeticException malformed) {
++            throw malformedDeclaration(
++                    cell, MalformedFormulaDeclarationException.Field.SHARED_INDEX, malformed);
++        }
++    }
++
++    private MalformedFormulaDeclarationException malformedDeclaration(
++            XSSFCell cell, MalformedFormulaDeclarationException.Field field, RuntimeException malformed) {
++        // Preserve the worksheet origin without depending on parser exception wording.
++        PackagePart part = getPackagePart();
++        return new MalformedFormulaDeclarationException(
++                part == null ? null : part.getPartName().getName(), cell.getCTCell().getR(),
++                field, malformed);
++    }
++
++    /** Source provenance for a rejected stored formula-group declaration. */
++    @Internal
++    public static final class MalformedFormulaDeclarationException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++
++        /** Stored fields consumed by native array and shared formula registration. */
++        public enum Field { ARRAY_RANGE, SHARED_RANGE, SHARED_INDEX }
++
++        private final String partName;
++        private final String cellReference;
++        private final Field field;
++
++        private MalformedFormulaDeclarationException(
++                String partName, String cellReference, Field field, RuntimeException cause) {
++            super("A stored formula group has an invalid declaration.", cause);
++            this.partName = partName;
++            this.cellReference = cellReference;
++            this.field = field;
++        }
++
++        public String getPartName() {
++            return partName;
++        }
++
++        public String getCellReference() {
++            return cellReference;
++        }
++
++        public Field getField() {
++            return field;
+         }
+     }
+ 
+@@ -3882,7 +4179,7 @@
+         // save a detached  copy to avoid XmlValueDisconnectedException,
+         // this may happen when the master cell of a shared formula is changed
+         CTCellFormula sf = (CTCellFormula)f.copy();
+-        CellRangeAddress sfRef = CellRangeAddress.valueOf(sf.getRef());
++        CellRangeAddress sfRef = readFormulaRange(cell, sf);
+         CellReference cellRef = new CellReference(cell);
+         // If the shared formula range precedes the master cell then the preceding  part is discarded, e.g.
+         // if the cell is E60 and the shared formula range is C60:M85 then the effective range is E60:M85
+@@ -3895,7 +4192,7 @@
+             sf.setRef(effectiveRef);
+         }
+ 
+-        sharedFormulas.put(Math.toIntExact(f.getSi()), sf);
++        sharedFormulas.put(readSharedFormulaIndex(cell, f), sf);
+     }
+ 
+     @Override

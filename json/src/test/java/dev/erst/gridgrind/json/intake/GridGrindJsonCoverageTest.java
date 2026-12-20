@@ -151,7 +151,7 @@ class GridGrindJsonCoverageTest {
     ObjectNode requestTree = GridGrindJsonOutput.requestTree(request);
     ObjectNode explicitRequestTree = GridGrindJsonOutput.requestTree(explicitRequest);
 
-    assertEquals(1, requestTree.path("protocolVersion").intValue());
+    assertEquals(2, requestTree.path("protocolVersion").intValue());
     assertEquals("NEW", requestTree.path("source").path("type").stringValue());
     assertTrue(requestTree.path("steps").isArray());
     assertFalse(requestTree.has("execution"));
@@ -194,7 +194,7 @@ class GridGrindJsonCoverageTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "execution": null,
@@ -253,7 +253,7 @@ class GridGrindJsonCoverageTest {
                     GridGrindJson.readRequest(
                         """
                         {
-                          "protocolVersion": 1,
+                          "protocolVersion": 2,
                           "source": { "type": "NEW" },
                           "persistence": { "type": "NONE" },
                           "execution": {
@@ -467,7 +467,7 @@ class GridGrindJsonCoverageTest {
         GridGrindJson.readRequest(
             """
                 {
-                  "protocolVersion": 1,
+                  "protocolVersion": 2,
                   "source": { "type": "NEW" },
                   "persistence": { "type": "NONE" },
                   "execution": {
@@ -672,7 +672,7 @@ class GridGrindJsonCoverageTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "execution": {

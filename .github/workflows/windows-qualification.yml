@@ -48,7 +48,7 @@ jobs:
         run: |
           ./gradlew :cli:shadowJar
           mkdir -p "$RUNNER_TEMP/workbook-jar"
-          cp cli/build/libs/gridgrind.jar "$RUNNER_TEMP/workbook-jar/"
+          cp cli/build/jars/shadowJar/gridgrind.jar "$RUNNER_TEMP/workbook-jar/"
           cd "$RUNNER_TEMP/workbook-jar"
           sha256sum gridgrind.jar > SHA256SUMS
           read -r digest _ < SHA256SUMS

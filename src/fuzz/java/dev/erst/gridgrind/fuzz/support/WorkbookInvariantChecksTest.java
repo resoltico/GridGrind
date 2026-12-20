@@ -645,7 +645,8 @@ class WorkbookInvariantChecksTest {
                     List.of(
                         new AutofilterEntryReport.SheetOwned(new RangeLabel("E1:F3")),
                         new AutofilterEntryReport.TableOwned(
-                            new RangeLabel("A1:C4"), "BudgetTable"))),
+                            new RangeLabel("A1:C4"), "BudgetTable")),
+                    List.of()),
                 new WorkbookAssetInspectionResult.TablesResult(
                     new StepId("tables"),
                     List.of(
@@ -703,7 +704,8 @@ class WorkbookInvariantChecksTest {
                 new SheetInspectionResult.AutofiltersResult(
                     new StepId("autofilters"),
                     new SheetLabel("Budget"),
-                    List.of(new AutofilterEntryReport.SheetOwned(new RangeLabel("E1:F3")))),
+                    List.of(new AutofilterEntryReport.SheetOwned(new RangeLabel("E1:F3"))),
+                    List.of()),
                 new WorkbookAssetInspectionResult.TablesResult(
                     new StepId("tables"),
                     List.of(
@@ -963,7 +965,8 @@ class WorkbookInvariantChecksTest {
                                     java.util.Optional.empty(),
                                     List.of(
                                         new AutofilterSortConditionReport.Value(
-                                            new RangeLabel("B2:B5"), true))))))),
+                                            new RangeLabel("B2:B5"), true)))))),
+                    List.of()),
                 new WorkbookAssetInspectionResult.TablesResult(
                     new StepId("tables"),
                     List.of(
@@ -1672,7 +1675,8 @@ class WorkbookInvariantChecksTest {
                 ExcelPivotDataConsolidateFunction.SUM,
                 "Total Actual",
                 Optional.of("General"))),
-        false);
+        false,
+        new PivotTableReport.StorageFacts(false, java.util.Optional.empty(), 0));
   }
 
   private static CellStyleReport defaultStyle() {

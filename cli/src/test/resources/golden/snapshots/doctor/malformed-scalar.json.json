@@ -27,7 +27,7 @@
       "resolution" : "Fix field 'steps' so it matches the published request shape.",
       "title" : "Invalid request shape"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

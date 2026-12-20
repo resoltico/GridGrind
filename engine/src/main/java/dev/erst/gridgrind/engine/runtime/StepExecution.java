@@ -79,10 +79,22 @@ final class StepExecution {
       WorkbookLocation workbookLocation,
       ExecutionModeSpec executionMode)
       throws IOException {
+    return executeInspectionStep(inspectionStep, workbook, workbookLocation, executionMode, null);
+  }
+
+  InspectionResult executeInspectionStep(
+      PreparedInspectionStep inspectionStep,
+      XssfWorkbook workbook,
+      WorkbookLocation workbookLocation,
+      ExecutionModeSpec executionMode,
+      ExecutionJournalRecorder.@Nullable StepHandle journal)
+      throws IOException {
     if (!(executionMode instanceof ExecutionModeSpec.EventRead)) {
-      return executeFullInspectionStep(inspectionStep, workbook, workbookLocation);
+      return executeFullInspectionStep(inspectionStep, workbook, workbookLocation, journal);
     }
-    return executeEventInspectionAgainstWorkbook(inspectionStep, workbook);
+    var result = executeEventInspectionAgainstWorkbook(inspectionStep, workbook);
+    if (journal != null) journal.observe(inspectionStep.target(), result);
+    return result;
   }
 
   AssertionResult executeAssertionStep(
@@ -91,8 +103,18 @@ final class StepExecution {
       WorkbookLocation workbookLocation,
       ExecutionModeSpec executionMode)
       throws IOException, AssertionFailedException {
+    return executeAssertionStep(assertionStep, workbook, workbookLocation, executionMode, null);
+  }
+
+  AssertionResult executeAssertionStep(
+      PreparedAssertionStep assertionStep,
+      XssfWorkbook workbook,
+      WorkbookLocation workbookLocation,
+      ExecutionModeSpec executionMode,
+      ExecutionJournalRecorder.@Nullable StepHandle journal)
+      throws IOException, AssertionFailedException {
     if (!(executionMode instanceof ExecutionModeSpec.EventRead)) {
-      return assertionExecutor.execute(assertionStep, workbook, workbookLocation);
+      return assertionExecutor.execute(assertionStep, workbook, workbookLocation, journal);
     }
     throw new IllegalStateException(
         "execution.mode.type=EVENT_READ does not support assertion steps");
@@ -104,8 +126,20 @@ final class StepExecution {
       WorkbookLocation workbookLocation,
       ExecutionModeSpec executionMode)
       throws IOException {
+    return executeAssertionStepCollecting(
+        assertionStep, workbook, workbookLocation, executionMode, null);
+  }
+
+  AssertionStepExecution executeAssertionStepCollecting(
+      PreparedAssertionStep assertionStep,
+      XssfWorkbook workbook,
+      WorkbookLocation workbookLocation,
+      ExecutionModeSpec executionMode,
+      ExecutionJournalRecorder.@Nullable StepHandle journal)
+      throws IOException {
     if (!(executionMode instanceof ExecutionModeSpec.EventRead)) {
-      return assertionExecutor.executeCollecting(assertionStep, workbook, workbookLocation);
+      return assertionExecutor.executeCollecting(
+          assertionStep, workbook, workbookLocation, journal);
     }
     throw new IllegalStateException(
         "execution.mode.type=EVENT_READ does not support assertion steps");
@@ -114,7 +148,8 @@ final class StepExecution {
   private InspectionResult executeFullInspectionStep(
       PreparedInspectionStep inspectionStep,
       XssfWorkbook workbook,
-      WorkbookLocation workbookLocation) {
+      WorkbookLocation workbookLocation,
+      ExecutionJournalRecorder.@Nullable StepHandle journal) {
     SemanticSelectorResolver.ResolvedInspectionTarget resolvedTarget =
         selectorResolver.resolveInspectionTarget(
             inspectionStep.authoredStep().stepId(),
@@ -136,6 +171,7 @@ final class StepExecution {
                         resolvedTarget.selector(), "resolved selector must be present"),
                     inspectionStep.authoredStep().query()))
             .getFirst();
+    if (journal != null) journal.observe(Objects.requireNonNull(resolvedTarget.selector()), result);
     return result;
   }
 
@@ -176,15 +212,31 @@ final class StepExecution {
     }
 
     InspectionResult inspect(PreparedInspectionStep step) {
-      return executeFullInspectionStep(step, workbook, location);
+      return inspect(step, null);
+    }
+
+    InspectionResult inspect(
+        PreparedInspectionStep step, ExecutionJournalRecorder.@Nullable StepHandle journal) {
+      return executeFullInspectionStep(step, workbook, location, journal);
     }
 
     AssertionResult assertThat(PreparedAssertionStep step) throws AssertionFailedException {
-      return assertionExecutor.execute(step, workbook, location);
+      return assertThat(step, null);
+    }
+
+    AssertionResult assertThat(
+        PreparedAssertionStep step, ExecutionJournalRecorder.@Nullable StepHandle journal)
+        throws AssertionFailedException {
+      return assertionExecutor.execute(step, workbook, location, journal);
     }
 
     AssertionStepExecution collect(PreparedAssertionStep step) {
-      return assertionExecutor.executeCollecting(step, workbook, location);
+      return collect(step, null);
+    }
+
+    AssertionStepExecution collect(
+        PreparedAssertionStep step, ExecutionJournalRecorder.@Nullable StepHandle journal) {
+      return assertionExecutor.executeCollecting(step, workbook, location, journal);
     }
 
     @Override
@@ -206,16 +258,34 @@ final class StepExecution {
     }
 
     InspectionResult inspect(PreparedInspectionStep step) throws IOException {
-      return view().inspect(step);
+      return inspect(step, null);
+    }
+
+    InspectionResult inspect(
+        PreparedInspectionStep step, ExecutionJournalRecorder.@Nullable StepHandle journal)
+        throws IOException {
+      return view().inspect(step, journal);
     }
 
     AssertionResult assertThat(PreparedAssertionStep step)
         throws IOException, AssertionFailedException {
-      return view().assertThat(step);
+      return assertThat(step, null);
+    }
+
+    AssertionResult assertThat(
+        PreparedAssertionStep step, ExecutionJournalRecorder.@Nullable StepHandle journal)
+        throws IOException, AssertionFailedException {
+      return view().assertThat(step, journal);
     }
 
     AssertionStepExecution collect(PreparedAssertionStep step) throws IOException {
-      return view().collect(step);
+      return collect(step, null);
+    }
+
+    AssertionStepExecution collect(
+        PreparedAssertionStep step, ExecutionJournalRecorder.@Nullable StepHandle journal)
+        throws IOException {
+      return view().collect(step, journal);
     }
 
     private MaterializedReadView view() throws IOException {

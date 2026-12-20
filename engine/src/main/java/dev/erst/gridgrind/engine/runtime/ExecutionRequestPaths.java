@@ -44,7 +44,7 @@ final class ExecutionRequestPaths {
     Objects.requireNonNull(saveAs, "saveAs must not be null");
     return switch (saveAs.ifExists()) {
       case REJECT -> WorkbookArtifactWriteDisposition.CREATE_NEW;
-      case REPLACE -> WorkbookArtifactWriteDisposition.REPLACE_EXISTING;
+      case REPLACE_EXISTING -> WorkbookArtifactWriteDisposition.REPLACE_EXISTING;
     };
   }
 

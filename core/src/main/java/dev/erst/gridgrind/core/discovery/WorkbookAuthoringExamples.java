@@ -31,10 +31,21 @@ final class WorkbookAuthoringExamples {
   private WorkbookAuthoringExamples() {}
 
   static WorkbookPlan budgetPlan(ExamplePathLayout paths) {
-    return ExampleWorkbookPlans.defaultExecutionPlan(
+    return ExampleWorkbookPlans.plan(
         new PlanId("budget-workflow"),
         new WorkbookPlan.WorkbookSource.New(),
         ExampleWorkbookPlans.saveAs(paths.generatedWorkbook("gridgrind-budget.xlsx")),
+        new dev.erst.gridgrind.core.plan.ExecutionPolicySpec(
+            dev.erst.gridgrind.core.plan.ExecutionModeSpec.fullXssf(),
+            dev.erst.gridgrind.core.plan.ExecutionJournalSpec.defaults(),
+            new dev.erst.gridgrind.core.model.formula.CalculationPolicySpec(
+                new dev.erst.gridgrind.core.model.formula.CalculationStrategySpec.EvaluateTargets(
+                    java.util.List.of(
+                        new dev.erst.gridgrind.core.model.formula.FormulaCellTarget(
+                            new SheetName("Budget"),
+                            new dev.erst.gridgrind.core.vocabulary.CellAddress("B4")))),
+                false),
+            dev.erst.gridgrind.core.plan.AssertionModeSpec.defaults()),
         ExampleSteps.step(
             new StepId("step-01-ensure-sheet"),
             ExampleSelectors.sheet("Budget"),
@@ -110,6 +121,11 @@ final class WorkbookAuthoringExamples {
             new StepId("step-07-auto-size"),
             ExampleSelectors.sheet("Budget"),
             new WorkbookMutationAction.AutoSizeColumns()),
+        ExampleSteps.assertStep(
+            new StepId("assert-stored-total"),
+            ExampleSelectors.cell("Budget", "B4"),
+            new CellAssertion.StoredValue(
+                new dev.erst.gridgrind.core.model.value.CellValue.NumberValue(61))),
         ExampleSteps.read(
             new StepId("workbook"),
             ExampleSelectors.workbook(),
@@ -162,6 +178,35 @@ final class WorkbookAuthoringExamples {
             new StepId("step-04-copy-sheet"),
             ExampleSelectors.sheet("Template"),
             new WorkbookMutationAction.CopySheet(new SheetName("Template Copy"))),
+        ExampleSteps.step(
+            new StepId("define-copy-owners"),
+            new dev.erst.gridgrind.core.plan.NamedRangeSelector.WorkbookScope(
+                new dev.erst.gridgrind.core.vocabulary.DefinedName("CopyOwners")),
+            new dev.erst.gridgrind.core.plan.StructuredMutationAction.SetNamedRange(
+                new dev.erst.gridgrind.core.vocabulary.DefinedName("CopyOwners"),
+                new dev.erst.gridgrind.core.vocabulary.NamedRangeScope.Workbook(),
+                dev.erst.gridgrind.core.model.formula.NamedRangeTarget.range(
+                    new SheetName("Template Copy"),
+                    new dev.erst.gridgrind.core.vocabulary.RangeRef("A2:A3")))),
+        ExampleSteps.step(
+            new StepId("insert-copy-row"),
+            new dev.erst.gridgrind.core.plan.RowBandSelector.Insertion(
+                new SheetName("Template Copy"), 1, 1),
+            new WorkbookMutationAction.InsertRows()),
+        ExampleSteps.step(
+            new StepId("filter-ready"),
+            ExampleSelectors.range("Template Copy", "A1:B4"),
+            new dev.erst.gridgrind.core.plan.StructuredMutationAction.SetAutofilter(
+                java.util.List.of(
+                    dev.erst.gridgrind.core.model.table.AutofilterFilterColumnSpec.visibleButton(
+                        1,
+                        new dev.erst.gridgrind.core.model.table.AutofilterFilterCriterionSpec
+                            .Values(java.util.List.of("Ready"), false))),
+                Optional.empty())),
+        ExampleSteps.read(
+            new StepId("read-filter-and-row-flags"),
+            ExampleSelectors.sheet("Template Copy"),
+            new SheetIntrospectionQuery.GetAutofilters()),
         ExampleSteps.read(
             new StepId("step-05-read-comments"),
             new CellSelector.AllUsedInSheet(new SheetName("Template Copy")),

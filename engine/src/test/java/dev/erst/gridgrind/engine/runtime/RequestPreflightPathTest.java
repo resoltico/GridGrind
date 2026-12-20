@@ -55,7 +55,8 @@ class RequestPreflightPathTest {
         List.of(
             GridGrindProblemCode.INPUT_SOURCE_NOT_FOUND,
             GridGrindProblemCode.INPUT_SOURCE_NOT_FOUND,
-            GridGrindProblemCode.WORKBOOK_NOT_FOUND),
+            GridGrindProblemCode.WORKBOOK_NOT_FOUND,
+            GridGrindProblemCode.DESTINATION_PRECONDITION_FAILED),
         result.problems().stream().map(GridGrindProblemDetail.Problem::code).toList());
   }
 

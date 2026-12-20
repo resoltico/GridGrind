@@ -153,7 +153,7 @@ final class XlsxParitySupport {
           new ExecutionGrant.PublicationAuthority.SaveAs(
               resolve(saveAs.path(), executionRoot), saveAs.ifExists());
       case WorkbookPlan.WorkbookPersistence.Overwrite _ ->
-          new ExecutionGrant.PublicationAuthority.OverwriteSource();
+          new ExecutionGrant.PublicationAuthority.OverwriteSource(java.util.Optional.empty());
     };
   }
 

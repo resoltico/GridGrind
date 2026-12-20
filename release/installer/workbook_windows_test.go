@@ -88,7 +88,7 @@ func TestSealedWorkbook(t *testing.T) {
 	request := filepath.Join(workspace, "request.json")
 	grant := filepath.Join(workspace, "grant.json")
 	if err := os.WriteFile(request, []byte(`{
-  "protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
+  "protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
   "steps":[
     {"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Native"},"action":{"type":"ENSURE_SHEET"}},
     {"stepId":"summary","target":{"type":"SHEET_BY_NAME","name":"Native"},"query":{"type":"GET_SHEET_SUMMARY"}}
@@ -96,7 +96,7 @@ func TestSealedWorkbook(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(grant, []byte(`{
-  "maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET","GET_SHEET_SUMMARY"],
+  "protocolVersion":2,"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET","GET_SHEET_SUMMARY"],
   "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"NONE"},
   "allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -230,10 +230,10 @@ func qualifyResponseFiles(t *testing.T, launcher string) {
 	response := filepath.Join(workspace, "response.json")
 	workbook := filepath.Join(workspace, "published.xlsx")
 	const competitor = "caller-owned response"
-	request := `{"protocolVersion":1,"source":{"type":"NEW"},
+	request := `{"protocolVersion":2,"source":{"type":"NEW"},
 "persistence":{"type":"SAVE_AS","path":"published.xlsx","ifExists":"REJECT"},
 "steps":[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Reserved"},"action":{"type":"ENSURE_SHEET"}}]}`
-	grant := fmt.Sprintf(`{"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET"],
+	grant := fmt.Sprintf(`{"protocolVersion":2,"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET"],
 "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"SAVE_AS","path":%q,"ifExists":"REJECT"},
 "allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, workbook)
 	for name, data := range map[string]string{"request.json": request, "grant.json": grant, "response.json": competitor} {
@@ -288,7 +288,7 @@ func qualifyResponseFiles(t *testing.T, launcher string) {
 			}
 		}
 	}
-	if err := json.Unmarshal(stdout, &refusal); err != nil || refusal.ProtocolVersion != 1 ||
+	if err := json.Unmarshal(stdout, &refusal); err != nil || refusal.ProtocolVersion != 2 ||
 		refusal.Command != "run" || refusal.Status != "REJECTED" || len(refusal.Problems) != 1 || len(stderr) != 0 {
 		t.Fatalf("unexpected occupied-response refusal: %s, stderr: %s (%v)", stdout, stderr, err)
 	}
@@ -349,9 +349,9 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 	var proof workbookProof
 	run := func(t *testing.T, caseName, source, persistence, steps, readable, publication string, wantSuccess bool) workbookObservation {
 		t.Helper()
-		request := fmt.Sprintf("{\"protocolVersion\":1,\"source\":%s,\"persistence\":%s,\"steps\":%s}", source, persistence, steps)
+		request := fmt.Sprintf("{\"protocolVersion\":2,\"source\":%s,\"persistence\":%s,\"steps\":%s}", source, persistence, steps)
 		grant := fmt.Sprintf(
-			`{"maxInputSnapshotBytes":1048576,"readableResources":%s,"operationIds":["ENSURE_SHEET","GET_SHEET_SUMMARY"],
+			`{"protocolVersion":2,"maxInputSnapshotBytes":1048576,"readableResources":%s,"operationIds":["ENSURE_SHEET","GET_SHEET_SUMMARY"],
 "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":%s,
 "allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, readable, publication)
 		for path, content := range map[string]string{"request.json": request, "grant.json": grant} {
@@ -418,6 +418,9 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 	save := func(sheet, collision string, expect bool) {
 		steps := fmt.Sprintf(`[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":%q},"action":{"type":"ENSURE_SHEET"}}]`, sheet)
 		authority := fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q}`, file, collision)
+		if collision == "REPLACE_EXISTING" {
+			authority = fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q,"expectedDestinationSha256":"%x"}`, file, collision, workbookDigest(t, file))
+		}
 		persistence := fmt.Sprintf(`{"type":"SAVE_AS","path":"output/native.xlsx","ifExists":%q}`, collision)
 		result := run(t, "save "+sheet, `{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
 		if expect && (result.publication != "PUBLISHED" || result.durability != "FILE_SYNCED_DIRECTORY_UNESTABLISHED") {
@@ -443,7 +446,7 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 		t.Fatal("occupied publication changed the original workbook bytes")
 	}
 	read("First")
-	save("Second", "REPLACE", true)
+	save("Second", "REPLACE_EXISTING", true)
 	read("Second")
 
 	refuseAlias := func(t *testing.T, path, authorized string) {

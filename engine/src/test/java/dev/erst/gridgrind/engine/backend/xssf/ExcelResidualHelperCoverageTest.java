@@ -606,32 +606,18 @@ class ExcelResidualHelperCoverageTest {
                       new dev.erst.gridgrind.core.vocabulary.SheetName("Target"),
                       new dev.erst.gridgrind.core.vocabulary.RangeRef("A1"))));
 
-      SheetCopyAdapter.deleteLocalNamedRanges(workbook, "Target");
+      SheetCopyAdapter.deleteObsoleteLocalNamedRanges(workbook, "Target", java.util.Set.of());
       assertEquals(
           List.of("WorkbookName"),
           workbook.names().namedRanges().stream()
               .map(namedRange -> namedRange.name().value())
               .toList());
-      assertTrue(SheetCopyAdapter.mayReferenceCopiedSheet("Source!A1", "Source"));
-      assertTrue(SheetCopyAdapter.mayReferenceCopiedSheet("'Source Name'!A1", "Source Name"));
-      assertTrue(SheetCopyAdapter.mayReferenceCopiedSheet("SUM(Source:Target!A1)", "Source"));
-      assertTrue(
-          SheetCopyAdapter.mayReferenceCopiedSheet(
-              "SUM('Source Name':'Target'!A1)", "Source Name"));
-      assertFalse(SheetCopyAdapter.mayReferenceCopiedSheet("Other!A1", "Source"));
-      workbook
-          .sheet("Target")
-          .xssfSheet()
-          .getRow(0)
-          .createCell(1)
-          .setCellFormula("\"Source:note\"");
-      SheetCopyAdapter.retargetCopiedSheetFormulas(
-          workbook, "Source", "Target Copy", workbook.sheet("Target").xssfSheet());
-      assertEquals(
-          "1+1", workbook.sheet("Target").xssfSheet().getRow(0).getCell(0).getCellFormula());
-      assertEquals(
-          "\"Source:note\"",
-          workbook.sheet("Target").xssfSheet().getRow(0).getCell(1).getCellFormula());
+      var bindings =
+          new dev.erst.gridgrind.engine.formulas.CopiedFormulaReferences(
+              workbook.xssfWorkbook(), "Source", "Target", List.of(), java.util.Map.of());
+      assertEquals("Target!A1", bindings.rebind("Source!A1", 0));
+      assertEquals("Other!A1", bindings.rebind("Other!A1", 0));
+      assertEquals("\"Source!A1\"", bindings.rebind("\"Source!A1\"", 0));
     }
 
     try (XssfWorkbook workbook = CustomXmlWorkbookSamples.openSimpleCustomXmlWorkbook()) {

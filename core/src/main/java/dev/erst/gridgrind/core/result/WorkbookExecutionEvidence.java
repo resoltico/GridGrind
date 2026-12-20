@@ -116,7 +116,10 @@ public record WorkbookExecutionEvidence(
   /** Plan-authored and host-required assertion evidence with its authoritative origin. */
   @Union(discriminator = "status")
   public sealed interface TaskSpecific
-      permits TaskSpecific.NotRequested, TaskSpecific.Established, TaskSpecific.Failed {
+      permits TaskSpecific.NotRequested,
+          TaskSpecific.Established,
+          TaskSpecific.Failed,
+          TaskSpecific.Incomplete {
     @Variant(id = "NOT_REQUESTED", summary = "No task-specific assertion evidence was requested.")
     record NotRequested() implements TaskSpecific {}
 
@@ -128,9 +131,9 @@ public record WorkbookExecutionEvidence(
           throw new IllegalArgumentException("assertions must not be empty");
         }
         if (assertions.stream()
-            .anyMatch(assertion -> assertion.result() instanceof AssertionResult.Failed)) {
+            .anyMatch(assertion -> !(assertion.result() instanceof AssertionResult.Passed))) {
           throw new IllegalArgumentException(
-              "established task-specific evidence cannot contain failures");
+              "established task-specific evidence requires passing assertions");
         }
       }
     }
@@ -147,12 +150,36 @@ public record WorkbookExecutionEvidence(
       }
     }
 
-    /** One assertion outcome and whether the plan or trusted host required it. */
-    public record Assertion(Origin origin, AssertionResult result) {
+    @Variant(
+        id = "INCOMPLETE",
+        summary = "The run did not reach one or more requested observations.")
+    record Incomplete(List<Assertion> assertions) implements TaskSpecific {
+      public Incomplete {
+        assertions = copyAssertions(assertions, "assertions");
+        if (assertions.stream().noneMatch(a -> a.result() instanceof AssertionResult.NotRun)) {
+          throw new IllegalArgumentException(
+              "Incomplete evidence requires an assertion that did not run.");
+        }
+      }
+    }
+
+    /** Assertion identity and observation point within one origin's ordered assertions. */
+    public record Assertion(Origin origin, int occurrenceIndex, View view, AssertionResult result) {
       public Assertion {
         Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(view, "view must not be null");
         Objects.requireNonNull(result, "result must not be null");
+        if (occurrenceIndex < 0)
+          throw new IllegalArgumentException("Assertion occurrence must be nonnegative.");
       }
+    }
+
+    /** Observation point selected by the assertion's origin and output workflow. */
+    public enum View {
+      ORDERED_PLAN_STATE,
+      COMPLETED_IN_MEMORY,
+      COMPLETED_SCRATCH_WORKBOOK,
+      VERIFIED_STAGED_WORKBOOK
     }
 
     /** The authority that required one assertion. */

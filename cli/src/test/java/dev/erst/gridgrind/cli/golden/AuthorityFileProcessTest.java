@@ -31,7 +31,7 @@ class AuthorityFileProcessTest {
         Files.writeString(
             root.resolve("request.json"),
             """
-            {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
+            {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
             """);
     Path fifo = root.resolve("authority.fifo");
     assertEquals(0, GoldenLauncher.runProcess(List.of("mkfifo", fifo.toString()), root, 5).exit());
@@ -76,7 +76,9 @@ class AuthorityFileProcessTest {
                 "--illegal-final-field-mutation=deny",
                 "-Xlog:class+load=info:file=" + root.resolve("classes.log"),
                 "-jar",
-                GoldenLauncher.REPOSITORY.resolve("cli/build/libs/gridgrind.jar").toString(),
+                GoldenLauncher.REPOSITORY
+                    .resolve("cli/build/jars/shadowJar/gridgrind.jar")
+                    .toString(),
                 command,
                 "--request",
                 request.toString(),

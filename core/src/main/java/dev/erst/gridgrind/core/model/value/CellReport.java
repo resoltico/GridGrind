@@ -184,7 +184,7 @@ public sealed interface CellReport {
       id = "FORMULA",
       summary =
           "Factual formula cell report with separate projected scalar value. FORMULA projects"
-              + " formula text, VALUE projects value, and the remaining fields are facet-gated.")
+              + " formula text, VALUE projects a fresh value, STORED_VALUE projects a usable persisted cache when present, and the remaining fields are facet-gated.")
   record FormulaReport(
       CellAddress address,
       @dev.erst.gridgrind.core.metadata.ProjectedBy({"FORMAT"}) Optional<String> displayValue,
@@ -194,8 +194,8 @@ public sealed interface CellReport {
       @dev.erst.gridgrind.core.metadata.ProjectedBy({"COMMENT"}) Optional<CommentReport> comment,
       @dev.erst.gridgrind.core.metadata.ProjectedBy({"FORMULA"}) Optional<String> formula,
       @dev.erst.gridgrind.core.metadata.ProjectedBy({"VALUE"}) Optional<CellValue> value,
-      @dev.erst.gridgrind.core.metadata.ProjectedBy({"RICH_TEXT_RUNS"})
-          Optional<List<RichTextRunReport>> runs,
+      @dev.erst.gridgrind.core.metadata.ProjectedBy({"STORED_VALUE"})
+          Optional<CellValue> storedValue,
       @dev.erst.gridgrind.core.metadata.ProjectedBy({"TEMPORAL"})
           Optional<CellTemporalReport> temporal)
       implements CellReport {
@@ -207,16 +207,8 @@ public sealed interface CellReport {
       comment = normalizeOptional(comment, "comment");
       formula = normalizeOptional(formula, "formula");
       value = normalizeOptional(value, "value");
-      runs = copyRichTextRuns(runs, "runs");
+      storedValue = normalizeOptional(storedValue, "storedValue");
       temporal = normalizeOptional(temporal, "temporal");
-      if (runs.isPresent()) {
-        if (!(value.orElse(null) instanceof CellValue.Text text)) {
-          throw new IllegalArgumentException("runs require a text value to be present");
-        }
-        if (!text.value().equals(concatenateRuns(runs.orElseThrow()))) {
-          throw new IllegalArgumentException("runs text must concatenate to the value");
-        }
-      }
       if (temporal.isPresent()
           && value.isPresent()
           && !(value.orElseThrow() instanceof CellValue.NumberValue)) {

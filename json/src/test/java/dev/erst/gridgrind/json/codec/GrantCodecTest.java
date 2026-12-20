@@ -39,6 +39,17 @@ class GrantCodecTest {
     }
   }
 
+  @Test
+  void rejectsUnversionedAndPriorRevisionGrants() {
+    String current = grant("[]", WORKBOOK, NONE, MINIMUM);
+    assertThrows(
+        InvalidAuthorityException.class, () -> read(current.replace("\"protocolVersion\":2,", "")));
+    var stale = current.replace("\"protocolVersion\":2", "\"protocolVersion\":1");
+    var failure = assertThrows(InvalidAuthorityException.class, () -> read(stale));
+    assertEquals(
+        java.util.Optional.of("protocolVersion"), failure.documentLocation().jsonPathValue());
+  }
+
   private static final Path ROOT = Path.of("/work/gridgrind").toAbsolutePath().normalize();
   private static final String WORKBOOK = "{\"type\":\"WORKBOOK_WIDE\"}";
   private static final String NONE = "{\"type\":\"NONE\"}";
@@ -193,7 +204,7 @@ class GrantCodecTest {
                 MINIMUM));
     assertEquals(List.of(new ExecutionGrant.ReadAuthority.Stdin()), authority.readableResources());
     assertEquals(
-        new ExecutionGrant.PublicationAuthority.OverwriteSource(),
+        new ExecutionGrant.PublicationAuthority.OverwriteSource(java.util.Optional.empty()),
         authority.publicationAuthority());
   }
 
@@ -276,7 +287,7 @@ class GrantCodecTest {
   private static String grant(
       String resources, String target, String publication, String acceptance) {
     return """
-    {"maxInputSnapshotBytes":16777216,"readableResources":%s,"operationIds":[],"targetAuthority":%s,"publicationAuthority":%s,"allowedSecretReferences":[],"acceptancePolicy":%s}
+    {"protocolVersion":2,"maxInputSnapshotBytes":16777216,"readableResources":%s,"operationIds":[],"targetAuthority":%s,"publicationAuthority":%s,"allowedSecretReferences":[],"acceptancePolicy":%s}
     """
         .formatted(resources, target, publication, acceptance);
   }

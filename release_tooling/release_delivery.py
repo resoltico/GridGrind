@@ -756,7 +756,7 @@ def assemble(component_file, component_files):
     assets = DELIVERY / "assets"
     assets.mkdir(parents=True)
     for source, name in [
-        (Path("cli/build/libs/gridgrind.jar"), "gridgrind.jar"),
+        (Path("cli/build/jars/shadowJar/gridgrind.jar"), "gridgrind.jar"),
         (Path("cli/build/distributions") / ("gridgrind-" + version + ".zip"), "gridgrind-" + version + ".zip"),
         (Path("cli/build/distributions") / ("gridgrind-" + version + ".tar"), "gridgrind-" + version + ".tar"),
     ]:

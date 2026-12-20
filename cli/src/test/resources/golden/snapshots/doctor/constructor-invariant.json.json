@@ -27,7 +27,7 @@
       "resolution" : "Provide a path ending in .xlsx for field 'source.path'.",
       "title" : "Invalid request"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

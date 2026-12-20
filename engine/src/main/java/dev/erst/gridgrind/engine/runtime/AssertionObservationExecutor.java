@@ -71,15 +71,19 @@ final class AssertionObservationExecutor {
         case SheetSelector.ByName byName ->
             new WorkbookInspectionResult.SheetsResult(
                 stepId,
-                workbook.sheets().sheetNames().contains(byName.name().value())
-                    ? List.of(new SheetLabel(byName.name().value()))
-                    : List.of());
+                workbook
+                    .sheets()
+                    .storedSheetName(byName.name().value())
+                    .map(SheetLabel::new)
+                    .stream()
+                    .toList());
         case SheetSelector.ByNames byNames ->
             new WorkbookInspectionResult.SheetsResult(
                 stepId,
                 byNames.names().stream()
                     .map(dev.erst.gridgrind.core.vocabulary.WireString::value)
-                    .filter(name -> workbook.sheets().sheetNames().contains(name))
+                    .map(workbook.sheets()::storedSheetName)
+                    .flatMap(java.util.Optional::stream)
                     .map(SheetLabel::new)
                     .toList());
         case NamedRangeSelector selector ->

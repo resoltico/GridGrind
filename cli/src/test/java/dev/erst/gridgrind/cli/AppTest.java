@@ -24,7 +24,7 @@ class AppTest {
   private static final String EMPTY_SUCCESS_REQUEST =
       """
       {
-        "protocolVersion": 1,
+        "protocolVersion": 2,
         "source": { "type": "NEW" },
         "persistence": { "type": "NONE" },
         "execution": {
@@ -153,7 +153,7 @@ class AppTest {
     Path grant = Files.createTempFile("gridgrind-app-grant-", ".json");
     Files.write(
         grant,
-        dev.erst.gridgrind.cli.render.GridGrindCliJson.writeBytes(
+        dev.erst.gridgrind.json.codec.GridGrindJsonOutput.writeGrantBytes(
             new ExecutionGrant(
                 16L * 1024 * 1024,
                 List.of(),
@@ -161,7 +161,8 @@ class AppTest {
                 new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
                 new ExecutionGrant.PublicationAuthority.None(),
                 List.of(),
-                new AcceptancePolicy.MinimumOnly())));
+                new AcceptancePolicy.MinimumOnly()),
+            false));
     return grant;
   }
 

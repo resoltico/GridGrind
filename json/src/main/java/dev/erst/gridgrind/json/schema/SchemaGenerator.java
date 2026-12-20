@@ -173,6 +173,11 @@ final class SchemaGenerator {
     schema.put("type", "object").put("additionalProperties", false);
     ObjectNode properties = schema.putObject("properties");
     var required = schema.putArray("required");
+    if (type == ExecutionGrant.class) {
+      properties.set(
+          "protocolVersion", node(dev.erst.gridgrind.core.vocabulary.ProtocolVersion.class));
+      required.add("protocolVersion");
+    }
     Set<String> optional = Set.copyOf(GridGrindProtocolContractSupport.optionalFieldNames(type));
     for (RecordComponent component :
         GridGrindProtocolContractSupport.visibleRecordComponents(type)) {

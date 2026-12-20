@@ -38,9 +38,9 @@ class GridGrindCliHelpUnitTest {
   @Test
   void requestTemplateTextRendersUtf8Bytes() {
     assertEquals(
-        "{\"protocolVersion\":1}",
+        "{\"protocolVersion\":2}",
         ProductInfo.requestTemplateText(
-            () -> "{\"protocolVersion\":1}".getBytes(StandardCharsets.UTF_8)));
+            () -> "{\"protocolVersion\":2}".getBytes(StandardCharsets.UTF_8)));
   }
 
   @Test

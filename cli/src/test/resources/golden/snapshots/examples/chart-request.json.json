@@ -212,7 +212,7 @@
                 } ],
                 "type" : "STORED"
               },
-              "formula" : "ChartCategories",
+              "formula" : "'gridgrind-chart.xlsx'!ChartCategories",
               "type" : "STRING_REFERENCE"
             },
             "title" : {
@@ -253,7 +253,7 @@
                 } ],
                 "type" : "STORED"
               },
-              "formula" : "ChartCategories",
+              "formula" : "'gridgrind-chart.xlsx'!ChartCategories",
               "type" : "STRING_REFERENCE"
             },
             "title" : {
@@ -265,7 +265,7 @@
                 "declaredCount" : 3,
                 "points" : [ {
                   "index" : 0,
-                  "valueText" : "12.0"
+                  "valueText" : "19.0"
                 }, {
                   "index" : 1,
                   "valueText" : "17.0"
@@ -275,7 +275,7 @@
                 } ],
                 "type" : "STORED"
               },
-              "formula" : "ChartActual",
+              "formula" : "'gridgrind-chart.xlsx'!ChartActual",
               "type" : "NUMERIC_REFERENCE"
             }
           } ],
@@ -613,7 +613,7 @@
         }
       }, {
         "address" : "C2",
-        "displayValue" : "12",
+        "displayValue" : "19",
         "style" : {
           "alignment" : {
             "horizontalAlignment" : "GENERAL",
@@ -667,7 +667,7 @@
         "type" : "NUMBER",
         "value" : {
           "type" : "NUMBER",
-          "value" : 12.0
+          "value" : 19.0
         }
       }, {
         "address" : "A3",
@@ -1092,11 +1092,11 @@
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
           "operationId" : "SET_NAMED_RANGE"
         }, {
-          "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-          "operationId" : "SET_NAMED_RANGE"
-        }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
           "operationId" : "SET_CHART"
+        }, {
+          "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
+          "operationId" : "SET_CELL"
         }, {
           "effects" : [ "READ_WORKBOOK" ],
           "operationId" : "GET_CHARTS"
@@ -1119,12 +1119,14 @@
       },
       "taskSpecific" : {
         "assertions" : [ {
+          "occurrenceIndex" : 0,
           "origin" : "PLAN_AUTHORED",
           "result" : {
             "assertionType" : "EXPECT_CHART_PRESENT",
             "status" : "PASSED",
             "stepId" : "chart-present"
-          }
+          },
+          "view" : "ORDERED_PLAN_STATE"
         } ],
         "status" : "ESTABLISHED"
       }
@@ -1306,8 +1308,8 @@
         "status" : "SUCCEEDED"
       },
       "outcome" : {
-        "completedStepCount" : 7,
-        "plannedStepCount" : 7,
+        "completedStepCount" : 8,
+        "plannedStepCount" : 8,
         "status" : "SUCCEEDED"
       },
       "persistencePhase" : {
@@ -1387,11 +1389,24 @@
           "status" : "SUCCEEDED"
         },
         "resolvedTargets" : [ {
+          "kind" : "CELL",
+          "label" : "Cell Ops!C2"
+        } ],
+        "stepId" : "update-chart-source",
+        "stepIndex" : 5,
+        "stepKind" : "MUTATION",
+        "stepType" : "SET_CELL"
+      }, {
+        "outcome" : "SUCCEEDED",
+        "phase" : {
+          "status" : "SUCCEEDED"
+        },
+        "resolvedTargets" : [ {
           "kind" : "CHART",
-          "label" : "All charts on Ops"
+          "label" : "Chart Ops!OpsChart"
         } ],
         "stepId" : "charts",
-        "stepIndex" : 5,
+        "stepIndex" : 6,
         "stepKind" : "INSPECTION",
         "stepType" : "GET_CHARTS"
       }, {
@@ -1404,7 +1419,7 @@
           "label" : "Chart Ops!OpsChart"
         } ],
         "stepId" : "chart-present",
-        "stepIndex" : 6,
+        "stepIndex" : 7,
         "stepKind" : "ASSERTION",
         "stepType" : "EXPECT_CHART_PRESENT"
       } ],
@@ -1427,7 +1442,7 @@
       "type" : "SAVE_AS"
     },
     "planId" : "chart-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

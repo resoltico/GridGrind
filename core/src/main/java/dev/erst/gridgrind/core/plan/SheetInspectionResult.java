@@ -185,13 +185,18 @@ public sealed interface SheetInspectionResult extends InspectionIntrospectionRes
       id = "GET_AUTOFILTERS",
       summary = "Returns sheet- and table-owned autofilter metadata for one sheet.")
   record AutofiltersResult(
-      StepId stepId, SheetLabel sheetName, List<AutofilterEntryReport> autofilters)
+      StepId stepId,
+      SheetLabel sheetName,
+      List<AutofilterEntryReport> autofilters,
+      List<Integer> hiddenRowIndexes)
       implements SheetInspectionResult {
     public AutofiltersResult {
 
       java.util.Objects.requireNonNull(stepId, "stepId must not be null");
       java.util.Objects.requireNonNull(sheetName, "sheetName must not be null");
       autofilters = InspectionResultValidationSupport.copyValues(autofilters, "autofilters");
+      hiddenRowIndexes =
+          InspectionResultValidationSupport.copyValues(hiddenRowIndexes, "hiddenRowIndexes");
     }
   }
 }

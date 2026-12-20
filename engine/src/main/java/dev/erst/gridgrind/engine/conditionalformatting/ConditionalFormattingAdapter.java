@@ -26,6 +26,7 @@ import dev.erst.gridgrind.core.vocabulary.ExcelConditionalFormattingUnsupportedF
 import dev.erst.gridgrind.core.vocabulary.RangeRef;
 import dev.erst.gridgrind.core.vocabulary.RgbHex;
 import dev.erst.gridgrind.engine.formulas.ComparisonFormulas;
+import dev.erst.gridgrind.engine.formulas.FormulaReferences;
 import dev.erst.gridgrind.engine.poi.EnumMappings;
 import dev.erst.gridgrind.engine.poi.SheetStructure;
 import dev.erst.gridgrind.engine.poi.SqrefRanges;
@@ -39,6 +40,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import javax.xml.namespace.QName;
+import org.apache.poi.ss.formula.FormulaType;
 import org.apache.poi.ss.usermodel.ComparisonOperator;
 import org.apache.poi.ss.usermodel.ConditionType;
 import org.apache.poi.ss.usermodel.ConditionalFormattingThreshold;
@@ -49,7 +51,6 @@ import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFConditionalFormatting;
 import org.apache.poi.xssf.usermodel.XSSFConditionalFormattingRule;
 import org.apache.poi.xssf.usermodel.XSSFConditionalFormattingThreshold;
-import org.apache.poi.xssf.usermodel.XSSFEvaluationWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.jspecify.annotations.Nullable;
@@ -316,7 +317,7 @@ public final class ConditionalFormattingAdapter {
     List<AnalysisFindingReport> findings = new ArrayList<>();
     List<PriorityContext> priorities = new ArrayList<>();
     int sheetIndex = sheet.getWorkbook().getSheetIndex(sheet);
-    XSSFEvaluationWorkbook evaluationWorkbook = XSSFEvaluationWorkbook.create(sheet.getWorkbook());
+    FormulaReferences evaluationWorkbook = new FormulaReferences(sheet.getWorkbook());
 
     for (ConditionalFormattingEntryReport block : blocks) {
       addBlockRangeFindings(findings, sheetName, block);
@@ -350,7 +351,7 @@ public final class ConditionalFormattingAdapter {
 
   private static void addRuleFindings(
       List<AnalysisFindingReport> findings,
-      XSSFEvaluationWorkbook evaluationWorkbook,
+      FormulaReferences evaluationWorkbook,
       int sheetIndex,
       String sheetName,
       ConditionalFormattingEntryReport block,
@@ -380,7 +381,7 @@ public final class ConditionalFormattingAdapter {
 
   private static void addFormulaRuleFinding(
       List<AnalysisFindingReport> findings,
-      XSSFEvaluationWorkbook evaluationWorkbook,
+      FormulaReferences evaluationWorkbook,
       int sheetIndex,
       String sheetName,
       ConditionalFormattingEntryReport block,
@@ -400,7 +401,7 @@ public final class ConditionalFormattingAdapter {
 
   private static void addCellValueRuleFinding(
       List<AnalysisFindingReport> findings,
-      XSSFEvaluationWorkbook evaluationWorkbook,
+      FormulaReferences evaluationWorkbook,
       int sheetIndex,
       String sheetName,
       ConditionalFormattingEntryReport block,
@@ -419,7 +420,7 @@ public final class ConditionalFormattingAdapter {
   }
 
   private static boolean hasBrokenCellValueOperand(
-      XSSFEvaluationWorkbook evaluationWorkbook,
+      FormulaReferences evaluationWorkbook,
       int sheetIndex,
       ConditionalFormattingRuleReport.CellValueRule cellValueRule) {
     return isBrokenFormula(evaluationWorkbook, sheetIndex, cellValueRule.formula1())
@@ -643,17 +644,9 @@ public final class ConditionalFormattingAdapter {
   }
 
   public static boolean isBrokenFormula(
-      XSSFEvaluationWorkbook evaluationWorkbook, int sheetIndex, String formula) {
-    if (formula.contains("#REF!")) {
-      return true;
-    }
-    try {
-      org.apache.poi.ss.formula.FormulaParser.parse(
-          formula, evaluationWorkbook, org.apache.poi.ss.formula.FormulaType.CELL, sheetIndex);
-      return false;
-    } catch (RuntimeException exception) {
-      return true;
-    }
+      FormulaReferences evaluationWorkbook, int sheetIndex, String formula) {
+    var inspection = evaluationWorkbook.inspect(formula, FormulaType.CELL, sheetIndex, -1);
+    return inspection.status() == FormulaReferences.Status.BROKEN || !inspection.parsed();
   }
 
   public static String locationEvidence(AnalysisLocationReport location) {

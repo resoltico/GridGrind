@@ -34,7 +34,6 @@ import org.apache.poi.ss.usermodel.IconMultiStateFormatting;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFConditionalFormattingRule;
-import org.apache.poi.xssf.usermodel.XSSFEvaluationWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -977,7 +976,7 @@ class ExcelConditionalFormattingControllerTest {
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
       XSSFSheet sheet = workbook.createSheet("Ops");
       seedConditionalFormattingValues(sheet);
-      XSSFEvaluationWorkbook evaluationWorkbook = XSSFEvaluationWorkbook.create(workbook);
+      var evaluationWorkbook = new dev.erst.gridgrind.engine.formulas.FormulaReferences(workbook);
       int sheetIndex = workbook.getSheetIndex(sheet);
 
       assertFalse(

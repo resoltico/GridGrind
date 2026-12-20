@@ -169,7 +169,7 @@
       "id" : "LIM-016",
       "messageTemplate" : "Product-owned `INSERT_ROWS`, `DELETE_ROWS`, `SHIFT_ROWS`, `INSERT_COLUMNS`, `DELETE_COLUMNS`, or `SHIFT_COLUMNS` message naming the affected structure and sheet",
       "problemCodes" : [ "INVALID_REQUEST" ],
-      "rationale" : "Direct POI 6.0.1 shift probes leave table, sheet-autofilter and data-validation references at\ntheir original ranges. GridGrind rebuilds data validations for row and column insertion, but\nrejects inserts that would move a table or sheet autofilter and rejects affected deletes or\nshifts under the supported structural-edit contract. This does not assert that every native\nedit or every OOXML structure is unsafe.\n\nThe rejection names the affected structure and sheet. Example messages include:\n- `INSERT_ROWS cannot move table 'BudgetTable' on sheet 'Budget'; row structural edits that would move tables are not supported`\n- `DELETE_COLUMNS cannot move sheet autofilter A1:C10 on sheet 'Budget'; column structural edits that would move or truncate sheet autofilters are not supported`",
+      "rationale" : "GridGrind transforms supported data-validation ranges and formulas for row and column insertion. Edits that would move or truncate a table or sheet autofilter are refused. Deletes and shifts are refused when validation range or formula impact cannot be preserved. Partial movement or overwrite of a merged region or hyperlink range is refused before editing.\n\nThe rejection names the affected structure and sheet. Example messages include:\n- `INSERT_ROWS cannot move table 'BudgetTable' on sheet 'Budget'; row structural edits that would move tables are not supported`\n- `DELETE_COLUMNS cannot move sheet autofilter A1:C10 on sheet 'Budget'; column structural edits that would move or truncate sheet autofilters are not supported`",
       "title" : "Structural Edits That Would Move Unsupported Owned Structures",
       "value" : "Structural inserts are rejected when they would move a table or sheet-owned autofilter; structural deletes and shifts are also rejected when they would move or truncate a data validation"
     }, {
@@ -205,7 +205,7 @@
       "id" : "LIM-020",
       "messageTemplate" : "`execution.mode.type=STREAMING_WRITE requires source.type=NEW ...`, `execution.mode.type=STREAMING_WRITE supports ENSURE_SHEET and APPEND_ROW only; unsupported mutation action type: {type}`, `execution.mode.type=STREAMING_WRITE requires execution.calculation.strategy=DO_NOT_CALCULATE ...`, `execution.mode.type=STREAMING_WRITE allows execution.calculation.markRecalculateOnOpen=true only when strategy=DO_NOT_CALCULATE ...`, `execution.mode.type=STREAMING_WRITE requires ENSURE_SHEET before any assertion step ...`, `execution.mode.type=STREAMING_WRITE requires ENSURE_SHEET before any inspection step ...`, or `execution.mode.type=STREAMING_WRITE requires at least one ENSURE_SHEET mutation ...`",
       "problemCodes" : [ "INVALID_REQUEST" ],
-      "rationale" : "`STREAMING_WRITE` uses POI SXSSF for append-oriented NEW-workbook authoring under its reduced operation contract. Terminal assertions and inspections share one materialized full XSSF view. A requested streaming plan with a mutation after an observation selects the reported FULL_XSSF backend to preserve each authored state and requires full workbook memory. Host terminal checks share one completed-artifact view, and saved output is reopened through XSSF for staged-artifact verification before publication. Streaming authoring therefore does not guarantee bounded end-to-end heap use. Validation rejects unsupported operations and calculation settings before execution.",
+      "rationale" : "`STREAMING_WRITE` uses POI SXSSF for append-oriented NEW-workbook authoring under its reduced operation contract. For eligible scalar append-only plans, streaming verification checks the staged worksheet relationships, row and cell hierarchy, addresses and typed values before publication. Styles, formulas and terminal observations can require full XSSF materialization. A mutation after an observation selects FULL_XSSF to preserve each authored state. Required host acceptance still applies. Validation rejects unsupported operations and calculation settings before execution",
       "title" : "Streaming-Write Execution Mode Scope",
       "value" : "`execution.mode.type=STREAMING_WRITE` requires `source.type=NEW`, limits mutation actions to `ENSURE_SHEET` and `APPEND_ROW`, requires `execution.calculation.strategy=DO_NOT_CALCULATE`, allows `markRecalculateOnOpen=true`, requires `ENSURE_SHEET` before any append/assertion/inspection work, and requires at least one `ENSURE_SHEET` mutation"
     }, {
@@ -745,7 +745,7 @@
       "entryIds" : [ "NONE", "NAMED" ],
       "group" : "tableStyleSpecTypes"
     }, {
-      "entryIds" : [ "DO_NOT_CALCULATE", "DEFERRED_CALCULATION", "EVALUATE_ALL", "EVALUATE_TARGETS", "REQUIRE_EVALUATION", "CLEAR_CACHES_ONLY" ],
+      "entryIds" : [ "DO_NOT_CALCULATE", "DEFERRED_CALCULATION", "EVALUATE_ALL", "EVALUATE_TARGETS", "CLEAR_CACHES_ONLY" ],
       "group" : "calculationStrategySpecTypes"
     }, {
       "entryIds" : [ "NOT_TEMPORAL", "INTERPRETED", "UNREPRESENTABLE" ],
@@ -802,6 +802,9 @@
     }, {
       "entryIds" : [ "FormulaCapabilityReport" ],
       "group" : "formulaCapabilityReportType"
+    }, {
+      "entryIds" : [ "CalculationTargetFailure" ],
+      "group" : "calculationTargetFailureType"
     }, {
       "entryIds" : [ "CalculationExecutionReport" ],
       "group" : "calculationExecutionReportType"
@@ -1094,10 +1097,13 @@
       "entryIds" : [ "ChartNumericCachePoint" ],
       "group" : "chartNumericCachePointType"
     }, {
+      "entryIds" : [ "PivotTableStorageFacts" ],
+      "group" : "pivotTableStorageFactsType"
+    }, {
       "entryIds" : [ "SecretReference" ],
       "group" : "secretReferenceType"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "requestTypeId" : "WorkbookPlan",
     "topLevelGroups" : [ {
       "entryIds" : [ "NEW", "EXISTING" ],
@@ -1112,7 +1118,7 @@
       "entryIds" : [ "ENSURE_SHEET", "RENAME_SHEET", "DELETE_SHEET", "MOVE_SHEET", "COPY_SHEET", "SET_ACTIVE_SHEET", "SET_SELECTED_SHEETS", "SET_SHEET_VISIBILITY", "SET_SHEET_PROTECTION", "CLEAR_SHEET_PROTECTION", "SET_WORKBOOK_PROTECTION", "CLEAR_WORKBOOK_PROTECTION", "MERGE_CELLS", "UNMERGE_CELLS", "SET_COLUMN_WIDTH", "SET_ROW_HEIGHT", "INSERT_ROWS", "DELETE_ROWS", "SHIFT_ROWS", "INSERT_COLUMNS", "DELETE_COLUMNS", "SHIFT_COLUMNS", "SET_ROW_VISIBILITY", "SET_COLUMN_VISIBILITY", "GROUP_ROWS", "UNGROUP_ROWS", "GROUP_COLUMNS", "UNGROUP_COLUMNS", "SET_SHEET_PANE", "SET_SHEET_ZOOM", "SET_SHEET_PRESENTATION", "SET_PRINT_LAYOUT", "CLEAR_PRINT_LAYOUT", "AUTO_SIZE_COLUMNS", "SET_CELL", "SET_RANGE", "CLEAR_RANGE", "SET_ARRAY_FORMULA", "CLEAR_ARRAY_FORMULA", "SET_HYPERLINK", "CLEAR_HYPERLINK", "SET_COMMENT", "CLEAR_COMMENT", "APPLY_STYLE", "APPEND_ROW", "SET_PICTURE", "SET_SIGNATURE_LINE", "SET_CHART", "SET_SHAPE", "SET_EMBEDDED_OBJECT", "SET_DRAWING_OBJECT_ANCHOR", "DELETE_DRAWING_OBJECT", "IMPORT_CUSTOM_XML_MAPPING", "SET_PIVOT_TABLE", "SET_DATA_VALIDATION", "CLEAR_DATA_VALIDATIONS", "SET_CONDITIONAL_FORMATTING", "CLEAR_CONDITIONAL_FORMATTING", "SET_AUTOFILTER", "CLEAR_AUTOFILTER", "SET_TABLE", "DELETE_TABLE", "DELETE_PIVOT_TABLE", "SET_NAMED_RANGE", "DELETE_NAMED_RANGE" ],
       "group" : "mutationActionTypes"
     }, {
-      "entryIds" : [ "EXPECT_SHEET_PRESENT", "EXPECT_SHEET_ABSENT", "EXPECT_NAMED_RANGE_PRESENT", "EXPECT_NAMED_RANGE_ABSENT", "EXPECT_TABLE_PRESENT", "EXPECT_TABLE_ABSENT", "EXPECT_PIVOT_TABLE_PRESENT", "EXPECT_PIVOT_TABLE_ABSENT", "EXPECT_CHART_PRESENT", "EXPECT_CHART_ABSENT", "EXPECT_CELL_VALUE", "EXPECT_DISPLAY_VALUE", "EXPECT_FORMULA_TEXT", "EXPECT_CELL_STYLE", "EXPECT_WORKBOOK_PROTECTION", "EXPECT_SHEET_STRUCTURE", "EXPECT_NAMED_RANGE_FACTS", "EXPECT_TABLE_FACTS", "EXPECT_PIVOT_TABLE_FACTS", "EXPECT_CHART_FACTS", "EXPECT_ANALYSIS_MAX_SEVERITY", "EXPECT_ANALYSIS_FINDING_PRESENT", "EXPECT_ANALYSIS_FINDING_ABSENT", "ALL_OF", "ANY_OF", "NOT" ],
+      "entryIds" : [ "EXPECT_SHEET_PRESENT", "EXPECT_SHEET_ABSENT", "EXPECT_NAMED_RANGE_PRESENT", "EXPECT_NAMED_RANGE_ABSENT", "EXPECT_TABLE_PRESENT", "EXPECT_TABLE_ABSENT", "EXPECT_PIVOT_TABLE_PRESENT", "EXPECT_PIVOT_TABLE_ABSENT", "EXPECT_CHART_PRESENT", "EXPECT_CHART_ABSENT", "EXPECT_CELL_VALUE", "EXPECT_STORED_CELL_VALUE", "EXPECT_DISPLAY_VALUE", "EXPECT_FORMULA_TEXT", "EXPECT_CELL_STYLE", "EXPECT_WORKBOOK_PROTECTION", "EXPECT_SHEET_STRUCTURE", "EXPECT_NAMED_RANGE_FACTS", "EXPECT_TABLE_FACTS", "EXPECT_PIVOT_TABLE_FACTS", "EXPECT_CHART_FACTS", "EXPECT_ANALYSIS_MAX_SEVERITY", "EXPECT_ANALYSIS_FINDING_PRESENT", "EXPECT_ANALYSIS_FINDING_ABSENT", "ALL_OF", "ANY_OF", "NOT" ],
       "group" : "assertionTypes"
     }, {
       "entryIds" : [ "GET_WORKBOOK_SUMMARY", "GET_PACKAGE_SECURITY", "GET_WORKBOOK_PROTECTION", "GET_CUSTOM_XML_MAPPINGS", "EXPORT_CUSTOM_XML_MAPPING", "GET_NAMED_RANGES", "GET_SHEET_SUMMARY", "GET_ARRAY_FORMULAS", "GET_CELLS", "GET_WINDOW", "GET_MERGED_REGIONS", "GET_HYPERLINKS", "GET_COMMENTS", "GET_SHEET_LAYOUT", "GET_PRINT_LAYOUT", "GET_DATA_VALIDATIONS", "GET_CONDITIONAL_FORMATTING", "GET_AUTOFILTERS", "GET_DRAWING_OBJECTS", "GET_CHARTS", "GET_PIVOT_TABLES", "GET_DRAWING_OBJECT_PAYLOAD", "GET_TABLES", "GET_FORMULA_SURFACE", "GET_SHEET_SCHEMA", "GET_NAMED_RANGE_SURFACE", "ANALYZE_FORMULA_HEALTH", "ANALYZE_DATA_VALIDATION_HEALTH", "ANALYZE_CONDITIONAL_FORMATTING_HEALTH", "ANALYZE_AUTOFILTER_HEALTH", "ANALYZE_TABLE_HEALTH", "ANALYZE_PIVOT_TABLE_HEALTH", "ANALYZE_HYPERLINK_HEALTH", "ANALYZE_NAMED_RANGE_HEALTH", "ANALYZE_WORKBOOK_FINDINGS" ],

@@ -1,0 +1,113 @@
+--- a/org/apache/poi/openxml4j/opc/internal/ContentTypeManager.java
++++ b/org/apache/poi/openxml4j/opc/internal/ContentTypeManager.java
+@@ -392,28 +392,90 @@
+         try {
+             Document xmlContentTypetDoc = DocumentHelper.readDocument(in);
+ 
+-            // Default content types
+-            NodeList defaultTypes = xmlContentTypetDoc.getDocumentElement().getElementsByTagNameNS(TYPES_NAMESPACE_URI, DEFAULT_TAG_NAME);
+-            int defaultTypeCount = defaultTypes.getLength();
+-            for (int i = 0; i < defaultTypeCount; i++) {
+-                Element element = (Element) defaultTypes.item(i);
++            Element root = xmlContentTypetDoc.getDocumentElement();
++            if (!TYPES_NAMESPACE_URI.equals(root.getNamespaceURI()) || !TYPES_TAG_NAME.equals(root.getLocalName())) {
++                throw new StoredContentTypeException(StoredContentTypeException.Kind.INVALID_ROOT, "contentTypes", null);
++            }
++
++            NodeList defaults = root.getElementsByTagNameNS(TYPES_NAMESPACE_URI, DEFAULT_TAG_NAME);
++            for (int i = 0; i < defaults.getLength(); i++) {
++                Element element = (Element) defaults.item(i);
++                String field = "contentTypes.Default[" + (i + 1) + "]";
++                requireDirectDeclaration(root, element, field);
+                 String extension = element.getAttribute(EXTENSION_ATTRIBUTE_NAME);
+-                String contentType = element.getAttribute(CONTENT_TYPE_ATTRIBUTE_NAME);
+-                addDefaultContentType(extension, contentType);
+-            }
+-
+-            // Overridden content types
+-            NodeList overrideTypes = xmlContentTypetDoc.getDocumentElement().getElementsByTagNameNS(TYPES_NAMESPACE_URI, OVERRIDE_TAG_NAME);
+-            int overrideTypeCount = overrideTypes.getLength();
+-            for (int i = 0; i < overrideTypeCount; i++) {
+-                Element element = (Element) overrideTypes.item(i);
+-                URI uri = new URI(element.getAttribute(PART_NAME_ATTRIBUTE_NAME));
+-                PackagePartName partName = PackagingURIHelper.createPartName(uri);
+-                String contentType = element.getAttribute(CONTENT_TYPE_ATTRIBUTE_NAME);
+-                addOverrideContentType(partName, contentType);
+-            }
+-        } catch (URISyntaxException | IOException | SAXException e) {
++                if (extension.isBlank()) {
++                    throw new StoredContentTypeException(StoredContentTypeException.Kind.INVALID_DECLARATION,
++                            field + ".Extension", null);
++                }
++                if (defaultContentType.containsKey(extension.toLowerCase(Locale.ROOT))) {
++                    throw new StoredContentTypeException(StoredContentTypeException.Kind.DUPLICATE_DECLARATION,
++                            field + ".Extension", null);
++                }
++                addDefaultContentType(extension, storedContentType(element, field));
++            }
++
++            NodeList overrides = root.getElementsByTagNameNS(TYPES_NAMESPACE_URI, OVERRIDE_TAG_NAME);
++            for (int i = 0; i < overrides.getLength(); i++) {
++                Element element = (Element) overrides.item(i);
++                String field = "contentTypes.Override[" + (i + 1) + "]";
++                requireDirectDeclaration(root, element, field);
++                PackagePartName partName;
++                try {
++                    partName = PackagingURIHelper.createPartName(new URI(element.getAttribute(PART_NAME_ATTRIBUTE_NAME)));
++                } catch (URISyntaxException | InvalidFormatException failure) {
++                    throw new StoredContentTypeException(StoredContentTypeException.Kind.INVALID_DECLARATION,
++                            field + ".PartName", failure);
++                }
++                if (overrideContentType != null && overrideContentType.containsKey(partName)) {
++                    throw new StoredContentTypeException(StoredContentTypeException.Kind.DUPLICATE_DECLARATION,
++                            field + ".PartName", null);
++                }
++                addOverrideContentType(partName, storedContentType(element, field));
++            }
++        } catch (IOException | SAXException e) {
+             throw new InvalidFormatException(e.getMessage());
++        }
++    }
++
++    private static void requireDirectDeclaration(Element root, Element declaration, String field) {
++        if (!root.isSameNode(declaration.getParentNode())) {
++            throw new StoredContentTypeException(StoredContentTypeException.Kind.NESTED_DECLARATION, field, null);
++        }
++    }
++
++    private static String storedContentType(Element declaration, String field) {
++        String value = declaration.getAttribute(CONTENT_TYPE_ATTRIBUTE_NAME);
++        try {
++            new ContentType(value);
++        } catch (InvalidFormatException failure) {
++            throw new StoredContentTypeException(StoredContentTypeException.Kind.INVALID_DECLARATION,
++                    field + ".ContentType", failure);
++        }
++        return value;
++    }
++
++    /** Provenance for a malformed stored content-types declaration. */
++    @org.apache.poi.util.Internal
++    public static final class StoredContentTypeException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++
++        public enum Kind { INVALID_ROOT, NESTED_DECLARATION, DUPLICATE_DECLARATION, INVALID_DECLARATION }
++
++        private final Kind kind;
++        private final String field;
++
++        private StoredContentTypeException(Kind kind, String field, Throwable cause) {
++            super("Invalid stored content-types manifest.", cause);
++            this.kind = kind;
++            this.field = field;
++        }
++
++        public Kind getKind() {
++            return kind;
++        }
++
++        public String getField() {
++            return field;
+         }
+     }
+ 

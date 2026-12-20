@@ -1,8 +1,8 @@
 package dev.erst.gridgrind.engine.formulas;
 
-/** Signals that a formula uses functionality unsupported by the current evaluator. */
-public final class UnsupportedFormulaException extends IllegalArgumentException
-    implements FormulaException {
+/** Signals an unsupported formula or workbook structure required to evaluate it. */
+public sealed class UnsupportedFormulaException extends IllegalArgumentException
+    implements FormulaException permits ArrayFormulaStructureException {
   private static final long serialVersionUID = 1L;
 
   private final String sheetName;
@@ -11,7 +11,11 @@ public final class UnsupportedFormulaException extends IllegalArgumentException
 
   /** Creates the exception for the unsupported formula function at the given sheet location. */
   public UnsupportedFormulaException(
-      String sheetName, String address, String formula, String message, Throwable cause) {
+      String sheetName,
+      String address,
+      String formula,
+      String message,
+      @org.jspecify.annotations.Nullable Throwable cause) {
     super(message, cause);
     this.sheetName = sheetName;
     this.address = address;

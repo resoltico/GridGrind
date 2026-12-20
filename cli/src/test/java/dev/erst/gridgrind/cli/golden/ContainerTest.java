@@ -55,7 +55,7 @@ class ContainerTest {
                           "-B",
                           "-m",
                           "release_tooling.stage_container",
-                          "cli/build/libs/gridgrind.jar",
+                          "cli/build/jars/shadowJar/gridgrind.jar",
                           context.toString()),
                       GoldenLauncher.REPOSITORY,
                       120))
@@ -279,7 +279,7 @@ class ContainerTest {
     var plan =
         GoldenSnapshots.JSON.readTree(
             """
-            {"protocolVersion":1,"source":{"type":"NEW"},
+            {"protocolVersion":2,"source":{"type":"NEW"},
              "persistence":{"type":"SAVE_AS","path":"signed-encrypted.xlsx","ifExists":"REJECT",
               "security":{"encryption":{"type":"ENCRYPT","encryption":{"passwordRef":{"id":"crypto-password"}}},
                "signature":{"type":"SIGN","signature":{"pkcs12Path":"signer.p12",
@@ -293,6 +293,7 @@ class ContainerTest {
     var authority =
         (tools.jackson.databind.node.ObjectNode)
             GoldenSnapshots.JSON.readTree(Files.readAllBytes(grant));
+    authority.put("protocolVersion", 2);
     authority.put("maxInputSnapshotBytes", 1024 * 1024);
     ((tools.jackson.databind.node.ArrayNode) authority.path("readableResources"))
         .addObject()
@@ -318,7 +319,7 @@ class ContainerTest {
     var readPlan =
         GoldenSnapshots.JSON.readTree(
             """
-            {"protocolVersion":1,
+            {"protocolVersion":2,
              "source":{"type":"EXISTING","path":"signed-encrypted.xlsx",
                        "security":{"passwordRef":{"id":"crypto-password"}}},
              "persistence":{"type":"NONE"},

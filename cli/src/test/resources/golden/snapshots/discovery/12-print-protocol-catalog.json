@@ -13,7 +13,7 @@
       }
     } ],
     "id" : "SET_CELL",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "stepTemplate" : {
       "bodyField" : "action",
       "notes" : [ "Replace the placeholder target when needed; SET_CELL accepts CELL_BY_ADDRESS, TABLE_CELL_BY_COLUMN_NAME." ],

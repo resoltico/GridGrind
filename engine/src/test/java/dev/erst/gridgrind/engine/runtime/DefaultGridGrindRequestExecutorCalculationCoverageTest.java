@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.calculateAll;
+import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.calculateTargets;
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.clearFormulaCaches;
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.deferCalculation;
 import static dev.erst.gridgrind.engine.runtime.ExecutorTestPlanSupport.executionPolicy;
@@ -105,12 +106,15 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
   }
 
   @Test
-  void lenientEvaluationReturnsPartialResultAndFormulaWarning() {
+  void targetedEvaluationRefusesUnsupportedFormula() {
     WorkbookPlan request =
         request(
             new WorkbookPlan.WorkbookSource.New(),
             new WorkbookPlan.WorkbookPersistence.None(),
-            executionPolicy(calculateAll()),
+            executionPolicy(
+                calculateTargets(
+                    new dev.erst.gridgrind.core.model.formula.FormulaCellTarget(
+                        new SheetName("Ops"), new CellAddress("A1")))),
             null,
             java.util.List.of(
                 mutate(
@@ -123,23 +127,19 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
                             dev.erst.gridgrind.core.source.TextSourceSpec.inline("ZZZZ(1)"))))),
             java.util.List.of());
 
-    WorkbookResult.Success success =
+    WorkbookResult.Failure failure =
         assertInstanceOf(
-            WorkbookResult.Success.class,
+            WorkbookResult.Failure.class,
             ExecutionContextFixtureSupport.execute(
                 new DefaultGridGrindRequestExecutor(
                     NativeInvocationContext.enterOwned(
                         dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD)),
                 request));
 
-    assertEquals(CalculationExecutionStatus.PARTIAL, success.calculation().execution().status());
-    assertEquals(GridGrindWarningCode.FORMULA_NOT_EVALUATED, success.warnings().getFirst().code());
+    assertEquals(CalculationExecutionStatus.FAILED, failure.calculation().execution().status());
+    assertEquals(0, failure.calculation().execution().evaluatedFormulaCount());
     assertEquals(
-        "ZZZZ(1)",
-        assertInstanceOf(
-                dev.erst.gridgrind.core.problem.RequestWarningLocation.FormulaCell.class,
-                success.warnings().getFirst().location())
-            .formula());
+        "ZZZZ(1)", failure.calculation().preflight().orElseThrow().formulas().getFirst().formula());
   }
 
   @Test
@@ -211,8 +211,7 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
                         dev.erst.gridgrind.core.semantics.ExecutionConventions.STANDARD)),
                 request));
 
-    assertEquals(
-        CalculationExecutionStatus.NOT_REQUESTED, success.calculation().execution().status());
+    assertEquals(CalculationExecutionStatus.DEFERRED, success.calculation().execution().status());
     assertTrue(success.calculation().preflight().isPresent());
     assertEquals(GridGrindWarningCode.FORMULA_NOT_EVALUATED, success.warnings().getFirst().code());
   }
@@ -356,7 +355,7 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
                   markOnlyRequest, ExecutionProgressSink.NOOP));
 
       CalculationReport markOnlyReport = markOnlyOutcome.report();
-      assertEquals(CalculationExecutionStatus.SUCCEEDED, markOnlyReport.execution().status());
+      assertEquals(CalculationExecutionStatus.DEFERRED, markOnlyReport.execution().status());
       assertTrue(markOnlyReport.execution().markRecalculateOnOpenApplied());
       assertTrue(markOnlyOutcome.failure().isEmpty());
     }
@@ -403,8 +402,9 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
     dev.erst.gridgrind.core.problem.ProblemContext.ExecuteCalculation missingFormulaContext =
         calculationSupport.calculationContextFor(
             preflightRequest, CalculationPolicyExecutor.Phase.EXECUTION, missingFormulaField);
-    assertEquals(java.util.Optional.empty(), missingFormulaContext.sheetName());
-    assertEquals(java.util.Optional.empty(), missingFormulaContext.address());
+    assertEquals(
+        java.util.Optional.of(new SheetLabel("Budget")), missingFormulaContext.sheetName());
+    assertEquals(java.util.Optional.of("B4"), missingFormulaContext.address());
 
     CalculationPolicyExecutor.FailureDetail missingAddressField =
         new CalculationPolicyExecutor.FailureDetail(
@@ -422,14 +422,14 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
   }
 
   @Test
-  void lenientCalculationReturnsPartialWithFormulaCellWarning() throws Exception {
+  void deferredCalculationReportsFormulaCellWarning() throws Exception {
     CalculationWorkflow calculationSupport =
         new CalculationWorkflow(StreamingWorkbookWriter::markRecalculateOnOpen);
     WorkbookPlan lenientRequest =
         request(
             new WorkbookPlan.WorkbookSource.New(),
             new WorkbookPlan.WorkbookPersistence.None(),
-            executionPolicy(calculateAll()),
+            executionPolicy(deferCalculation()),
             null,
             java.util.List.of());
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
@@ -448,7 +448,7 @@ class DefaultGridGrindRequestExecutorCalculationCoverageTest {
               ExecutionContextFixtureSupport.startJournal(
                   lenientRequest, ExecutionProgressSink.NOOP));
 
-      assertEquals(CalculationExecutionStatus.PARTIAL, outcome.report().execution().status());
+      assertEquals(CalculationExecutionStatus.DEFERRED, outcome.report().execution().status());
       assertTrue(outcome.failure().isEmpty());
       assertEquals(
           GridGrindWarningCode.FORMULA_NOT_EVALUATED, outcome.warnings().getFirst().code());

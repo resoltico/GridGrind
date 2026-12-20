@@ -99,7 +99,7 @@
       "resolution" : "Remove or rename unexpected field 'unexpected' so the request matches the protocol.",
       "title" : "Invalid request shape"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

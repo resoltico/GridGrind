@@ -1142,7 +1142,7 @@
         "Quick Guide",
         "Limitations"
       ],
-      "notes": "The chart corpus workbooks preserve chart package relations, anchors, and unsupported detail across unrelated edits."
+      "notes": "The chart corpus preserves relations, anchors, caches, and unsupported details across unrelated edits. Save As rebinds the authored workbook-scoped chart names to the destination filename."
     },
     {
       "sequence": 61,

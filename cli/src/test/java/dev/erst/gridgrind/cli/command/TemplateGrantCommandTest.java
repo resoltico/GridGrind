@@ -28,7 +28,7 @@ class TemplateGrantCommandTest {
         Files.writeString(
             root.resolve("request.json"),
             """
-            {"protocolVersion":1,"source":{"type":"NEW"},
+            {"protocolVersion":2,"source":{"type":"NEW"},
              "persistence":{"type":"SAVE_AS","path":"result.xlsx","ifExists":"REJECT"},
              "steps":[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":"Data"},
                        "action":{"type":"ENSURE_SHEET"}}]}
@@ -103,7 +103,7 @@ class TemplateGrantCommandTest {
             {"type":"SAVE_AS","path":"result.xlsx","ifExists":"REJECT"}
             """;
     return """
-    {"protocolVersion":1,"source":%s,"persistence":%s,
+    {"protocolVersion":2,"source":%s,"persistence":%s,
      "steps":[{"stepId":"bad","target":{"type":"WORKBOOK_CURRENT"},"action":{"type":"UNKNOWN"}}]}
     """
         .formatted(input, output);
@@ -173,8 +173,8 @@ class TemplateGrantCommandTest {
     return Files.writeString(
         root.resolve("escaping.json"),
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},
-         "persistence":{"type":"SAVE_AS","path":"../outside.xlsx","ifExists":"REPLACE"},
+        {"protocolVersion":2,"source":{"type":"NEW"},
+         "persistence":{"type":"SAVE_AS","path":"../outside.xlsx","ifExists":"REPLACE_EXISTING"},
          "steps":[{"stepId":"e","target":{"type":"SHEET_BY_NAME","name":"Data"},
            "action":{"type":"ENSURE_SHEET"}}]}
         """);
@@ -201,8 +201,8 @@ class TemplateGrantCommandTest {
     Files.writeString(
         request,
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},
-         "persistence":{"type":"SAVE_AS","path":"out.xlsx","ifExists":"REPLACE"},
+        {"protocolVersion":2,"source":{"type":"NEW"},
+         "persistence":{"type":"SAVE_AS","path":"out.xlsx","ifExists":"REPLACE_EXISTING"},
          "steps":[{"stepId":"write","target":{"type":"CELL_BY_ADDRESS",
           "sheetName":"Data","address":"A1"},"action":{"type":"SET_CELL",
           "value":{"type":"TEXT","value":{"type":"UTF8_FILE","path":"payload.txt"}}}}]}
@@ -285,7 +285,7 @@ class TemplateGrantCommandTest {
     Files.writeString(
         request,
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
          "steps":[{"stepId":"e","target":{"type":"WORKBOOK_CURRENT"},
            "action":{"type":"ENSURE_SHEET"}}]}
         """);

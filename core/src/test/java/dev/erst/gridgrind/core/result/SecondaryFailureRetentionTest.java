@@ -117,7 +117,10 @@ class SecondaryFailureRetentionTest {
             new WorkbookExecutionEvidence.TaskSpecific.Established(
                 List.of(
                     new WorkbookExecutionEvidence.TaskSpecific.Assertion(
-                        WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED, assertion))),
+                        WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED,
+                        0,
+                        WorkbookExecutionEvidence.TaskSpecific.View.ORDERED_PLAN_STATE,
+                        assertion))),
             new WorkbookExecutionEvidence.Presentational.NotAssessed(),
             List.of(new WorkbookExecutionEvidence.Preservation.NotRequested()));
     var publication =

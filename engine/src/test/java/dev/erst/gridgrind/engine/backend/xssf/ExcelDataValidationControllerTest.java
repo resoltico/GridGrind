@@ -1327,6 +1327,9 @@ class ExcelDataValidationControllerTest {
       throws IOException {
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
       XSSFSheet sheet = workbook.createSheet("Budget");
+      var statuses = workbook.createName();
+      statuses.setNameName("Statuses");
+      statuses.setRefersToFormula("Budget!$E$1:$E$3");
       controller.setDataValidation(
           sheet,
           new dev.erst.gridgrind.core.vocabulary.RangeRef("A1:A3"),

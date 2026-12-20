@@ -84,7 +84,7 @@ public record GrantRequirements(
           case WorkbookPlan.WorkbookPersistence.None _ ->
               new ExecutionGrant.PublicationAuthority.None();
           case WorkbookPlan.WorkbookPersistence.Overwrite _ ->
-              new ExecutionGrant.PublicationAuthority.OverwriteSource();
+              new ExecutionGrant.PublicationAuthority.OverwriteSource(java.util.Optional.empty());
           case WorkbookPlan.WorkbookPersistence.SaveAs save ->
               new ExecutionGrant.PublicationAuthority.SaveAs(
                   resolvePath.apply(save.path()), save.ifExists());

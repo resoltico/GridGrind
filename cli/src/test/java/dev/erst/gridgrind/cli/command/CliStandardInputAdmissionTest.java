@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class CliStandardInputAdmissionTest {
   private static final String REQUEST =
       """
-      {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[
+      {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[
         {"stepId":"ensure","target":{"type":"SHEET_BY_NAME","name":"Synthetic"},"action":{"type":"ENSURE_SHEET"}}
         %s
       ]}
@@ -31,7 +31,7 @@ class CliStandardInputAdmissionTest {
       """;
   private static final String GRANT =
       """
-      {"maxInputSnapshotBytes":1024,"readableResources":[{"type":"STANDARD_INPUT"}],
+      {"protocolVersion":2,"maxInputSnapshotBytes":1024,"readableResources":[{"type":"STANDARD_INPUT"}],
        "operationIds":["ENSURE_SHEET","SET_CELL","EXPECT_CELL_VALUE"],
        "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"NONE"},
        "allowedSecretReferences":[],"acceptancePolicy":%s}

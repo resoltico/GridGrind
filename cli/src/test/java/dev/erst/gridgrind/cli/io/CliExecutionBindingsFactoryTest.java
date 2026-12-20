@@ -306,7 +306,8 @@ class CliExecutionBindingsFactoryTest extends GridGrindCliTestSupport {
             new ExecutionGrant.PublicationAuthority.None(),
             List.of(),
             new AcceptancePolicy.MinimumOnly());
-    Files.write(grantPath, dev.erst.gridgrind.cli.render.GridGrindCliJson.writeBytes(grant));
+    Files.write(
+        grantPath, dev.erst.gridgrind.json.codec.GridGrindJsonOutput.writeGrantBytes(grant, false));
     return grantPath;
   }
 

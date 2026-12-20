@@ -51,30 +51,39 @@ final class AssertionValueEvaluator {
       Selector target,
       CellValue expectedValue,
       XssfWorkbook workbook,
-      WorkbookLocation workbookLocation) {
+      WorkbookLocation workbookLocation,
+      CellReadFacet facet) {
     SheetInspectionResult.CellsResult cellsResult =
         (SheetInspectionResult.CellsResult)
             observations.executeObservation(
                 stepId,
                 target,
                 new SheetIntrospectionQuery.GetCells(
-                    java.util.Optional.of(CellReadProjection.of(CellReadFacet.VALUE))),
+                    java.util.Optional.of(CellReadProjection.of(facet))),
                 workbook,
                 workbookLocation);
+    boolean stored = facet == CellReadFacet.STORED_VALUE;
+    String assertion = stored ? "EXPECT_STORED_CELL_VALUE" : "EXPECT_CELL_VALUE";
     if (cellsResult.cells().isEmpty()) {
       return AssertionEvaluation.fail(
-          List.of(cellsResult), "EXPECT_CELL_VALUE resolved no matching cells to compare");
+          List.of(cellsResult), assertion + " resolved no matching cells to compare");
     }
     List<String> mismatches =
         cellsResult.cells().stream()
-            .filter(cell -> !matchesCellValue(cell, expectedValue))
+            .filter(cell ->
+                (stored
+                        && cell
+                            instanceof
+                            dev.erst.gridgrind.core.model.value.CellReport.FormulaReport formula)
+                    ? formula.storedValue().filter(expectedValue::equals).isEmpty()
+                    : !matchesCellValue(cell, expectedValue))
             .map(cell -> cell.address().value())
             .toList();
     return mismatches.isEmpty()
         ? AssertionEvaluation.pass(List.of(cellsResult))
         : AssertionEvaluation.fail(
             List.of(cellsResult),
-            "EXPECT_CELL_VALUE mismatched effective values at " + String.join(", ", mismatches));
+            assertion + " mismatched values at " + String.join(", ", mismatches));
   }
 
   AssertionEvaluation evaluateDisplayValue(
@@ -98,7 +107,7 @@ final class AssertionValueEvaluator {
     }
     List<String> mismatches =
         cellsResult.cells().stream()
-            .filter(cell -> !cell.displayValue().orElseThrow().equals(expectedDisplayValue))
+            .filter(cell -> cell.displayValue().filter(expectedDisplayValue::equals).isEmpty())
             .map(cell -> cell.address().value())
             .toList();
     return mismatches.isEmpty()

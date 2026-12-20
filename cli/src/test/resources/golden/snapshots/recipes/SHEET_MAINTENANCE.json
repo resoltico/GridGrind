@@ -6,20 +6,20 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "SHEET_MAINTENANCE",
       "intentTags" : [ "maintenance", "sheet", "authoring", "copy", "cleanup" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "sheet-maintenance-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
         "calculationStrategy" : "DO_NOT_CALCULATE",
         "executionMode" : "FULL_XSSF",
-        "inspectionQueryTypes" : [ "GET_COMMENTS", "ANALYZE_WORKBOOK_FINDINGS" ],
+        "inspectionQueryTypes" : [ "GET_AUTOFILTERS", "GET_COMMENTS", "ANALYZE_WORKBOOK_FINDINGS" ],
         "journalLevel" : "SUMMARY",
         "markRecalculateOnOpen" : false,
-        "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_COMMENT", "COPY_SHEET" ],
+        "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_COMMENT", "COPY_SHEET", "SET_NAMED_RANGE", "INSERT_ROWS", "SET_AUTOFILTER" ],
         "persistenceType" : "SAVE_AS",
         "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
-        "stepCount" : 6
+        "stepCount" : 10
       },
       "requiredWorkspacePaths" : [ ],
       "summary" : "Copy-sheet maintenance walkthrough with comment reread and workbook findings.",
@@ -45,8 +45,8 @@
       }, {
         "sheet" : {
           "lastColumnIndex" : 1,
-          "lastRowIndex" : 2,
-          "physicalRowCount" : 3,
+          "lastRowIndex" : 3,
+          "physicalRowCount" : 4,
           "protection" : {
             "type" : "UNPROTECTED"
           },
@@ -586,6 +586,12 @@
             "hidden" : false,
             "outlineLevel" : 0,
             "rowIndex" : 2
+          }, {
+            "collapsed" : false,
+            "heightPoints" : 15.0,
+            "hidden" : false,
+            "outlineLevel" : 0,
+            "rowIndex" : 3
           } ],
           "sheetName" : "Template Copy",
           "zoomPercent" : 100
@@ -776,6 +782,114 @@
           }
         }, {
           "address" : "A2",
+          "displayValue" : "",
+          "style" : {
+            "alignment" : {
+              "horizontalAlignment" : "GENERAL",
+              "indentation" : 0,
+              "textRotation" : 0,
+              "verticalAlignment" : "BOTTOM",
+              "wrapText" : false
+            },
+            "border" : {
+              "bottom" : {
+                "type" : "NONE"
+              },
+              "left" : {
+                "type" : "NONE"
+              },
+              "right" : {
+                "type" : "NONE"
+              },
+              "top" : {
+                "type" : "NONE"
+              }
+            },
+            "fill" : {
+              "pattern" : "NONE",
+              "type" : "PATTERN_ONLY"
+            },
+            "font" : {
+              "bold" : false,
+              "fontColor" : {
+                "indexed" : 8,
+                "type" : "INDEXED"
+              },
+              "fontHeight" : {
+                "points" : 11,
+                "twips" : 220
+              },
+              "fontName" : "Calibri",
+              "italic" : false,
+              "strikeout" : false,
+              "underline" : false
+            },
+            "numberFormat" : "General",
+            "protection" : {
+              "hiddenFormula" : false,
+              "locked" : true
+            }
+          },
+          "type" : "BLANK",
+          "value" : {
+            "type" : "BLANK"
+          }
+        }, {
+          "address" : "B2",
+          "displayValue" : "",
+          "style" : {
+            "alignment" : {
+              "horizontalAlignment" : "GENERAL",
+              "indentation" : 0,
+              "textRotation" : 0,
+              "verticalAlignment" : "BOTTOM",
+              "wrapText" : false
+            },
+            "border" : {
+              "bottom" : {
+                "type" : "NONE"
+              },
+              "left" : {
+                "type" : "NONE"
+              },
+              "right" : {
+                "type" : "NONE"
+              },
+              "top" : {
+                "type" : "NONE"
+              }
+            },
+            "fill" : {
+              "pattern" : "NONE",
+              "type" : "PATTERN_ONLY"
+            },
+            "font" : {
+              "bold" : false,
+              "fontColor" : {
+                "indexed" : 8,
+                "type" : "INDEXED"
+              },
+              "fontHeight" : {
+                "points" : 11,
+                "twips" : 220
+              },
+              "fontName" : "Calibri",
+              "italic" : false,
+              "strikeout" : false,
+              "underline" : false
+            },
+            "numberFormat" : "General",
+            "protection" : {
+              "hiddenFormula" : false,
+              "locked" : true
+            }
+          },
+          "type" : "BLANK",
+          "value" : {
+            "type" : "BLANK"
+          }
+        }, {
+          "address" : "A3",
           "displayValue" : "Ada",
           "style" : {
             "alignment" : {
@@ -830,7 +944,7 @@
             "value" : "Ada"
           }
         }, {
-          "address" : "B2",
+          "address" : "B3",
           "displayValue" : "Ready",
           "style" : {
             "alignment" : {
@@ -885,7 +999,7 @@
             "value" : "Ready"
           }
         }, {
-          "address" : "A3",
+          "address" : "A4",
           "displayValue" : "Lin",
           "style" : {
             "alignment" : {
@@ -940,7 +1054,7 @@
             "value" : "Lin"
           }
         }, {
-          "address" : "B3",
+          "address" : "B4",
           "displayValue" : "Review",
           "style" : {
             "alignment" : {
@@ -1035,7 +1149,7 @@
         "workbook" : {
           "activeSheetName" : "Template",
           "forceFormulaRecalculationOnOpen" : false,
-          "namedRangeCount" : 0,
+          "namedRangeCount" : 1,
           "selectedSheetNames" : [ "Template" ],
           "sheetCount" : 2,
           "sheetNames" : [ "Template", "Template Copy" ],
@@ -1074,6 +1188,18 @@
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
             "operationId" : "COPY_SHEET"
           }, {
+            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
+            "operationId" : "SET_NAMED_RANGE"
+          }, {
+            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
+            "operationId" : "INSERT_ROWS"
+          }, {
+            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
+            "operationId" : "SET_AUTOFILTER"
+          }, {
+            "effects" : [ "READ_WORKBOOK" ],
+            "operationId" : "GET_AUTOFILTERS"
+          }, {
             "effects" : [ "READ_WORKBOOK" ],
             "operationId" : "GET_COMMENTS"
           }, {
@@ -1098,6 +1224,24 @@
         }
       },
       "inspections" : [ {
+        "autofilters" : [ {
+          "filterColumns" : [ {
+            "columnId" : 1,
+            "criterion" : {
+              "includeBlank" : false,
+              "type" : "VALUES",
+              "values" : [ "Ready" ]
+            },
+            "showButton" : true
+          } ],
+          "range" : "A1:B4",
+          "type" : "SHEET"
+        } ],
+        "hiddenRowIndexes" : [ ],
+        "sheetName" : "Template Copy",
+        "stepId" : "read-filter-and-row-flags",
+        "type" : "GET_AUTOFILTERS"
+      }, {
         "comments" : [ {
           "address" : "A1",
           "comment" : {
@@ -1151,8 +1295,8 @@
           "status" : "SUCCEEDED"
         },
         "outcome" : {
-          "completedStepCount" : 6,
-          "plannedStepCount" : 6,
+          "completedStepCount" : 10,
+          "plannedStepCount" : 10,
           "status" : "SUCCEEDED"
         },
         "persistencePhase" : {
@@ -1219,11 +1363,63 @@
             "status" : "SUCCEEDED"
           },
           "resolvedTargets" : [ {
+            "kind" : "NAMED_RANGE",
+            "label" : "Workbook-scoped named range CopyOwners"
+          } ],
+          "stepId" : "define-copy-owners",
+          "stepIndex" : 4,
+          "stepKind" : "MUTATION",
+          "stepType" : "SET_NAMED_RANGE"
+        }, {
+          "outcome" : "SUCCEEDED",
+          "phase" : {
+            "status" : "SUCCEEDED"
+          },
+          "resolvedTargets" : [ {
+            "kind" : "ROW_BAND",
+            "label" : "Row insertion Template Copy[before=1, count=1]"
+          } ],
+          "stepId" : "insert-copy-row",
+          "stepIndex" : 5,
+          "stepKind" : "MUTATION",
+          "stepType" : "INSERT_ROWS"
+        }, {
+          "outcome" : "SUCCEEDED",
+          "phase" : {
+            "status" : "SUCCEEDED"
+          },
+          "resolvedTargets" : [ {
+            "kind" : "RANGE",
+            "label" : "Range Template Copy!A1:B4"
+          } ],
+          "stepId" : "filter-ready",
+          "stepIndex" : 6,
+          "stepKind" : "MUTATION",
+          "stepType" : "SET_AUTOFILTER"
+        }, {
+          "outcome" : "SUCCEEDED",
+          "phase" : {
+            "status" : "SUCCEEDED"
+          },
+          "resolvedTargets" : [ {
+            "kind" : "SHEET",
+            "label" : "Sheet Template Copy"
+          } ],
+          "stepId" : "read-filter-and-row-flags",
+          "stepIndex" : 7,
+          "stepKind" : "INSPECTION",
+          "stepType" : "GET_AUTOFILTERS"
+        }, {
+          "outcome" : "SUCCEEDED",
+          "phase" : {
+            "status" : "SUCCEEDED"
+          },
+          "resolvedTargets" : [ {
             "kind" : "CELL",
             "label" : "All used cells on Template Copy"
           } ],
           "stepId" : "step-05-read-comments",
-          "stepIndex" : 4,
+          "stepIndex" : 8,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_COMMENTS"
         }, {
@@ -1236,7 +1432,7 @@
             "label" : "Current workbook"
           } ],
           "stepId" : "step-06-read-workbook-findings",
-          "stepIndex" : 5,
+          "stepIndex" : 9,
           "stepKind" : "INSPECTION",
           "stepType" : "ANALYZE_WORKBOOK_FINDINGS"
         } ],
@@ -1259,19 +1455,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "sheet-maintenance-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-sheet-maintenance.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "sheet-maintenance-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1366,6 +1562,63 @@
         "type" : "SHEET_BY_NAME"
       }
     }, {
+      "action" : {
+        "name" : "CopyOwners",
+        "scope" : {
+          "type" : "WORKBOOK"
+        },
+        "target" : {
+          "range" : "A2:A3",
+          "sheetName" : "Template Copy",
+          "type" : "RANGE"
+        },
+        "type" : "SET_NAMED_RANGE"
+      },
+      "stepId" : "define-copy-owners",
+      "target" : {
+        "name" : "CopyOwners",
+        "type" : "NAMED_RANGE_WORKBOOK_SCOPE"
+      }
+    }, {
+      "action" : {
+        "type" : "INSERT_ROWS"
+      },
+      "stepId" : "insert-copy-row",
+      "target" : {
+        "beforeRowIndex" : 1,
+        "rowCount" : 1,
+        "sheetName" : "Template Copy",
+        "type" : "ROW_BAND_INSERTION"
+      }
+    }, {
+      "action" : {
+        "criteria" : [ {
+          "columnId" : 1,
+          "criterion" : {
+            "includeBlank" : false,
+            "type" : "VALUES",
+            "values" : [ "Ready" ]
+          },
+          "showButton" : true
+        } ],
+        "type" : "SET_AUTOFILTER"
+      },
+      "stepId" : "filter-ready",
+      "target" : {
+        "range" : "A1:B4",
+        "sheetName" : "Template Copy",
+        "type" : "RANGE_BY_RANGE"
+      }
+    }, {
+      "query" : {
+        "type" : "GET_AUTOFILTERS"
+      },
+      "stepId" : "read-filter-and-row-flags",
+      "target" : {
+        "name" : "Template Copy",
+        "type" : "SHEET_BY_NAME"
+      }
+    }, {
       "query" : {
         "type" : "GET_COMMENTS"
       },
@@ -1389,12 +1642,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/gridgrind-sheet-maintenance.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "sheet-maintenance-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },
@@ -1486,6 +1739,63 @@
         "stepId" : "step-04-copy-sheet",
         "target" : {
           "name" : "Template",
+          "type" : "SHEET_BY_NAME"
+        }
+      }, {
+        "action" : {
+          "name" : "CopyOwners",
+          "scope" : {
+            "type" : "WORKBOOK"
+          },
+          "target" : {
+            "range" : "A2:A3",
+            "sheetName" : "Template Copy",
+            "type" : "RANGE"
+          },
+          "type" : "SET_NAMED_RANGE"
+        },
+        "stepId" : "define-copy-owners",
+        "target" : {
+          "name" : "CopyOwners",
+          "type" : "NAMED_RANGE_WORKBOOK_SCOPE"
+        }
+      }, {
+        "action" : {
+          "type" : "INSERT_ROWS"
+        },
+        "stepId" : "insert-copy-row",
+        "target" : {
+          "beforeRowIndex" : 1,
+          "rowCount" : 1,
+          "sheetName" : "Template Copy",
+          "type" : "ROW_BAND_INSERTION"
+        }
+      }, {
+        "action" : {
+          "criteria" : [ {
+            "columnId" : 1,
+            "criterion" : {
+              "includeBlank" : false,
+              "type" : "VALUES",
+              "values" : [ "Ready" ]
+            },
+            "showButton" : true
+          } ],
+          "type" : "SET_AUTOFILTER"
+        },
+        "stepId" : "filter-ready",
+        "target" : {
+          "range" : "A1:B4",
+          "sheetName" : "Template Copy",
+          "type" : "RANGE_BY_RANGE"
+        }
+      }, {
+        "query" : {
+          "type" : "GET_AUTOFILTERS"
+        },
+        "stepId" : "read-filter-and-row-flags",
+        "target" : {
+          "name" : "Template Copy",
           "type" : "SHEET_BY_NAME"
         }
       }, {

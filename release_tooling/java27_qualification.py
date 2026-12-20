@@ -51,6 +51,7 @@ def write_json(path, value):
 
 def grant(operations, reads=(), publication=None):
     return {
+        "protocolVersion": 2,
         "maxInputSnapshotBytes": 16 * 1024 * 1024,
         "readableResources": list(reads),
         "operationIds": operations,
@@ -69,7 +70,7 @@ def prepare(root):
         write_json(
             root / (name + ".json"),
             {
-                "protocolVersion": 1,
+                "protocolVersion": 2,
                 "source": {"type": "EXISTING", "path": SOURCE},
                 "persistence": {"type": "NONE"},
                 "execution": {"mode": {"type": mode}},
@@ -96,7 +97,7 @@ def prepare(root):
     write_json(root / "stream-grant.json", grant(["ENSURE_SHEET", "APPEND_ROW"], publication=STREAM_PUBLICATION))
     write_json(
         root / "static.json",
-        {"protocolVersion": 1, "source": {"type": "NEW"}, "persistence": {"type": "NONE"}, "steps": []},
+        {"protocolVersion": 2, "source": {"type": "NEW"}, "persistence": {"type": "NONE"}, "steps": []},
     )
     write_json(root / "inputs.json", {path.name: checksum(path) for path in sorted(root.iterdir())})
 

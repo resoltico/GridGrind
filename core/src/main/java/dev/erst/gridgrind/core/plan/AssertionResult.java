@@ -8,7 +8,8 @@ import java.util.Objects;
 
 /** Ordered assertion outcome carrying complete evidence for every failed assertion step. */
 @Union(discriminator = "status")
-public sealed interface AssertionResult permits AssertionResult.Passed, AssertionResult.Failed {
+public sealed interface AssertionResult
+    permits AssertionResult.Passed, AssertionResult.Failed, AssertionResult.NotRun {
   /** Returns the stable outcome discriminator. */
   AssertionStatus status();
 
@@ -54,6 +55,20 @@ public sealed interface AssertionResult permits AssertionResult.Passed, Assertio
     @Override
     public AssertionStatus status() {
       return AssertionStatus.FAILED;
+    }
+  }
+
+  /** The execution did not reach this assertion's observation. */
+  @Variant(id = "NOT_RUN", summary = "The assertion's observation was not reached.")
+  record NotRun(StepId stepId, String assertionType) implements AssertionResult {
+    public NotRun {
+      Objects.requireNonNull(stepId, "stepId must not be null");
+      assertionType = TextValidation.requireNonBlank(assertionType, "assertionType");
+    }
+
+    @Override
+    public AssertionStatus status() {
+      return AssertionStatus.NOT_RUN;
     }
   }
 }

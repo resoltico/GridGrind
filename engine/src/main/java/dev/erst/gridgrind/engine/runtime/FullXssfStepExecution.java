@@ -37,29 +37,25 @@ final class FullXssfStepExecution {
       List<InspectionResult> inspections,
       PreparedStep step,
       FormulaOriginTracker formulaOrigins,
-      int stepIndex)
+      ExecutionJournalRecorder.StepHandle journal)
       throws IOException, AssertionFailedException {
     return switch (step) {
       case PreparedMutationStep mutationStep -> {
         stepSupport
             .mutationStepExecutor()
-            .execute(
-                workbook,
-                mutationStep,
-                formulaOrigins,
-                ExecutionStepContextFactory.referenceFor(stepIndex, mutationStep.authoredStep()));
+            .execute(workbook, mutationStep, formulaOrigins, journal.reference(), journal);
         yield java.util.Optional.empty();
       }
       case PreparedAssertionStep assertionStep -> {
         if (assertionMode == AssertionModeSpec.FAIL_FAST) {
           assertions.add(
               stepSupport.executeAssertionStep(
-                  assertionStep, workbook, workbookLocation, executionMode));
+                  assertionStep, workbook, workbookLocation, executionMode, journal));
           yield java.util.Optional.empty();
         }
         AssertionStepExecution assertionExecution =
             stepSupport.executeAssertionStepCollecting(
-                assertionStep, workbook, workbookLocation, executionMode);
+                assertionStep, workbook, workbookLocation, executionMode, journal);
         assertions.add(assertionExecution.result());
         yield switch (assertionExecution) {
           case AssertionStepExecution.Passed _ -> java.util.Optional.empty();
@@ -69,7 +65,7 @@ final class FullXssfStepExecution {
       case PreparedInspectionStep inspectionStep -> {
         inspections.add(
             stepSupport.executeInspectionStep(
-                inspectionStep, workbook, workbookLocation, executionMode));
+                inspectionStep, workbook, workbookLocation, executionMode, journal));
         yield java.util.Optional.empty();
       }
     };

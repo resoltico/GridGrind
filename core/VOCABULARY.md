@@ -42,8 +42,9 @@ The structural `WorkbookStep` envelope selects its action, assertion or query wi
 tag. Variant ids use `SCREAMING_SNAKE_CASE` and are declared by `Variant` metadata. Plain attributes
 such as journal verbosity and a diagnostic cause's stage keep their domain names.
 
-`protocolVersion` is the integer `1`. Validated wire scalars represent domain values directly as
-JSON primitives; their Java record components do not add an object layer to the wire document.
+The [request reference](../docs/reference/request.md#workbookplan) gives the supported integer
+`protocolVersion` from the protocol model. Validated wire scalars represent domain values directly
+as JSON primitives.
 
 `CellValueSpec` describes authored cell content. Each scalar or source-bearing variant uses
 `value`; rich text uses `runs`, whose source-bearing text field is `text`. `CellValue` is the
@@ -54,9 +55,9 @@ remain finite. Exact text and evaluation-only error expectations retain their ob
 `ResolvedCellWrite` accepts validated write operands: finite authored numbers, stored errors,
 materialized XML-safe cell text, formulas, rich text and temporal values. Blank and boolean leaves
 are shared where their guarantees match. Other observed scalars cannot be passed to a writer.
-`CellReport` retains the stored cell type and carries the shared scalar in its optional `value`
-field. Formula text, rich-text runs and temporal metadata stay on the report and follow its
-projection facets. A formula report's scalar value describes the evaluated type.
+`CellReport` retains the stored cell type. Report fields follow their projection facets.
+For a formula cell, `FORMULA` projects the expression, `VALUE` projects its fresh evaluation in
+`value`, and `STORED_VALUE` projects the usable persisted cache in `storedValue` when present.
 
 `SecretReference` retains its object shape with a required `id`; it is a source reference rather
 than a `WireScalar`. Its catalog and schemas describe that same object and its constructor-owned

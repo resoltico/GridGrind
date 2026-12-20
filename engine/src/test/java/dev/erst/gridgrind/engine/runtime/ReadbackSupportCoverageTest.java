@@ -12,7 +12,6 @@ import dev.erst.gridgrind.core.model.style.CellFillReport;
 import dev.erst.gridgrind.core.model.style.CellFontReport;
 import dev.erst.gridgrind.core.model.style.CellStyleReport;
 import dev.erst.gridgrind.core.model.style.FontHeightReport;
-import dev.erst.gridgrind.core.model.style.RichTextRunReport;
 import dev.erst.gridgrind.core.model.value.CellReport;
 import dev.erst.gridgrind.core.model.value.CellTemporalKind;
 import dev.erst.gridgrind.core.model.value.CellTemporalReport;
@@ -23,7 +22,6 @@ import dev.erst.gridgrind.core.vocabulary.ExcelFillPattern;
 import dev.erst.gridgrind.core.vocabulary.ExcelHorizontalAlignment;
 import dev.erst.gridgrind.core.vocabulary.ExcelVerticalAlignment;
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -139,7 +137,7 @@ class ReadbackSupportCoverageTest {
             Optional.empty(),
             Optional.of("A2"),
             java.util.Optional.of(new dev.erst.gridgrind.core.model.value.CellValue.Text("Ada")),
-            Optional.of(List.of(runReport("Ada"))),
+            Optional.empty(),
             java.util.Optional.empty());
     CellReport.FormulaReport numberFormula =
         new CellReport.FormulaReport(
@@ -258,18 +256,5 @@ class ReadbackSupportCoverageTest {
         CellFillReport.pattern(ExcelFillPattern.NONE),
         new CellBorderReport(emptySide, emptySide, emptySide, emptySide),
         new CellProtectionReport(true, false));
-  }
-
-  private static RichTextRunReport runReport(String text) {
-    return new RichTextRunReport(
-        text,
-        new CellFontReport(
-            false,
-            false,
-            "Aptos",
-            new FontHeightReport(220, BigDecimal.valueOf(11)),
-            Optional.empty(),
-            false,
-            false));
   }
 }

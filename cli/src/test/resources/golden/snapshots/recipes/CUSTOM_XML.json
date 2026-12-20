@@ -6,7 +6,7 @@
       "advisory" : "REQUIRES_EXAMPLE_ASSETS",
       "id" : "CUSTOM_XML",
       "intentTags" : [ "custom-xml", "mapping", "integration", "readback" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "custom-xml-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -68,9 +68,6 @@
           }, {
             "effects" : [ "READ_WORKBOOK" ],
             "operationId" : "GET_CELLS"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "EXPORT_CUSTOM_XML_MAPPING"
           } ]
         },
         "computational" : {
@@ -424,7 +421,7 @@
         "type" : "NONE"
       },
       "planId" : "custom-xml-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
@@ -434,7 +431,7 @@
       "type" : "NONE"
     },
     "planId" : "custom-xml-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "path" : "custom-xml-assets/custom-xml-mapping.xlsx",
       "type" : "EXISTING"
@@ -526,7 +523,7 @@
         "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "REJECTED"
     }
   }

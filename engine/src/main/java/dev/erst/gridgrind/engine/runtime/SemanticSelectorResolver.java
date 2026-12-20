@@ -38,6 +38,7 @@ final class SemanticSelectorResolver {
   private static final Set<Class<? extends Assertion>> EXACT_CELL_ASSERTIONS =
       Set.of(
           CellAssertion.Value.class,
+          CellAssertion.StoredValue.class,
           CellAssertion.DisplayValue.class,
           CellAssertion.FormulaText.class,
           CellAssertion.CellStyle.class);
@@ -52,9 +53,11 @@ final class SemanticSelectorResolver {
     Objects.requireNonNull(workbook, "workbook must not be null");
     Objects.requireNonNull(target, "target must not be null");
     Objects.requireNonNull(action, "action must not be null");
-    return EXACT_CELL_MUTATION_ACTIONS.contains(action.getClass())
-        ? resolveExactCellTarget(workbook, target)
-        : target;
+    Selector resolved =
+        EXACT_CELL_MUTATION_ACTIONS.contains(action.getClass())
+            ? resolveExactCellTarget(workbook, target)
+            : target;
+    return resolved.equals(target) ? SelectorSheetBinding.bind(workbook, target) : resolved;
   }
 
   ResolvedInspectionTarget resolveInspectionTarget(
@@ -63,9 +66,11 @@ final class SemanticSelectorResolver {
     Objects.requireNonNull(workbook, "workbook must not be null");
     Objects.requireNonNull(target, "target must not be null");
     Objects.requireNonNull(query, "query must not be null");
-    return EXACT_CELL_INSPECTION_QUERIES.contains(query.getClass())
-        ? resolveExactCellInspectionTarget(stepId, workbook, target, query)
-        : ResolvedInspectionTarget.direct(target);
+    if (target instanceof TableCellSelector
+        && EXACT_CELL_INSPECTION_QUERIES.contains(query.getClass())) {
+      return resolveExactCellInspectionTarget(stepId, workbook, target, query);
+    }
+    return ResolvedInspectionTarget.direct(SelectorSheetBinding.bind(workbook, target));
   }
 
   Selector resolveAssertionTarget(XssfWorkbook workbook, Selector target, Assertion assertion) {

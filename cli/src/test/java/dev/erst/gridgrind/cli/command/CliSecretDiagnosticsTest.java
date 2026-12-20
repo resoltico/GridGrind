@@ -27,7 +27,7 @@ class CliSecretDiagnosticsTest {
         Files.writeString(
             root.resolve("request.json"),
             """
-            {"protocolVersion":1,"source":{"type":"EXISTING","path":"book.xlsx",
+            {"protocolVersion":2,"source":{"type":"EXISTING","path":"book.xlsx",
               "security":{"passwordRef":{"id":"book-key"}}},
              "persistence":{"type":"NONE"},"steps":[]}
             """);

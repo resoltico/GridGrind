@@ -70,6 +70,7 @@ final class GoldenWorkbook {
     Set<String> references = new TreeSet<>();
     collect(plan, "", workspace, resources, operations, references);
     ObjectNode grant = GoldenSnapshots.JSON.createObjectNode();
+    grant.put("protocolVersion", 2);
     grant.put("maxInputSnapshotBytes", 16L * 1024 * 1024);
     ArrayNode readable = grant.putArray("readableResources");
     resources.forEach(path -> readable.addObject().put("type", "FILE").put("path", path));
@@ -239,7 +240,7 @@ final class GoldenWorkbook {
 
   private static ObjectNode readPlan(Path output) {
     ObjectNode plan = GoldenSnapshots.JSON.createObjectNode();
-    plan.put("protocolVersion", 1);
+    plan.put("protocolVersion", 2);
     plan.putObject("source").put("type", "EXISTING").put("path", output.toString());
     plan.putObject("persistence").put("type", "NONE");
     plan.putArray("steps");

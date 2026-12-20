@@ -38,6 +38,7 @@ class PublicationOccurrenceRegressionTest {
                   binding,
                   staged,
                   WorkbookArtifactWriteDisposition.CREATE_NEW,
+                  java.util.Optional.empty(),
                   new PublicationOutcome.StagedArtifactVerification()));
       assertEquals(
           new PublicationOutcome.NotPublished(
@@ -61,6 +62,7 @@ class PublicationOccurrenceRegressionTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       new PublicationOutcome.StagedArtifactVerification()));
       assertEquals(
           new PublicationOutcome.NotPublished(
@@ -87,6 +89,7 @@ class PublicationOccurrenceRegressionTest {
                   binding,
                   staged,
                   WorkbookArtifactWriteDisposition.CREATE_NEW,
+                  java.util.Optional.empty(),
                   new PublicationOutcome.StagedArtifactVerification()));
       var uncertain = assertInstanceOf(PublicationOutcome.Uncertain.class, failed.outcome());
       assertEquals(
@@ -113,6 +116,7 @@ class PublicationOccurrenceRegressionTest {
                   binding,
                   staged,
                   WorkbookArtifactWriteDisposition.CREATE_NEW,
+                  java.util.Optional.empty(),
                   new PublicationOutcome.StagedArtifactVerification()));
       var outcome = assertInstanceOf(PublicationOutcome.Uncertain.class, attempt.outcome());
       assertEquals(
@@ -137,6 +141,7 @@ class PublicationOccurrenceRegressionTest {
                   binding,
                   staged,
                   WorkbookArtifactWriteDisposition.CREATE_NEW,
+                  java.util.Optional.empty(),
                   new PublicationOutcome.StagedArtifactVerification()));
       var uncertain = assertInstanceOf(PublicationOutcome.Uncertain.class, failed.outcome());
       assertEquals(

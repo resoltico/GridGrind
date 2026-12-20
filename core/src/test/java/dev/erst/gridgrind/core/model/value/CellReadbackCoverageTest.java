@@ -290,13 +290,6 @@ class CellReadbackCoverageTest {
                 java.util.Optional.of(
                     new dev.erst.gridgrind.core.model.value.CellValue.ErrorValue(
                         "~CIRCULAR~REF~"))));
-    assertThrows(IllegalArgumentException.class, () -> formulaText("Ada", Optional.of(List.of())));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> formulaText("Ada", Optional.of(List.of(run("Mismatch")))));
-    assertThrows(
-        NullPointerException.class,
-        () -> formulaText("Ada", Optional.of(java.util.Arrays.asList(run("Ada"), null))));
     assertThrows(
         IllegalArgumentException.class,
         () -> new CellTemporalReport.Interpreted(CellTemporalKind.ELAPSED, "12:00"));
@@ -380,19 +373,5 @@ class CellReadbackCoverageTest {
         CellFillReport.pattern(ExcelFillPattern.NONE),
         new CellBorderReport(emptySide, emptySide, emptySide, emptySide),
         new CellProtectionReport(true, false));
-  }
-
-  private static CellReport.FormulaReport formulaText(
-      String text, Optional<List<RichTextRunReport>> runs) {
-    return new CellReport.FormulaReport(
-        new CellAddress("A1"),
-        Optional.empty(),
-        Optional.empty(),
-        Optional.empty(),
-        Optional.empty(),
-        Optional.of("A1"),
-        Optional.of(new CellValue.Text(text)),
-        runs,
-        Optional.empty());
   }
 }

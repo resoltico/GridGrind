@@ -291,7 +291,8 @@ class ExcelPivotTableCoverageTestSupport {
         case "sourceSheetName" ->
             PivotAdapter.sourceSheetName((AreaReference) args[0], (Name) args[1], (String) args[2]);
         case "tableByName" ->
-            PivotAdapter.tableByName((XSSFWorkbook) args[0], (String) args[1], (String) args[2]);
+            dev.erst.gridgrind.engine.tables.TableAdapter.resolveNativeTable(
+                (XSSFWorkbook) args[0], (String) args[1], (String) args[2]);
         case "unsupportedSnapshot" ->
             PivotAdapter.unsupportedSnapshot(
                 (PivotHandle) args[0],

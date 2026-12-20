@@ -246,6 +246,8 @@
         }, {
           "$ref" : "#/$defs/WorkbookFactAssertion.EXPECT_SHEET_STRUCTURE"
         }, {
+          "$ref" : "#/$defs/CellAssertion.EXPECT_STORED_CELL_VALUE"
+        }, {
           "$ref" : "#/$defs/PresenceAssertion.EXPECT_TABLE_ABSENT"
         }, {
           "$ref" : "#/$defs/WorkbookFactAssertion.EXPECT_TABLE_FACTS"
@@ -340,6 +342,20 @@
           }
         },
         "required" : [ "formula", "type" ],
+        "type" : "object"
+      },
+      "CellAssertion.EXPECT_STORED_CELL_VALUE" : {
+        "additionalProperties" : false,
+        "description" : "Require the exact stored scalar, including a persisted formula cache when present.",
+        "properties" : {
+          "expectedValue" : {
+            "$ref" : "#/$defs/CellValue"
+          },
+          "type" : {
+            "const" : "EXPECT_STORED_CELL_VALUE"
+          }
+        },
+        "required" : [ "expectedValue", "type" ],
         "type" : "object"
       },
       "CellBorderReport" : {
@@ -726,7 +742,7 @@
         "properties" : {
           "facets" : {
             "items" : {
-              "enum" : [ "VALUE", "STYLE", "FORMAT", "HYPERLINK", "COMMENT", "FORMULA", "RICH_TEXT_RUNS", "TEMPORAL" ],
+              "enum" : [ "VALUE", "STORED_VALUE", "STYLE", "FORMAT", "HYPERLINK", "COMMENT", "FORMULA", "RICH_TEXT_RUNS", "TEMPORAL" ],
               "type" : "string"
             },
             "type" : "array"
@@ -2400,6 +2416,11 @@
             },
             "type" : "array"
           },
+          "protocolVersion" : {
+            "maximum" : 2,
+            "minimum" : 2,
+            "type" : "integer"
+          },
           "publicationAuthority" : {
             "$ref" : "#/$defs/ExecutionGrant.PublicationAuthority"
           },
@@ -2413,7 +2434,7 @@
             "$ref" : "#/$defs/ExecutionGrant.WorkbookTargetAuthority"
           }
         },
-        "required" : [ "maxInputSnapshotBytes", "readableResources", "operationIds", "targetAuthority", "publicationAuthority", "allowedSecretReferences", "acceptancePolicy" ],
+        "required" : [ "protocolVersion", "maxInputSnapshotBytes", "readableResources", "operationIds", "targetAuthority", "publicationAuthority", "allowedSecretReferences", "acceptancePolicy" ],
         "type" : "object"
       },
       "ExecutionGrant.PublicationAuthority" : {
@@ -2440,6 +2461,9 @@
         "additionalProperties" : false,
         "description" : "Grant replacement of the admitted existing workbook source.",
         "properties" : {
+          "expectedDestinationSha256" : {
+            "type" : "string"
+          },
           "type" : {
             "const" : "OVERWRITE_SOURCE"
           }
@@ -2451,8 +2475,11 @@
         "additionalProperties" : false,
         "description" : "Grant publication to one exact output path and collision policy.",
         "properties" : {
+          "expectedDestinationSha256" : {
+            "type" : "string"
+          },
           "ifExists" : {
-            "enum" : [ "REJECT", "REPLACE" ],
+            "enum" : [ "REJECT", "REPLACE_EXISTING" ],
             "type" : "string"
           },
           "path" : {
@@ -2476,6 +2503,9 @@
         "additionalProperties" : false,
         "description" : "Grant reading one exact normalized file resource.",
         "properties" : {
+          "expectedSnapshotSha256" : {
+            "type" : "string"
+          },
           "path" : {
             "type" : "string"
           },
@@ -3184,6 +3214,9 @@
           "source" : {
             "$ref" : "#/$defs/PivotTableReport.PivotSourceReport"
           },
+          "storage" : {
+            "$ref" : "#/$defs/PivotTableReport.StorageFacts"
+          },
           "type" : {
             "const" : "SUPPORTED"
           },
@@ -3191,7 +3224,28 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "name", "sheetName", "anchor", "source", "rowLabels", "columnLabels", "reportFilters", "dataFields", "valuesAxisOnColumns", "type" ],
+        "required" : [ "name", "sheetName", "anchor", "source", "rowLabels", "columnLabels", "reportFilters", "dataFields", "valuesAxisOnColumns", "storage", "type" ],
+        "type" : "object"
+      },
+      "PivotTableReport.StorageFacts" : {
+        "additionalProperties" : false,
+        "description" : "Stored pivot refresh intent, cache records and occupied report cells.",
+        "properties" : {
+          "cacheRecordCount" : {
+            "maximum" : 2147483647,
+            "minimum" : -2147483648,
+            "type" : "integer"
+          },
+          "nonBlankCellsInReportRange" : {
+            "maximum" : 2147483647,
+            "minimum" : -2147483648,
+            "type" : "integer"
+          },
+          "refreshOnOpen" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "refreshOnOpen", "nonBlankCellsInReportRange" ],
         "type" : "object"
       },
       "PivotTableReport.UNSUPPORTED" : {

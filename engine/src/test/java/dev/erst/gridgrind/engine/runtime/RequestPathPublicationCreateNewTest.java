@@ -36,6 +36,7 @@ class RequestPathPublicationCreateNewTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       assertEquals(destination.toString(), attempt.outcome().executionPath());
@@ -61,6 +62,7 @@ class RequestPathPublicationCreateNewTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       var outcome = assertInstanceOf(PublicationOutcome.Uncertain.class, attempt.outcome());
@@ -88,6 +90,7 @@ class RequestPathPublicationCreateNewTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());
@@ -115,6 +118,7 @@ class RequestPathPublicationCreateNewTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());
@@ -140,6 +144,7 @@ class RequestPathPublicationCreateNewTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());
@@ -165,6 +170,7 @@ class RequestPathPublicationCreateNewTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());

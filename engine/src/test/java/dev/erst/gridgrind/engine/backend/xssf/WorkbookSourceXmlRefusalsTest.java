@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -34,6 +35,11 @@ import org.apache.poi.util.RecordFormatException;
 import org.apache.xmlbeans.XmlException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xml.sax.SAXParseException;
 
 /** Source XML policy is exercised with independent package bytes and an owned access canary. */
@@ -64,6 +70,8 @@ class WorkbookSourceXmlRefusalsTest {
     for (Exception unknown :
         List.of(
             new IllegalArgumentException("unknown definition"),
+            new IllegalArgumentException("A stored formula group has a malformed range."),
+            new IllegalArgumentException("A stored worksheet coordinate is invalid or ambiguous."),
             new IllegalStateException("unknown provider"),
             new XmlException(new ParserConfigurationException("factory unavailable")))) {
       var internal =
@@ -93,6 +101,179 @@ class WorkbookSourceXmlRefusalsTest {
     assertInstanceOf(
         UnexpectedNativeContentException.class,
         assertDoesNotThrow(() -> WorkbookSourceXmlRefusals.translate(unknown)));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"array, A1:?", "array, A2:A1", "shared, A1:?", "shared, A2:A1"})
+  void malformedFormulaRangeRetainsTheWorksheetPartAndMasterField(String type, String range)
+      throws IOException {
+    String markup =
+        SHEET.replace(
+            "<c r=\"A1\" t=\"inlineStr\"><is><t>safe</t></is></c>",
+            "<c r=\"A1\"><f t=\"" + type + "\" ref=\"" + range + "\" si=\"0\">1+1</f><v>2</v></c>");
+    Path input = workbook("bad-formula-" + type + ".xlsx", markup);
+    var refusal =
+        assertThrows(
+            WorkbookContentRefusalException.class,
+            () ->
+                XssfWorkbooks.open(input, WorkbookTempFileFactory.rooted(root.resolve("scratch"))));
+
+    assertEquals(WorkbookContentIssue.MALFORMED_FORMULA_RANGE, refusal.issue());
+    var location = refusal.location().orElseThrow();
+    assertEquals("/xl/worksheets/sheet1.xml", location.partName().orElseThrow());
+    assertEquals("worksheet.cell[A1]." + type + "Formula.ref", location.fieldName().orElseThrow());
+    assertFalse(refusal.getMessage().contains(range));
+  }
+
+  @ParameterizedTest
+  @MethodSource("malformedSharedFormulaCells")
+  void malformedSharedIdentityRefusesAtSourceOpen(
+      String cells, WorkbookContentIssue issue, String field) throws IOException {
+    String markup = SHEET.replace("<c r=\"A1\" t=\"inlineStr\"><is><t>safe</t></is></c>", cells);
+    Path input = workbook("bad-shared-identity.xlsx", markup);
+    var refusal =
+        assertThrows(
+            WorkbookContentRefusalException.class,
+            () ->
+                XssfWorkbooks.open(input, WorkbookTempFileFactory.rooted(root.resolve("scratch"))));
+
+    assertEquals(issue, refusal.issue());
+    var location = refusal.location().orElseThrow();
+    assertEquals("/xl/worksheets/sheet1.xml", location.partName().orElseThrow());
+    assertEquals(field, location.fieldName().orElseThrow());
+  }
+
+  private static Stream<Arguments> malformedSharedFormulaCells() {
+    return Stream.of(
+        Arguments.of(
+            "<c r=\"A1\"><f t=\"shared\" si=\"0\" ref=\"A1\">1+1</f></c>"
+                + "<c r=\"A1\"><f t=\"shared\" si=\"0\" ref=\"A1\">2+2</f></c>",
+            WorkbookContentIssue.DUPLICATE_WORKSHEET_CELL,
+            "worksheet.row[1].cell[A1].r"),
+        Arguments.of(
+            "<c r=\"A1\"><f t=\"shared\" si=\"0\" ref=\"A1\">1+1</f></c>"
+                + "<c r=\"B1\"><f t=\"shared\" si=\"0\" ref=\"B1\">2+2</f></c>",
+            WorkbookContentIssue.SHARED_FORMULA_DUPLICATE_MASTER,
+            "worksheet.cell[B1].sharedFormula.si"),
+        Arguments.of(
+            "<c r=\"A1\"><f t=\"shared\" si=\"0\"/></c>",
+            WorkbookContentIssue.SHARED_FORMULA_MISSING_MASTER,
+            "worksheet.cell[A1].sharedFormula.si"),
+        Arguments.of(
+            "<c r=\"A1\"><f t=\"shared\" si=\"2147483648\" ref=\"A1\">1+1</f></c>",
+            WorkbookContentIssue.SHARED_FORMULA_INDEX,
+            "worksheet.cell[A1].sharedFormula.si"),
+        Arguments.of(
+            "<c r=\"A1\"><f t=\"shared\" si=\"0\" ref=\"A1\">1+1</f></c>"
+                + "<c r=\"B1\"><f t=\"shared\" si=\"0\"/></c>",
+            WorkbookContentIssue.SHARED_FORMULA_MEMBER,
+            "worksheet.cell[B1].sharedFormula.si"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("malformedWorksheetCoordinates")
+  void malformedCoordinatesRetainWorksheetPartAndField(
+      String markup, WorkbookContentIssue issue, String field) throws IOException {
+    Path input =
+        workbook(
+            "bad-coordinate.xlsx",
+            SHEET.replaceFirst("(?<=<sheetData>).*?(?=</sheetData>)", markup));
+    var refusal =
+        assertThrows(
+            WorkbookContentRefusalException.class,
+            () ->
+                XssfWorkbooks.open(input, WorkbookTempFileFactory.rooted(root.resolve("scratch"))));
+
+    assertEquals(issue, refusal.issue());
+    var location = refusal.location().orElseThrow();
+    assertEquals("/xl/worksheets/sheet1.xml", location.partName().orElseThrow());
+    assertEquals(field, location.fieldName().orElseThrow());
+  }
+
+  private static Stream<Arguments> malformedWorksheetCoordinates() {
+    return Stream.of(
+        Arguments.of(
+            "<row/><row r=\"1\"/>",
+            WorkbookContentIssue.DUPLICATE_WORKSHEET_ROW,
+            "worksheet.row[1].r"),
+        Arguments.of(
+            "<row r=\"no\"/>", WorkbookContentIssue.INVALID_WORKSHEET_ROW, "worksheet.row.r"),
+        Arguments.of(
+            "<row r=\"1048577\"/>", WorkbookContentIssue.INVALID_WORKSHEET_ROW, "worksheet.row.r"),
+        Arguments.of(
+            "<row r=\"1\"><c/><c r=\"A1\"/></row>",
+            WorkbookContentIssue.DUPLICATE_WORKSHEET_CELL,
+            "worksheet.row[1].cell[A1].r"),
+        Arguments.of(
+            "<row r=\"1\"><c r=\"XFE1\"/></row>",
+            WorkbookContentIssue.INVALID_WORKSHEET_CELL,
+            "worksheet.row[1].cell.r"),
+        Arguments.of(
+            "<row r=\"1\"><c r=\"A2\"/></row>",
+            WorkbookContentIssue.WORKSHEET_CELL_ROW_MISMATCH,
+            "worksheet.row[1].cell[A2].r"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "<styleSheet xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'/>",
+        "<worksheet xmlns='urn:test:foreign'><sheetData/></worksheet>"
+      })
+  void wrongWorksheetRootRetainsTheStoredPartAndField(String sheetXml) throws IOException {
+    Path input = workbook("wrong-sheet-root.xlsx", sheetXml);
+    var refusal =
+        assertThrows(
+            WorkbookContentRefusalException.class,
+            () ->
+                XssfWorkbooks.open(input, WorkbookTempFileFactory.rooted(root.resolve("scratch"))));
+    assertEquals(WorkbookContentIssue.INVALID_WORKSHEET_ROOT, refusal.issue());
+    var location = refusal.location().orElseThrow();
+    assertEquals("/xl/worksheets/sheet1.xml", location.partName().orElseThrow());
+    assertEquals("worksheet", location.fieldName().orElseThrow());
+  }
+
+  private static Stream<String> invalidSheetDataSections() {
+    return Stream.of(
+        SHEET.replace("</sheetData>", "</sheetData><sheetData/>"),
+        SHEET.replaceFirst("<sheetData>.*?</sheetData>", ""));
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidSheetDataSections")
+  void worksheetRequiresExactlyOneSheetDataSection(String markup) throws IOException {
+    Path input = workbook("invalid-sheet-data.xlsx", markup);
+    var refusal =
+        assertThrows(
+            WorkbookContentRefusalException.class,
+            () ->
+                XssfWorkbooks.open(input, WorkbookTempFileFactory.rooted(root.resolve("scratch"))));
+    assertEquals(WorkbookContentIssue.INVALID_WORKSHEET_DATA, refusal.issue());
+    var location = refusal.location().orElseThrow();
+    assertEquals("/xl/worksheets/sheet1.xml", location.partName().orElseThrow());
+    assertEquals("worksheet.sheetData", location.fieldName().orElseThrow());
+  }
+
+  @Test
+  void shiftingAnAdjacentColumnPreservesAnImplicitCellAddressOnReopen() throws IOException {
+    String markup =
+        SHEET.replaceFirst(
+            "(?<=<sheetData>).*?(?=</sheetData>)",
+            "<row><c r=\"C1\"><v>333</v></c><c><v>777</v></c></row>");
+    Path input = workbook("implicit-cell.xlsx", markup);
+    Path output = root.resolve("shifted.xlsx");
+    var tempFiles = WorkbookTempFileFactory.rooted(root.resolve("scratch"));
+    try (var source = XssfWorkbooks.open(input, tempFiles);
+        var destination = Files.newOutputStream(output)) {
+      source.xssfWorkbook().getSheetAt(0).shiftColumns(2, 2, -1);
+      source.xssfWorkbook().write(destination);
+    }
+    try (var reopened = XssfWorkbooks.open(output, tempFiles)) {
+      var row = reopened.xssfWorkbook().getSheetAt(0).getRow(0);
+      assertEquals(333.0, row.getCell(1).getNumericCellValue());
+      assertNull(row.getCell(2));
+      assertEquals(777.0, row.getCell(3).getNumericCellValue());
+    }
   }
 
   @Test
@@ -176,7 +357,7 @@ class WorkbookSourceXmlRefusalsTest {
         assertEquals(GridGrindProblemCode.WORKBOOK_NOT_OPENABLE, problem.code(), source.toString());
       }
       if (source.equals(missingCore)) {
-        assertTrue(problem.message().contains("missing its core workbook part"));
+        assertTrue(problem.message().contains("must target an existing internal part"));
       }
       if (source.equals(badRatio) || source.equals(oversized)) {
         assertTrue(problem.message().contains("exceeds a native reader size"));

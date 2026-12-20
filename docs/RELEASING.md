@@ -13,13 +13,15 @@ version and date are authorized, move the reviewed Unreleased bullets into the e
 Preparation supplies `-Pversion=X.Y.Z` to the versioned build and verification tasks.
 
 From the matching clean checkout, set the intended unpublished stable version and run the
-authorized preparation.
+authorized preparation. Arrange access to the hosts listed under
+[POSIX native acceptance cases](#posix-native-acceptance-cases) before dispatching. Perform
+independent acceptance on the sealed delivery produced by preparation.
 
 ```sh
 repo=resoltico/GridGrind
 version=X.Y.Z
 source_commit=$(git rev-parse HEAD)
-test "$source_commit" = "$(gh api "repos/$repo/branches/main" --jq .commit.sha)"
+test "$source_commit" = "$(gh api "repos/$repo/branches/main" --jq .commit.sha)" &&
 gh workflow run release.yml --repo "$repo" --ref main \
   -f operation=prepare -f version="$version" -f source_commit="$source_commit"
 ```
@@ -91,7 +93,8 @@ Review the downloaded bytes, applicable contracts, platform results, actual test
 failure controls. Use the downloaded `delivery/assets/gridgrind.jar` in independent runtime
 checks and run controls from the trusted checkout. The workflow QA receipt establishes
 preparation evidence. A separate reviewer records the conditions, results and limits for every
-required native suite on every selected target before signing off.
+required native suite on every selected target before signing off. Reuse the prepared delivery
+through this review and the publication dispatch.
 [Native suite requirements](../release_tooling/release_targets.py)
 
 ### POSIX native acceptance cases

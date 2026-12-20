@@ -192,7 +192,7 @@ class ExcelChartSourceResolutionTest {
           "ErrorFormulaCategoriesChart",
           ExcelChartTestSupport.ref("ErrorFormulaCategories"),
           ExcelChartTestSupport.ref("ChartActual"),
-          "must not cache error values");
+          "must not contain error values");
       assertFailureMessage(
           sheet,
           "ErrorCellCategoriesChart",

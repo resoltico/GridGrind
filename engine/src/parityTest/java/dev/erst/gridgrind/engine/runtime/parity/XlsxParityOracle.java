@@ -673,7 +673,35 @@ final class XlsxParityOracle {
         columnLabels.fields(),
         reportFilters,
         dataFields,
-        columnLabels.valuesAxisOnColumns());
+        columnLabels.valuesAxisOnColumns(),
+        pivotStorage(ownerSheet, pivotTable, anchor));
+  }
+
+  private static PivotTableReport.StorageFacts pivotStorage(
+      XSSFSheet sheet, XSSFPivotTable pivot, PivotTableReport.Anchor anchor) {
+    var range =
+        new org.apache.poi.ss.util.AreaReference(
+            anchor.locationRange().value(), org.apache.poi.ss.SpreadsheetVersion.EXCEL2007);
+    int populated = 0;
+    for (var location : range.getAllReferencedCells()) {
+      var row = sheet.getRow(location.getRow());
+      var cell =
+          row == null
+              ? null
+              : row.getCell(
+                  location.getCol(),
+                  org.apache.poi.ss.usermodel.Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+      if (cell != null) populated++;
+    }
+    var cache =
+        pivot.getPivotCacheDefinition().getRelations().stream()
+            .filter(org.apache.poi.xssf.usermodel.XSSFPivotCacheRecords.class::isInstance)
+            .map(org.apache.poi.xssf.usermodel.XSSFPivotCacheRecords.class::cast)
+            .findFirst();
+    return new PivotTableReport.StorageFacts(
+        pivot.getPivotCacheDefinition().getCTPivotCacheDefinition().getRefreshOnLoad(),
+        cache.map(records -> records.getCtPivotCacheRecords().sizeOfRArray()),
+        populated);
   }
 
   private static PivotAxisFields pivotColumnLabels(

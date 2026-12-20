@@ -21,7 +21,7 @@ class GridGrindJsonCodecSupportTest {
 
   @Test
   void decodeTreeReturnsAValidBoundFragment() throws IOException {
-    var tree = MAPPER.readTree("{\"protocolVersion\":1}");
+    var tree = MAPPER.readTree("{\"protocolVersion\":2}");
     assertEquals(
         new Fragment(ProtocolVersion.CURRENT),
         GridGrindJsonCodecSupport.decodeTree(

@@ -32,6 +32,22 @@
   ],
   "repairs": [
     {
+      "component": "poi-ooxml",
+      "sourcePath": "org/apache/poi/openxml4j/opc/internal/ContentTypeManager.java",
+      "upstreamSourceSha256": "7bc9426968bda3db5cfc8ed78b6b86e13f6d2cbbb7b57545025412ee21bbdfb1",
+      "patchPath": "patches/poi-ooxml/org/apache/poi/openxml4j/opc/internal/ContentTypeManager.java.patch",
+      "patchSha256": "c9eb9c35c3c048cbb724fd954daa84d60d2b23584d98187654fa8ff403800a38",
+      "modifiedSourceSha256": "272319ab131b2e88e13b2ff14bdd950ac0e227ba3fbd44fdcecf5a5d0763f292"
+    },
+    {
+      "component": "poi-ooxml",
+      "sourcePath": "org/apache/poi/openxml4j/opc/PackageRelationshipCollection.java",
+      "upstreamSourceSha256": "25c2a9e595981956b76e6e74a59a858e79620221bf6117ffafcc8581722abf15",
+      "patchPath": "patches/poi-ooxml/org/apache/poi/openxml4j/opc/PackageRelationshipCollection.java.patch",
+      "patchSha256": "2f61f6357286e75c8bc6b36e5cd7a0ccad94ac3161aa01dd123c1c246deefefb",
+      "modifiedSourceSha256": "cebc707e6d4f2fb6c431ca44123b579d423c0908b73bd5bc4a935cf97adfdb26"
+    },
+    {
       "component": "poi",
       "sourcePath": "org/apache/poi/ss/formula/OperationEvaluatorFactory.java",
       "upstreamSourceSha256": "5f7639e6e0b5988fb95e56fe38ab9cb252ac73f69c83d12aaadcbe9cd5860948",
@@ -208,11 +224,18 @@
     },
     {
       "component": "poi-ooxml",
+      "sourcePath": "org/apache/poi/xssf/usermodel/XSSFSheet.java",
+      "upstreamSourceSha256": "d8e8a6a624bcda472e76304a863631c9331afd58f41d85d99254320bc75b81ff",
+      "patchPath": "patches/poi-ooxml/org/apache/poi/xssf/usermodel/XSSFSheet.java.patch",
+      "patchSha256": "d71f2335519acc438b4f0f1039aca207db9a84354680bf477b5fb0386dc9dee2"
+    },
+    {
+      "component": "poi-ooxml",
       "sourcePath": "org/apache/poi/xssf/usermodel/XSSFWorkbook.java",
       "upstreamSourceSha256": "ece6a418d9d1862e011ce2ad24058f00a65c96af8f3b5b7cbe5e51008c95bf5e",
       "patchPath": "patches/poi-ooxml/org/apache/poi/xssf/usermodel/XSSFWorkbook.java.patch",
-      "patchSha256": "0ea36bdf53a5544d447ed4bf97d41fedc9ffc29cd4148868a66cb1431550425c",
-      "modifiedSourceSha256": "91fbd91cd690e9caa0785489ea65bcd2a20b4ec65b151b1bfb82491398c9f799",
+      "patchSha256": "5c5c0e1885a7bf5d10482fc77804afa0390a279f03b3de774aa4f16e5996d77c",
+      "modifiedSourceSha256": "f54f774d9c3790055a8949a1d120f2037828cc669c7950201bc3c72abe9a8f4d",
       "role": "Skip clone-shared Comments and normal VML before target.read; preserve header/footer VML."
     }
   ],

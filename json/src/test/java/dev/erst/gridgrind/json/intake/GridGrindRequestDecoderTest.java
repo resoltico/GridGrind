@@ -32,7 +32,7 @@ class GridGrindRequestDecoderTest {
             () ->
                 GridGrindJson.readRequest(
                     """
-                    {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"}}
+                    {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"}}
                     """)));
     assertInstanceOf(
         InvalidRequestShapeException.class,
@@ -41,7 +41,7 @@ class GridGrindRequestDecoderTest {
             () ->
                 GridGrindJson.readRequest(
                     """
-                    {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":null}
+                    {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":null}
                     """)));
     assertInstanceOf(
         InvalidRequestShapeException.class,
@@ -50,7 +50,7 @@ class GridGrindRequestDecoderTest {
             () ->
                 GridGrindJson.readRequest(
                     """
-                    {"protocolVersion":1,"source":{},"persistence":{"type":"NONE"},"steps":[]}
+                    {"protocolVersion":2,"source":{},"persistence":{"type":"NONE"},"steps":[]}
                     """)));
     assertInstanceOf(
         InvalidRequestShapeException.class,
@@ -64,7 +64,7 @@ class GridGrindRequestDecoderTest {
             () ->
                 GridGrindJson.readRequest(
                     """
-                    {"protocolVersion":1,"source":{"type":7},"persistence":{"type":"NONE"},"steps":[]}
+                    {"protocolVersion":2,"source":{"type":7},"persistence":{"type":"NONE"},"steps":[]}
                     """)));
   }
 
@@ -94,7 +94,7 @@ class GridGrindRequestDecoderTest {
     byte[] request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source" { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": []
@@ -112,7 +112,7 @@ class GridGrindRequestDecoderTest {
   private static byte[] requestWith(String replacement) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": {"type": "NEW"},
       "persistence": {"type": "NONE"},
       %s,

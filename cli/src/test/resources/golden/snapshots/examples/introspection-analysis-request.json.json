@@ -887,10 +887,10 @@
     "assertions" : [ ],
     "calculation" : {
       "execution" : {
-        "cachesCleared" : false,
+        "cachesCleared" : true,
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
-        "status" : "NOT_REQUESTED"
+        "status" : "DEFERRED"
       }
     },
     "evidence" : {
@@ -942,7 +942,7 @@
         } ]
       },
       "computational" : {
-        "status" : "NOT_REQUESTED"
+        "status" : "UNESTABLISHED"
       },
       "presentational" : {
         "status" : "NOT_ASSESSED"
@@ -1104,7 +1104,7 @@
       },
       "calculation" : {
         "execution" : {
-          "status" : "NOT_REQUESTED"
+          "status" : "SUCCEEDED"
         },
         "preflight" : {
           "status" : "NOT_REQUESTED"
@@ -1320,7 +1320,7 @@
       "type" : "SAVE_AS"
     },
     "planId" : "introspection-analysis-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

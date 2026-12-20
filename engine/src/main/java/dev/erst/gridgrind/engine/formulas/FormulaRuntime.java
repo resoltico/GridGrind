@@ -5,6 +5,7 @@ import dev.erst.gridgrind.core.model.formula.FormulaUdfFunctionSpec;
 import dev.erst.gridgrind.core.model.formula.FormulaUdfToolpackSpec;
 import dev.erst.gridgrind.core.model.formula.ResolvedExternalWorkbook;
 import dev.erst.gridgrind.core.model.formula.ResolvedFormulaEnvironment;
+import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbooks;
 import dev.erst.gridgrind.engine.poi.FormulaWrites;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -207,15 +208,27 @@ public interface FormulaRuntime extends AutoCloseable {
   /** Opens and configures one externally linked workbook required for formula evaluation. */
   public static ReferencedWorkbookHandle openReferencedWorkbook(
       ResolvedExternalWorkbook binding, ResolvedFormulaEnvironment environment) throws IOException {
-    Workbook referencedWorkbook =
-        org.apache.poi.ss.usermodel.WorkbookFactory.create(binding.path().toFile());
-    registerUdfToolpacks(referencedWorkbook, environment.udfToolpacks());
-    FormulaEvaluator referencedEvaluator =
-        referencedWorkbook.getCreationHelper().createFormulaEvaluator();
-    referencedEvaluator.setIgnoreMissingWorkbooks(
-        environment.missingWorkbookPolicy() == FormulaMissingWorkbookPolicy.USE_CACHED_VALUE);
-    return new ReferencedWorkbookHandle(
-        binding.workbookName(), referencedWorkbook, referencedEvaluator);
+    Workbook referencedWorkbook = XssfWorkbooks.openReferencedSource(binding);
+    try {
+      registerUdfToolpacks(referencedWorkbook, environment.udfToolpacks());
+      FormulaEvaluator referencedEvaluator =
+          referencedWorkbook.getCreationHelper().createFormulaEvaluator();
+      referencedEvaluator.setIgnoreMissingWorkbooks(
+          environment.missingWorkbookPolicy() == FormulaMissingWorkbookPolicy.USE_CACHED_VALUE);
+      return new ReferencedWorkbookHandle(
+          binding.workbookName(), referencedWorkbook, referencedEvaluator);
+    } catch (RuntimeException failure) {
+      closeReferencedAfterFailure(referencedWorkbook, failure);
+      throw failure;
+    }
+  }
+
+  private static void closeReferencedAfterFailure(Workbook workbook, RuntimeException failure) {
+    try {
+      workbook.close();
+    } catch (IOException closeFailure) {
+      failure.addSuppressed(closeFailure);
+    }
   }
 
   /** Closes all linked-workbook handles, aggregating any IO failures into one exception. */

@@ -83,7 +83,7 @@ class CellFormulaFramingTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": [
@@ -124,7 +124,7 @@ class CellFormulaFramingTest {
   private static String requestWithFormula(String type, String formula) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "steps": [

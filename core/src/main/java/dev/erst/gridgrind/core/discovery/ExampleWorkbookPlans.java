@@ -36,14 +36,14 @@ final class ExampleWorkbookPlans {
 
   static WorkbookPlan.WorkbookPersistence.SaveAs saveAs(String path) {
     return new WorkbookPlan.WorkbookPersistence.SaveAs(
-        path, WorkbookPlan.WorkbookPersistence.IfExists.REPLACE);
+        path, WorkbookPlan.WorkbookPersistence.IfExists.REJECT);
   }
 
   /** Returns a plain and unsigned SAVE_AS policy for one existing workbook source. */
   static WorkbookPlan.WorkbookPersistence.SaveAs saveAsExisting(String path) {
     return new WorkbookPlan.WorkbookPersistence.SaveAs(
         path,
-        WorkbookPlan.WorkbookPersistence.IfExists.REPLACE,
+        WorkbookPlan.WorkbookPersistence.IfExists.REJECT,
         dev.erst.gridgrind.core.model.security.OoxmlPersistenceSecuritySpec.none());
   }
 }

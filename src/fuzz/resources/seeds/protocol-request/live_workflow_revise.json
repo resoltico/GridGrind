@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "EXISTING",
     "path": "generated-workbooks/live-finance-workbook.xlsx"

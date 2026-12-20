@@ -84,6 +84,9 @@ final class GridGrindProblemCodeClassifier {
       case InvalidSigningConfigurationException _ ->
           GridGrindProblemCode.INVALID_SIGNING_CONFIGURATION;
       case WorkbookSecurityException _ -> GridGrindProblemCode.WORKBOOK_SECURITY_ERROR;
+      case SnapshotDigestMismatchException _ -> GridGrindProblemCode.SOURCE_DIGEST_MISMATCH;
+      case DestinationPreconditionException _ ->
+          GridGrindProblemCode.DESTINATION_PRECONDITION_FAILED;
       case WorkbookPublicationException publication -> publicationCode(publication);
       case IOException _, java.io.UncheckedIOException _ -> GridGrindProblemCode.IO_ERROR;
       case IllegalArgumentException _ -> GridGrindProblemCode.INVALID_REQUEST;
@@ -99,6 +102,9 @@ final class GridGrindProblemCodeClassifier {
       return GridGrindProblemCode.PUBLICATION_UNCERTAIN;
     }
     return switch (Objects.requireNonNull(publication.getCause())) {
+      case SnapshotDigestMismatchException _ -> GridGrindProblemCode.SOURCE_DIGEST_MISMATCH;
+      case DestinationPreconditionException _ ->
+          GridGrindProblemCode.DESTINATION_PRECONDITION_FAILED;
       case DestinationWriterBusyException _ -> GridGrindProblemCode.DESTINATION_BUSY;
       case DestinationPublicationRefusedException _ -> GridGrindProblemCode.DESTINATION_UNAVAILABLE;
       default -> GridGrindProblemCode.IO_ERROR;

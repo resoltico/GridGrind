@@ -514,21 +514,24 @@ public final class LinkAdapter {
 
   public void validateDocumentHyperlinkTarget(
       AnalysisLocationReport.Cell location, String target, List<AnalysisFindingReport> findings) {
-    int bangIndex = target.indexOf('!');
-    if (bangIndex <= 0 || bangIndex >= target.length() - 1) {
+    if (hasDocumentName(target)) return;
+    String address = target.startsWith("#") ? target.substring(1) : target;
+    int bangIndex = address.lastIndexOf('!');
+    if (bangIndex <= 0 || bangIndex >= address.length() - 1) {
       findings.add(
           new AnalysisFindingReport(
               AnalysisFindingCode.HYPERLINK_INVALID_DOCUMENT_TARGET,
               AnalysisSeverity.ERROR,
               "Invalid document hyperlink target",
-              "Document hyperlink target must include a sheet and cell or range reference.",
+              "Document hyperlink target must identify a defined name, cell or range.",
               location,
               List.of(target)));
       return;
     }
 
-    String targetSheetName = unquoteSheetName(target.substring(0, bangIndex));
-    String targetAddress = target.substring(bangIndex + 1);
+    String targetSheetName =
+        DocumentHyperlinkBindings.unquoteSheet(address.substring(0, bangIndex));
+    String targetAddress = address.substring(bangIndex + 1);
     if (sheet.getWorkbook().getSheet(targetSheetName) == null) {
       findings.add(
           new AnalysisFindingReport(
@@ -542,7 +545,7 @@ public final class LinkAdapter {
     }
 
     try {
-      RangeRef.parse(targetAddress);
+      RangeRef.parse(targetAddress.replace("$", ""));
     } catch (IllegalArgumentException exception) {
       findings.add(
           new AnalysisFindingReport(
@@ -552,6 +555,16 @@ public final class LinkAdapter {
               "Document hyperlink target is not a valid cell or range reference.",
               location,
               List.of(target)));
+    }
+  }
+
+  private boolean hasDocumentName(String target) {
+    try {
+      return sheet instanceof org.apache.poi.xssf.usermodel.XSSFSheet xssf
+          && (DocumentHyperlinkBindings.definedName(xssf, target).isPresent()
+              || DocumentHyperlinkBindings.table(xssf, target).isPresent());
+    } catch (IllegalArgumentException ambiguous) {
+      return false;
     }
   }
 
@@ -624,19 +637,6 @@ public final class LinkAdapter {
 
   public static boolean hasMissingHyperlinkTarget(String target) {
     return target == null || target.isBlank();
-  }
-
-  public static String unquoteSheetName(String sheetName) {
-    if (!sheetName.startsWith("'")) {
-      return sheetName;
-    }
-    if (!sheetName.endsWith("'")) {
-      return sheetName;
-    }
-    if (sheetName.length() < 2) {
-      return sheetName;
-    }
-    return sheetName.substring(1, sheetName.length() - 1).replace("''", "'");
   }
 
   private static AnalysisFindingReport malformedHyperlinkFinding(

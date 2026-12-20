@@ -261,6 +261,9 @@ final class WorkbookInvariantResponseChecks {
     requireNonBlank(assertionResult.stepId().value(), "assertion stepId");
     requireNonBlank(assertionResult.assertionType(), "assertionType");
     switch (assertionResult) {
+      case AssertionResult.NotRun _ ->
+          throw new AssertionError(
+              "Observed assertion list must only contain executed assertions.");
       case AssertionResult.Passed passed ->
           require(
               passed.status() == dev.erst.gridgrind.core.plan.AssertionStatus.PASSED,

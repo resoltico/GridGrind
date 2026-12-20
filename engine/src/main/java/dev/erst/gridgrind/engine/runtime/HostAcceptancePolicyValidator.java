@@ -34,8 +34,13 @@ final class HostAcceptancePolicyValidator {
             case AcceptancePolicy.Requirement.PreserveOpaqueOoxmlParts _ ->
                 opaquePartPreservationViolation(request);
             case AcceptancePolicy.Requirement.RequireCalculation _ ->
-                fullXssfViolation(
-                    request, "host calculation requires execution.mode.type=FULL_XSSF");
+                request.calculationPolicy().effectiveStrategy()
+                        instanceof
+                        dev.erst.gridgrind.core.model.formula.CalculationStrategySpec
+                            .ClearCachesOnly
+                    ? "Host-required calculation conflicts with CLEAR_CACHES_ONLY."
+                    : fullXssfViolation(
+                        request, "host calculation requires execution.mode.type=FULL_XSSF");
             case AcceptancePolicy.Requirement.TerminalAssertions _ -> null;
           };
       if (message != null) {

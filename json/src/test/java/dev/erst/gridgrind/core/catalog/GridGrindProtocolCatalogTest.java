@@ -539,9 +539,10 @@ class GridGrindProtocolCatalogTest {
     assertEquals(
         FieldRequirement.REQUIRED, evaluatedText.field("value").orElseThrow().requirement());
     assertTrue(evaluatedText.field("value").orElseThrow().projectedByFacets().isEmpty());
-    assertEquals(FieldRequirement.OPTIONAL, formula.field("runs").orElseThrow().requirement());
     assertEquals(
-        List.of("RICH_TEXT_RUNS"), formula.field("runs").orElseThrow().projectedByFacets());
+        FieldRequirement.OPTIONAL, formula.field("storedValue").orElseThrow().requirement());
+    assertEquals(
+        List.of("STORED_VALUE"), formula.field("storedValue").orElseThrow().projectedByFacets());
     assertEquals(
         FieldRequirement.REQUIRED, evaluatedNumber.field("value").orElseThrow().requirement());
     assertTrue(evaluatedNumber.field("value").orElseThrow().projectedByFacets().isEmpty());
@@ -560,6 +561,9 @@ class GridGrindProtocolCatalogTest {
                 "VALUE",
                 "Project the factual effective scalar in value, including formula results and blank"
                     + " values."),
+            new EnumValueDocEntry(
+                "STORED_VALUE",
+                "Project the stored scalar or an existing formula cache without evaluating."),
             new EnumValueDocEntry("STYLE", "Project the style report for each returned cell."),
             new EnumValueDocEntry(
                 "FORMAT", "Project displayValue using Excel's formatted display text."),
@@ -570,7 +574,7 @@ class GridGrindProtocolCatalogTest {
             new EnumValueDocEntry("FORMULA", "Project authored formula text for formula cells."),
             new EnumValueDocEntry(
                 "RICH_TEXT_RUNS",
-                "Project rich-text runs for text cells and text-valued formula evaluations."),
+                "Project rich-text runs where a text cell actually carries formatting runs."),
             new EnumValueDocEntry(
                 "TEMPORAL",
                 "Project derived date, time, or date-time semantics for date-like numeric"

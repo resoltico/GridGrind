@@ -1,15 +1,15 @@
 # GridGrind
 
-GridGrind is a Java 27 engine for structured `.xlsx` automation. Author a canonical
-workbook plan through JSON or the pure Java API, provide explicit host authority, and receive
-factual results, assertions and execution evidence.
+GridGrind is a Java 27 engine for structured `.xlsx` automation. Write a workbook plan
+in JSON or with the Java API, grant the operations it may perform, and inspect its
+results, assertion outcomes and publication evidence.
 
 ## Install or try GridGrind
 
-Public releases provide a runnable JAR and
-[bundled-Java packages](docs/PORTABLE_INSTALL.md) for Apple Silicon macOS and native Linux
-x64 and ARM64. Windows x64 and ARM64 packages are available as
-[qualification kits](docs/PORTABLE_BUILD.md#windows-desktop-qualification-kit).
+Public releases provide a runnable JAR and bundled-Java packages for Apple Silicon
+macOS, Linux x64 and Linux ARM64. Windows x64 and ARM64 packages are available as
+desktop qualification kits.
+[Public releases](https://github.com/resoltico/GridGrind/releases/latest) · [Install GridGrind](docs/PORTABLE_INSTALL.md) · [Windows qualification](docs/PORTABLE_BUILD.md#windows-desktop-qualification-kit)
 
 Try the latest stable release with Docker. The image tag comes from the published release tag.
 
@@ -21,21 +21,18 @@ release_url="$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/
 
 ## Build from source
 
-Build with the pinned Eclipse Temurin 27 JDK selected by `JAVA_HOME` and `PATH`. Build,
-development and runtime share the same JDK; containers use its Ubuntu 26.04 image.
-[Development setup](docs/DEVELOPER.md#toolchain-and-dependencies) describes the exact inputs:
+Set `JAVA_HOME` and `PATH` to the pinned Eclipse Temurin 27 JDK and run the checked-in
+Gradle wrapper. [Development setup](docs/DEVELOPER.md#toolchain-and-dependencies)
+lists the exact inputs.
 
     ./gradlew :cli:shadowJar
-    java -jar cli/build/libs/gridgrind.jar help
+    java -jar cli/build/jars/shadowJar/gridgrind.jar help
 
-[Quick start](docs/QUICK_START.md) explains recipes and grants. The CLI uses explicit run,
-doctor, catalog, schema, recipe, template, help, version and license commands.
-
-A minimal in-memory plan creates a worksheet without publishing a workbook:
+A minimal plan for this checkout creates a worksheet in memory.
 
 ```json
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "NEW"
   },
@@ -57,8 +54,16 @@ A minimal in-memory plan creates a worksheet without publishing a workbook:
 }
 ```
 
-Run requires an explicit grant even when publication is NONE. A grant template authorizes
-no operations; edit it to the intended resources, operations, targets and publication.
+Save the plan as `request.json`. Draft a grant and review its resources, operations, targets
+and publication authority before running the plan. Save the draft to a new file.
+
+```sh
+java -jar cli/build/jars/shadowJar/gridgrind.jar template grant --for request.json --response grant.json
+java -jar cli/build/jars/shadowJar/gridgrind.jar run --request request.json --grant grant.json
+```
+
+The CLI requires a grant for `run` even with `persistence.type` set to `NONE`.
+See [Quick start](docs/QUICK_START.md) for a recipe that publishes a workbook.
 
 ## Choose an integration
 
@@ -67,22 +72,21 @@ Execution consumes the same canonical plan and explicit host grant. See the
 
 | Path | Authoring | Execution and outputs | Runtime/components |
 | --- | --- | --- | --- |
-| JSON with the CLI | Recipes or a request document; schemas and catalog describe the shapes | `doctor` diagnoses; `run` executes and reports facts, assertions and publication evidence | Runnable JAR with Java 27, or a portable package with Java included |
-| Java authoring | Typed `GridGrindPlan`, selectors and values | Produces a `WorkbookPlan`; JSON serialization is optional | Java 27 and core; add JSON for exchange formats |
-| Java embedding | Canonical `WorkbookPlan` and host-owned inputs | Executor or doctor returns the same core outcomes; the host owns streams and logging | Java 27, engine and its packaged native provider |
+| JSON with the CLI | Recipes or a request document shaped by the schemas and catalog | Diagnose with `doctor`. Execute with `run` and inspect results, assertions and publication evidence. | Runnable JAR with the pinned Java 27 runtime, or a portable package with Java included |
+| Java authoring | Typed `GridGrindPlan`, selectors and values | Produce a `WorkbookPlan` with optional JSON serialization | Java 27 and core, with the JSON module for exchange formats |
+| Java embedding | Canonical `WorkbookPlan`, explicit execution authority and host-owned inputs | Execute or diagnose the plan. The host owns streams and logging. | Java 27, engine and its packaged native provider |
 | Container CLI | The same JSON requests, grants and commands | The same CLI contract, with explicitly mounted work and scratch directories | Docker on AMD64 or 64-bit ARM; JDK included |
 
-[FULL_XSSF, EVENT_READ and STREAMING_WRITE](docs/EXECUTION_MODEL.md#execution) have different
-capabilities and materialization requirements. A streaming mode does not guarantee bounded
-end-to-end heap use. [Raspberry Pi development](docs/DEVELOPER.md#raspberry-pi) uses the same
-64-bit ARM contributor and application images.
+`FULL_XSSF` supports the full workbook model. `EVENT_READ` reads workbook and worksheet
+summaries. `STREAMING_WRITE` supports append-oriented plans for new workbooks.
+Some streaming plans need a full workbook view. See the [execution modes](docs/EXECUTION_MODEL.md#execution)
+and [Raspberry Pi development](docs/DEVELOPER.md#raspberry-pi).
 
 ## Contracts
 
-Core owns the canonical model and typed identifiers. JSON owns tolerant intake and derived
-schemas; engine owns execution and native workbook adapters. CLI owns transport and workspace IO.
-Absent optional values are omitted from the wire. Protocol version is the integer 1, and wire variant
-identity uses type or status.
+Requests, grants and responses use the integer `protocolVersion` 2 in this checkout.
+Use protocol documents generated for the executable you run. The JSON contract omits
+absent optional values and identifies variants with `type` or `status`.
 
 - [CLI](docs/CLI.md)
 - [Execution, authority and publication](docs/EXECUTION_MODEL.md)

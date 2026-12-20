@@ -67,7 +67,9 @@ final class CliGrantFixtureSupport {
   static Path overwriteSource(List<String> operationIds, List<Path> readablePaths)
       throws IOException {
     return write(
-        operationIds, readablePaths, new ExecutionGrant.PublicationAuthority.OverwriteSource());
+        operationIds,
+        readablePaths,
+        new ExecutionGrant.PublicationAuthority.OverwriteSource(java.util.Optional.empty()));
   }
 
   private static Path write(

@@ -185,11 +185,11 @@ func qualifyFileSecret(t *testing.T, launcher, dir string) {
 
 	writeEncrypted := func(name string, exit int) []byte {
 		t.Helper()
-		plan := fmt.Sprintf(`{"protocolVersion":1,"source":{"type":"NEW"},
+		plan := fmt.Sprintf(`{"protocolVersion":2,"source":{"type":"NEW"},
 "persistence":{"type":"SAVE_AS","path":%q,"ifExists":"REJECT",
 "security":{"encryption":{"type":"ENCRYPT","encryption":{"passwordRef":{"id":"workbook-password"}}},"signature":{"type":"NONE"}}},
 "steps":[{"stepId":"sheet","target":{"type":"SHEET_BY_NAME","name":"Encrypted"},"action":{"type":"ENSURE_SHEET"}}]}`, name)
-		grant := fmt.Sprintf(`{"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET"],
+		grant := fmt.Sprintf(`{"protocolVersion":2,"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":["ENSURE_SHEET"],
 "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"SAVE_AS","path":%q,"ifExists":"REJECT"},
 "allowedSecretReferences":[{"id":"workbook-password"}],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, filepath.Join(dir, name))
 		writeNativeFixture(t, filepath.Join(dir, "encrypt.json"), []byte(plan))
@@ -218,9 +218,9 @@ func qualifyFileSecret(t *testing.T, launcher, dir string) {
 		t.Fatalf("saved workbook did not have an encrypted compound-file envelope: %x (%v)", signature, err)
 	}
 
-	const readPlan = `{"protocolVersion":1,"source":{"type":"EXISTING","path":"encrypted.xlsx","security":{"passwordRef":{"id":"workbook-password"}}},
+	const readPlan = `{"protocolVersion":2,"source":{"type":"EXISTING","path":"encrypted.xlsx","security":{"passwordRef":{"id":"workbook-password"}}},
 "persistence":{"type":"NONE"},"steps":[{"stepId":"security","target":{"type":"WORKBOOK_CURRENT"},"query":{"type":"GET_PACKAGE_SECURITY"}}]}`
-	readGrant := fmt.Sprintf(`{"maxInputSnapshotBytes":1048576,"readableResources":[{"type":"FILE","path":%q}],"operationIds":["GET_PACKAGE_SECURITY"],
+	readGrant := fmt.Sprintf(`{"protocolVersion":2,"maxInputSnapshotBytes":1048576,"readableResources":[{"type":"FILE","path":%q}],"operationIds":["GET_PACKAGE_SECURITY"],
 "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"NONE"},
 "allowedSecretReferences":[{"id":"workbook-password"}],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}`, workbook)
 	writeNativeFixture(t, filepath.Join(dir, "decrypt.json"), []byte(readPlan))

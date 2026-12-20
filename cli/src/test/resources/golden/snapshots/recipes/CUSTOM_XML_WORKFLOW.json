@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Schema validation during export.", "SAVE_AS persistence when the imported workbook should be kept separately.", "Post-import factual rereads or exports for verification." ],
       "outcomes" : [ "Mapped workbook metadata is discovered before any XML payload is pushed in.", "Existing mappings can be exported for inspection or diffing.", "XML payloads can be imported back through the existing workbook mapping." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "custom-xml-workflow-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -1429,9 +1429,6 @@
           }, {
             "effects" : [ "READ_WORKBOOK" ],
             "operationId" : "GET_CELLS"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "EXPORT_CUSTOM_XML_MAPPING"
           } ]
         },
         "computational" : {
@@ -1796,14 +1793,14 @@
         "type" : "SAVE_AS"
       },
       "planId" : "custom-xml-workflow-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/custom-xml-workflow.xlsx",
       "security" : {
         "encryption" : {
@@ -1816,7 +1813,7 @@
       "type" : "SAVE_AS"
     },
     "planId" : "custom-xml-workflow-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "path" : "custom-xml-assets/custom-xml-mapping.xlsx",
       "type" : "EXISTING"
@@ -1908,7 +1905,7 @@
         "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "REJECTED"
     }
   }

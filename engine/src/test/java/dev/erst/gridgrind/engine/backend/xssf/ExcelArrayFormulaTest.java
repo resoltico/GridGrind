@@ -131,6 +131,69 @@ class ExcelArrayFormulaTest {
     }
   }
 
+  @Test
+  void incompleteArrayRefusesMissingReadsAndRangeWritesBeforeCreatingCells() throws IOException {
+    Path path = XlsxRoundTrip.newWorkbookPath("gridgrind-sparse-array-");
+    try (var nativeWorkbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+        var output = java.nio.file.Files.newOutputStream(path)) {
+      var sheet = nativeWorkbook.createSheet("Calc");
+      var master = sheet.createRow(1).createCell(3);
+      var formula = master.getCTCell().addNewF();
+      formula.setT(org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellFormulaType.ARRAY);
+      formula.setRef("D2:D4");
+      formula.setStringValue("1+1");
+      sheet.createRow(2).createCell(2).setCellValue(10);
+      nativeWorkbook.write(output);
+    }
+    try (var workbook =
+        XssfWorkbooks.open(path, ExcelTempFileFactoryTestSupport.tempFileFactory())) {
+      var sheet = workbook.sheet("Calc");
+      var follower = new dev.erst.gridgrind.core.vocabulary.CellAddress("D3");
+      var operand = new dev.erst.gridgrind.core.vocabulary.CellAddress("C3");
+      var value = new dev.erst.gridgrind.core.model.value.CellValueSpec.NumberValue(999);
+      assertThrows(
+          dev.erst.gridgrind.engine.formulas.ArrayFormulaStructureException.class,
+          () -> sheet.cells().snapshotCell(follower));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              sheet
+                  .cells()
+                  .setRange(
+                      new dev.erst.gridgrind.core.vocabulary.RangeRef("C3:D3"),
+                      List.of(List.of(value, value))));
+      assertEquals(10, sheet.cells().number(operand));
+      org.junit.jupiter.api.Assertions.assertNull(sheet.xssfSheet().getRow(2).getCell(3));
+
+      sheet.cells().clearArrayFormula(follower).setCell(follower, value);
+      assertTrue(sheet.cells().arrayFormulas().isEmpty());
+      assertEquals(999, sheet.cells().number(follower));
+    }
+  }
+
+  @Test
+  void arrayShiftReleasesVacatedCellsAndProtectsMovedMembers() throws IOException {
+    try (var workbook = XssfWorkbooks.create()) {
+      var sheet = workbook.getOrCreateSheet("Calc");
+      seedSourceData(sheet);
+      sheet
+          .cells()
+          .setArrayFormula(
+              new dev.erst.gridgrind.core.vocabulary.RangeRef("D2:D4"),
+              new ResolvedArrayFormula("B2:B4*C2:C4"));
+      sheet.rows().shiftRows(new dev.erst.gridgrind.core.vocabulary.ExcelRowSpan(1, 3), 3);
+      var old = new dev.erst.gridgrind.core.vocabulary.CellAddress("D3");
+      var moved = new dev.erst.gridgrind.core.vocabulary.CellAddress("D6");
+      var number = new dev.erst.gridgrind.core.model.value.CellValueSpec.NumberValue(999);
+
+      sheet.cells().setCell(old, number);
+      assertThrows(IllegalArgumentException.class, () -> sheet.cells().setCell(moved, number));
+      workbook.formulas().evaluateAll();
+      assertEquals(999, sheet.cells().number(old));
+      assertEquals(288, sheet.cells().number(moved));
+    }
+  }
+
   private static void seedSourceData(XssfSheet sheet) {
     sheet
         .cells()

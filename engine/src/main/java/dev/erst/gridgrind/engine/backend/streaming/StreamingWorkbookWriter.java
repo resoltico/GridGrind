@@ -42,7 +42,12 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
 
   /** Creates one empty streaming workbook session. */
   public StreamingWorkbookWriter() {
-    this.workbook = new SXSSFWorkbook(new XSSFWorkbook(), 100, true, true);
+    this(true);
+  }
+
+  /** Selects shared strings only for the admitted full-view route. */
+  public StreamingWorkbookWriter(boolean fullViewRequired) {
+    this.workbook = new SXSSFWorkbook(new XSSFWorkbook(), 100, true, fullViewRequired);
     this.workbook.getXSSFWorkbook().setEscapeLiteralUnicodeSequences(true);
     this.styleRegistry = new StyleAdapter(workbook.getXSSFWorkbook());
     this.sheets = new HashMap<>();
@@ -50,27 +55,33 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
   }
 
   /** Applies a materialized core mutation to the streaming session. */
-  public void apply(ResolvedStep step) throws IOException {
-    switch (step.action()) {
+  public SheetSelector.ByName apply(ResolvedStep step) throws IOException {
+    return switch (step.action()) {
       case WorkbookMutationAction.EnsureSheet _ ->
-          ensureSheet((SheetSelector.ByName) step.target());
-      case ResolvedMutationAction.AppendRow action ->
-          appendValues(
-              requiredSheet(((SheetSelector.ByName) step.target()).name().value()),
-              ((SheetSelector.ByName) step.target()).name().value(),
-              action.values());
+          sheetTarget(ensureSheet((SheetSelector.ByName) step.target()));
+      case ResolvedMutationAction.AppendRow action -> {
+        SXSSFSheet sheet = requiredSheet(((SheetSelector.ByName) step.target()).name().value());
+        appendValues(sheet, action.values());
+        yield sheetTarget(sheet);
+      }
       default ->
           throw new IllegalArgumentException(
               "execution.mode.type=STREAMING_WRITE supports ENSURE_SHEET and APPEND_ROW only;"
                   + " unsupported mutation action type: "
                   + dev.erst.gridgrind.core.catalog.GridGrindProtocolTypeNames
                       .mutationActionTypeName(step.action().authoredType()));
-    }
+    };
   }
 
-  private void ensureSheet(SheetSelector.ByName target) throws IOException {
+  private static SheetSelector.ByName sheetTarget(SXSSFSheet sheet) {
+    return new SheetSelector.ByName(
+        new dev.erst.gridgrind.core.vocabulary.SheetName(sheet.getSheetName()));
+  }
+
+  private SXSSFSheet ensureSheet(SheetSelector.ByName target) throws IOException {
     String name = target.name().value();
-    if (sheets.containsKey(name)) return;
+    var existing = findSheet(name);
+    if (existing.isPresent()) return existing.orElseThrow();
     target.name().requireCreatable();
     SXSSFSheet created;
     try {
@@ -85,6 +96,7 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
     }
     sheets.put(name, created);
     nextRowIndexes.put(name, 0);
+    return created;
   }
 
   /** Marks the streamed workbook to recalculate formulas on the next Excel-compatible open. */
@@ -112,20 +124,24 @@ public final class StreamingWorkbookWriter implements AutoCloseable {
     workbook.close();
   }
 
-  private SXSSFSheet requiredSheet(String sheetName) {
-    SXSSFSheet sheet = sheets.get(sheetName);
-    if (sheet == null) {
-      throw new SheetNotFoundException(sheetName);
-    }
-    return sheet;
+  private java.util.Optional<SXSSFSheet> findSheet(String sheetName) {
+    var exact = sheets.get(sheetName);
+    if (exact != null) return java.util.Optional.of(exact);
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            sheetName, sheets.values(), SXSSFSheet::getSheetName)
+        .unique("sheet " + sheetName);
   }
 
-  private void appendValues(
-      SXSSFSheet sheet, String sheetName, java.util.List<ResolvedCellWrite> values) {
+  private SXSSFSheet requiredSheet(String sheetName) {
+    return findSheet(sheetName).orElseThrow(() -> new SheetNotFoundException(sheetName));
+  }
+
+  private void appendValues(SXSSFSheet sheet, java.util.List<ResolvedCellWrite> values) {
     values.forEach(value ->
         dev.erst.gridgrind.core.model.value.TemporalSemantics.requireWritable(
             value, dev.erst.gridgrind.core.model.value.ExcelDateSystem.WINDOWS_1900));
-    int rowIndex = nextRowIndexes.compute(sheetName, (_, nextRowIndex) -> nextRowIndex + 1) - 1;
+    int rowIndex =
+        nextRowIndexes.compute(sheet.getSheetName(), (_, nextRowIndex) -> nextRowIndex + 1) - 1;
     SXSSFRow row = sheet.createRow(rowIndex);
     for (int columnIndex = 0; columnIndex < values.size(); columnIndex++) {
       writeCellValue(row.createCell(columnIndex), values.get(columnIndex));

@@ -10,8 +10,8 @@ public record ProtocolVersion(
             maximum = ProtocolVersion.NUMBER)
         int value)
     implements WireScalar {
-  /** Authoritative wire version for the foundations contract. */
-  public static final int NUMBER = 1;
+  /** Authoritative wire version for versioned GridGrind documents. */
+  public static final int NUMBER = 2;
 
   /** The protocol version emitted by this build. */
   public static final ProtocolVersion CURRENT = new ProtocolVersion(NUMBER);

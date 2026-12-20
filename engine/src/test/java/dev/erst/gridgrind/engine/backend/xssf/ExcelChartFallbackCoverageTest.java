@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.erst.gridgrind.core.model.chart.ChartAxisSpec;
 import dev.erst.gridgrind.core.model.chart.ChartReport;
@@ -44,29 +43,6 @@ import org.junit.jupiter.api.Test;
 class ExcelChartFallbackCoverageTest {
   @Test
   void sourceScalarWrappersAndRuntimeFallbacksStayDeterministic() throws IOException {
-    assertEquals(
-        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "hello", 0d),
-        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.STRING, "hello", 0d, false)));
-    assertEquals(
-        new ChartSources.CellScalar(ChartSources.CellScalarKind.NUMERIC, null, 42d),
-        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.NUMERIC, "", 42d, false)));
-    assertEquals(
-        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "true", 0d),
-        ChartSources.scalarFromFormula(new FormulaProbeCell(CellType.BOOLEAN, "", 0d, true)));
-
-    IllegalArgumentException cachedErrorFailure =
-        assertThrows(
-            IllegalArgumentException.class,
-            () ->
-                ChartSources.scalarFromFormula(
-                    new FormulaProbeCell(CellType.ERROR, "", 0d, false)));
-    assertTrue(cachedErrorFailure.getMessage().contains("must not cache error values"));
-
-    assertEquals(
-        new ChartSources.CellScalar(ChartSources.CellScalarKind.STRING, "hello", 0d),
-        ChartSources.scalarFromFormula(
-            new FormulaProbeCell(CellType.STRING, "hello", 0d, false), null));
-
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
       XSSFSheet sheet = workbook.createSheet("Charts");
       ExcelChartTestSupport.seedChartData(sheet);
@@ -82,14 +58,10 @@ class ExcelChartFallbackCoverageTest {
               FormulaRuntimeTestDouble.nullEvaluation(
                   workbook.getCreationHelper().createFormulaEvaluator())));
 
-      IllegalArgumentException unresolvedFormulaFailure =
-          assertThrows(
-              IllegalArgumentException.class,
-              () ->
-                  ChartSources.scalarFromFormula(
-                      sheet.getRow(1).getCell(3), new EvaluatedTypeRuntime(CellType.FORMULA)));
-      assertTrue(
-          unresolvedFormulaFailure.getMessage().contains("must expose a cached scalar result"));
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              ChartSources.scalarFromFormula(sheet.getRow(1).getCell(3), new ErrorValueRuntime()));
     }
   }
 
@@ -178,24 +150,16 @@ class ExcelChartFallbackCoverageTest {
             true));
   }
 
-  /**
-   * Minimal runtime that forces one evaluated type for scalarFromFormula runtime branch coverage.
-   */
-  private static final class EvaluatedTypeRuntime implements FormulaRuntime {
-    private final CellType evaluatedType;
-
-    private EvaluatedTypeRuntime(CellType evaluatedType) {
-      this.evaluatedType = evaluatedType;
-    }
-
+  /** Confirms chart reads use a non-writing evaluation operation. */
+  private static final class ErrorValueRuntime implements FormulaRuntime {
     @Override
     public CellValue evaluate(Cell cell) {
-      throw new UnsupportedOperationException();
+      return CellValue.getError(org.apache.poi.ss.usermodel.FormulaError.DIV0.getCode());
     }
 
     @Override
     public CellType evaluateFormulaCell(Cell cell) {
-      return evaluatedType;
+      throw new AssertionError("Chart read must not write a formula cache.");
     }
 
     @Override

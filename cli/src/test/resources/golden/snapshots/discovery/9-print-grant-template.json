@@ -8,6 +8,7 @@
     "allowedSecretReferences" : [ ],
     "maxInputSnapshotBytes" : 0,
     "operationIds" : [ ],
+    "protocolVersion" : 2,
     "publicationAuthority" : {
       "type" : "NONE"
     },

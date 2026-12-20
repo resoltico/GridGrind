@@ -179,6 +179,10 @@ final class DashboardTaskRecipe {
                     "Ops!$B$2:$B$4",
                     "Actual",
                     "DashboardActual"))),
+        ExampleSteps.step(
+            new StepId("update-dashboard-source"),
+            ExampleSelectors.cell("Ops", "C2"),
+            new CellMutationAction.SetCell(ExampleCellValues.number(19))),
         ExampleSteps.read(
             new StepId("read-dashboard-charts"),
             new dev.erst.gridgrind.core.plan.ChartSelector.AllOnSheet(new SheetName("Ops")),

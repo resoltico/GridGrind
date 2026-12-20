@@ -4,7 +4,7 @@ package dev.erst.gridgrind.core.model.formula;
 public enum CalculationExecutionStatus {
   NOT_REQUESTED,
   SKIPPED,
-  PARTIAL,
+  DEFERRED,
   SUCCEEDED,
   FAILED
 }

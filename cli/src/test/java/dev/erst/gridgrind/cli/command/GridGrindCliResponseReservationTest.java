@@ -64,7 +64,7 @@ class GridGrindCliResponseReservationTest {
             new ByteArrayInputStream(
                 """
                 {
-                  "protocolVersion": 1,
+                  "protocolVersion": 2,
                   "source": { "type": "NEW" },
                   "persistence": { "type": "SAVE_AS", "path": "output.xlsx", "ifExists": "REJECT" },
                   "steps": []
@@ -93,7 +93,7 @@ class GridGrindCliResponseReservationTest {
     byte[] body =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": []
@@ -142,7 +142,7 @@ class GridGrindCliResponseReservationTest {
     byte[] body =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": []
@@ -354,7 +354,7 @@ class GridGrindCliResponseReservationTest {
   private static byte[] validRequestBytes() {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "steps": []

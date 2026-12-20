@@ -102,6 +102,7 @@
 - [calculationPreflightSummaryType](calculationPreflightSummaryType.md)
 - [formulaCellTargetType](formulaCellTargetType.md)
 - [formulaCapabilityReportType](formulaCapabilityReportType.md)
+- [calculationTargetFailureType](calculationTargetFailureType.md)
 - [calculationExecutionReportType](calculationExecutionReportType.md)
 - [formulaEnvironmentSpecType](formulaEnvironmentSpecType.md)
 - [ooxmlOpenSecuritySpecType](ooxmlOpenSecuritySpecType.md)
@@ -199,6 +200,7 @@
 - [chartSeriesReportType](chartSeriesReportType.md)
 - [chartStringCachePointType](chartStringCachePointType.md)
 - [chartNumericCachePointType](chartNumericCachePointType.md)
+- [pivotTableStorageFactsType](pivotTableStorageFactsType.md)
 - [secretReferenceType](secretReferenceType.md)
 
 JSON Schemas: [request](schema/request.schema.json), [grant](schema/grant.schema.json), [response](schema/response.schema.json).

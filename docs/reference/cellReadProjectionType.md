@@ -23,10 +23,13 @@ Shared readback projection that selects which factual cell facets are included o
         "scalarType" : "STRING"
       }
     },
-    "enumValues" : [ "VALUE", "STYLE", "FORMAT", "HYPERLINK", "COMMENT", "FORMULA", "RICH_TEXT_RUNS", "TEMPORAL" ],
+    "enumValues" : [ "VALUE", "STORED_VALUE", "STYLE", "FORMAT", "HYPERLINK", "COMMENT", "FORMULA", "RICH_TEXT_RUNS", "TEMPORAL" ],
     "enumValueDocs" : [ {
       "value" : "VALUE",
       "summary" : "Project the factual effective scalar in value, including formula results and blank values."
+    }, {
+      "value" : "STORED_VALUE",
+      "summary" : "Project the stored scalar or an existing formula cache without evaluating."
     }, {
       "value" : "STYLE",
       "summary" : "Project the style report for each returned cell."
@@ -44,7 +47,7 @@ Shared readback projection that selects which factual cell facets are included o
       "summary" : "Project authored formula text for formula cells."
     }, {
       "value" : "RICH_TEXT_RUNS",
-      "summary" : "Project rich-text runs for text cells and text-valued formula evaluations."
+      "summary" : "Project rich-text runs where a text cell actually carries formatting runs."
     }, {
       "value" : "TEMPORAL",
       "summary" : "Project derived date, time, or date-time semantics for date-like numeric values."

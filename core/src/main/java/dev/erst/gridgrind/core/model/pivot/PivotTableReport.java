@@ -42,15 +42,32 @@ public sealed interface PivotTableReport
       List<Field> columnLabels,
       List<Field> reportFilters,
       List<DataField> dataFields,
-      boolean valuesAxisOnColumns)
+      boolean valuesAxisOnColumns,
+      StorageFacts storage)
       implements PivotTableReport {
     public Supported {
       validateCommon(name, sheetName, anchor);
       Objects.requireNonNull(source, "source must not be null");
+      Objects.requireNonNull(storage, "storage must not be null");
       rowLabels = copyValues(rowLabels, "rowLabels");
       columnLabels = copyValues(columnLabels, "columnLabels");
       reportFilters = copyValues(reportFilters, "reportFilters");
       dataFields = copyValues(dataFields, "dataFields");
+    }
+  }
+
+  /** Refresh intent, cache records and occupied report cells are independent stored facts. */
+  @CatalogType(
+      id = "PivotTableStorageFacts",
+      summary = "Stored pivot refresh intent, cache records and occupied report cells.",
+      displayOrder = 197)
+  record StorageFacts(
+      boolean refreshOnOpen, Optional<Integer> cacheRecordCount, int nonBlankCellsInReportRange) {
+    public StorageFacts {
+      Objects.requireNonNull(cacheRecordCount, "cacheRecordCount must not be null");
+      if (cacheRecordCount.orElse(0) < 0 || nonBlankCellsInReportRange < 0) {
+        throw new IllegalArgumentException("Pivot storage counts must be nonnegative.");
+      }
     }
   }
 

@@ -101,10 +101,11 @@ entry. Supported local Linux/macOS filesystems must provide the qualified no-clo
 Windows qualification builds use a retained local NTFS directory handle for staging and publication.
 Unqualified providers fail before publication. The parent directory and ancestors must remain trusted
 and stable during materialization. The executable JAR and launcher scripts enable the native
-access required for directory publication. A custom classpath launch needs
-`--enable-native-access=ALL-UNNAMED`; a modular launch needs native access for
-`dev.erst.gridgrind.cli` on Linux and macOS, or `dev.erst.gridgrind.engine` on Windows.
-Core authoring and workbook execution do not need the CLI permission.
+access required for directory publication. Use `--enable-native-access=ALL-UNNAMED` for a custom
+classpath launch. On Linux and macOS, a modular launch grants `dev.erst.gridgrind.cli`
+native access for recipe and response file publication. On Windows, grant native access to
+both `dev.erst.gridgrind.cli` for command-line handling and `dev.erst.gridgrind.engine` for
+native workbook and recipe file operations.
 On Linux and macOS, workspace publication requires UTF-8 native filename encoding and losslessly representable
 paths. Use a UTF-8 locale; the managed Temurin environment already supplies it. Unqualified
 encodings and OS paths that cannot round-trip through UTF-8 fail before publication.

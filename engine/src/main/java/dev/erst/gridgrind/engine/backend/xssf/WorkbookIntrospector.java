@@ -28,6 +28,15 @@ import org.jspecify.annotations.Nullable;
 
 /** Reads workbook facts and sheet introspection data from one workbook wrapper. */
 final class WorkbookIntrospector {
+  private static List<Integer> hiddenRowIndexes(XssfWorkbook workbook, String sheetName) {
+    var sheet = SheetCollectionAdapter.requiredSheet(workbook.xssfWorkbook(), sheetName);
+    var indexes = new java.util.ArrayList<Integer>();
+    for (var row : sheet) {
+      if (row.getZeroHeight()) indexes.add(row.getRowNum());
+    }
+    return List.copyOf(indexes);
+  }
+
   private final SheetIntrospector sheetIntrospector;
   private final DocumentIntrospector documentIntrospector;
 
@@ -199,6 +208,11 @@ final class WorkbookIntrospector {
                   workbook,
                   ((dev.erst.gridgrind.core.plan.SheetSelector.ByName) command.target())
                       .name()
+                      .value()),
+              hiddenRowIndexes(
+                  workbook,
+                  ((dev.erst.gridgrind.core.plan.SheetSelector.ByName) command.target())
+                      .name()
                       .value()));
       case dev.erst.gridgrind.core.plan.WorkbookAssetIntrospectionQuery.GetTables _ ->
           new dev.erst.gridgrind.core.plan.WorkbookAssetInspectionResult.TablesResult(
@@ -300,30 +314,39 @@ final class WorkbookIntrospector {
   static List<NamedRangeReport> matchSelector(
       List<NamedRangeReport> namedRanges,
       dev.erst.gridgrind.core.plan.NamedRangeSelector.Ref selector) {
-    List<NamedRangeReport> matches = new ArrayList<>();
-    for (NamedRangeReport namedRange : namedRanges) {
-      if (matchesSelector(namedRange, selector)) {
-        matches.add(namedRange);
-      }
-    }
-    if (matches.isEmpty()) {
-      throw notFound(selector);
-    }
-    return List.copyOf(matches);
+    List<NamedRangeReport> matches =
+        switch (selector) {
+          case dev.erst.gridgrind.core.plan.NamedRangeSelector.ByName ref ->
+              dev.erst.gridgrind.engine.names.NamedRangeAdapter.resolveByScope(
+                  ref.name().value(),
+                  namedRanges.stream(),
+                  NamedRangeReport::scope,
+                  entry -> entry.name().value());
+          case dev.erst.gridgrind.core.plan.NamedRangeSelector.WorkbookScope ref ->
+              matchScopedName(
+                  namedRanges,
+                  ref.name().value(),
+                  scope -> scope instanceof NamedRangeScopeReport.Workbook);
+          case dev.erst.gridgrind.core.plan.NamedRangeSelector.SheetScope ref ->
+              matchScopedName(
+                  namedRanges,
+                  ref.name().value(),
+                  scope -> matchesSheetScope(scope, ref.sheetName().value()));
+        };
+    if (matches.isEmpty()) throw notFound(selector);
+    return matches;
   }
 
-  private static boolean matchesSelector(
-      NamedRangeReport namedRange, dev.erst.gridgrind.core.plan.NamedRangeSelector.Ref selector) {
-    return switch (selector) {
-      case dev.erst.gridgrind.core.plan.NamedRangeSelector.ByName byName ->
-          namedRange.name().value().equalsIgnoreCase(byName.name().value());
-      case dev.erst.gridgrind.core.plan.NamedRangeSelector.WorkbookScope workbookScope ->
-          namedRange.name().value().equalsIgnoreCase(workbookScope.name().value())
-              && namedRange.scope() instanceof NamedRangeScopeReport.Workbook;
-      case dev.erst.gridgrind.core.plan.NamedRangeSelector.SheetScope sheetScope ->
-          namedRange.name().value().equalsIgnoreCase(sheetScope.name().value())
-              && matchesSheetScope(namedRange.scope(), sheetScope.sheetName().value());
-    };
+  private static List<NamedRangeReport> matchScopedName(
+      List<NamedRangeReport> names,
+      String name,
+      java.util.function.Predicate<NamedRangeScopeReport> inScope) {
+    var candidates = names.stream().filter(entry -> inScope.test(entry.scope())).toList();
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, candidates, entry -> entry.name().value())
+        .unique("defined name " + name)
+        .stream()
+        .toList();
   }
 
   private static boolean matchesSheetScope(NamedRangeScopeReport scope, String sheetName) {
@@ -359,6 +382,7 @@ final class WorkbookIntrospector {
     int totalFormulaCellCount = 0;
     for (String sheetName : sheetNames) {
       XssfSheet sheet = workbook.sheet(sheetName);
+      workbook.context().arrayFormulas().requireComplete(sheet.xssfSheet());
       SheetFormulaSurfaceReport surface = FormulaAdapter.surface(sheet.xssfSheet());
       totalFormulaCellCount += surface.formulaCellCount();
       sheets.add(surface);

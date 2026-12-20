@@ -108,15 +108,7 @@ final class WorkbookAuditExamples {
                 ExampleCellValues.row(
                     ExampleCellValues.text("Facilities"),
                     ExampleCellValues.text("Desk setup"),
-                    ExampleCellValues.number(4.0d)))),
-        ExampleSteps.read(
-            new StepId("workbook"),
-            ExampleSelectors.workbook(),
-            new WorkbookIntrospectionQuery.GetWorkbookSummary()),
-        ExampleSteps.read(
-            new StepId("ledger-sheet"),
-            ExampleSelectors.sheet("Ledger"),
-            new SheetIntrospectionQuery.GetSheetSummary()));
+                    ExampleCellValues.number(4.0d)))));
   }
 
   static WorkbookPlan fileHyperlinkHealthPlan(ExamplePathLayout paths) {

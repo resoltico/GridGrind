@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Workbook findings after authoring.", "Charting or dashboard follow-ups built from the pivot output.", "Assertions that the expected pivot table exists." ],
       "outcomes" : [ "Source data is modeled as one table before pivot logic depends on it.", "Pivot tables are authored by name instead of fragile workbook surgery.", "Readback confirms the resulting pivot structure." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "pivot-report-request.json",
       "requestProfile" : {
         "assertionTypes" : [ "EXPECT_PIVOT_TABLE_PRESENT" ],
@@ -1560,6 +1560,11 @@
             "sheetName" : "Data",
             "type" : "TABLE"
           },
+          "storage" : {
+            "cacheRecordCount" : 0,
+            "nonBlankCellsInReportRange" : 0,
+            "refreshOnOpen" : true
+          },
           "type" : "SUPPORTED",
           "valuesAxisOnColumns" : false
         } ],
@@ -1618,9 +1623,6 @@
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
             "operationId" : "ENSURE_SHEET"
           }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-            "operationId" : "ENSURE_SHEET"
-          }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
             "operationId" : "SET_RANGE"
           }, {
@@ -1654,12 +1656,14 @@
         },
         "taskSpecific" : {
           "assertions" : [ {
+            "occurrenceIndex" : 0,
             "origin" : "PLAN_AUTHORED",
             "result" : {
               "assertionType" : "EXPECT_PIVOT_TABLE_PRESENT",
               "status" : "PASSED",
               "stepId" : "assert-pivot-present"
-            }
+            },
+            "view" : "ORDERED_PLAN_STATE"
           } ],
           "status" : "ESTABLISHED"
         }
@@ -1693,6 +1697,11 @@
             "range" : "A1:D5",
             "sheetName" : "Data",
             "type" : "TABLE"
+          },
+          "storage" : {
+            "cacheRecordCount" : 0,
+            "nonBlankCellsInReportRange" : 0,
+            "refreshOnOpen" : true
           },
           "type" : "SUPPORTED",
           "valuesAxisOnColumns" : false
@@ -1817,7 +1826,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "PIVOT_TABLE",
-            "label" : "Pivot table RegionalTotals"
+            "label" : "Pivot table RangeReport!RegionalTotals"
           } ],
           "stepId" : "read-pivots",
           "stepIndex" : 5,
@@ -1830,7 +1839,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "PIVOT_TABLE",
-            "label" : "Pivot table RegionalTotals"
+            "label" : "Pivot table RangeReport!RegionalTotals"
           } ],
           "stepId" : "assert-pivot-present",
           "stepIndex" : 6,
@@ -1869,19 +1878,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "pivot-report-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/pivot-report.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "pivot-report-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -2124,12 +2133,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/pivot-report.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "pivot-report-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

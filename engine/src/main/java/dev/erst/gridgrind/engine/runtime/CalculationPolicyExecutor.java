@@ -5,10 +5,11 @@ import dev.erst.gridgrind.core.model.formula.CalculationPolicySpec;
 import dev.erst.gridgrind.core.model.formula.CalculationReport;
 import dev.erst.gridgrind.core.model.formula.CalculationStrategySpec;
 import dev.erst.gridgrind.core.model.formula.FormulaCapabilityKind;
-import dev.erst.gridgrind.core.model.formula.FormulaCellTarget;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
+import dev.erst.gridgrind.engine.formulas.ArrayFormulaStructureException;
+import dev.erst.gridgrind.engine.formulas.FormulaAdapter.TargetPreflight;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -46,39 +47,38 @@ final class CalculationPolicyExecutor {
     Objects.requireNonNull(workbook, "workbook must not be null");
     CalculationPolicySpec effective = normalize(policy);
     return switch (effective.effectiveStrategy()) {
-      case CalculationStrategySpec.DoNotCalculate _ ->
-          new PreflightOutcome(Optional.empty(), 0, false, Optional.empty());
+      case CalculationStrategySpec.DoNotCalculate _ -> PreflightOutcome.empty();
       case CalculationStrategySpec.DeferredCalculation _ -> preflightLenientAll(workbook);
-      case CalculationStrategySpec.ClearCachesOnly _ ->
-          new PreflightOutcome(Optional.empty(), 0, false, Optional.empty());
-      case CalculationStrategySpec.EvaluateAll _ -> preflightLenientAll(workbook);
+      case CalculationStrategySpec.ClearCachesOnly _ -> PreflightOutcome.empty();
+      case CalculationStrategySpec.EvaluateAll _ -> preflightAll(workbook);
       case CalculationStrategySpec.EvaluateTargets evaluateTargets ->
-          preflightLenientTargets(workbook, evaluateTargets);
-      case CalculationStrategySpec.RequireEvaluation _ -> preflightAll(workbook);
+          preflightTargets(workbook, evaluateTargets);
     };
   }
 
   static ExecutionOutcome execute(
       XssfWorkbook workbook,
       CalculationPolicySpec policy,
-      int evaluationTargetCount,
-      boolean hasUnevaluableFormula) {
+      PreflightOutcome preflight,
+      boolean edited) {
     Objects.requireNonNull(workbook, "workbook must not be null");
     CalculationPolicySpec effective = normalize(policy);
+    boolean invalidated =
+        edited
+            && !(effective.effectiveStrategy() instanceof CalculationStrategySpec.EvaluateAll)
+            && !(effective.effectiveStrategy() instanceof CalculationStrategySpec.ClearCachesOnly)
+            && workbook.formulas().containsFormula();
+    if (invalidated) workbook.formulas().clearCaches();
     return switch (effective.effectiveStrategy()) {
-      case CalculationStrategySpec.DoNotCalculate _ -> executeDoNotCalculate(workbook, effective);
-      case CalculationStrategySpec.DeferredCalculation _ -> executeDeferred(workbook, effective);
+      case CalculationStrategySpec.DoNotCalculate _,
+          CalculationStrategySpec.DeferredCalculation _ ->
+          executeDeferred(workbook, effective, invalidated);
       case CalculationStrategySpec.ClearCachesOnly _ -> executeClearCachesOnly(workbook, effective);
+      case CalculationStrategySpec.EvaluateTargets _ ->
+          executeEvaluateTargets(
+              workbook, effective, preflight.preparedTargets().orElseThrow(), invalidated);
       case CalculationStrategySpec.EvaluateAll _ ->
-          hasUnevaluableFormula
-              ? executePartial(workbook, effective)
-              : executeEvaluateAll(workbook, effective, evaluationTargetCount);
-      case CalculationStrategySpec.EvaluateTargets evaluateTargets ->
-          hasUnevaluableFormula
-              ? executePartial(workbook, effective)
-              : executeEvaluateTargets(workbook, effective, evaluateTargets, evaluationTargetCount);
-      case CalculationStrategySpec.RequireEvaluation _ ->
-          executeEvaluateAll(workbook, effective, evaluationTargetCount);
+          executeEvaluateAll(workbook, effective, preflight.evaluationTargetCount());
     };
   }
 
@@ -90,9 +90,32 @@ final class CalculationPolicyExecutor {
   }
 
   private static PreflightOutcome preflightAll(XssfWorkbook workbook) {
-    List<CalculationReport.FormulaCapability> assessments =
-        workbook.formulas().assessAllCapabilities();
-    return buildPreflightOutcome(CalculationReport.Scope.WORKBOOK, assessments);
+    try {
+      return buildPreflightOutcome(
+          CalculationReport.Scope.WORKBOOK,
+          workbook.formulas().assessAllCapabilities(),
+          Optional.empty());
+    } catch (ArrayFormulaStructureException failure) {
+      List<CalculationReport.FormulaCapability> assessments =
+          failure.formula().isBlank()
+              ? List.of()
+              : List.of(
+                  new CalculationReport.FormulaCapability(
+                      new dev.erst.gridgrind.core.model.formula.FormulaCellTarget(
+                          new dev.erst.gridgrind.core.vocabulary.SheetName(failure.sheetName()),
+                          new dev.erst.gridgrind.core.vocabulary.CellAddress(failure.address())),
+                      failure.formula(),
+                      FormulaCapabilityKind.UNEVALUABLE_NOW,
+                      Optional.of(GridGrindProblemCode.UNSUPPORTED_FORMULA),
+                      Optional.of(GridGrindProblems.messageFor(failure))));
+      var outcome =
+          buildPreflightOutcome(CalculationReport.Scope.WORKBOOK, assessments, Optional.empty());
+      return new PreflightOutcome(
+          outcome.report(),
+          outcome.evaluationTargetCount(),
+          outcome.preparedTargets(),
+          Optional.of(arrayFailure(failure)));
+    }
   }
 
   private static PreflightOutcome preflightLenientAll(XssfWorkbook workbook) {
@@ -101,39 +124,59 @@ final class CalculationPolicyExecutor {
 
   private static PreflightOutcome preflightTargets(
       XssfWorkbook workbook, CalculationStrategySpec.EvaluateTargets strategy) {
-    List<FormulaCellTarget> targets = strategy.cells();
-    List<CalculationReport.FormulaCapability> assessments =
-        workbook.formulas().assessCapabilities(targets);
-    return buildPreflightOutcome(CalculationReport.Scope.TARGETS, assessments);
-  }
-
-  private static PreflightOutcome preflightLenientTargets(
-      XssfWorkbook workbook, CalculationStrategySpec.EvaluateTargets strategy) {
-    return withoutBlockingFailure(preflightTargets(workbook, strategy));
+    TargetPreflight prepared = workbook.formulas().prepareTargets(strategy.cells());
+    return buildPreflightOutcome(
+        CalculationReport.Scope.TARGETS, prepared.formulas(), Optional.of(prepared));
   }
 
   private static PreflightOutcome withoutBlockingFailure(PreflightOutcome outcome) {
     return new PreflightOutcome(
         outcome.report(),
         outcome.evaluationTargetCount(),
-        outcome.hasUnevaluableFormula(),
+        outcome.preparedTargets(),
         Optional.empty());
   }
 
   private static PreflightOutcome buildPreflightOutcome(
-      CalculationReport.Scope scope, List<CalculationReport.FormulaCapability> assessments) {
+      CalculationReport.Scope scope,
+      List<CalculationReport.FormulaCapability> assessments,
+      Optional<TargetPreflight> prepared) {
+    Optional<List<CalculationReport.TargetFailure>> failures =
+        prepared.map(TargetPreflight::failures).filter(items -> !items.isEmpty());
     CalculationReport.Preflight report =
         new CalculationReport.Preflight(
             scope,
             assessments.size(),
             CalculationCapabilities.summaryFor(assessments),
-            assessments);
+            assessments,
+            failures);
+    if (failures.isPresent()) {
+      var failure = failures.orElseThrow().getFirst();
+      var array = prepared.map(TargetPreflight::arrayFailure).orElse(null);
+      if (array != null && failure.problemCode() == GridGrindProblemCode.UNSUPPORTED_FORMULA) {
+        return new PreflightOutcome(
+            Optional.of(report), assessments.size(), prepared, Optional.of(arrayFailure(array)));
+      }
+      return new PreflightOutcome(
+          Optional.of(report),
+          assessments.size(),
+          prepared,
+          Optional.of(
+              new FailureDetail(
+                  failure.problemCode(),
+                  Phase.PREFLIGHT,
+                  failure.cell().sheetName().value(),
+                  failure.cell().address().value(),
+                  null,
+                  failure.message(),
+                  null)));
+    }
     Optional<CalculationReport.FormulaCapability> blocking =
         mostSevereBlockingAssessment(assessments);
     return new PreflightOutcome(
         Optional.of(report),
         assessments.size(),
-        blocking.isPresent(),
+        prepared,
         blocking.map(assessment ->
             new FailureDetail(
                 assessment.problemCode().orElse(null),
@@ -148,30 +191,18 @@ final class CalculationPolicyExecutor {
                 null)));
   }
 
-  private static ExecutionOutcome executeDoNotCalculate(
-      XssfWorkbook workbook, CalculationPolicySpec policy) {
-    boolean marked = false;
-    if (policy.markRecalculateOnOpen()) {
-      workbook.formulas().markRecalculateOnOpen();
-      marked = true;
-    }
-    CalculationExecutionStatus status =
-        marked ? CalculationExecutionStatus.SUCCEEDED : CalculationExecutionStatus.NOT_REQUESTED;
-    return new ExecutionOutcome(
-        new CalculationReport.Execution(status, 0, false, marked), Optional.empty());
-  }
-
   private static ExecutionOutcome executeDeferred(
-      XssfWorkbook workbook, CalculationPolicySpec policy) {
-    boolean marked = false;
-    if (policy.markRecalculateOnOpen()) {
-      workbook.formulas().markRecalculateOnOpen();
-      marked = true;
-    }
+      XssfWorkbook workbook, CalculationPolicySpec policy, boolean invalidated) {
+    boolean marked = policy.markRecalculateOnOpen();
+    if (marked) workbook.formulas().markRecalculateOnOpen();
     CalculationExecutionStatus status =
-        marked ? CalculationExecutionStatus.SUCCEEDED : CalculationExecutionStatus.NOT_REQUESTED;
+        invalidated
+                || marked
+                || policy.effectiveStrategy() instanceof CalculationStrategySpec.DeferredCalculation
+            ? CalculationExecutionStatus.DEFERRED
+            : CalculationExecutionStatus.NOT_REQUESTED;
     return new ExecutionOutcome(
-        new CalculationReport.Execution(status, 0, false, marked), Optional.empty());
+        new CalculationReport.Execution(status, 0, invalidated, marked), Optional.empty());
   }
 
   private static ExecutionOutcome executeClearCachesOnly(
@@ -226,11 +257,10 @@ final class CalculationPolicyExecutor {
   private static ExecutionOutcome executeEvaluateTargets(
       XssfWorkbook workbook,
       CalculationPolicySpec policy,
-      CalculationStrategySpec.EvaluateTargets strategy,
-      int evaluationTargetCount) {
-    List<FormulaCellTarget> targets = strategy.cells();
+      TargetPreflight prepared,
+      boolean invalidated) {
     try {
-      workbook.formulas().evaluate(targets);
+      workbook.formulas().evaluatePrepared(prepared);
       boolean marked = false;
       if (policy.markRecalculateOnOpen()) {
         workbook.formulas().markRecalculateOnOpen();
@@ -238,7 +268,7 @@ final class CalculationPolicyExecutor {
       }
       return new ExecutionOutcome(
           new CalculationReport.Execution(
-              CalculationExecutionStatus.SUCCEEDED, evaluationTargetCount, false, marked),
+              CalculationExecutionStatus.SUCCEEDED, prepared.cells().size(), invalidated, marked),
           Optional.empty());
     } catch (RuntimeException exception) {
       return new ExecutionOutcome(
@@ -252,18 +282,6 @@ final class CalculationPolicyExecutor {
     }
   }
 
-  private static ExecutionOutcome executePartial(
-      XssfWorkbook workbook, CalculationPolicySpec policy) {
-    boolean marked = false;
-    if (policy.markRecalculateOnOpen()) {
-      workbook.formulas().markRecalculateOnOpen();
-      marked = true;
-    }
-    return new ExecutionOutcome(
-        new CalculationReport.Execution(CalculationExecutionStatus.PARTIAL, 0, false, marked),
-        Optional.empty());
-  }
-
   private static Optional<CalculationReport.FormulaCapability> mostSevereBlockingAssessment(
       List<CalculationReport.FormulaCapability> assessments) {
     return assessments.stream()
@@ -271,12 +289,28 @@ final class CalculationPolicyExecutor {
         .min(Comparator.comparingInt(CalculationCapabilities::severityRank));
   }
 
+  private static FailureDetail arrayFailure(ArrayFormulaStructureException failure) {
+    return new FailureDetail(
+        GridGrindProblemCode.UNSUPPORTED_FORMULA,
+        Phase.PREFLIGHT,
+        failure.sheetName(),
+        failure.address(),
+        failure.formula().isBlank() ? null : failure.formula(),
+        GridGrindProblems.messageFor(failure),
+        failure);
+  }
+
   record PreflightOutcome(
       Optional<CalculationReport.Preflight> report,
       int evaluationTargetCount,
-      boolean hasUnevaluableFormula,
+      Optional<TargetPreflight> preparedTargets,
       Optional<FailureDetail> failure) {
+    static PreflightOutcome empty() {
+      return new PreflightOutcome(Optional.empty(), 0, Optional.empty(), Optional.empty());
+    }
+
     PreflightOutcome {
+      Objects.requireNonNull(preparedTargets, "preparedTargets must not be null");
       report = Objects.requireNonNullElseGet(report, Optional::empty);
       failure = Objects.requireNonNullElseGet(failure, Optional::empty);
       if (evaluationTargetCount < 0) {

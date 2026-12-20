@@ -18,7 +18,7 @@ import tools.jackson.databind.exc.ValueInstantiationException;
 class AuthorityDocumentTest {
   private static final String VALID =
       """
-      {"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":[],
+      {"protocolVersion":2,"maxInputSnapshotBytes":0,"readableResources":[],"operationIds":[],
        "targetAuthority":{"type":"WORKBOOK_WIDE"},"publicationAuthority":{"type":"NONE"},
        "allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}
       """;

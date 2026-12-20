@@ -36,14 +36,6 @@ class GridGrindJavaConventionsPlugin : Plugin<Project> {
             val gridgrindJavaVersion =
                 providers.gradleProperty("gridgrindJavaVersion").map(String::toInt).get()
             configureJavaAnalysis(repositoryLayout, gridgrindJavaVersion)
-            val expectedArchiveNames = objects.listProperty(String::class.java)
-            val pruneJarOutputs =
-                tasks.register<PruneJarOutputsTask>("pruneJarOutputs") { val pruneTask = this
-                    pruneTask.expectedArchiveFileNames.set(expectedArchiveNames)
-                    pruneTask.outputs.upToDateWhen { false }
-                    pruneTask.libsDirectory.set(layout.buildDirectory.dir("libs"))
-                }
-
             pluginManager.withPlugin("java") {
                 val javaExtension = extensions.getByType(JavaPluginExtension::class.java)
                 javaExtension.toolchain.languageVersion.set(JavaLanguageVersion.of(gridgrindJavaVersion))
@@ -107,8 +99,8 @@ class GridGrindJavaConventionsPlugin : Plugin<Project> {
             tasks.withType(Jar::class.java).configureEach(
                 object : Action<Jar> {
                     override fun execute(jar: Jar) {
-                        expectedArchiveNames.add(jar.archiveFileName)
-                        jar.dependsOn(pruneJarOutputs)
+                        jar.destinationDirectory.set(layout.buildDirectory.dir("jars/${jar.name}"))
+                        jar.doFirst(PruneJarOutputs())
                         if (jar.name != "shadowJar") {
                             jar.from(repositoryLayout.repositoryRoot.resolve("LICENSE")) {
                                 into("META-INF")

@@ -27,6 +27,7 @@ import dev.erst.gridgrind.engine.backend.xssf.WorkbookNotFoundException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookNotOpenableException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookPasswordRequiredException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookSecurityException;
+import dev.erst.gridgrind.engine.backend.xssf.WorkbookSourceXmlRefusals;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookTempFileFactory;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbooks;
@@ -88,13 +89,29 @@ public final class SecurityAdapter {
       ResolvedOpenSecurity openOptions,
       WorkbookTempFileFactory tempFileFactory)
       throws IOException {
+    return openWorkbook(
+        workbookPath,
+        workbookPath.toAbsolutePath().normalize(),
+        formulaEnvironment,
+        openOptions,
+        tempFileFactory);
+  }
+
+  /** Opens snapshot bytes while retaining the authorized original workbook identity. */
+  public static XssfWorkbook openWorkbook(
+      Path workbookPath,
+      Path sourcePath,
+      ResolvedFormulaEnvironment formulaEnvironment,
+      ResolvedOpenSecurity openOptions,
+      WorkbookTempFileFactory tempFileFactory)
+      throws IOException {
     return openAndRelease(
         materializeReadableWorkbook(workbookPath, openOptions, tempFileFactory),
         materialized ->
             XssfWorkbooks.openMaterializedWorkbook(
                 materialized.workbookPath(),
                 formulaEnvironment,
-                Optional.of(workbookPath.toAbsolutePath().normalize()),
+                Optional.of(sourcePath),
                 materialized.packageSecurity(),
                 materialized.sourceEncryptionPassword()));
   }
@@ -516,7 +533,7 @@ public final class SecurityAdapter {
       Path workbookPath, OoxmlEncryptionReport encryption) throws IOException {
     OPCPackage pkg;
     try {
-      pkg = OPCPackage.open(workbookPath.toFile(), PackageAccess.READ);
+      pkg = WorkbookSourceXmlRefusals.openPackage(workbookPath, PackageAccess.READ);
     } catch (InvalidFormatException | NotOfficeXmlFileException exception) {
       throw new WorkbookNotOpenableException(workbookPath, exception);
     }
@@ -585,7 +602,8 @@ public final class SecurityAdapter {
   public static void signWorkbook(Path workbookPath, ResolvedSignature signatureOptions)
       throws IOException {
     SigningMaterial signingMaterial = signingMaterial(signatureOptions);
-    try (OPCPackage pkg = OPCPackage.open(workbookPath.toFile(), PackageAccess.READ_WRITE)) {
+    try (OPCPackage pkg =
+        WorkbookSourceXmlRefusals.openPackage(workbookPath, PackageAccess.READ_WRITE)) {
       SignatureConfig signatureConfig = new SignatureConfig();
       signatureConfig.setKey(signingMaterial.privateKey());
       signatureConfig.setSigningCertificateChain(signingMaterial.certificateChain());
@@ -640,7 +658,8 @@ public final class SecurityAdapter {
   private static final String SIGNATURE_PART_DIRECTORY = "/_xmlsignatures/";
 
   public static void removeSignatures(Path workbookPath) throws IOException {
-    try (OPCPackage pkg = OPCPackage.open(workbookPath.toFile(), PackageAccess.READ_WRITE)) {
+    try (OPCPackage pkg =
+        WorkbookSourceXmlRefusals.openPackage(workbookPath, PackageAccess.READ_WRITE)) {
       List<String> originRelationshipIds = new ArrayList<>();
       for (PackageRelationship relationship : pkg.getRelationships()) {
         if (DIGITAL_SIGNATURE_ORIGIN_RELATIONSHIP.equals(relationship.getRelationshipType())) {

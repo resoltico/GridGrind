@@ -200,6 +200,32 @@ final class ExecutionJournalRecorder {
                 : Optional.of(new ExecutionJournal.FailureStep(failedStepIndex, failedStepId))));
   }
 
+  ExecutionJournal completeResourceFailure(int plannedStepCount) {
+    var code = GridGrindProblemCode.HEAP_EXHAUSTED;
+    planCompleted = true;
+    emit(
+        ExecutionProgressEvent.Category.PLAN,
+        ExecutionProgressEvent.Status.FAILED,
+        code,
+        null,
+        null);
+    return new ExecutionJournal(
+        ExecutionJournalLevel.SUMMARY,
+        source,
+        phaseWithoutTiming(validation),
+        phaseWithoutTiming(authority),
+        phaseWithoutTiming(inputResolution),
+        phaseWithoutTiming(open),
+        new ExecutionJournal.Calculation(
+            phaseWithoutTiming(calculation.preflight()),
+            phaseWithoutTiming(calculation.execution())),
+        phaseWithoutTiming(persistencePhase),
+        phaseWithoutTiming(close),
+        List.of(),
+        ExecutionJournal.Outcome.failed(
+            plannedStepCount, completedStepCount(), Optional.empty(), code, Optional.empty()));
+  }
+
   private List<ExecutionJournal.Step> journalSteps() {
     return switch (level) {
       case SUMMARY ->
@@ -375,6 +401,7 @@ final class ExecutionJournalRecorder {
     private final int stepIndex;
     private final WorkbookStep step;
     private final PhaseHandle phaseHandle;
+    private List<ExecutionJournal.Target> targets = List.of();
 
     private StepHandle(int stepIndex, WorkbookStep step) {
       this.stepIndex = stepIndex;
@@ -382,6 +409,28 @@ final class ExecutionJournalRecorder {
       this.phaseHandle =
           new PhaseHandle(
               ExecutionProgressEvent.Category.STEP, stepIndex, step.stepId(), phase -> {});
+    }
+
+    dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.StepReference reference() {
+      return ExecutionStepContextFactory.referenceFor(stepIndex, step);
+    }
+
+    void bind(dev.erst.gridgrind.core.plan.Selector target) {
+      targets = ExecutionJournalTargetResolver.resolve(target, level);
+    }
+
+    void observe(
+        dev.erst.gridgrind.core.plan.Selector target,
+        dev.erst.gridgrind.core.plan.InspectionResult result) {
+      targets =
+          ObservedJournalTargets.from(target, result)
+              .orElseGet(() -> ExecutionJournalTargetResolver.resolve(target, level));
+    }
+
+    void observeAssertion(
+        dev.erst.gridgrind.core.plan.Selector target,
+        List<dev.erst.gridgrind.core.plan.InspectionResult> observations) {
+      if (!observations.isEmpty()) observe(target, observations.getFirst());
     }
 
     void succeed() {
@@ -392,7 +441,7 @@ final class ExecutionJournalRecorder {
               step.stepId(),
               step.stepKind(),
               ExecutionStepKinds.stepType(step),
-              ExecutionJournalTargetResolver.resolve(step, level),
+              targets,
               phase,
               ExecutionJournal.StepOutcome.SUCCEEDED,
               Optional.empty()));
@@ -410,7 +459,7 @@ final class ExecutionJournalRecorder {
               step.stepId(),
               step.stepKind(),
               ExecutionStepKinds.stepType(step),
-              ExecutionJournalTargetResolver.resolve(step, level),
+              targets,
               phase,
               ExecutionJournal.StepOutcome.FAILED,
               Optional.of(

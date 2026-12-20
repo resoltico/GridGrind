@@ -47,7 +47,7 @@ public final class GridGrindJsonOutput {
   /** Serializes one authority document with canonical filesystem path strings. */
   public static byte[] writeGrantBytes(ExecutionGrant grant, boolean pretty) throws IOException {
     Objects.requireNonNull(grant, "grant must not be null");
-    return GridGrindJsonCodecSupport.writeBytes(wireWriteMapper(pretty), grant);
+    return GridGrindJsonCodecSupport.writeBytes(wireWriteMapper(pretty), GrantDocument.from(grant));
   }
 
   /** Serializes a response to bytes. */

@@ -109,6 +109,7 @@ final class RequestPathAccess implements AutoCloseable {
     MaterializedRead existing = materializedReads.get(identity);
     if (existing != null) {
       limit.ifPresent(bound -> bound.require(existing.byteSize()));
+      verifySnapshot(identity, pathRole, existing.sha256());
       return existing.materializedPath();
     }
     snapshots.requireAcquisitionAvailable();
@@ -175,12 +176,44 @@ final class RequestPathAccess implements AutoCloseable {
               RequestPathDigest.sha256(materialized)));
       ownedMaterializations.add(materialized);
       completed = true;
+      verifySnapshot(identity, pathRole, materializedReads.get(identity).sha256());
       return materialized;
     } finally {
       if (!completed) {
         deleteQuietly(materialized);
       }
     }
+  }
+
+  private void verifySnapshot(Path identity, String role, String sha256) throws IOException {
+    for (var resource : executionGrant.readableResources()) {
+      if (resource instanceof ExecutionGrant.ReadAuthority.File file
+          && pathIdentity.matchesGrant(file.path(), identity)
+          && file.expectedSnapshotSha256()
+              .filter(expected -> !expected.equals(sha256))
+              .isPresent()) {
+        throw new SnapshotDigestMismatchException(role);
+      }
+    }
+    if ("source".equals(role)
+        && executionGrant.publicationAuthority()
+            instanceof ExecutionGrant.PublicationAuthority.OverwriteSource overwrite
+        && overwrite
+            .expectedDestinationSha256()
+            .filter(expected -> !expected.equals(sha256))
+            .isPresent()) {
+      throw new DestinationPreconditionException(
+          "The retained source does not match the host's destination SHA-256.");
+    }
+  }
+
+  private Optional<String> expectedDestinationSha256() {
+    return switch (executionGrant.publicationAuthority()) {
+      case ExecutionGrant.PublicationAuthority.None _ -> Optional.empty();
+      case ExecutionGrant.PublicationAuthority.SaveAs save -> save.expectedDestinationSha256();
+      case ExecutionGrant.PublicationAuthority.OverwriteSource overwrite ->
+          overwrite.expectedDestinationSha256();
+    };
   }
 
   /**
@@ -227,6 +260,12 @@ final class RequestPathAccess implements AutoCloseable {
       binding.close();
       throw new OutputPathAlreadyExistsException(rawPath);
     }
+    if (disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING
+        && !binding.hasExistingLeaf()) {
+      binding.close();
+      throw new DestinationPreconditionException(
+          "Replacement requires an existing workbook destination.");
+    }
     outputBinding = Optional.of(binding);
     outputPath = Optional.of(rawPath);
   }
@@ -245,6 +284,10 @@ final class RequestPathAccess implements AutoCloseable {
       }
       if (disposition == WorkbookArtifactWriteDisposition.CREATE_NEW && leaf.isPresent()) {
         throw new OutputPathAlreadyExistsException(rawPath);
+      }
+      if (disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING && leaf.isEmpty()) {
+        throw new DestinationPreconditionException(
+            "Replacement requires an existing workbook destination.");
       }
       binding.retainDestination(leaf);
       recordAbsolutePathWarning(rawPath, pathRole, resolved);
@@ -274,13 +317,18 @@ final class RequestPathAccess implements AutoCloseable {
     PublicationAttempt attempt =
         windowsOutput.isPresent()
             ? publication.publish(
-                windowsOutput.orElseThrow(), stagedFile, disposition, stagedArtifactVerification)
+                windowsOutput.orElseThrow(),
+                stagedFile,
+                disposition,
+                expectedDestinationSha256(),
+                stagedArtifactVerification)
             : publication.publish(
                 outputBinding.orElseThrow(() ->
                     new IllegalStateException(
                         "a persistence write requires a phase-four-bound output target")),
                 stagedFile,
                 disposition,
+                expectedDestinationSha256(),
                 stagedArtifactVerification);
     return switch (attempt) {
       case PublishedPublicationAttempt published -> published.outcome();

@@ -95,7 +95,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": [
@@ -139,7 +139,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "EXISTING", "path": "source.xlsx" },
               "persistence": { "type": "NONE" },
               "execution": { "mode": { "type": "EVENT_READ" } },
@@ -180,7 +180,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "OVERWRITE" },
               "steps": [
@@ -215,7 +215,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": null,
               "persistence": { "type": "NONE" },
               "execution": {
@@ -261,7 +261,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "steps": [
                 {
                   "stepId": "set-cell",
@@ -276,7 +276,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": null,
@@ -288,7 +288,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "steps": [
                 {
@@ -304,7 +304,7 @@ class StaticRequestValidatorTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": null

@@ -34,6 +34,23 @@ when creating entries. For a destination that does not exist yet, grant and requ
 differ in ASCII letter case. Keep all other characters identical. Workbook access refuses
 case-sensitive NTFS directories.
 
+## Pinning input and replacement bytes
+
+Grant documents require `"protocolVersion": 2`. A file authority can include
+`expectedSnapshotSha256`. GridGrind checks it against the retained input before opening
+the workbook. An unpinned file authority can consume a newly supplied version at the same path.
+
+Use `SAVE_AS` with `ifExists=REJECT` for create-only publication.
+`SAVE_AS` with `ifExists=REPLACE_EXISTING` and `OVERWRITE_SOURCE` require
+`expectedDestinationSha256` in the corresponding host publication authority.
+The draft omits the digest so the host can review and supply it. Both digests are 64
+lowercase hexadecimal characters. Replacement compares the current destination under
+GridGrind's writer lock before the publication primitive. Writers outside the lock can
+change a pathname between that comparison and the primitive. Coordinate exclusive access
+when the update must be conditional across every writer.
+
+See the [version-pinned update workflow](VERSION_PINNED_UPDATE.md) for a runnable example.
+
 ## Secret-provider directory
 
 `recipe show ID --details` lists `requestProfile.requiredSecretIds`. For each listed ID, create

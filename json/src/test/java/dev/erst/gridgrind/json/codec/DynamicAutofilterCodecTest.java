@@ -41,8 +41,8 @@ class DynamicAutofilterCodecTest {
     var plan =
         GridGrindJson.readRequest(
             """
-            {"protocolVersion":1,"source":{"type":"NEW"},
-             "persistence":{"type":"SAVE_AS","path":"out.xlsx","ifExists":"REPLACE"},
+            {"protocolVersion":2,"source":{"type":"NEW"},
+             "persistence":{"type":"SAVE_AS","path":"out.xlsx","ifExists":"REPLACE_EXISTING"},
              "steps":[{"stepId":"filter","target":{"type":"RANGE_BY_RANGE","sheetName":"Data","range":"A1:A3"},
                "action":{"type":"SET_AUTOFILTER","criteria":[{"columnId":0,
                  "criterion":{"type":"DYNAMIC","dynamicType":"today"}}]}}]}

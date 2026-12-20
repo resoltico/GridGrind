@@ -44,7 +44,7 @@ class CliAuthorityDocumentIntegrationTest {
         Files.writeString(
             root.resolve("request.json"),
             """
-            {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
+            {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
              "steps":[{"stepId":"ensure","target":{"type":"SHEET_BY_NAME","name":"Budget"},
              "action":{"type":"ENSURE_SHEET"}}]}
             """);

@@ -15,7 +15,6 @@ import dev.erst.gridgrind.core.plan.TableCellSelector;
 import dev.erst.gridgrind.core.plan.TableRowSelector;
 import dev.erst.gridgrind.core.plan.TableSelector;
 import dev.erst.gridgrind.core.plan.WorkbookSelector;
-import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.result.ExecutionJournal;
 import dev.erst.gridgrind.core.result.ExecutionJournalLevel;
 import dev.erst.gridgrind.core.source.TextSourceSpec;
@@ -26,10 +25,10 @@ import java.util.List;
 final class ExecutionJournalTargetResolver {
   private ExecutionJournalTargetResolver() {}
 
-  static List<ExecutionJournal.Target> resolve(WorkbookStep step, ExecutionJournalLevel level) {
+  static List<ExecutionJournal.Target> resolve(Selector selector, ExecutionJournalLevel level) {
     return switch (level) {
-      case SUMMARY -> List.of(summaryTarget(step.target()));
-      case NORMAL, VERBOSE -> expandedTargets(step.target());
+      case SUMMARY -> List.of(summaryTarget(selector));
+      case NORMAL, VERBOSE -> expandedTargets(selector);
     };
   }
 

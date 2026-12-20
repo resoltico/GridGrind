@@ -19,13 +19,15 @@ final class CatalogEnumValueDocumentationSupport {
               "VALUE",
                   "Project the factual effective scalar in value, including formula results and"
                       + " blank values.",
+              "STORED_VALUE",
+                  "Project the stored scalar or an existing formula cache without evaluating.",
               "STYLE", "Project the style report for each returned cell.",
               "FORMAT", "Project displayValue using Excel's formatted display text.",
               "HYPERLINK", "Project hyperlink metadata when the cell carries a hyperlink.",
               "COMMENT", "Project comment metadata when the cell carries a comment.",
               "FORMULA", "Project authored formula text for formula cells.",
               "RICH_TEXT_RUNS",
-                  "Project rich-text runs for text cells and text-valued formula evaluations.",
+                  "Project rich-text runs where a text cell actually carries formatting runs.",
               "TEMPORAL",
                   "Project derived date, time, or date-time semantics for date-like numeric"
                       + " values."));

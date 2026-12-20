@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellReference;
@@ -32,20 +31,7 @@ public final class ChartSources {
       return Optional.empty();
     }
 
-    int contextSheetIndex = contextSheet.getWorkbook().getSheetIndex(contextSheet);
-    Name workbookScopedMatch = null;
-    for (Name name : contextSheet.getWorkbook().getAllNames()) {
-      if (!formula.equalsIgnoreCase(name.getNameName())) {
-        continue;
-      }
-      if (name.getSheetIndex() == contextSheetIndex) {
-        return Optional.of(name);
-      }
-      if (name.getSheetIndex() < 0) {
-        workbookScopedMatch = name;
-      }
-    }
-    return Optional.ofNullable(workbookScopedMatch);
+    return NamedRangeAdapter.resolveForSheet(contextSheet, formula);
   }
 
   /** Reads a formula cell using its persisted cached result. */
@@ -287,21 +273,41 @@ public final class ChartSources {
   /** Reads the cached scalar or evaluates the formula with the caller’s formula runtime. */
   public static CellScalar scalarFromFormula(Cell cell, @Nullable FormulaRuntime formulaRuntime) {
     Objects.requireNonNull(cell, "cell must not be null");
-    CellType evaluatedType =
-        formulaRuntime == null
-            ? cell.getCachedFormulaResultType()
-            : formulaRuntime.evaluateFormulaCell(cell);
-    return switch (evaluatedType) {
-      case STRING -> new CellScalar(CellScalarKind.STRING, cell.getStringCellValue(), 0d);
-      case NUMERIC -> new CellScalar(CellScalarKind.NUMERIC, null, cell.getNumericCellValue());
-      case BOOLEAN ->
-          new CellScalar(CellScalarKind.STRING, Boolean.toString(cell.getBooleanCellValue()), 0d);
-      case BLANK, _NONE -> new CellScalar(CellScalarKind.STRING, "", 0d);
-      case ERROR ->
+    if (formulaRuntime != null) {
+      var value = formulaRuntime.evaluate(cell);
+      if (value == null) return new CellScalar(CellScalarKind.STRING, "", 0d);
+      return switch (value.getCellType()) {
+        case STRING -> new CellScalar(CellScalarKind.STRING, value.getStringValue(), 0d);
+        case NUMERIC -> new CellScalar(CellScalarKind.NUMERIC, null, value.getNumberValue());
+        case BOOLEAN ->
+            new CellScalar(CellScalarKind.STRING, Boolean.toString(value.getBooleanValue()), 0d);
+        case BLANK, _NONE -> new CellScalar(CellScalarKind.STRING, "", 0d);
+        case ERROR ->
+            throw new IllegalArgumentException(
+                "Chart source formulas must not contain error values");
+        case FORMULA ->
+            throw new IllegalArgumentException("Chart source formula has no usable scalar");
+      };
+    }
+    if (!(cell instanceof org.apache.poi.xssf.usermodel.XSSFCell stored)) {
+      throw new IllegalArgumentException("A chart cache requires an OOXML formula cell.");
+    }
+    var value =
+        dev.erst.gridgrind.engine.cells.StoredFormulaCache.read(stored)
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    "A final chart formula source requires a usable stored formula result."));
+    return switch (value) {
+      case dev.erst.gridgrind.core.model.value.CellValue.Text text ->
+          new CellScalar(CellScalarKind.STRING, text.value(), 0d);
+      case dev.erst.gridgrind.core.model.value.CellValue.NumberValue number ->
+          new CellScalar(CellScalarKind.NUMERIC, null, number.value());
+      case dev.erst.gridgrind.core.model.value.CellValue.BooleanValue flag ->
+          new CellScalar(CellScalarKind.STRING, Boolean.toString(flag.value()), 0d);
+      case dev.erst.gridgrind.core.model.value.CellValue.ErrorValue _ ->
           throw new IllegalArgumentException("Chart source formulas must not cache error values");
-      case FORMULA ->
-          throw new IllegalArgumentException(
-              "Chart source formulas must expose a cached scalar result");
+      case dev.erst.gridgrind.core.model.value.CellValue.Blank _ ->
+          throw new IllegalStateException("A stored formula cache must contain a scalar.");
     };
   }
 

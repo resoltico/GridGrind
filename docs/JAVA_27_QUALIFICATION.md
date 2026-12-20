@@ -2,7 +2,7 @@
 
 Use the [pinned Java 27 toolchain](DEVELOPER.md#toolchain-and-dependencies). See the
 [development checks](DEVELOPER.md#checks) for source verification. For exact
-commands and workloads used in measurement, see the [qualification driver](../release_tooling/java27_qualification.py).
+measurement workloads and options, see the [qualification driver](../release_tooling/java27_qualification.py).
 
 ## Repeatable checks
 
@@ -14,7 +14,7 @@ commands and workloads used in measurement, see the [qualification driver](../re
   The named-module task grants only `dev.erst.gridgrind.cli`. The two Java denial switches
   apply during qualification.
 - Use `python3 -B -m release_tooling.java27_qualification prepare /path/to/absent-fixtures` and
-  `python3 -B -m release_tooling.java27_qualification measure /path/to/fixtures /path/to/absent-report /path/to/java --jar baseline /path/to/baseline.jar --jar delivery /path/to/delivery.jar`.
+  `python3 -B -m release_tooling.java27_qualification measure /path/to/fixtures /path/to/absent-report /path/to/java --jar delivery /path/to/delivery.jar`.
   Use a fresh prepared directory and a separate report directory. Measurement validates the
   inputs and stages read-only fixture data in a new private workspace for each trial, with a
   create-only streaming destination. Trial order rotates and each trial launches a new process.

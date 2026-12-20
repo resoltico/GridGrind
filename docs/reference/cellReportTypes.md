@@ -401,7 +401,7 @@ Factual error cell report. VALUE projects value and the remaining fields are fac
 
 ## FORMULA
 
-Factual formula cell report with separate projected scalar value. FORMULA projects formula text, VALUE projects value, and the remaining fields are facet-gated.
+Factual formula cell report with separate projected scalar value. FORMULA projects formula text, VALUE projects a fresh value, STORED_VALUE projects a usable persisted cache when present, and the remaining fields are facet-gated.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
@@ -412,13 +412,13 @@ Factual formula cell report with separate projected scalar value. FORMULA projec
 | comment | OPTIONAL | {"type":"PLAIN_TYPE_GROUP","group":"commentReportType"} |  |
 | formula | OPTIONAL | {"type":"SCALAR","scalarType":"STRING"} |  |
 | value | OPTIONAL | {"type":"NESTED_TYPE_GROUP","group":"cellValueTypes"} |  |
-| runs | OPTIONAL | {"type":"LIST","elementShape":{"type":"PLAIN_TYPE_GROUP","group":"richTextRunReportType"}} |  |
+| storedValue | OPTIONAL | {"type":"NESTED_TYPE_GROUP","group":"cellValueTypes"} |  |
 | temporal | OPTIONAL | {"type":"NESTED_TYPE_GROUP","group":"cellTemporalReportTypes"} |  |
 
 ```json
 {
   "id" : "FORMULA",
-  "summary" : "Factual formula cell report with separate projected scalar value. FORMULA projects formula text, VALUE projects value, and the remaining fields are facet-gated.",
+  "summary" : "Factual formula cell report with separate projected scalar value. FORMULA projects formula text, VALUE projects a fresh value, STORED_VALUE projects a usable persisted cache when present, and the remaining fields are facet-gated.",
   "fields" : [ {
     "name" : "address",
     "requirement" : "REQUIRED",
@@ -482,17 +482,14 @@ Factual formula cell report with separate projected scalar value. FORMULA projec
     "enumValues" : [ ],
     "projectedByFacets" : [ "VALUE" ]
   }, {
-    "name" : "runs",
+    "name" : "storedValue",
     "requirement" : "OPTIONAL",
     "shape" : {
-      "type" : "LIST",
-      "elementShape" : {
-        "type" : "PLAIN_TYPE_GROUP",
-        "group" : "richTextRunReportType"
-      }
+      "type" : "NESTED_TYPE_GROUP",
+      "group" : "cellValueTypes"
     },
     "enumValues" : [ ],
-    "projectedByFacets" : [ "RICH_TEXT_RUNS" ]
+    "projectedByFacets" : [ "STORED_VALUE" ]
   }, {
     "name" : "temporal",
     "requirement" : "OPTIONAL",

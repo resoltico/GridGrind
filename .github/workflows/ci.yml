@@ -50,7 +50,7 @@ jobs:
         run: python3 -B -m release_tooling.release_delivery verify-deterministic-reports
 
       - name: Check two-process destination publication races
-        run: python3 -B -m release_tooling.publication_race cli/build/libs/gridgrind.jar
+        run: python3 -B -m release_tooling.publication_race cli/build/jars/shadowJar/gridgrind.jar
 
       - name: Retain failed check diagnostics
         if: failure()

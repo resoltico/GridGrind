@@ -376,10 +376,15 @@ class ExcelSheetAnnotationHyperlinkCoverageTest extends ExcelSheetTestSupport {
         List.of("NOW", "INDIRECT"), FormulaAdapter.volatileFunctions("NOW()+INDIRECT(\"A1\")"));
     assertEquals(List.of(), FormulaAdapter.volatileFunctions("SUM(A1:A2)"));
 
-    assertEquals("Quarter 1", LinkAdapter.unquoteSheetName("'Quarter 1'"));
-    assertEquals("Budget", LinkAdapter.unquoteSheetName("Budget"));
-    assertEquals("'", LinkAdapter.unquoteSheetName("'"));
-    assertEquals("'Budget", LinkAdapter.unquoteSheetName("'Budget"));
+    assertEquals(
+        "Quarter 1",
+        dev.erst.gridgrind.engine.links.DocumentHyperlinkBindings.unquoteSheet("'Quarter 1'"));
+    assertEquals(
+        "Budget", dev.erst.gridgrind.engine.links.DocumentHyperlinkBindings.unquoteSheet("Budget"));
+    assertEquals("'", dev.erst.gridgrind.engine.links.DocumentHyperlinkBindings.unquoteSheet("'"));
+    assertEquals(
+        "'Budget",
+        dev.erst.gridgrind.engine.links.DocumentHyperlinkBindings.unquoteSheet("'Budget"));
     try (XSSFWorkbook poiWorkbook = new XSSFWorkbook()) {
       XssfSheet sheet =
           new XssfSheet(

@@ -1,0 +1,7 @@
+{
+  "protocolVersion": 2,
+  "source": {"type": "NEW"},
+  "persistence": {"type": "NONE"},
+  "execution": {"calculation": {"strategy": {"type": "REQUIRE_EVALUATION"}}},
+  "steps": []
+}

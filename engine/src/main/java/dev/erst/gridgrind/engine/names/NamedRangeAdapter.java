@@ -18,6 +18,7 @@ import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.Name;
 import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.jspecify.annotations.Nullable;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDefinedName;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTDefinedNames;
@@ -56,10 +57,45 @@ public final class NamedRangeAdapter {
   }
 
   /** Removes the matching scoped name. */
-  public NamedRangeAdapter deleteNamedRange(String name, NamedRangeScopeReport scope) {
+  public String deleteNamedRange(String name, NamedRangeScopeReport scope) {
     Name existingName = requiredName(workbook, name, scope);
+    String stored = existingName.getNameName();
+    dev.erst.gridgrind.engine.layout.WorkbookSourceDependencies.requireRemovable(
+        workbook, existingName);
     workbook.xssfWorkbook().removeName(existingName);
-    return this;
+    return stored;
+  }
+
+  /** Resolves a document-local name in the worksheet scope before the workbook scope. */
+  public static Optional<Name> resolveForSheet(
+      org.apache.poi.xssf.usermodel.XSSFSheet sheet, String name) {
+    var workbook = sheet.getWorkbook();
+    return resolveInScope(workbook, name, workbook.getSheetIndex(sheet))
+        .or(() -> resolveInScope(workbook, name, -1));
+  }
+
+  /** Resolves a direct bare or explicitly sheet-qualified defined-name reference. */
+  public static Optional<Name> resolveReference(
+      XSSFWorkbook workbook, int scope, String expression) {
+    String reference = expression.strip();
+    if (reference.startsWith("=")) reference = reference.substring(1).strip();
+    int bang = reference.lastIndexOf('!');
+    String name = reference.substring(bang + 1);
+    if (!dev.erst.gridgrind.core.vocabulary.ProtocolDefinedNameValidation.hasIdentifierSyntax(
+        name)) {
+      return Optional.empty();
+    }
+    if (bang < 0) {
+      return scope < 0
+          ? resolveInScope(workbook, name, -1)
+          : resolveForSheet(workbook.getSheetAt(scope), name);
+    }
+    String qualifier = reference.substring(0, bang);
+    if (qualifier.length() > 1 && qualifier.startsWith("'") && qualifier.endsWith("'")) {
+      qualifier = qualifier.substring(1, qualifier.length() - 1).replace("''", "'");
+    }
+    return SheetCollectionAdapter.findSheet(workbook, qualifier)
+        .flatMap(sheet -> resolveInScope(workbook, name, workbook.getSheetIndex(sheet)));
   }
 
   /** Returns names exposed by the workbook model. */
@@ -157,16 +193,41 @@ public final class NamedRangeAdapter {
   }
 
   private static @Nullable Name existingName(XssfWorkbook workbook, String name, int scopeIndex) {
-    String validatedName =
-        dev.erst.gridgrind.core.vocabulary.ProtocolDefinedNameValidation.validateName(name);
-    return workbook.xssfWorkbook().getAllNames().stream()
-        .filter(candidate -> candidate.getNameName().equalsIgnoreCase(validatedName))
-        .filter(candidate ->
-            scopeIndex < 0
-                ? candidate.getSheetIndex() < 0
-                : candidate.getSheetIndex() == scopeIndex)
-        .findFirst()
-        .orElse(null);
+    return resolveInScope(workbook.xssfWorkbook(), name, scopeIndex).orElse(null);
+  }
+
+  /** Resolves one stored name in a sheet scope or the workbook scope at index -1. */
+  public static Optional<Name> resolveInScope(XSSFWorkbook workbook, String name, int scopeIndex) {
+    var candidates =
+        workbook.getAllNames().stream()
+            .filter(candidate ->
+                scopeIndex < 0
+                    ? candidate.getSheetIndex() < 0
+                    : candidate.getSheetIndex() == scopeIndex)
+            .toList();
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, candidates, Name::getNameName)
+        .unique("defined name " + name)
+        .map(Name.class::cast);
+  }
+
+  /** Resolves at most one spelling per eligible scope, retaining the multiplicity across scopes. */
+  public static <T, S> List<T> resolveByScope(
+      String name,
+      java.util.stream.Stream<T> candidates,
+      java.util.function.Function<T, S> scope,
+      java.util.function.Function<T, String> spelling) {
+    return candidates
+        .collect(
+            java.util.stream.Collectors.groupingBy(
+                scope, java.util.LinkedHashMap::new, java.util.stream.Collectors.toList()))
+        .values()
+        .stream()
+        .map(inScope ->
+            dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(name, inScope, spelling)
+                .unique("defined name " + name))
+        .flatMap(Optional::stream)
+        .toList();
   }
 
   private static int scopeIndex(XssfWorkbook workbook, NamedRangeScopeReport scope) {

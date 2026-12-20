@@ -1,5 +1,6 @@
 package dev.erst.gridgrind.engine.runtime;
 
+import dev.erst.gridgrind.core.grant.AcceptancePolicy;
 import dev.erst.gridgrind.core.model.formula.CalculationReport;
 import dev.erst.gridgrind.core.plan.AssertionResult;
 import dev.erst.gridgrind.core.plan.AssertionStep;
@@ -8,10 +9,12 @@ import dev.erst.gridgrind.core.plan.MutationStep;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.result.WorkbookExecutionEvidence;
+import dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.TaskSpecific;
 import dev.erst.gridgrind.core.semantics.WorkbookOperationContracts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Projects only facts established by the execution workflow into the result evidence record. */
 final class ExecutionEvidence {
@@ -33,7 +36,12 @@ final class ExecutionEvidence {
             ? new WorkbookExecutionEvidence.Structural.Established()
             : new WorkbookExecutionEvidence.Structural.NotEstablished(),
         computational(calculation),
-        taskSpecific(planAssertions, hostAssertions),
+        taskSpecific(
+            request,
+            bindings.executionGrant().acceptancePolicy(),
+            bindings.executionStrategy(),
+            planAssertions,
+            hostAssertions),
         new WorkbookExecutionEvidence.Presentational.NotAssessed(),
         preservationOrNotRequested(preservation));
   }
@@ -73,7 +81,12 @@ final class ExecutionEvidence {
             ? new WorkbookExecutionEvidence.Structural.Established()
             : new WorkbookExecutionEvidence.Structural.NotEstablished(),
         computational(calculation),
-        taskSpecific(planAssertions, hostAssertions),
+        taskSpecific(
+            request,
+            dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum(),
+            Optional.empty(),
+            planAssertions,
+            hostAssertions),
         new WorkbookExecutionEvidence.Presentational.NotAssessed(),
         preservationOrNotRequested(preservation));
   }
@@ -81,7 +94,7 @@ final class ExecutionEvidence {
   private static WorkbookExecutionEvidence.Admission admission(
       WorkbookPlan request, ExecutionInputBindings bindings) {
     List<WorkbookExecutionEvidence.Operation> operations =
-        request.steps().stream().map(ExecutionEvidence::operation).toList();
+        request.steps().stream().map(ExecutionEvidence::operation).distinct().toList();
     List<WorkbookExecutionEvidence.MaterializedInput> inputs =
         bindings.hasRequestPathAccess()
             ? bindings.requestPathAccess().materializedReadIdentities().stream()
@@ -116,32 +129,80 @@ final class ExecutionEvidence {
     return switch (calculation.execution().status()) {
       case NOT_REQUESTED -> new WorkbookExecutionEvidence.Computational.NotRequested();
       case SUCCEEDED -> new WorkbookExecutionEvidence.Computational.Established();
-      case SKIPPED, PARTIAL, FAILED -> new WorkbookExecutionEvidence.Computational.Unestablished();
+      case SKIPPED, DEFERRED, FAILED -> new WorkbookExecutionEvidence.Computational.Unestablished();
     };
   }
 
-  private static WorkbookExecutionEvidence.TaskSpecific taskSpecific(
-      List<AssertionResult> planAssertions, List<AssertionResult> hostAssertions) {
-    List<WorkbookExecutionEvidence.TaskSpecific.Assertion> assertions = new ArrayList<>();
-    for (AssertionResult assertion :
-        List.copyOf(Objects.requireNonNull(planAssertions, "planAssertions must not be null"))) {
-      assertions.add(
-          new WorkbookExecutionEvidence.TaskSpecific.Assertion(
-              WorkbookExecutionEvidence.TaskSpecific.Origin.PLAN_AUTHORED, assertion));
+  private static TaskSpecific taskSpecific(
+      WorkbookPlan request,
+      AcceptancePolicy policy,
+      Optional<WorkbookExecutionEvidence.ExecutionStrategy> strategy,
+      List<AssertionResult> planAssertions,
+      List<AssertionResult> hostAssertions) {
+    List<TaskSpecific.Assertion> evidence = new ArrayList<>();
+    var authored =
+        request.steps().stream()
+            .filter(AssertionStep.class::isInstance)
+            .map(AssertionStep.class::cast)
+            .toList();
+    addAssertions(
+        evidence,
+        TaskSpecific.Origin.PLAN_AUTHORED,
+        TaskSpecific.View.ORDERED_PLAN_STATE,
+        authored,
+        planAssertions);
+    var required =
+        policy instanceof AcceptancePolicy.RequireAll requireAll
+            ? requireAll.requirements().stream()
+                .filter(AcceptancePolicy.Requirement.TerminalAssertions.class::isInstance)
+                .map(AcceptancePolicy.Requirement.TerminalAssertions.class::cast)
+                .flatMap(requirement -> requirement.assertions().stream())
+                .toList()
+            : List.<AssertionStep>of();
+    var hostView =
+        request.persistence() instanceof WorkbookPlan.WorkbookPersistence.None
+            ? strategy
+                    .map(WorkbookExecutionEvidence.ExecutionStrategy::backend)
+                    .filter(WorkbookExecutionEvidence.Backend.STREAMING_WRITE::equals)
+                    .isPresent()
+                ? TaskSpecific.View.COMPLETED_SCRATCH_WORKBOOK
+                : TaskSpecific.View.COMPLETED_IN_MEMORY
+            : TaskSpecific.View.VERIFIED_STAGED_WORKBOOK;
+    addAssertions(evidence, TaskSpecific.Origin.HOST_REQUIRED, hostView, required, hostAssertions);
+    if (evidence.isEmpty()) return new TaskSpecific.NotRequested();
+    if (evidence.stream().anyMatch(a -> a.result() instanceof AssertionResult.Failed))
+      return new TaskSpecific.Failed(evidence);
+    if (evidence.stream().anyMatch(a -> a.result() instanceof AssertionResult.NotRun))
+      return new TaskSpecific.Incomplete(evidence);
+    return new TaskSpecific.Established(evidence);
+  }
+
+  @SuppressWarnings(
+      "PMD.AvoidInstantiatingObjectsInLoops") // Each occurrence has distinct result evidence.
+  private static void addAssertions(
+      List<TaskSpecific.Assertion> evidence,
+      TaskSpecific.Origin origin,
+      TaskSpecific.View view,
+      List<AssertionStep> declared,
+      List<AssertionResult> observed) {
+    int resultIndex = 0;
+    for (int index = 0; index < declared.size(); index++) {
+      AssertionStep step = declared.get(index);
+      AssertionResult result;
+      if (resultIndex < observed.size()
+          && step.stepId().equals(observed.get(resultIndex).stepId())) {
+        result = observed.get(resultIndex);
+        resultIndex++;
+      } else {
+        result = new AssertionResult.NotRun(step.stepId(), step.assertion().assertionType());
+      }
+      evidence.add(new TaskSpecific.Assertion(origin, index, view, result));
     }
-    for (AssertionResult assertion :
-        List.copyOf(Objects.requireNonNull(hostAssertions, "hostAssertions must not be null"))) {
-      assertions.add(
-          new WorkbookExecutionEvidence.TaskSpecific.Assertion(
-              WorkbookExecutionEvidence.TaskSpecific.Origin.HOST_REQUIRED, assertion));
+    for (int index = resultIndex; index < observed.size(); index++) {
+      evidence.add(
+          new TaskSpecific.Assertion(
+              origin, declared.size() + index - resultIndex, view, observed.get(index)));
     }
-    if (assertions.isEmpty()) {
-      return new WorkbookExecutionEvidence.TaskSpecific.NotRequested();
-    }
-    return assertions.stream()
-            .anyMatch(assertion -> assertion.result() instanceof AssertionResult.Failed)
-        ? new WorkbookExecutionEvidence.TaskSpecific.Failed(assertions)
-        : new WorkbookExecutionEvidence.TaskSpecific.Established(assertions);
   }
 
   private static List<WorkbookExecutionEvidence.Preservation> preservationOrNotRequested(

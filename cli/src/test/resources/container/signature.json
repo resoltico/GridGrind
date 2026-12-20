@@ -1,12 +1,12 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "NEW"
   },
   "persistence": {
     "type": "SAVE_AS",
     "path": "books odd/nested/office signature [docker #smoke].xlsx",
-    "ifExists": "REPLACE"
+    "ifExists": "REJECT"
   },
   "execution": {
     "mode": {"type": "FULL_XSSF"},

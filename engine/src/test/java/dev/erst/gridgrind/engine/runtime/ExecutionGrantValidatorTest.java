@@ -115,7 +115,7 @@ class ExecutionGrantValidatorTest {
             List.of());
 
     assertEquals(
-        "host grant does not permit SAVE_AS publication to request path "
+        "host grant must permit the SAVE_AS mode, path and any required destination SHA-256 for "
             + root.resolve("report.xlsx")
             + "; grant path (none)",
         ExecutionGrantValidator.violations(
@@ -123,7 +123,7 @@ class ExecutionGrantValidatorTest {
             .getLast()
             .getMessage());
     assertEquals(
-        "host grant does not permit overwriting the source workbook",
+        "host grant must supply the expected destination SHA-256 to overwrite the source workbook",
         ExecutionGrantValidator.violations(overwrite, noPublication, new RequestPathIdentity(root))
             .getLast()
             .getMessage());
@@ -134,11 +134,12 @@ class ExecutionGrantValidatorTest {
             List.of("ENSURE_SHEET"),
             new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
             new ExecutionGrant.PublicationAuthority.SaveAs(
-                root.resolve("different.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REPLACE),
+                root.resolve("different.xlsx"),
+                WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING),
             List.of(),
             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
     assertEquals(
-        "host grant does not permit SAVE_AS publication to request path "
+        "host grant must permit the SAVE_AS mode, path and any required destination SHA-256 for "
             + root.resolve("report.xlsx")
             + "; grant path "
             + root.resolve("different.xlsx"),
@@ -152,11 +153,12 @@ class ExecutionGrantValidatorTest {
             List.of("ENSURE_SHEET"),
             new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
             new ExecutionGrant.PublicationAuthority.SaveAs(
-                root.resolve("report.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REPLACE),
+                root.resolve("report.xlsx"),
+                WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING),
             List.of(),
             dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
     assertEquals(
-        "host grant does not permit SAVE_AS publication to request path "
+        "host grant must permit the SAVE_AS mode, path and any required destination SHA-256 for "
             + root.resolve("report.xlsx")
             + "; grant path "
             + root.resolve("report.xlsx"),

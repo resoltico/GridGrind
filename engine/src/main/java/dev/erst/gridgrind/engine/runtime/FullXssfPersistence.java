@@ -110,6 +110,9 @@ final class FullXssfPersistence {
         WorkbookPlan.WorkbookPersistence persistence,
         ExecutionInputBindings bindings,
         StagedArtifactAcceptance stagedArtifactAcceptance)
-        throws PreservationFailedException, WorkbookPublicationException, java.io.IOException;
+        throws PreservationFailedException,
+            AssertionFailedException,
+            WorkbookPublicationException,
+            java.io.IOException;
   }
 }

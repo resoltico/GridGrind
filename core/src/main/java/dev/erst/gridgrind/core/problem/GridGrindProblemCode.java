@@ -180,7 +180,7 @@ public enum GridGrindProblemCode {
       GridGrindProblemCategory.REQUEST,
       GridGrindProblemRecovery.CHANGE_REQUEST,
       "Workbook output path already exists",
-      "Choose a new output path, use ifExists=REPLACE, or remove the conflicting file."),
+      "Choose a new output path or explicitly authorize replacement of the existing workbook."),
   WORKBOOK_PASSWORD_REQUIRED(
       GridGrindProblemCategory.SECURITY,
       GridGrindProblemRecovery.CHANGE_REQUEST,
@@ -232,6 +232,16 @@ public enum GridGrindProblemCode {
       "Workbook publication state is uncertain",
       "Inspect the destination workbook and its recorded publication evidence before any retry;"
           + " do not rerun the plan blindly."),
+  SOURCE_DIGEST_MISMATCH(
+      GridGrindProblemCategory.SECURITY,
+      GridGrindProblemRecovery.CHANGE_REQUEST,
+      "Input snapshot digest mismatch",
+      "Review the input and authorize its exact bytes before running again."),
+  DESTINATION_PRECONDITION_FAILED(
+      GridGrindProblemCategory.IO,
+      GridGrindProblemRecovery.CHECK_ENVIRONMENT,
+      "Workbook replacement precondition failed",
+      "Inspect the destination and authorize the intended existing version before running again."),
   DESTINATION_BUSY(
       GridGrindProblemCategory.IO,
       GridGrindProblemRecovery.CHECK_ENVIRONMENT,
@@ -310,8 +320,8 @@ public enum GridGrindProblemCode {
       case ProblemContext.PersistWorkbook persistWorkbook -> {
         if (persistWorkbook.persistencePath().isPresent()) {
           yield normalized.contains("already exists")
-              ? "Choose a new SAVE_AS destination path, remove the conflicting file, or set"
-                  + " SAVE_AS.ifExists=REPLACE before retrying."
+              ? "Choose a new SAVE_AS destination path or approve the exact existing destination bytes for"
+                  + " SAVE_AS.ifExists=REPLACE_EXISTING before retrying."
               : "Check the SAVE_AS destination path, parent directory permissions, free disk"
                   + " space, and file locks before retrying.";
         }

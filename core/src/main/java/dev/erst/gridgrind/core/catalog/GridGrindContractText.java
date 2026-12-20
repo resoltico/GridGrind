@@ -127,10 +127,10 @@ public final class GridGrindContractText {
         + " DO_NOT_CALCULATE leaves formulas untouched,"
         + " DEFERRED_CALCULATION reports formula capabilities but leaves evaluation to an"
         + " Excel-compatible client,"
-        + " EVALUATE_ALL evaluates every formula cell when all are immediately evaluable and"
-        + " otherwise returns PARTIAL without fabricating computed values,"
-        + " EVALUATE_TARGETS applies the same lenient rule to one explicit formula-cell set,"
-        + " REQUIRE_EVALUATION fails when any formula cannot be evaluated immediately,"
+        + " EVALUATE_ALL fails before publication when any formula cannot be evaluated."
+        + " EVALUATE_TARGETS evaluates every listed formula cell."
+        + " Invalid, duplicate resolved, or unevaluable targets fail the request before publication."
+        + " Workbook mutations invalidate caches outside completed calculation,"
         + " and CLEAR_CACHES_ONLY strips persisted formula caches without evaluating.";
   }
 

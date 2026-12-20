@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Sheet protection after authoring.", "Comments or prompts that explain the allowed entry flow.", "Assertions on the protected or validated workbook surface." ],
       "outcomes" : [ "Operators get one workbook surface designed for repeated entry instead of ad hoc edits.", "Validation rules, comments, and protection settings are part of the authored workflow.", "The result can be inspected or asserted after authoring." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "data-entry-workflow-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -926,19 +926,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "data-entry-workflow-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/data-entry-workflow.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "data-entry-workflow-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1108,12 +1108,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/data-entry-workflow.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "data-entry-workflow-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

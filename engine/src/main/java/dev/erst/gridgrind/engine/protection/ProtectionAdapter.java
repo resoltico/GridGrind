@@ -10,6 +10,8 @@ import java.util.Optional;
 import org.apache.poi.poifs.crypt.HashAlgorithm;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.jspecify.annotations.Nullable;
+import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTSheetProtection;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbookProtection;
 
 /** Owns workbook/sheet lock flags, passwords and factual protection inspection. */
@@ -127,7 +129,12 @@ public final class ProtectionAdapter {
   /** Returns the public protection snapshot for one sheet. */
   public static SheetProtectionReport snapshotSheet(XSSFSheet sheet) {
     Objects.requireNonNull(sheet, "sheet must not be null");
-    return settings(sheet)
+    return snapshotStoredSheet(sheet.getCTWorksheet().getSheetProtection());
+  }
+
+  /** Interprets stored OOXML sheet protection with schema-owned defaults. */
+  public static SheetProtectionReport snapshotStoredSheet(@Nullable CTSheetProtection protection) {
+    return storedSettings(protection)
         .<SheetProtectionReport>map(SheetProtectionReport.Protected::new)
         .orElseGet(SheetProtectionReport.Unprotected::new);
   }
@@ -135,26 +142,31 @@ public final class ProtectionAdapter {
   /** Returns the supported protection settings when sheet protection is enabled. */
   public static Optional<SheetProtectionSettings> settings(XSSFSheet sheet) {
     Objects.requireNonNull(sheet, "sheet must not be null");
-    if (!sheet.getProtect()) {
+    return storedSettings(sheet.getCTWorksheet().getSheetProtection());
+  }
+
+  private static Optional<SheetProtectionSettings> storedSettings(
+      @Nullable CTSheetProtection protection) {
+    if (protection == null || !protection.getSheet()) {
       return Optional.empty();
     }
     return Optional.of(
         new SheetProtectionSettings(
-            sheet.isAutoFilterLocked(),
-            sheet.isDeleteColumnsLocked(),
-            sheet.isDeleteRowsLocked(),
-            sheet.isFormatCellsLocked(),
-            sheet.isFormatColumnsLocked(),
-            sheet.isFormatRowsLocked(),
-            sheet.isInsertColumnsLocked(),
-            sheet.isInsertHyperlinksLocked(),
-            sheet.isInsertRowsLocked(),
-            sheet.isObjectsLocked(),
-            sheet.isPivotTablesLocked(),
-            sheet.isScenariosLocked(),
-            sheet.isSelectLockedCellsLocked(),
-            sheet.isSelectUnlockedCellsLocked(),
-            sheet.isSortLocked()));
+            protection.getAutoFilter(),
+            protection.getDeleteColumns(),
+            protection.getDeleteRows(),
+            protection.getFormatCells(),
+            protection.getFormatColumns(),
+            protection.getFormatRows(),
+            protection.getInsertColumns(),
+            protection.getInsertHyperlinks(),
+            protection.getInsertRows(),
+            protection.getObjects(),
+            protection.getPivotTables(),
+            protection.getScenarios(),
+            protection.getSelectLockedCells(),
+            protection.getSelectUnlockedCells(),
+            protection.getSort()));
   }
 
   /** Applies the supported protection flags after protection has been enabled on the sheet. */

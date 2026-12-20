@@ -68,7 +68,7 @@ class ExecutionStrategyTest {
             new WorkbookPlan.WorkbookSource.New(),
             new WorkbookPlan.WorkbookPersistence.SaveAs(
                 "saved.xlsx", WorkbookPlan.WorkbookPersistence.IfExists.REJECT));
-    assertTrue(
+    assertFalse(
         BackendCapabilities.executionStrategy(saved, ExecutionGrant.denied())
             .fullWorkbookMaterializationRequired());
     assertThrows(

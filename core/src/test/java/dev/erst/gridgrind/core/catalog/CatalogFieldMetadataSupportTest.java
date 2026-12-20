@@ -163,6 +163,7 @@ class CatalogFieldMetadataSupportTest {
     assertEquals(
         List.of(
             "VALUE",
+            "STORED_VALUE",
             "STYLE",
             "FORMAT",
             "HYPERLINK",
@@ -171,8 +172,8 @@ class CatalogFieldMetadataSupportTest {
             "RICH_TEXT_RUNS",
             "TEMPORAL"),
         facets.enumValues());
-    assertEquals("FORMAT", facets.enumValueDocs().get(2).value());
-    assertTrue(facets.enumValueDocs().get(2).summary().contains("displayValue"));
+    assertEquals("FORMAT", facets.enumValueDocs().get(3).value());
+    assertTrue(facets.enumValueDocs().get(3).summary().contains("displayValue"));
     assertEquals("VALUE", facets.enumValueDocs().getFirst().value());
     assertEquals(
         List.of("#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"),

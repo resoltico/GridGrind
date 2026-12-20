@@ -66,7 +66,7 @@ class GridGrindJsonStreamOwnershipTest {
   void requestInputStreamsRetainCallerOwnershipAcrossDecodeAndAnalysis() throws IOException {
     byte[] request =
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
         """
             .getBytes(StandardCharsets.UTF_8);
     try (TrackingInputStream decodeStream = new TrackingInputStream(request);
