@@ -173,7 +173,10 @@ def race(launcher: Path, trials: int, root: Path) -> None:
         raise AssertionError(f"Could not prepare the initial workbook: {first}")
     seed = destination.read_bytes()
     seed_digest = hashlib.sha256(seed).hexdigest()
-    overwrite_grant = write_json(root / "overwrite-grant.json", grant({"type": "OVERWRITE_SOURCE", "expectedDestinationSha256": seed_digest}, destination))
+    overwrite_grant = write_json(
+        root / "overwrite-grant.json",
+        grant({"type": "OVERWRITE_SOURCE", "expectedDestinationSha256": seed_digest}, destination),
+    )
     requests = [write_json(root / f"writer-{index}.json", request(destination, index + 1)) for index in range(2)]
     for trial in range(trials):
         destination.write_bytes(seed)
