@@ -142,7 +142,7 @@ class SelectorDiscriminatorIntakeTest {
   non-sealed interface StatusFamily extends Mixed {}
 
   private static byte[] request(String steps) {
-    return ("{\"protocolVersion\":1,\"source\":{\"type\":\"NEW\"},\"persistence\":{\"type\":\"NONE\"},\"steps\":["
+    return ("{\"protocolVersion\":2,\"source\":{\"type\":\"NEW\"},\"persistence\":{\"type\":\"NONE\"},\"steps\":["
             + steps
             + "]}")
         .getBytes(StandardCharsets.UTF_8);

@@ -706,7 +706,7 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
         requestPath,
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "planId": 7,
           "source": { "type": "NEW", "unexpected": true },
           "persistence": null,
@@ -780,7 +780,7 @@ class GridGrindCliInvocationTest extends GridGrindCliTestSupport {
         requestPath,
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "EXISTING", "path": "input.xls" },
           "persistence": { "type": "NONE" },
           "unexpected": true,

@@ -1,5 +1,5 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "EXISTING",
     "path": "fixtures/secured-source.xlsx",
@@ -10,7 +10,7 @@
   "persistence": {
     "type": "SAVE_AS",
     "path": "fixtures/secured-copy.xlsx",
-    "ifExists": "REPLACE",
+    "ifExists": "REJECT",
     "security": {
       "encryption": {
         "type": "ENCRYPT",

@@ -95,6 +95,13 @@
       "qualifiedId" : "assertionTypes:EXPECT_FORMULA_TEXT",
       "summary" : "Require every selected cell to store the exact formula text."
     }, {
+      "catalogGroup" : "assertionTypes",
+      "kind" : "ENTRY",
+      "lookupId" : "EXPECT_STORED_CELL_VALUE",
+      "qualifiedId" : "assertionTypes:EXPECT_STORED_CELL_VALUE",
+      "summary" : "Require the exact stored scalar, including a persisted formula cache when present.",
+      "supportingQualifiedIds" : [ "cellValueTypes:BLANK", "cellValueTypes:BOOLEAN", "cellValueTypes:ERROR", "cellValueTypes:NUMBER", "cellValueTypes:TEXT", "nestedTypes:cellValueTypes" ]
+    }, {
       "catalogGroup" : "inspectionQueryTypes",
       "kind" : "ENTRY",
       "lookupId" : "GET_CELLS",
@@ -333,6 +340,13 @@
     }, {
       "catalogGroup" : "assertionTypes",
       "kind" : "ENTRY",
+      "lookupId" : "EXPECT_PIVOT_TABLE_FACTS",
+      "qualifiedId" : "assertionTypes:EXPECT_PIVOT_TABLE_FACTS",
+      "summary" : "Require the selected pivot-table reports to match exactly and in order.",
+      "supportingQualifiedIds" : [ "pivotTableStorageFactsType:PivotTableStorageFacts", "plainTypes:pivotTableStorageFactsType" ]
+    }, {
+      "catalogGroup" : "assertionTypes",
+      "kind" : "ENTRY",
       "lookupId" : "EXPECT_SHEET_STRUCTURE",
       "qualifiedId" : "assertionTypes:EXPECT_SHEET_STRUCTURE",
       "summary" : "Require the selected sheet summary report to match exactly.",
@@ -366,6 +380,12 @@
     }, {
       "catalogGroup" : "plainTypes",
       "kind" : "PLAIN_GROUP",
+      "lookupId" : "calculationTargetFailureType",
+      "qualifiedId" : "plainTypes:calculationTargetFailureType",
+      "summary" : "A missing, non-formula, ambiguous or duplicate target rejected during preflight."
+    }, {
+      "catalogGroup" : "plainTypes",
+      "kind" : "PLAIN_GROUP",
       "lookupId" : "executionJournalFailureClassificationType",
       "qualifiedId" : "plainTypes:executionJournalFailureClassificationType",
       "summary" : "Structured problem-code classification for one failed step."
@@ -374,7 +394,7 @@
       "kind" : "TOP_LEVEL_GROUP",
       "lookupId" : "assertionTypes",
       "qualifiedId" : "assertionTypes",
-      "summary" : "Top-level type category with 26 entries."
+      "summary" : "Top-level type category with 27 entries."
     }, {
       "catalogGroup" : "mutationActionTypes",
       "kind" : "TOP_LEVEL_GROUP",
@@ -440,7 +460,7 @@
       "kind" : "NESTED_GROUP",
       "lookupId" : "calculationStrategySpecTypes",
       "qualifiedId" : "nestedTypes:calculationStrategySpecTypes",
-      "summary" : "Nested type group with discriminator type and 6 variants."
+      "summary" : "Nested type group with discriminator type and 5 variants."
     }, {
       "catalogGroup" : "nestedTypes",
       "kind" : "NESTED_GROUP",
@@ -514,8 +534,8 @@
       "qualifiedId" : "inspectionQueryTypes",
       "summary" : "Top-level type category with 35 entries."
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "query" : "cell text",
-    "totalCount" : 80
+    "totalCount" : 83
   }
 }

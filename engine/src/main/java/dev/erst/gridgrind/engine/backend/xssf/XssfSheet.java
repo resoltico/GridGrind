@@ -3,6 +3,7 @@ package dev.erst.gridgrind.engine.backend.xssf;
 import dev.erst.gridgrind.core.result.AnalysisFindingReport;
 import dev.erst.gridgrind.core.result.AnalysisLocationReport;
 import dev.erst.gridgrind.engine.autofilter.AutofilterAdapter;
+import dev.erst.gridgrind.engine.cells.ArrayFormulas;
 import dev.erst.gridgrind.engine.cells.CellsAdapter;
 import dev.erst.gridgrind.engine.comments.CommentAdapter;
 import dev.erst.gridgrind.engine.conditionalformatting.ConditionalFormattingAdapter;
@@ -41,6 +42,14 @@ public final class XssfSheet {
   private final SheetDiagnostics diagnostics;
 
   XssfSheet(Sheet sheet, StyleAdapter styleRegistry, FormulaRuntime formulaRuntime) {
+    this(sheet, styleRegistry, formulaRuntime, new ArrayFormulas());
+  }
+
+  XssfSheet(
+      Sheet sheet,
+      StyleAdapter styleRegistry,
+      FormulaRuntime formulaRuntime,
+      ArrayFormulas arrayFormulas) {
     this.sheet = sheet;
     DataFormatter dataFormatter =
         new DataFormatter(
@@ -58,13 +67,14 @@ public final class XssfSheet {
         new SheetMetadata(
             sheet, dataValidationAdapter, conditionalFormattingAdapter, autofilterAdapter);
     LayoutAdapter layoutAdapter = new LayoutAdapter(sheet, printAdapter);
-    this.cells = new CellsAdapter(sheet, styleRegistry, formulaRuntime, dataFormatter);
+    this.cells =
+        new CellsAdapter(sheet, styleRegistry, formulaRuntime, dataFormatter, arrayFormulas);
     this.comments = commentAdapter;
     this.links = linkAdapter;
     this.drawings = drawingSupport;
     this.metadata = metadataSupport;
     this.layout = layoutAdapter;
-    this.rows = new RowAdapter(sheet);
+    this.rows = new RowAdapter(sheet, arrayFormulas);
     this.columns = new ColumnAdapter(sheet, dataFormatter);
     this.diagnostics = new SheetDiagnostics(this, formulaRuntime, metadataSupport);
   }

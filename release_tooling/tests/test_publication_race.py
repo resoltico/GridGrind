@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from release_tooling.publication_race import race
+from release_tooling.publication_race import race, verify_trial
 
 SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
@@ -67,12 +67,13 @@ class PublicationRaceTest(unittest.TestCase):
         with patch("release_tooling.publication_race.invoke", side_effect=invoke):
             race(self.root / "gridgrind", 1, self.root)
 
-    def test_two_sequential_publishes_preserve_both_writes(self):
-        self.run_trials(self.sequential_pair(), self.mixed_pair())
+    def test_two_sequential_publishes_cannot_share_one_fixed_approval(self):
+        with self.assertRaisesRegex(AssertionError, "same approved destination digest"):
+            self.run_trials(self.sequential_pair())
 
-    def test_only_sequential_pairs_exhaust_the_attempt_budget(self):
-        with self.assertRaisesRegex(AssertionError, "Only 0 of 1 required mixed publication outcomes in 2 attempts"):
-            self.run_trials(self.sequential_pair(), self.sequential_pair())
+    def test_the_digest_oracle_accepts_a_sequential_chain_with_preserved_cells(self):
+        first, second, final = self.sequential_pair()
+        self.assertEqual(2, verify_trial(0, [first, second], hashlib.sha256(self.seed).hexdigest(), final))
 
     def test_two_publishes_from_same_seed_are_rejected(self):
         with self.assertRaisesRegex(AssertionError, "source digest chain"):
@@ -94,5 +95,9 @@ class PublicationRaceTest(unittest.TestCase):
         return published(self.both, self.first), published(self.first, self.seed), self.both
 
     def mixed_pair(self):
-        refusal = {"status": "FAILED", "persistence": {"publication": {"status": "NOT_ATTEMPTED"}}}
+        refusal = {
+            "status": "FAILED",
+            "problem": {"code": "DESTINATION_PRECONDITION_FAILED"},
+            "persistence": {"publication": {"status": "NOT_ATTEMPTED"}},
+        }
         return refusal, published(self.first, self.seed), self.first

@@ -710,7 +710,7 @@
       "admission" : {
         "executionStrategy" : {
           "backend" : "STREAMING_WRITE",
-          "fullWorkbookMaterializationRequired" : true
+          "fullWorkbookMaterializationRequired" : false
         },
         "materializedInputs" : [ ],
         "operations" : [ {
@@ -719,18 +719,6 @@
         }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
           "operationId" : "APPEND_ROW"
-        }, {
-          "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "operationId" : "APPEND_ROW"
-        }, {
-          "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "operationId" : "APPEND_ROW"
-        }, {
-          "effects" : [ "READ_WORKBOOK" ],
-          "operationId" : "GET_WORKBOOK_SUMMARY"
-        }, {
-          "effects" : [ "READ_WORKBOOK" ],
-          "operationId" : "GET_SHEET_SUMMARY"
         } ]
       },
       "computational" : {
@@ -749,32 +737,7 @@
         "status" : "NOT_REQUESTED"
       }
     },
-    "inspections" : [ {
-      "stepId" : "workbook",
-      "type" : "GET_WORKBOOK_SUMMARY",
-      "workbook" : {
-        "activeSheetName" : "Ledger",
-        "forceFormulaRecalculationOnOpen" : false,
-        "namedRangeCount" : 0,
-        "selectedSheetNames" : [ "Ledger" ],
-        "sheetCount" : 1,
-        "sheetNames" : [ "Ledger" ],
-        "type" : "WITH_SHEETS"
-      }
-    }, {
-      "sheet" : {
-        "lastColumnIndex" : 2,
-        "lastRowIndex" : 2,
-        "physicalRowCount" : 3,
-        "protection" : {
-          "type" : "UNPROTECTED"
-        },
-        "sheetName" : "Ledger",
-        "visibility" : "VISIBLE"
-      },
-      "stepId" : "ledger-sheet",
-      "type" : "GET_SHEET_SUMMARY"
-    } ],
+    "inspections" : [ ],
     "journal" : {
       "authority" : {
         "status" : "SUCCEEDED"
@@ -788,7 +751,7 @@
         }
       },
       "close" : {
-        "status" : "NOT_STARTED"
+        "status" : "SUCCEEDED"
       },
       "inputResolution" : {
         "status" : "SUCCEEDED"
@@ -798,8 +761,8 @@
         "status" : "SUCCEEDED"
       },
       "outcome" : {
-        "completedStepCount" : 6,
-        "plannedStepCount" : 6,
+        "completedStepCount" : 4,
+        "plannedStepCount" : 4,
         "status" : "SUCCEEDED"
       },
       "persistencePhase" : {
@@ -860,32 +823,6 @@
         "stepIndex" : 3,
         "stepKind" : "MUTATION",
         "stepType" : "APPEND_ROW"
-      }, {
-        "outcome" : "SUCCEEDED",
-        "phase" : {
-          "status" : "SUCCEEDED"
-        },
-        "resolvedTargets" : [ {
-          "kind" : "WORKBOOK",
-          "label" : "Current workbook"
-        } ],
-        "stepId" : "workbook",
-        "stepIndex" : 4,
-        "stepKind" : "INSPECTION",
-        "stepType" : "GET_WORKBOOK_SUMMARY"
-      }, {
-        "outcome" : "SUCCEEDED",
-        "phase" : {
-          "status" : "SUCCEEDED"
-        },
-        "resolvedTargets" : [ {
-          "kind" : "SHEET",
-          "label" : "Sheet Ledger"
-        } ],
-        "stepId" : "ledger-sheet",
-        "stepIndex" : 5,
-        "stepKind" : "INSPECTION",
-        "stepType" : "GET_SHEET_SUMMARY"
       } ],
       "validation" : {
         "status" : "SUCCEEDED"
@@ -906,7 +843,7 @@
       "type" : "SAVE_AS"
     },
     "planId" : "large-file-modes-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

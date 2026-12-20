@@ -146,7 +146,7 @@
       },
       "message" : "Missing required field 'protocolVersion'",
       "recovery" : "CHANGE_REQUEST",
-      "resolution" : "Add protocolVersion: 1 at the request root.",
+      "resolution" : "Add protocolVersion: 2 at the request root.",
       "title" : "Invalid request shape"
     }, {
       "category" : "REQUEST",
@@ -218,7 +218,7 @@
       "resolution" : "Add required field 'steps' to the request payload.",
       "title" : "Invalid request shape"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

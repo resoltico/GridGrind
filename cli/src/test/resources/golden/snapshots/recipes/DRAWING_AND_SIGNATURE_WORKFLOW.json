@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Signature-line preview images.", "Follow-up drawing-object payload extraction or deletion.", "Picture, shape, or embedded-object variants alongside signature lines." ],
       "outcomes" : [ "Drawing-backed workbook objects are authored by name instead of fragile XML surgery.", "Anchors can be moved authoritatively after creation.", "Drawing-object readback confirms what the workbook now contains." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "drawing-and-signature-workflow-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -305,9 +305,6 @@
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
             "operationId" : "SET_DRAWING_OBJECT_ANCHOR"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "GET_DRAWING_OBJECTS"
           } ]
         },
         "computational" : {
@@ -497,7 +494,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "DRAWING",
-            "label" : "All drawing objects on Approvals"
+            "label" : "Drawing object Approvals!WorkflowSignature"
           } ],
           "stepId" : "read-drawing-objects",
           "stepIndex" : 2,
@@ -523,7 +520,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "DRAWING",
-            "label" : "All drawing objects on Approvals"
+            "label" : "Drawing object Approvals!WorkflowSignature"
           } ],
           "stepId" : "read-drawing-objects-after-move",
           "stepIndex" : 4,
@@ -549,19 +546,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "drawing-and-signature-workflow-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/drawing-and-signature-workflow.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "drawing-and-signature-workflow-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -666,12 +663,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/drawing-and-signature-workflow.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "drawing-and-signature-workflow-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

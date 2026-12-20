@@ -6,7 +6,7 @@
       "advisory" : "REQUIRES_EXAMPLE_ASSETS",
       "id" : "FILE_HYPERLINK_HEALTH",
       "intentTags" : [ "hyperlink", "health", "analysis", "inspection" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "file-hyperlink-health-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -726,12 +726,6 @@
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
             "operationId" : "SET_HYPERLINK"
           }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "SET_HYPERLINK"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "SET_HYPERLINK"
-          }, {
             "effects" : [ "READ_WORKBOOK" ],
             "operationId" : "GET_HYPERLINKS"
           }, {
@@ -958,19 +952,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "file-hyperlink-health-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-file-hyperlink-health.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "file-hyperlink-health-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1129,7 +1123,7 @@
         "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "REJECTED"
     }
   }

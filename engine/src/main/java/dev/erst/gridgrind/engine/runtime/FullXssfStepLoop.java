@@ -63,7 +63,7 @@ final class FullXssfStepLoop {
               state.executionContext().inspections(),
               prepared,
               state.formulaOrigins(),
-              stepIndex);
+              stepHandle);
       recordStepResult(state, collectedFailure, stepIndex, step, stepHandle);
       return Optional.empty();
     } catch (Exception exception) {

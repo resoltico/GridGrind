@@ -41,7 +41,7 @@ final class FullXssfHostAcceptance {
     }
     var policy =
         new CalculationPolicySpec(
-            new CalculationStrategySpec.RequireEvaluation(),
+            new CalculationStrategySpec.EvaluateAll(),
             state.executionContext().request().calculationPolicy().markRecalculateOnOpen());
     CalculationWorkflow.CalculationExecutionOutcome outcome =
         calculationSupport.executeCalculationPolicy(
@@ -69,12 +69,26 @@ final class FullXssfHostAcceptance {
   }
 
   StagedArtifactAcceptance stagedArtifactAcceptance(FullXssfWorkflowState state, Context context) {
-    return stagedWorkbook ->
+    return (stagedWorkbook, reopened) -> {
+      try {
+        acceptanceExecutor.verifyWorkbook(
+            context.authoredPolicy(),
+            context.policy(),
+            state.hostAcceptanceSnapshot(),
+            java.util.Objects.requireNonNull(reopened),
+            state.workbookLocation(),
+            state.hostAssertions(),
+            state.hostPreservation());
         acceptanceExecutor.verifyStagedArtifact(
             context.policy(),
             state.hostAcceptanceSnapshot(),
             stagedWorkbook,
             state.hostPreservation());
+      } catch (AssertionFailedException failure) {
+        recordFailure(state, failure);
+        throw failure;
+      }
+    };
   }
 
   void recordFailure(FullXssfWorkflowState state, Exception exception) {

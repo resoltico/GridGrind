@@ -166,6 +166,7 @@ class GoldenCorpusTest {
       GoldenSnapshots.verify("control", launcher, workspace, baseline);
       String changed = original.replace("alpha", "alphb");
       assertNotEquals(original, changed, "Negative control must change its SET_CELL operand");
+      Files.delete(workspace.resolve("control.xlsx"));
       Files.writeString(request, changed);
       ObjectNode observation =
           GoldenWorkbook.execute(

@@ -83,13 +83,9 @@ class CalculationPolicyExecutorTest {
 
       CalculationPolicySpec policy = calculateAll();
       var preflight = CalculationPolicyExecutor.preflight(workbook, policy);
-      assertFalse(preflight.hasUnevaluableFormula());
-      var execution =
-          CalculationPolicyExecutor.execute(
-              workbook,
-              policy,
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
+      assertTrue(preflight.failure().isEmpty());
+      var execution = CalculationPolicyExecutor.execute(workbook, policy, preflight, false);
+
       assertEquals(CalculationExecutionStatus.SUCCEEDED, execution.report().status());
       assertEquals(length - 1, execution.report().evaluatedFormulaCount());
       var end = new CellAddress("A" + length);
@@ -121,7 +117,11 @@ class CalculationPolicyExecutorTest {
 
     try (XssfWorkbook workbook = XssfWorkbooks.create()) {
       CalculationPolicyExecutor.ExecutionOutcome doNotCalculate =
-          CalculationPolicyExecutor.execute(workbook, CalculationPolicySpec.defaults(), 0, false);
+          CalculationPolicyExecutor.execute(
+              workbook,
+              CalculationPolicySpec.defaults(),
+              CalculationPolicyExecutor.PreflightOutcome.empty(),
+              false);
 
       assertEquals(CalculationExecutionStatus.NOT_REQUESTED, doNotCalculate.report().status());
       assertFalse(doNotCalculate.report().markRecalculateOnOpenApplied());
@@ -152,10 +152,7 @@ class CalculationPolicyExecutorTest {
           CalculationPolicyExecutor.preflight(workbook, requireEvaluation());
       CalculationPolicyExecutor.ExecutionOutcome execution =
           CalculationPolicyExecutor.execute(
-              workbook,
-              calculateAllAndMarkRecalculateOnOpen(),
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
+              workbook, calculateAllAndMarkRecalculateOnOpen(), preflight, false);
 
       assertTrue(preflight.failure().isEmpty());
       assertEquals(CalculationReport.Scope.WORKBOOK, preflight.report().orElseThrow().scope());
@@ -189,11 +186,7 @@ class CalculationPolicyExecutorTest {
       CalculationPolicyExecutor.PreflightOutcome preflight =
           CalculationPolicyExecutor.preflight(workbook, targeted);
       CalculationPolicyExecutor.ExecutionOutcome execution =
-          CalculationPolicyExecutor.execute(
-              workbook,
-              targeted,
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
+          CalculationPolicyExecutor.execute(workbook, targeted, preflight, false);
 
       assertTrue(preflight.failure().isEmpty());
       assertEquals(CalculationReport.Scope.TARGETS, preflight.report().orElseThrow().scope());
@@ -221,14 +214,18 @@ class CalculationPolicyExecutorTest {
           CalculationPolicyExecutor.execute(
               workbook,
               new CalculationPolicySpec(new CalculationStrategySpec.ClearCachesOnly(), true),
-              0,
+              CalculationPolicyExecutor.PreflightOutcome.empty(),
               false);
       CalculationPolicyExecutor.ExecutionOutcome markOnly =
-          CalculationPolicyExecutor.execute(workbook, markRecalculateOnOpen(), 0, false);
+          CalculationPolicyExecutor.execute(
+              workbook,
+              markRecalculateOnOpen(),
+              CalculationPolicyExecutor.PreflightOutcome.empty(),
+              false);
 
       assertTrue(clearCaches.report().cachesCleared());
       assertTrue(clearCaches.report().markRecalculateOnOpenApplied());
-      assertEquals(CalculationExecutionStatus.SUCCEEDED, markOnly.report().status());
+      assertEquals(CalculationExecutionStatus.DEFERRED, markOnly.report().status());
       assertTrue(markOnly.report().markRecalculateOnOpenApplied());
     }
 
@@ -255,7 +252,11 @@ class CalculationPolicyExecutorTest {
                           new SheetName("Budget"), new CellAddress("B1")))),
               true);
       CalculationPolicyExecutor.ExecutionOutcome execution =
-          CalculationPolicyExecutor.execute(workbook, targetedAndMarked, 1, false);
+          CalculationPolicyExecutor.execute(
+              workbook,
+              targetedAndMarked,
+              CalculationPolicyExecutor.preflight(workbook, targetedAndMarked),
+              false);
 
       assertEquals(CalculationExecutionStatus.SUCCEEDED, execution.report().status());
       assertTrue(execution.report().markRecalculateOnOpenApplied());
@@ -279,14 +280,11 @@ class CalculationPolicyExecutorTest {
         ExecutionContextFixtureSupport.openWorkbook(createInvalidFormulaWorkbook())) {
       CalculationPolicyExecutor.PreflightOutcome preflight =
           CalculationPolicyExecutor.preflight(workbook, requireEvaluation());
-      CalculationPolicyExecutor.ExecutionOutcome targetedExecution =
-          CalculationPolicyExecutor.execute(
-              workbook,
-              calculateTargets(
-                  new dev.erst.gridgrind.core.model.formula.FormulaCellTarget(
-                      new SheetName("Budget"), new CellAddress("B1"))),
-              1,
-              false);
+      var targeted =
+          calculateTargets(
+              new dev.erst.gridgrind.core.model.formula.FormulaCellTarget(
+                  new SheetName("Budget"), new CellAddress("B1")));
+      var targetPreflight = CalculationPolicyExecutor.preflight(workbook, targeted);
 
       assertEquals(GridGrindProblemCode.INVALID_FORMULA, preflight.failure().orElseThrow().code());
       assertEquals(
@@ -295,10 +293,11 @@ class CalculationPolicyExecutorTest {
       assertEquals("B1", preflight.failure().orElseThrow().address());
       assertEquals("SUM(", preflight.failure().orElseThrow().formula());
       assertEquals(1, preflight.report().orElseThrow().summary().unparseableByPoiCount());
-      assertEquals(CalculationExecutionStatus.FAILED, targetedExecution.report().status());
       assertEquals(
-          CalculationPolicyExecutor.Phase.EXECUTION,
-          targetedExecution.failure().orElseThrow().phase());
+          GridGrindProblemCode.INVALID_FORMULA, targetPreflight.failure().orElseThrow().code());
+      assertEquals(
+          CalculationPolicyExecutor.Phase.PREFLIGHT,
+          targetPreflight.failure().orElseThrow().phase());
     }
 
     try (XssfWorkbook workbook =
@@ -327,7 +326,7 @@ class CalculationPolicyExecutorTest {
       CalculationPolicyExecutor.PreflightOutcome preflight =
           CalculationPolicyExecutor.preflight(workbook, requireEvaluation());
       CalculationPolicyExecutor.ExecutionOutcome execution =
-          CalculationPolicyExecutor.execute(workbook, requireEvaluation(), 1, false);
+          CalculationPolicyExecutor.execute(workbook, requireEvaluation(), preflight, false);
 
       assertEquals(
           GridGrindProblemCode.UNSUPPORTED_FORMULA, preflight.failure().orElseThrow().code());
@@ -340,7 +339,11 @@ class CalculationPolicyExecutorTest {
 
     try (XssfWorkbook workbook = failingClearCachesWorkbook()) {
       CalculationPolicyExecutor.ExecutionOutcome clearCachesFailure =
-          CalculationPolicyExecutor.execute(workbook, clearFormulaCaches(), 0, false);
+          CalculationPolicyExecutor.execute(
+              workbook,
+              clearFormulaCaches(),
+              CalculationPolicyExecutor.PreflightOutcome.empty(),
+              false);
 
       assertEquals(CalculationExecutionStatus.FAILED, clearCachesFailure.report().status());
       assertEquals(
@@ -354,7 +357,9 @@ class CalculationPolicyExecutorTest {
         "evaluationTargetCount must be >= 0",
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new CalculationPolicyExecutor.PreflightOutcome(null, -1, false, null))
+                () ->
+                    new CalculationPolicyExecutor.PreflightOutcome(
+                        null, -1, java.util.Optional.empty(), null))
             .getMessage());
     assertEquals(
         "report must not be null",
@@ -412,26 +417,14 @@ class CalculationPolicyExecutorTest {
   }
 
   @Test
-  void lenientEvaluationLeavesUnevaluableFormulasUntouchedAndReportsPartial() throws Exception {
+  void strictEvaluationPreflightRefusesUnevaluableFormulas() throws Exception {
     try (XssfWorkbook workbook =
         ExecutionContextFixtureSupport.openWorkbook(createUnsupportedFormulaWorkbook())) {
-      CalculationPolicySpec lenientAndMarked =
-          new CalculationPolicySpec(new CalculationStrategySpec.EvaluateAll(), true);
-      CalculationPolicyExecutor.PreflightOutcome preflight =
-          CalculationPolicyExecutor.preflight(workbook, lenientAndMarked);
-      CalculationPolicyExecutor.ExecutionOutcome execution =
-          CalculationPolicyExecutor.execute(
-              workbook,
-              lenientAndMarked,
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
+      var policy = new CalculationPolicySpec(new CalculationStrategySpec.EvaluateAll(), true);
+      var preflight = CalculationPolicyExecutor.preflight(workbook, policy);
+      assertTrue(preflight.failure().isPresent());
 
-      assertTrue(preflight.failure().isEmpty());
-      assertTrue(preflight.hasUnevaluableFormula());
-      assertEquals(CalculationExecutionStatus.PARTIAL, execution.report().status());
-      assertTrue(execution.report().markRecalculateOnOpenApplied());
-      assertTrue(workbook.formulas().recalculateOnOpenEnabled());
-      assertTrue(execution.failure().isEmpty());
+      assertFalse(workbook.formulas().recalculateOnOpenEnabled());
     }
   }
 
@@ -442,30 +435,26 @@ class CalculationPolicyExecutorTest {
       CalculationPolicyExecutor.PreflightOutcome preflight =
           CalculationPolicyExecutor.preflight(workbook, deferCalculation());
       CalculationPolicyExecutor.ExecutionOutcome execution =
-          CalculationPolicyExecutor.execute(
-              workbook,
-              deferCalculation(),
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
+          CalculationPolicyExecutor.execute(workbook, deferCalculation(), preflight, false);
 
       assertTrue(preflight.failure().isEmpty());
-      assertTrue(preflight.hasUnevaluableFormula());
-      assertEquals(CalculationExecutionStatus.NOT_REQUESTED, execution.report().status());
+
+      assertEquals(CalculationExecutionStatus.DEFERRED, execution.report().status());
       assertTrue(execution.failure().isEmpty());
 
       CalculationPolicyExecutor.ExecutionOutcome markedExecution =
           CalculationPolicyExecutor.execute(
               workbook,
               new CalculationPolicySpec(new CalculationStrategySpec.DeferredCalculation(), true),
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
-      assertEquals(CalculationExecutionStatus.SUCCEEDED, markedExecution.report().status());
+              preflight,
+              false);
+      assertEquals(CalculationExecutionStatus.DEFERRED, markedExecution.report().status());
       assertTrue(markedExecution.report().markRecalculateOnOpenApplied());
     }
   }
 
   @Test
-  void lenientTargetedEvaluationLeavesUnevaluableTargetsUntouched() throws Exception {
+  void targetedEvaluationPreflightRefusesAnUnevaluableTarget() throws Exception {
     try (XssfWorkbook workbook =
         ExecutionContextFixtureSupport.openWorkbook(createUnsupportedFormulaWorkbook())) {
       CalculationPolicySpec targeted =
@@ -474,17 +463,9 @@ class CalculationPolicyExecutorTest {
                   new SheetName("Ops"), new CellAddress("A1")));
       CalculationPolicyExecutor.PreflightOutcome preflight =
           CalculationPolicyExecutor.preflight(workbook, targeted);
-      CalculationPolicyExecutor.ExecutionOutcome execution =
-          CalculationPolicyExecutor.execute(
-              workbook,
-              targeted,
-              preflight.evaluationTargetCount(),
-              preflight.hasUnevaluableFormula());
-
-      assertTrue(preflight.failure().isEmpty());
-      assertTrue(preflight.hasUnevaluableFormula());
-      assertEquals(CalculationExecutionStatus.PARTIAL, execution.report().status());
-      assertTrue(execution.failure().isEmpty());
+      assertTrue(preflight.failure().isPresent());
+      assertEquals(1, preflight.report().orElseThrow().summary().unevaluableNowCount());
+      assertFalse(workbook.formulas().recalculateOnOpenEnabled());
     }
   }
 
@@ -532,11 +513,13 @@ class CalculationPolicyExecutorTest {
           CalculationPolicyExecutor.preflight(workbook, requireEvaluation);
 
       assertTrue(deferredPreflight.failure().isEmpty());
-      assertTrue(deferredPreflight.hasUnevaluableFormula());
-      assertTrue(allPreflight.failure().isEmpty());
-      assertTrue(allPreflight.hasUnevaluableFormula());
-      assertTrue(targetPreflight.failure().isEmpty());
-      assertTrue(targetPreflight.hasUnevaluableFormula());
+
+      assertTrue(allPreflight.failure().isPresent());
+
+      assertEquals(
+          GridGrindProblemCode.CIRCULAR_FORMULA_REFERENCE,
+          targetPreflight.failure().orElseThrow().code());
+
       assertEquals(
           GridGrindProblemCode.CIRCULAR_FORMULA_REFERENCE,
           requiredPreflight.failure().orElseThrow().code());
@@ -544,35 +527,22 @@ class CalculationPolicyExecutorTest {
 
       assertEquals(
           CalculationExecutionStatus.NOT_REQUESTED,
-          CalculationPolicyExecutor.execute(workbook, doNotCalculate, 0, false).report().status());
-      assertEquals(
-          CalculationExecutionStatus.NOT_REQUESTED,
           CalculationPolicyExecutor.execute(
                   workbook,
-                  deferred,
-                  deferredPreflight.evaluationTargetCount(),
-                  deferredPreflight.hasUnevaluableFormula())
+                  doNotCalculate,
+                  CalculationPolicyExecutor.PreflightOutcome.empty(),
+                  false)
+              .report()
+              .status());
+      assertEquals(
+          CalculationExecutionStatus.DEFERRED,
+          CalculationPolicyExecutor.execute(workbook, deferred, deferredPreflight, false)
               .report()
               .status());
       assertEquals(
           CalculationExecutionStatus.SUCCEEDED,
-          CalculationPolicyExecutor.execute(workbook, clearCaches, 0, false).report().status());
-      assertEquals(
-          CalculationExecutionStatus.PARTIAL,
           CalculationPolicyExecutor.execute(
-                  workbook,
-                  evaluateAll,
-                  allPreflight.evaluationTargetCount(),
-                  allPreflight.hasUnevaluableFormula())
-              .report()
-              .status());
-      assertEquals(
-          CalculationExecutionStatus.PARTIAL,
-          CalculationPolicyExecutor.execute(
-                  workbook,
-                  evaluateTargets,
-                  targetPreflight.evaluationTargetCount(),
-                  targetPreflight.hasUnevaluableFormula())
+                  workbook, clearCaches, CalculationPolicyExecutor.PreflightOutcome.empty(), false)
               .report()
               .status());
     }

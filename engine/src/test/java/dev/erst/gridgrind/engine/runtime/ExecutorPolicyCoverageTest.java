@@ -288,7 +288,8 @@ class ExecutorPolicyCoverageTest {
   }
 
   @Test
-  void executorPolicyHelpersCoverExecutionModesPersistenceAndRuntimeGuards() throws IOException {
+  void executorPolicyHelpersCoverExecutionModesPersistenceAndRuntimeGuards()
+      throws IOException, AssertionFailedException {
     assertExecutionModesAndValidation();
     assertDeleteAndSourceHelpers();
     assertStreamingPersistenceBehaviors();
@@ -435,7 +436,8 @@ class ExecutorPolicyCoverageTest {
                             new dev.erst.gridgrind.core.source.SecretReference("open-secret"))))));
   }
 
-  private static void assertStreamingPersistenceBehaviors() throws IOException {
+  private static void assertStreamingPersistenceBehaviors()
+      throws IOException, AssertionFailedException {
     Path workingDirectory = Files.createTempDirectory("gridgrind-streaming-policy-");
     WorkbookLifecycle workbookSupport =
         ExecutionContextFixtureSupport.workbookSupport(workingDirectory);
@@ -482,7 +484,17 @@ class ExecutorPolicyCoverageTest {
         createWorkbookFile("gridgrind-streaming-overwrite-source-"),
         overwriteSourcePath,
         java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-    try (var prepared = ExecutionInputBindingsFixtureSupport.preparedBindings(workingDirectory)) {
+    var overwritePlan =
+        WorkbookPlan.standard(
+            new WorkbookPlan.WorkbookSource.ExistingFile(overwriteSourcePath.toString()),
+            new WorkbookPlan.WorkbookPersistence.Overwrite(OoxmlPersistenceSecuritySpec.none()),
+            dev.erst.gridgrind.core.plan.ExecutionPolicySpec.defaults(),
+            dev.erst.gridgrind.core.model.formula.FormulaEnvironmentSpec.empty(),
+            List.of());
+    try (var prepared =
+        ExecutionInputBindingsFixtureSupport.preparedBindings(
+            workingDirectory,
+            ExecutionInputBindingsFixtureSupport.bindings(workingDirectory, overwritePlan))) {
       prepared
           .access()
           .prepareOutput(

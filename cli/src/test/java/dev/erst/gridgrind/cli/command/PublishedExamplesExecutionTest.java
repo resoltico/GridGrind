@@ -48,7 +48,7 @@ class PublishedExamplesExecutionTest {
           success.planId(),
           () -> "success result must retain the example plan id: " + example.id());
       assertNullFreeResponse(success, example.id());
-      assertPersistedWorkbookExists(request, published.workspace());
+      assertPersistedWorkbook(request, published.workspace());
     }
   }
 
@@ -70,7 +70,7 @@ class PublishedExamplesExecutionTest {
           success.planId(),
           () -> "success result must retain the example plan id: " + example.id());
       assertNullFreeResponse(success, example.id());
-      assertPersistedWorkbookExists(request, published.workspace());
+      assertPersistedWorkbook(request, published.workspace());
     }
   }
 
@@ -121,7 +121,7 @@ class PublishedExamplesExecutionTest {
           success.planId(),
           () -> "success result must retain the repository example plan id: " + example.id());
       assertNullFreeResponse(success, example.id());
-      assertPersistedWorkbookExists(request, requestPath.getParent());
+      assertPersistedWorkbook(request, requestPath.getParent());
     }
   }
 
@@ -183,7 +183,8 @@ class PublishedExamplesExecutionTest {
         () -> "serialized response must omit explicit null properties: " + exampleId);
   }
 
-  private static void assertPersistedWorkbookExists(WorkbookPlan request, Path workingDirectory) {
+  private static void assertPersistedWorkbook(WorkbookPlan request, Path workingDirectory)
+      throws IOException {
     Path path =
         switch (request.persistence()) {
           case WorkbookPlan.WorkbookPersistence.None _ -> null;
@@ -196,6 +197,7 @@ class PublishedExamplesExecutionTest {
         };
     if (path != null) {
       assertTrue(Files.isRegularFile(path), () -> "Persisted workbook must exist: " + path);
+      PublishedWorkbookChecks.verify(path);
     }
   }
 
@@ -244,8 +246,8 @@ class PublishedExamplesExecutionTest {
               new dev.erst.gridgrind.core.grant.ExecutionGrant.PublicationAuthority.SaveAs(
                   workspace.resolve(save.path()), save.ifExists());
           case WorkbookPlan.WorkbookPersistence.Overwrite _ ->
-              new dev.erst.gridgrind.core.grant.ExecutionGrant.PublicationAuthority
-                  .OverwriteSource();
+              new dev.erst.gridgrind.core.grant.ExecutionGrant.PublicationAuthority.OverwriteSource(
+                  java.util.Optional.empty());
         };
     var secrets =
         request.source() instanceof WorkbookPlan.WorkbookSource.ExistingFile existing

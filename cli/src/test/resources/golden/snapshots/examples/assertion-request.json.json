@@ -177,12 +177,6 @@
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
           "operationId" : "SET_CELL"
         }, {
-          "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "operationId" : "SET_CELL"
-        }, {
-          "effects" : [ "READ_WORKBOOK" ],
-          "operationId" : "EXPECT_CELL_VALUE"
-        }, {
           "effects" : [ "READ_WORKBOOK" ],
           "operationId" : "EXPECT_CELL_VALUE"
         }, {
@@ -207,26 +201,32 @@
       },
       "taskSpecific" : {
         "assertions" : [ {
+          "occurrenceIndex" : 0,
           "origin" : "PLAN_AUTHORED",
           "result" : {
             "assertionType" : "EXPECT_CELL_VALUE",
             "status" : "PASSED",
             "stepId" : "assert-title"
-          }
+          },
+          "view" : "ORDERED_PLAN_STATE"
         }, {
+          "occurrenceIndex" : 1,
           "origin" : "PLAN_AUTHORED",
           "result" : {
             "assertionType" : "EXPECT_CELL_VALUE",
             "status" : "PASSED",
             "stepId" : "assert-total"
-          }
+          },
+          "view" : "ORDERED_PLAN_STATE"
         }, {
+          "occurrenceIndex" : 2,
           "origin" : "PLAN_AUTHORED",
           "result" : {
             "assertionType" : "EXPECT_ANALYSIS_MAX_SEVERITY",
             "status" : "PASSED",
             "stepId" : "assert-formula-health"
-          }
+          },
+          "view" : "ORDERED_PLAN_STATE"
         } ],
         "status" : "ESTABLISHED"
       }
@@ -453,7 +453,7 @@
       "type" : "NONE"
     },
     "planId" : "assertion-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

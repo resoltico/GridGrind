@@ -328,12 +328,11 @@ class NativePublicExecutionTest {
               .item(0)
               .getTextContent());
       assertEquals(
-          46089d,
-          Double.parseDouble(
-              cell.getElementsByTagNameNS(
-                      "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "v")
-                  .item(0)
-                  .getTextContent()));
+          0,
+          cell.getElementsByTagNameNS(
+                  "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "v")
+              .getLength(),
+          "Finalization invalidates formula caches after workbook edits");
     }
   }
 

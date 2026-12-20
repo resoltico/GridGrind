@@ -32,7 +32,7 @@ final class JavaAuthoringWorkflowExample {
    */
   public static GridGrindPlan build(Path workspace) {
     return GridGrindPlan.newWorkbook()
-        .saveAs(workspace.resolve("budget.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REPLACE)
+        .saveAs(workspace.resolve("budget.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REJECT)
         .journal(ExecutionJournalLevel.VERBOSE)
         .mutate(Targets.sheet(new SheetName("Budget")).ensureExists())
         .mutate(
@@ -92,9 +92,42 @@ final class JavaAuthoringWorkflowExample {
             "ENSURE_SHEET", "SET_RANGE", "SET_TABLE", "SET_CELL", "GET_CELLS", "EXPECT_CELL_VALUE"),
         new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
         new ExecutionGrant.PublicationAuthority.SaveAs(
-            workspace.resolve("budget.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REPLACE),
+            workspace.resolve("budget.xlsx"), WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
         List.of(),
         dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
+  }
+
+  /** Runs the guided update with digests approved by the calling host. */
+  public static WorkbookResult runPinnedUpdate(
+      Path workspace,
+      Path scratch,
+      WorkbookPlan request,
+      String approvedSourceSha256,
+      java.util.Optional<String> approvedDestinationSha256) {
+    var grant =
+        new ExecutionGrant(
+            16L * 1024 * 1024,
+            List.of(new ExecutionGrant.ReadAuthority.File(
+                workspace.resolve("source.xlsx"), java.util.Optional.of(approvedSourceSha256))),
+            List.of("SET_CELL"),
+            new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
+            new ExecutionGrant.PublicationAuthority.SaveAs(
+                workspace.resolve("result.xlsx"),
+                approvedDestinationSha256.isPresent()
+                    ? WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING
+                    : WorkbookPlan.WorkbookPersistence.IfExists.REJECT,
+                approvedDestinationSha256),
+            List.of(),
+            new dev.erst.gridgrind.core.grant.AcceptancePolicy.RequireAll(
+                List.of(new dev.erst.gridgrind.core.grant.AcceptancePolicy.Requirement.TerminalAssertions(
+                    List.of(new dev.erst.gridgrind.core.plan.AssertionStep(
+                        new dev.erst.gridgrind.core.vocabulary.StepId("stored-amount"),
+                        new dev.erst.gridgrind.core.plan.CellSelector.ByAddress(
+                            new SheetName("Budget"), new dev.erst.gridgrind.core.vocabulary.CellAddress("A1")),
+                        new dev.erst.gridgrind.core.plan.CellAssertion.StoredValue(
+                            new dev.erst.gridgrind.core.model.value.CellValue.NumberValue(125))))))));
+    return GridGrindEngine.requestExecutor().execute(
+        request, new GridGrindRequestInputs(workspace, scratch, grant), GridGrindProgressSink.NOOP);
   }
 
   private static void deleteTreeIfExists(Path root) throws IOException {

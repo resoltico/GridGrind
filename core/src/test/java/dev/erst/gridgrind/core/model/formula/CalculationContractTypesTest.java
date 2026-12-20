@@ -168,7 +168,8 @@ class CalculationContractTypesTest {
             CalculationReport.Scope.TARGETS,
             2,
             new CalculationReport.Summary(1, 1, 0),
-            List.of(evaluable, blocking));
+            List.of(evaluable, blocking),
+            Optional.empty());
     CalculationReport.Execution execution =
         new CalculationReport.Execution(CalculationExecutionStatus.SUCCEEDED, 1, false, true);
     CalculationReport report =
@@ -199,7 +200,11 @@ class CalculationContractTypesTest {
                 NullPointerException.class,
                 () ->
                     new CalculationReport.Preflight(
-                        null, 0, new CalculationReport.Summary(0, 0, 0), List.of()))
+                        null,
+                        0,
+                        new CalculationReport.Summary(0, 0, 0),
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "checkedFormulaCount must be >= 0",
@@ -210,7 +215,8 @@ class CalculationContractTypesTest {
                         CalculationReport.Scope.WORKBOOK,
                         -1,
                         new CalculationReport.Summary(0, 0, 0),
-                        List.of()))
+                        List.of(),
+                        Optional.empty()))
             .getMessage());
     assertEquals(
         "summary must not be null",
@@ -218,7 +224,7 @@ class CalculationContractTypesTest {
                 NullPointerException.class,
                 () ->
                     new CalculationReport.Preflight(
-                        CalculationReport.Scope.WORKBOOK, 0, null, List.of()))
+                        CalculationReport.Scope.WORKBOOK, 0, null, List.of(), Optional.empty()))
             .getMessage());
     assertThrows(
         IllegalArgumentException.class,
@@ -227,7 +233,8 @@ class CalculationContractTypesTest {
                 CalculationReport.Scope.WORKBOOK,
                 2,
                 new CalculationReport.Summary(1, 0, 0),
-                List.of(evaluable)));
+                List.of(evaluable),
+                Optional.empty()));
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -235,7 +242,8 @@ class CalculationContractTypesTest {
                 CalculationReport.Scope.WORKBOOK,
                 1,
                 new CalculationReport.Summary(1, 1, 0),
-                List.of(evaluable)));
+                List.of(evaluable),
+                Optional.empty()));
     assertThrows(
         IllegalArgumentException.class,
         () ->

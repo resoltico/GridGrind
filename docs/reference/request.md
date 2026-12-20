@@ -7,7 +7,7 @@ Complete GridGrind plan for workbook source, execution policy, formula environme
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
-| protocolVersion | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER","constraints":[{"type":"NUMBER_RANGE","minimum":1.0,"maximum":1.0}]} |  |
+| protocolVersion | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER","constraints":[{"type":"NUMBER_RANGE","minimum":2.0,"maximum":2.0}]} |  |
 | planId | OPTIONAL | {"type":"SCALAR","scalarType":"STRING"} |  |
 | source | REQUIRED | {"type":"TOP_LEVEL_TYPE_SET","typeSet":"workbookSourceTypes"} |  |
 | persistence | REQUIRED | {"type":"TOP_LEVEL_TYPE_SET","typeSet":"workbookPersistenceTypes"} |  |
@@ -27,8 +27,8 @@ Complete GridGrind plan for workbook source, execution policy, formula environme
       "scalarType" : "NUMBER",
       "constraints" : [ {
         "type" : "NUMBER_RANGE",
-        "minimum" : 1.0,
-        "maximum" : 1.0
+        "minimum" : 2.0,
+        "maximum" : 2.0
       } ]
     },
     "enumValues" : [ ]

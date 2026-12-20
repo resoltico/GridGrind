@@ -111,6 +111,7 @@ final class WorkbookAnalyzer {
 
   FormulaHealthReport formulaHealth(XssfWorkbook workbook, SheetSelector selection) {
     Objects.requireNonNull(workbook, "workbook must not be null");
+    workbook.requireCompleteArrays();
     Objects.requireNonNull(selection, "selection must not be null");
 
     int checkedFormulaCellCount = 0;

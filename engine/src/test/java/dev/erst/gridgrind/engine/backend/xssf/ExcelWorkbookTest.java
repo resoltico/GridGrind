@@ -293,30 +293,28 @@ class ExcelWorkbookTest {
                   .REPLACE_EXISTING,
               ExcelTempFileFactoryTestSupport.tempFileFactory());
 
+      var target =
+          workbook
+              .formulas()
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("A1"))));
+      assertEquals(
+          dev.erst.gridgrind.core.problem.GridGrindProblemCode.INVALID_REQUEST,
+          target.failures().getFirst().problemCode());
       assertThrows(
-          IllegalArgumentException.class,
-          () ->
-              workbook
-                  .formulas()
-                  .evaluate(
-                      List.of(
-                          new FormulaCellTarget(new SheetName("Budget"), new CellAddress("A1")))));
+          IllegalArgumentException.class, () -> workbook.formulas().evaluatePrepared(target));
       assertThrows(
           dev.erst.gridgrind.core.problem.InvalidRequestException.class,
-          () ->
-              workbook
-                  .formulas()
-                  .evaluate(
-                      List.of(
-                          new FormulaCellTarget(new SheetName("Budget"), new CellAddress(":")))));
-      assertThrows(
-          CellNotFoundException.class,
-          () ->
-              workbook
-                  .formulas()
-                  .evaluate(
-                      List.of(
-                          new FormulaCellTarget(new SheetName("Budget"), new CellAddress("Z99")))));
+          () -> new CellAddress(":"));
+      assertEquals(
+          dev.erst.gridgrind.core.problem.GridGrindProblemCode.CELL_NOT_FOUND,
+          workbook
+              .formulas()
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("Z99"))))
+              .failures()
+              .getFirst()
+              .problemCode());
     }
 
     try (XssfWorkbook reopened =
@@ -1120,14 +1118,15 @@ class ExcelWorkbookTest {
           .setCell(
               new dev.erst.gridgrind.core.vocabulary.CellAddress("A1"),
               new dev.erst.gridgrind.core.model.value.ResolvedCellText("Header"));
-      assertThrows(
-          CellNotFoundException.class,
-          () ->
-              workbook
-                  .formulas()
-                  .evaluate(
-                      List.of(
-                          new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1")))));
+      assertEquals(
+          dev.erst.gridgrind.core.problem.GridGrindProblemCode.CELL_NOT_FOUND,
+          workbook
+              .formulas()
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1"))))
+              .failures()
+              .getFirst()
+              .problemCode());
     }
 
     ThrowingCloseWorkbook workbookDelegate = new ThrowingCloseWorkbook("workbook close failure");

@@ -10,6 +10,7 @@ import dev.erst.gridgrind.core.plan.WorkbookStep;
 import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces;
 import dev.erst.gridgrind.core.vocabulary.SheetLabel;
+import dev.erst.gridgrind.engine.formulas.ArrayFormulaStructureException;
 import java.util.Optional;
 
 /** Resolves workbook-step and exception facts into journal-friendly diagnostic locations. */
@@ -34,6 +35,13 @@ final class ExecutionDiagnosticFields {
   }
 
   static ProblemContextWorkbookSurfaces.ProblemLocation locationFor(Exception exception) {
+    if (exception instanceof ArrayFormulaStructureException array) {
+      var sheet = new SheetLabel(array.sheetName());
+      return array.formula().isBlank()
+          ? ProblemContextWorkbookSurfaces.ProblemLocation.cell(sheet, array.address())
+          : ProblemContextWorkbookSurfaces.ProblemLocation.formulaCell(
+              sheet, array.address(), array.formula());
+    }
     if (exception instanceof dev.erst.gridgrind.engine.customxml.MappedDateInputException mapped) {
       return new ProblemContextWorkbookSurfaces.ProblemLocation.MappedXmlField(
           Optional.empty(), mapped.xpath(), mapped.mappingRowIndex());

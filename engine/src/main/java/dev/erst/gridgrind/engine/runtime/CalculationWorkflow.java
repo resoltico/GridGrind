@@ -57,7 +57,10 @@ final class CalculationWorkflow {
     Objects.requireNonNull(journal, "journal must not be null");
     CalculationPolicySpec policy = calculationPolicy;
     CalculationPolicySpec effectivePolicy = CalculationPolicyExecutor.normalize(policy);
-    if (effectivePolicy.isDefault()) {
+    boolean edited =
+        request.steps().stream()
+            .anyMatch(dev.erst.gridgrind.core.plan.MutationStep.class::isInstance);
+    if (effectivePolicy.isDefault() && (!edited || !workbook.formulas().containsFormula())) {
       journal.markCalculationPreflightNotRequested();
       journal.markCalculationExecutionNotRequested();
       return new CalculationExecutionOutcome(
@@ -65,17 +68,13 @@ final class CalculationWorkflow {
     }
 
     Optional<CalculationReport.Preflight> preflightReport = Optional.empty();
-    int evaluationTargetCount = 0;
-    boolean hasUnevaluableFormula = false;
+    var preflight = CalculationPolicyExecutor.PreflightOutcome.empty();
     if (!(effectivePolicy.effectiveStrategy() instanceof CalculationStrategySpec.DoNotCalculate)
         && !(effectivePolicy.effectiveStrategy()
             instanceof CalculationStrategySpec.ClearCachesOnly)) {
       ExecutionJournalRecorder.PhaseHandle preflightPhase = journal.beginCalculationPreflight();
-      CalculationPolicyExecutor.PreflightOutcome preflight =
-          CalculationPolicyExecutor.preflight(workbook, effectivePolicy);
+      preflight = CalculationPolicyExecutor.preflight(workbook, effectivePolicy);
       preflightReport = preflight.report();
-      evaluationTargetCount = preflight.evaluationTargetCount();
-      hasUnevaluableFormula = preflight.hasUnevaluableFormula();
       if (preflight.failure().isPresent()) {
         CalculationPolicyExecutor.FailureDetail failure = preflight.failure().orElseThrow();
         GridGrindProblemDetail.Problem problem =
@@ -100,8 +99,7 @@ final class CalculationWorkflow {
 
     ExecutionJournalRecorder.PhaseHandle executionPhase = journal.beginCalculationExecution();
     CalculationPolicyExecutor.ExecutionOutcome execution =
-        CalculationPolicyExecutor.execute(
-            workbook, effectivePolicy, evaluationTargetCount, hasUnevaluableFormula);
+        CalculationPolicyExecutor.execute(workbook, effectivePolicy, preflight, edited);
     CalculationReport report =
         CalculationPolicyExecutor.report(effectivePolicy, preflightReport, execution.report());
     if (execution.failure().isPresent()) {
@@ -174,7 +172,10 @@ final class CalculationWorkflow {
           surfacedAtStep) {
     java.util.Optional<dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.StepReference>
         formulaAuthor =
-            formulaOrigins == null || failure.sheetName() == null || failure.address() == null
+            formulaOrigins == null
+                    || failure.sheetName() == null
+                    || failure.address() == null
+                    || failure.formula() == null
                 ? java.util.Optional.empty()
                 : formulaOrigins.originFor(failure.sheetName(), failure.address());
     if (formulaAuthor.isPresent()) {
@@ -242,15 +243,16 @@ final class CalculationWorkflow {
 
   private static dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.ProblemLocation
       failureLocation(CalculationPolicyExecutor.@Nullable FailureDetail failure) {
-    if (failure == null
-        || failure.sheetName() == null
-        || failure.address() == null
-        || failure.formula() == null) {
+    if (failure == null || failure.sheetName() == null || failure.address() == null) {
       return dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.ProblemLocation
           .unknown();
     }
-    return dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.ProblemLocation
-        .formulaCell(new SheetLabel(failure.sheetName()), failure.address(), failure.formula());
+    var sheet = new SheetLabel(failure.sheetName());
+    return failure.formula() == null
+        ? dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.ProblemLocation.cell(
+            sheet, failure.address())
+        : dev.erst.gridgrind.core.problem.ProblemContextWorkbookSurfaces.ProblemLocation
+            .formulaCell(sheet, failure.address(), failure.formula());
   }
 
   record CalculationExecutionOutcome(

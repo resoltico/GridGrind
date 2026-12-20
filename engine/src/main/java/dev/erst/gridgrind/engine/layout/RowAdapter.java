@@ -2,6 +2,7 @@ package dev.erst.gridgrind.engine.layout;
 
 import dev.erst.gridgrind.core.vocabulary.ExcelIndexDisplay;
 import dev.erst.gridgrind.core.vocabulary.ExcelRowSpan;
+import dev.erst.gridgrind.engine.cells.ArrayFormulas;
 import dev.erst.gridgrind.engine.poi.SheetStructure;
 import java.util.Objects;
 import org.apache.poi.ss.usermodel.Row;
@@ -11,10 +12,12 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 /** Bound row editing and sizing operations. */
 public final class RowAdapter {
   private final Sheet sheet;
+  private final ArrayFormulas arrayFormulas;
 
   /** Binds row editing and height operations to a sheet. */
-  public RowAdapter(Sheet sheet) {
+  public RowAdapter(Sheet sheet, ArrayFormulas arrayFormulas) {
     this.sheet = Objects.requireNonNull(sheet, "sheet must not be null");
+    this.arrayFormulas = Objects.requireNonNull(arrayFormulas, "arrayFormulas must not be null");
   }
 
   /** Sets the height of the inclusive row band in point units. */
@@ -32,6 +35,7 @@ public final class RowAdapter {
   /** Inserts blank rows with structural guards and adjacent visual formatting. */
   public RowAdapter insertRows(int rowIndex, int rowCount) {
     StructuralEdits.insertRows(xssfSheet(), rowIndex, rowCount);
+    arrayFormulas.invalidate(xssfSheet());
     return this;
   }
 
@@ -39,6 +43,7 @@ public final class RowAdapter {
   public RowAdapter deleteRows(ExcelRowSpan rows) {
     Objects.requireNonNull(rows, "rows must not be null");
     StructuralEdits.deleteRows(xssfSheet(), rows);
+    arrayFormulas.invalidate(xssfSheet());
     return this;
   }
 
@@ -46,6 +51,7 @@ public final class RowAdapter {
   public RowAdapter shiftRows(ExcelRowSpan rows, int delta) {
     Objects.requireNonNull(rows, "rows must not be null");
     StructuralEdits.shiftRows(xssfSheet(), rows, delta);
+    arrayFormulas.invalidate(xssfSheet());
     return this;
   }
 

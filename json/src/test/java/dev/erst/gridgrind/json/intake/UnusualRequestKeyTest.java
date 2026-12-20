@@ -22,7 +22,7 @@ class UnusualRequestKeyTest {
   @MethodSource("keys")
   void rejectsUnknownKeysWithTheirExactUnambiguousLocation(String encodedKey, String path) {
     String prefix =
-        "{\"protocolVersion\":1,\"source\":{\"type\":\"NEW\"},\"persistence\":{\"type\":\"NONE\"},\"steps\":[],";
+        "{\"protocolVersion\":2,\"source\":{\"type\":\"NEW\"},\"persistence\":{\"type\":\"NONE\"},\"steps\":[],";
     byte[] bytes = (prefix + encodedKey + ":0}").getBytes(StandardCharsets.UTF_8);
     long offset = prefix.getBytes(StandardCharsets.UTF_8).length;
     var analysis = GridGrindJson.analyzeRequest(bytes);

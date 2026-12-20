@@ -15,7 +15,6 @@ import dev.erst.gridgrind.engine.backend.xssf.WorkbookExecutionEngine;
 import dev.erst.gridgrind.engine.backend.xssf.XssfSheet;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -198,14 +197,16 @@ final class TableCellResolver {
   }
 
   private static int tableColumnOffset(TableEntryReport table, String columnName) {
-    String lookup = columnName.toUpperCase(Locale.ROOT);
-    for (int index = 0; index < table.structure().columnNames().size(); index++) {
-      if (table.structure().columnNames().get(index).toUpperCase(Locale.ROOT).equals(lookup)) {
-        return index;
-      }
-    }
-    throw new IllegalArgumentException(
-        "table " + table.name().value() + " does not contain column " + columnName);
+    List<String> stored = table.structure().columnNames();
+    String description = "column " + columnName + " in table " + table.name().value();
+    String bound =
+        dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+                columnName, stored, java.util.function.Function.identity())
+            .unique(description)
+            .orElseThrow(() ->
+                new IllegalArgumentException(
+                    "table " + table.name().value() + " does not contain column " + columnName));
+    return stored.indexOf(bound);
   }
 
   private static TableSelector tableSelectorFor(TableRowSelector selector) {

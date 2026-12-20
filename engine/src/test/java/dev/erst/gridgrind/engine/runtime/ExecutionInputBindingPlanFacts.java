@@ -20,16 +20,29 @@ final class ExecutionInputBindingPlanFacts {
   }
 
   static ExecutionGrant.PublicationAuthority publicationAuthority(
-      dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence persistence,
-      Path workingDirectory) {
+      dev.erst.gridgrind.core.plan.WorkbookPlan plan, Path workingDirectory) {
+    var persistence = plan.persistence();
     return switch (persistence) {
       case dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.None _ ->
           new ExecutionGrant.PublicationAuthority.None();
       case dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.SaveAs saveAs ->
           new ExecutionGrant.PublicationAuthority.SaveAs(
-              resolve(saveAs.path(), workingDirectory), saveAs.ifExists());
+              resolve(saveAs.path(), workingDirectory),
+              saveAs.ifExists(),
+              saveAs.ifExists()
+                      == dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists
+                          .REPLACE_EXISTING
+                  ? ExecutionGrantPlanResources.expectedDigest(
+                      resolve(saveAs.path(), workingDirectory))
+                  : java.util.Optional.empty());
       case dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.Overwrite _ ->
-          new ExecutionGrant.PublicationAuthority.OverwriteSource();
+          new ExecutionGrant.PublicationAuthority.OverwriteSource(
+              plan.source()
+                      instanceof
+                      dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookSource.ExistingFile source
+                  ? ExecutionGrantPlanResources.expectedDigest(
+                      resolve(source.path(), workingDirectory))
+                  : java.util.Optional.of("0".repeat(64)));
     };
   }
 

@@ -266,16 +266,16 @@ class GridGrindCliProtocolCatalogCommandTest extends GridGrindCliTestSupport {
         "VALUE", catalogField(formula, "value").path("projectedByFacets").get(0).asString());
     assertFalse(catalogField(evaluatedText, "value").has("projectedByFacets"));
     assertEquals("REQUIRED", catalogField(evaluatedNumber, "value").path("requirement").asString());
-    assertEquals("OPTIONAL", catalogField(formula, "runs").path("requirement").asString());
+    assertEquals("OPTIONAL", catalogField(formula, "storedValue").path("requirement").asString());
     assertEquals(
-        "RICH_TEXT_RUNS",
-        catalogField(formula, "runs").path("projectedByFacets").get(0).asString());
+        "STORED_VALUE",
+        catalogField(formula, "storedValue").path("projectedByFacets").get(0).asString());
     assertEquals("OPTIONAL", catalogField(formula, "temporal").path("requirement").asString());
     assertEquals(
         "TEMPORAL", catalogField(formula, "temporal").path("projectedByFacets").get(0).asString());
-    assertEquals("FORMAT", facets.path("enumValueDocs").get(2).path("value").asString());
+    assertEquals("FORMAT", facets.path("enumValueDocs").get(3).path("value").asString());
     assertTrue(
-        facets.path("enumValueDocs").get(2).path("summary").asString().contains("displayValue"));
+        facets.path("enumValueDocs").get(3).path("summary").asString().contains("displayValue"));
     assertEquals("VALUE", facets.path("enumValueDocs").get(0).path("value").asString());
     assertTrue(
         facets.path("enumValueDocs").get(0).path("summary").asString().contains("formula results"));

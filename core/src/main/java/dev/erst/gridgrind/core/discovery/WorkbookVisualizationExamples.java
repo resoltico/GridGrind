@@ -128,6 +128,11 @@ final class WorkbookVisualizationExamples {
                     "Ops!$B$2:$B$4",
                     "Actual",
                     "ChartActual"))),
+        ExampleSteps.step(
+            new StepId("update-chart-source"),
+            ExampleSelectors.cell("Ops", "C2"),
+            new dev.erst.gridgrind.core.plan.CellMutationAction.SetCell(
+                ExampleCellValues.number(19))),
         ExampleSteps.read(
             new StepId("charts"),
             new ChartSelector.AllOnSheet(new SheetName("Ops")),

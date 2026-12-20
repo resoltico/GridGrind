@@ -427,6 +427,60 @@ Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CEL
 }
 ```
 
+## EXPECT_STORED_CELL_VALUE
+
+Require the exact stored scalar, including a persisted formula cache when present.
+
+| Field | Requirement | Shape | Default |
+| --- | --- | --- | --- |
+| expectedValue | REQUIRED | {"type":"NESTED_TYPE_GROUP","group":"cellValueTypes"} |  |
+
+Targets: [TargetSelectorEntry[family=CellSelector, typeIds=[CELL_BY_ADDRESS, CELL_BY_ADDRESSES]], TargetSelectorEntry[family=TableCellSelector, typeIds=[TABLE_CELL_BY_COLUMN_NAME]]].
+
+```json
+{
+  "id" : "EXPECT_STORED_CELL_VALUE",
+  "summary" : "Require the exact stored scalar, including a persisted formula cache when present.",
+  "fields" : [ {
+    "name" : "expectedValue",
+    "requirement" : "REQUIRED",
+    "shape" : {
+      "type" : "NESTED_TYPE_GROUP",
+      "group" : "cellValueTypes"
+    },
+    "enumValues" : [ ]
+  } ],
+  "targetSelectors" : [ {
+    "family" : "CellSelector",
+    "typeIds" : [ "CELL_BY_ADDRESS", "CELL_BY_ADDRESSES" ]
+  }, {
+    "family" : "TableCellSelector",
+    "typeIds" : [ "TABLE_CELL_BY_COLUMN_NAME" ]
+  } ],
+  "effects" : [ "READ_WORKBOOK" ],
+  "stepTemplate" : {
+    "stepKind" : "ASSERTION",
+    "bodyField" : "assertion",
+    "template" : {
+      "stepId" : "step-expect-stored-cell-value",
+      "assertion" : {
+        "type" : "EXPECT_STORED_CELL_VALUE",
+        "expectedValue" : {
+          "type" : "TEXT",
+          "value" : "sample-value"
+        }
+      },
+      "target" : {
+        "type" : "CELL_BY_ADDRESS",
+        "sheetName" : "Sheet1",
+        "address" : "A1"
+      }
+    },
+    "notes" : [ "Replace the placeholder target when needed; EXPECT_STORED_CELL_VALUE accepts CELL_BY_ADDRESS, CELL_BY_ADDRESSES, TABLE_CELL_BY_COLUMN_NAME." ]
+  }
+}
+```
+
 ## EXPECT_DISPLAY_VALUE
 
 Require every selected cell to have the exact formatted display string.
@@ -926,7 +980,11 @@ Targets: [TargetSelectorEntry[family=PivotTableSelector, typeIds=[PIVOT_TABLE_AL
             "function" : "SUM",
             "displayName" : "Sample name"
           } ],
-          "valuesAxisOnColumns" : false
+          "valuesAxisOnColumns" : false,
+          "storage" : {
+            "refreshOnOpen" : false,
+            "nonBlankCellsInReportRange" : 1
+          }
         } ]
       },
       "target" : {

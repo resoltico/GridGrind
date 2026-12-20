@@ -131,7 +131,16 @@ final class ExecutionStreamingWorkflow
     // Closing native output must retain any failure already established by execution.
     java.util.Optional<WorkbookResult> terminalFailure;
     @Nullable Exception bodyFailure = null;
-    StreamingWriterResource resource = new StreamingWriterResource(writerCloser);
+    StreamingWriterResource resource =
+        new StreamingWriterResource(
+            writerCloser,
+            call.journal(),
+            call.bindings()
+                .executionStrategy()
+                .map(
+                    dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.ExecutionStrategy
+                        ::fullWorkbookMaterializationRequired)
+                .orElse(true));
     try (resource) {
       terminalFailure =
           executeStreamingSteps(
@@ -167,14 +176,16 @@ final class ExecutionStreamingWorkflow
             WorkbookTempFileFactory.prepareCreateNewTarget(
                 tempFileFactory.createTempFile("gridgrind-streaming-write-", ".xlsx"));
         resource.writer.save(materializedPath, WorkbookArtifactWriteDisposition.CREATE_NEW);
-        HostAcceptanceVerification hostAcceptance =
-            hostAcceptanceExecutor.verifyMaterializedTerminalAcceptance(
-                call.bindings().executionGrant().acceptancePolicy(),
-                call.bindings().acceptancePolicy(),
-                materializedPath,
-                workflowContext.workbookLocation(),
-                workflowContext.hostAssertions());
-        workflowContext.preservation().addAll(hostAcceptance.preservation());
+        if (request.persistence() instanceof WorkbookPlan.WorkbookPersistence.None) {
+          HostAcceptanceVerification hostAcceptance =
+              hostAcceptanceExecutor.verifyMaterializedTerminalAcceptance(
+                  call.bindings().executionGrant().acceptancePolicy(),
+                  call.bindings().acceptancePolicy(),
+                  materializedPath,
+                  workflowContext.workbookLocation(),
+                  workflowContext.hostAssertions());
+          workflowContext.preservation().addAll(hostAcceptance.preservation());
+        }
       }
     } catch (AssertionFailedException exception) {
       bodyFailure = exception;
@@ -240,7 +251,18 @@ final class ExecutionStreamingWorkflow
               request.persistence(),
               request.source(),
               call.bindings(),
-              StagedArtifactAcceptance.none());
+              call.bindings()
+                      .executionStrategy()
+                      .map(
+                          dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.ExecutionStrategy
+                              ::fullWorkbookMaterializationRequired)
+                      .orElse(true)
+                  ? (path, reopened) ->
+                      verifyStagedHostAcceptance(
+                          call.bindings(), workflowContext, Objects.requireNonNull(reopened))
+                  : (path, reopened) ->
+                      dev.erst.gridgrind.engine.backend.eventread.AppendArtifactVerifier.verify(
+                          path, request));
     } catch (WorkbookPublicationException exception) {
       WorkbookLifecycle.deleteIfExists(materializedPath);
       GridGrindProblemDetail.Problem problem =
@@ -281,22 +303,55 @@ final class ExecutionStreamingWorkflow
         persistence);
   }
 
+  private void verifyStagedHostAcceptance(
+      ExecutionInputBindings bindings,
+      StreamingWorkflowContext context,
+      dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook reopened)
+      throws IOException, AssertionFailedException {
+    try {
+      hostAcceptanceExecutor.verifyWorkbook(
+          bindings.executionGrant().acceptancePolicy(),
+          bindings.acceptancePolicy(),
+          HostAcceptanceSnapshot.empty(),
+          reopened,
+          context.workbookLocation(),
+          context.hostAssertions(),
+          context.preservation());
+    } catch (AssertionFailedException assertion) {
+      context
+          .hostAssertions()
+          .add(
+              new AssertionResult.Failed(
+                  assertion.assertionFailure().stepId(),
+                  assertion.assertionFailure().assertionType(),
+                  assertion.assertionFailure()));
+      throw assertion;
+    }
+  }
+
   /** Owns native close and retains its failure separately from the execution outcome. */
   private static final class StreamingWriterResource implements AutoCloseable {
-    private final StreamingWorkbookWriter writer = new StreamingWorkbookWriter();
+    private final StreamingWorkbookWriter writer;
     private final StreamingWriterCloser closer;
+    private final ExecutionJournalRecorder journal;
     private @Nullable Throwable closeFailure;
 
-    private StreamingWriterResource(StreamingWriterCloser closer) {
+    private StreamingWriterResource(
+        StreamingWriterCloser closer, ExecutionJournalRecorder journal, boolean fullViewRequired) {
       this.closer = closer;
+      this.journal = journal;
+      this.writer = new StreamingWorkbookWriter(fullViewRequired);
     }
 
     @Override
     public void close() {
+      var phase = journal.beginClose();
       try {
         closer.close(writer);
+        phase.succeed();
       } catch (IOException | RuntimeException | Error failure) {
         closeFailure = failure;
+        phase.fail(GridGrindProblems.codeFor(failure));
       }
     }
 
@@ -353,7 +408,7 @@ final class ExecutionStreamingWorkflow
         WorkbookPlan.WorkbookSource source,
         ExecutionInputBindings bindings,
         StagedArtifactAcceptance stagedArtifactAcceptance)
-        throws IOException;
+        throws IOException, AssertionFailedException;
   }
 
   private java.util.Optional<WorkbookResult> executeStreamingSteps(
@@ -393,7 +448,7 @@ final class ExecutionStreamingWorkflow
         workflowContext.journal().beginStep(stepIndex, step);
     try {
       java.util.Optional<AssertionFailedException> collectedFailure =
-          executeStreamingStep(writer, workflowContext, prepared, observations);
+          executeStreamingStep(writer, workflowContext, prepared, observations, stepHandle);
       recordStreamingStepResult(
           workflowContext,
           collectedAssertionFailures,
@@ -435,19 +490,20 @@ final class ExecutionStreamingWorkflow
       StreamingWorkbookWriter writer,
       StreamingWorkflowContext workflowContext,
       PreparedStep step,
-      StepExecution.StreamingReadView observations)
+      StepExecution.StreamingReadView observations,
+      ExecutionJournalRecorder.StepHandle journal)
       throws IOException, AssertionFailedException {
     return switch (step) {
       case PreparedMutationStep mutationStep -> {
-        stepSupport.mutationStepExecutor().executeStreaming(writer, mutationStep);
+        stepSupport.mutationStepExecutor().executeStreaming(writer, mutationStep, journal);
         yield java.util.Optional.empty();
       }
       case PreparedAssertionStep assertionStep -> {
         if (workflowContext.request().assertionMode() == AssertionModeSpec.FAIL_FAST) {
-          workflowContext.planAssertions().add(observations.assertThat(assertionStep));
+          workflowContext.planAssertions().add(observations.assertThat(assertionStep, journal));
           yield java.util.Optional.empty();
         }
-        AssertionStepExecution assertionExecution = observations.collect(assertionStep);
+        AssertionStepExecution assertionExecution = observations.collect(assertionStep, journal);
         workflowContext.planAssertions().add(assertionExecution.result());
         yield switch (assertionExecution) {
           case AssertionStepExecution.Passed _ -> java.util.Optional.empty();
@@ -455,7 +511,7 @@ final class ExecutionStreamingWorkflow
         };
       }
       case PreparedInspectionStep inspectionStep -> {
-        workflowContext.inspections().add(observations.inspect(inspectionStep));
+        workflowContext.inspections().add(observations.inspect(inspectionStep, journal));
         yield java.util.Optional.empty();
       }
     };

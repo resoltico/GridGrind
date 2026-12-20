@@ -206,7 +206,7 @@ class RequestPreflightTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "EXISTING", "path": "missing-source.xlsx" },
               "persistence": { "type": "NONE" },
               "steps": [
@@ -253,7 +253,7 @@ class RequestPreflightTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": [

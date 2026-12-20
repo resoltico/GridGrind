@@ -140,6 +140,30 @@ class GridGrindJavaConventionsPluginTest {
     assertTrue(clean.getOutput().contains("[NullAway]"), clean.getOutput());
   }
 
+  @Test
+  void buildingThinJarPreservesAnotherProducersArchive() throws IOException {
+    configureFixture();
+    Files.writeString(
+        projectDirectory.resolve("build.gradle"),
+        """
+        tasks.register('shadowJar', Jar) {
+            archiveFileName = 'standalone.jar'
+        }
+        """,
+        java.nio.file.StandardOpenOption.APPEND);
+    runner("shadowJar").build();
+    Path standalone = projectDirectory.resolve("build/jars/shadowJar/standalone.jar");
+    byte[] original = Files.readAllBytes(standalone);
+    Path oldThin = Files.createDirectories(projectDirectory.resolve("build/jars/jar"))
+        .resolve("superseded.jar");
+    Files.writeString(oldThin, "obsolete");
+
+    runner("jar").build();
+
+    org.junit.jupiter.api.Assertions.assertArrayEquals(original, Files.readAllBytes(standalone));
+    assertFalse(Files.exists(oldThin));
+  }
+
   private void configureFixture() throws IOException {
     Files.createDirectories(projectDirectory.resolve("gradle/pmd"));
     Files.writeString(

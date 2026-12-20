@@ -40,7 +40,7 @@ def refusal(response, command, argument):
     require(
         isinstance(response, dict)
         and type(response.get("protocolVersion")) is int
-        and response["protocolVersion"] == 1
+        and response["protocolVersion"] == 2
         and response.get("status") == "REJECTED"
         and response.get("command") == command,
         f"Missing macOS refusal for {command}",

@@ -16,22 +16,16 @@ import dev.erst.gridgrind.core.vocabulary.RangeRef;
 import dev.erst.gridgrind.core.vocabulary.TableName;
 import dev.erst.gridgrind.core.vocabulary.TextValidation;
 import dev.erst.gridgrind.engine.autofilter.AutofilterAdapter;
-import dev.erst.gridgrind.engine.backend.xssf.SheetNotFoundException;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
-import dev.erst.gridgrind.engine.poi.FormulaWrites;
 import dev.erst.gridgrind.engine.poi.SheetStructure;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Name;
@@ -107,17 +101,44 @@ public final class TableAdapter {
   }
 
   /** Deletes one existing table by workbook-global name and expected sheet name. */
-  public void deleteTable(XssfWorkbook workbook, String name, String sheetName) {
+  public String deleteTable(XssfWorkbook workbook, String name, String sheetName) {
     Objects.requireNonNull(workbook, "workbook must not be null");
     String validatedName = new TableName(name).value();
     TextValidation.requireNonBlank(sheetName, "sheetName");
 
-    Optional<TableHandle> tableHandle = tableByName(workbook, validatedName);
+    Optional<TableHandle> tableHandle =
+        dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+                validatedName,
+                allTables(workbook).stream()
+                    .filter(table -> table.sheetName().equals(sheetName))
+                    .toList(),
+                TableHandle::name)
+            .unique("table " + validatedName);
     if (tableHandle.isEmpty() || !tableHandle.orElseThrow().sheetName().equals(sheetName)) {
       throw new IllegalArgumentException(
           "table not found on expected sheet: " + validatedName + "@" + sheetName);
     }
+    dev.erst.gridgrind.engine.layout.WorkbookSourceDependencies.requireRemovable(
+        workbook, tableHandle.orElseThrow().table());
     tableHandle.orElseThrow().sheet().removeTable(tableHandle.orElseThrow().table());
+    return tableHandle.orElseThrow().name();
+  }
+
+  /** Resolves a table in the requested worksheet, or throughout the workbook without a hint. */
+  public static Optional<XSSFTable> resolveNativeTable(
+      XSSFWorkbook workbook,
+      String name,
+      @org.jspecify.annotations.Nullable String preferredSheetName) {
+    var candidates = new ArrayList<XSSFTable>();
+    for (var candidate : workbook) {
+      var sheet = (XSSFSheet) candidate;
+      if (preferredSheetName == null || preferredSheetName.equals(sheet.getSheetName())) {
+        candidates.addAll(sheet.getTables());
+      }
+    }
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, candidates, XSSFTable::getName)
+        .unique("table " + name);
   }
 
   /** Returns factual table metadata selected by workbook-global table name or all tables. */
@@ -140,9 +161,16 @@ public final class TableAdapter {
       case TableSelector.ByName byName ->
           selectTablesByName(allTables, List.of(byName.name().value()));
       case TableSelector.ByNameOnSheet scoped ->
-          selectTablesByName(allTables, List.of(scoped.name().value())).stream()
-              .filter(
-                  table -> table.sheetName().value().equalsIgnoreCase(scoped.sheetName().value()))
+          workbook
+              .sheets()
+              .storedSheetName(scoped.sheetName().value())
+              .flatMap(sheet ->
+                  findTableSnapshotByName(
+                      allTables.stream()
+                          .filter(table -> sheet.equals(table.sheetName().value()))
+                          .toList(),
+                      scoped.name().value()))
+              .stream()
               .toList();
     };
   }
@@ -402,33 +430,29 @@ public final class TableAdapter {
 
   private List<TableHandle> allTables(XssfWorkbook workbook) {
     List<TableHandle> tables = new ArrayList<>();
-    for (String sheetName : workbook.sheets().sheetNames()) {
-      XSSFSheet sheet = requiredSheet(workbook, sheetName);
+    for (var candidate : workbook.xssfWorkbook()) {
+      var sheet = (XSSFSheet) candidate;
       for (XSSFTable table : sheet.getTables()) {
         tables.add(
             new TableHandle(
-                Objects.requireNonNullElse(table.getName(), ""), sheetName, sheet, table));
+                Objects.requireNonNullElse(table.getName(), ""),
+                sheet.getSheetName(),
+                sheet,
+                table));
       }
     }
     return List.copyOf(tables);
   }
 
   private Optional<TableHandle> tableByName(XssfWorkbook workbook, String name) {
-    String key = name.toUpperCase(Locale.ROOT);
-    for (TableHandle tableHandle : allTables(workbook)) {
-      if (tableHandle.name().toUpperCase(Locale.ROOT).equals(key)) {
-        return Optional.of(tableHandle);
-      }
-    }
-    return Optional.empty();
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, allTables(workbook), TableHandle::name)
+        .unique("table " + name);
   }
 
   private static XSSFSheet requiredSheet(XssfWorkbook workbook, String sheetName) {
-    XSSFSheet sheet = workbook.xssfWorkbook().getSheet(sheetName);
-    if (sheet == null) {
-      throw new SheetNotFoundException(sheetName);
-    }
-    return sheet;
+    return dev.erst.gridgrind.engine.backend.xssf.SheetCollectionAdapter.requiredSheet(
+        workbook.xssfWorkbook(), sheetName);
   }
 
   private record TableHandle(String name, String sheetName, XSSFSheet sheet, XSSFTable table) {
@@ -459,13 +483,9 @@ public final class TableAdapter {
     Objects.requireNonNull(allTables, "allTables must not be null");
     Objects.requireNonNull(name, "name must not be null");
 
-    String expectedName = name.toUpperCase(Locale.ROOT);
-    for (TableEntryReport snapshot : allTables) {
-      if (snapshot.name().value().toUpperCase(Locale.ROOT).equals(expectedName)) {
-        return Optional.of(snapshot);
-      }
-    }
-    return Optional.empty();
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, allTables, snapshot -> snapshot.name().value())
+        .unique("table " + name);
   }
 
   /** Returns the named table from one sheet or throws when the sheet does not contain it. */
@@ -845,17 +865,6 @@ public final class TableAdapter {
         .formatAsString();
   }
 
-  /**
-   * Clears materialized structured-reference body formulas so POI rename/update logic only sees
-   * parseable ordinary cell formulas.
-   */
-  public static void canonicalizeWorkbook(XSSFWorkbook workbook) {
-    Objects.requireNonNull(workbook, "workbook must not be null");
-    for (int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
-      canonicalizeSheet(workbook.getSheetAt(sheetIndex));
-    }
-  }
-
   /** Canonicalizes one sheet's table body cells using the authored table metadata as truth. */
   public static void canonicalizeSheet(XSSFSheet sheet) {
     Objects.requireNonNull(sheet, "sheet must not be null");
@@ -989,72 +998,5 @@ public final class TableAdapter {
             Math.min(resolved.lastRow(), resolved.firstRow() + table.getHeaderRowCount() - 1),
             resolved.firstColumn(),
             resolved.lastColumn()));
-  }
-
-  /**
-   * Rewrites formula cells on one copied sheet from transient cloned table names to final names.
-   */
-  public static void retargetFormulaCells(
-      XSSFSheet sheet, List<String> transientTableNames, List<String> finalTableNames) {
-    Objects.requireNonNull(sheet, "sheet must not be null");
-    Objects.requireNonNull(transientTableNames, "transientTableNames must not be null");
-    Objects.requireNonNull(finalTableNames, "finalTableNames must not be null");
-
-    Map<String, String> tableNameMapping = tableNameMapping(transientTableNames, finalTableNames);
-    if (tableNameMapping.isEmpty()) {
-      return;
-    }
-    for (Row row : sheet) {
-      for (Cell cell : row) {
-        if (cell.getCellType() != CellType.FORMULA) {
-          continue;
-        }
-        String rewritten = retargetFormula(cell.getCellFormula(), tableNameMapping);
-        if (!rewritten.equals(cell.getCellFormula())) {
-          FormulaWrites.setRewrittenFormula(
-              cell, rewritten, "Table structured-reference retargeting");
-        }
-      }
-    }
-  }
-
-  public static String retargetFormula(String formula, Map<String, String> tableNameMapping) {
-    Objects.requireNonNull(formula, "formula must not be null");
-    Objects.requireNonNull(tableNameMapping, "tableNameMapping must not be null");
-    String rewritten = formula;
-    for (Map.Entry<String, String> entry : tableNameMapping.entrySet()) {
-      rewritten = replaceTableName(rewritten, entry.getKey(), entry.getValue());
-    }
-    return rewritten;
-  }
-
-  @SuppressWarnings("PMD.UseConcurrentHashMap")
-  private static Map<String, String> tableNameMapping(
-      List<String> transientTableNames, List<String> finalTableNames) {
-    int mappingCount = Math.min(transientTableNames.size(), finalTableNames.size());
-    Map<String, String> mappings = new LinkedHashMap<>();
-    for (int index = 0; index < mappingCount; index++) {
-      String transientName = requireNonBlank(transientTableNames.get(index), "transientTableNames");
-      String finalName = requireNonBlank(finalTableNames.get(index), "finalTableNames");
-      if (!transientName.equals(finalName)) {
-        mappings.put(transientName, finalName);
-      }
-    }
-    return Map.copyOf(mappings);
-  }
-
-  private static String replaceTableName(String formula, String transientName, String finalName) {
-    Pattern pattern =
-        Pattern.compile("(?<![A-Za-z0-9_\\.])" + Pattern.quote(transientName) + "(?=\\[)");
-    Matcher matcher = pattern.matcher(formula);
-    return matcher.find() ? matcher.replaceAll(Matcher.quoteReplacement(finalName)) : formula;
-  }
-
-  private static String requireNonBlank(String value, String fieldName) {
-    Objects.requireNonNull(value, fieldName + " must not contain null values");
-    if (value.isBlank()) {
-      throw new IllegalArgumentException(fieldName + " must not contain blank values");
-    }
-    return value;
   }
 }

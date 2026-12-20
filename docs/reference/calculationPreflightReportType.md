@@ -11,6 +11,7 @@ Formula capability classification captured before server-side evaluation begins.
 | checkedFormulaCount | REQUIRED | {"type":"SCALAR","scalarType":"NUMBER"} |  |
 | summary | REQUIRED | {"type":"PLAIN_TYPE_GROUP","group":"calculationPreflightSummaryType"} |  |
 | formulas | REQUIRED | {"type":"LIST","elementShape":{"type":"PLAIN_TYPE_GROUP","group":"formulaCapabilityReportType"}} |  |
+| targetFailures | OPTIONAL | {"type":"LIST","elementShape":{"type":"PLAIN_TYPE_GROUP","group":"calculationTargetFailureType"}} |  |
 
 ```json
 {
@@ -48,6 +49,17 @@ Formula capability classification captured before server-side evaluation begins.
       "elementShape" : {
         "type" : "PLAIN_TYPE_GROUP",
         "group" : "formulaCapabilityReportType"
+      }
+    },
+    "enumValues" : [ ]
+  }, {
+    "name" : "targetFailures",
+    "requirement" : "OPTIONAL",
+    "shape" : {
+      "type" : "LIST",
+      "elementShape" : {
+        "type" : "PLAIN_TYPE_GROUP",
+        "group" : "calculationTargetFailureType"
       }
     },
     "enumValues" : [ ]

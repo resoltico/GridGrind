@@ -6,7 +6,7 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "WORKBOOK_HEALTH",
       "intentTags" : [ "audit", "analysis", "health", "inspection", "formula" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "workbook-health-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -33,10 +33,10 @@
       "assertions" : [ ],
       "calculation" : {
         "execution" : {
-          "cachesCleared" : false,
+          "cachesCleared" : true,
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
-          "status" : "NOT_REQUESTED"
+          "status" : "DEFERRED"
         }
       },
       "evidence" : {
@@ -49,15 +49,6 @@
           "operations" : [ {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
             "operationId" : "ENSURE_SHEET"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-            "operationId" : "ENSURE_SHEET"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "SET_CELL"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "SET_CELL"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
             "operationId" : "SET_CELL"
@@ -76,7 +67,7 @@
           } ]
         },
         "computational" : {
-          "status" : "NOT_REQUESTED"
+          "status" : "UNESTABLISHED"
         },
         "presentational" : {
           "status" : "NOT_ASSESSED"
@@ -148,7 +139,7 @@
         },
         "calculation" : {
           "execution" : {
-            "status" : "NOT_REQUESTED"
+            "status" : "SUCCEEDED"
           },
           "preflight" : {
             "status" : "NOT_REQUESTED"
@@ -301,7 +292,7 @@
         "type" : "NONE"
       },
       "planId" : "workbook-health-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
@@ -311,7 +302,7 @@
       "type" : "NONE"
     },
     "planId" : "workbook-health-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -427,7 +418,7 @@
         "type" : "NONE"
       },
       "planId" : "workbook-health-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

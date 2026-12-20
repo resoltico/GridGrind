@@ -49,7 +49,7 @@ class DocumentedRequestLimitsTest extends GridGrindCliTestSupport {
     assertDoctorReason(
         "LIM-034",
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},
          "formulaEnvironment":{"udfToolpacks":[{"name":"Limits","functions":[
            {"name":"READ_VALUE","minimumArgumentCount":0,"maximumArgumentCount":0,"formulaTemplate":"DDE()"}
          ]}]},"steps":[]}
@@ -200,7 +200,7 @@ class DocumentedRequestLimitsTest extends GridGrindCliTestSupport {
         Files.writeString(
             workspace.resolve("grant.json"),
             """
-               {"maxInputSnapshotBytes":0,"readableResources":[],
+               {"protocolVersion":2,"maxInputSnapshotBytes":0,"readableResources":[],
             "operationIds":["ENSURE_SHEET","SET_CELL","%s","DELETE_ROWS"],"targetAuthority":{"type":"WORKBOOK_WIDE"},
                 "publicationAuthority":{"type":"NONE"},"allowedSecretReferences":[],"acceptancePolicy":{"type":"MINIMUM_ONLY"}}
             """

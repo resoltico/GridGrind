@@ -59,7 +59,7 @@ class JsonSchemasTest {
     Schema request = schema(JsonSchemas.Document.REQUEST);
     String valid =
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[{"stepId":"set","target":{"type":"CELL_BY_ADDRESS","sheetName":"Sheet1","address":"A1"},"action":{"type":"SET_CELL","value":{"type":"NUMBER","value":42}}}]}
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[{"stepId":"set","target":{"type":"CELL_BY_ADDRESS","sheetName":"Sheet1","address":"A1"},"action":{"type":"SET_CELL","value":{"type":"NUMBER","value":42}}}]}
         """;
     assertTrue(request.validate(valid, InputFormat.JSON).isEmpty());
     assertFalse(
@@ -69,7 +69,7 @@ class JsonSchemasTest {
     assertFalse(
         request
             .validate(
-                valid.replace("\"protocolVersion\":1", "\"protocolVersion\":\"1\""),
+                valid.replace("\"protocolVersion\":2", "\"protocolVersion\":\"1\""),
                 InputFormat.JSON)
             .isEmpty());
     assertFalse(

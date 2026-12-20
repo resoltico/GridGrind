@@ -27,7 +27,7 @@
       "resolution" : "Use a single-cell A1-style address such as A1 or BC12 within Excel .xlsx bounds for field 'address'.",
       "title" : "Invalid request"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

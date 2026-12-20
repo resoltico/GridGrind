@@ -32,8 +32,9 @@ public final class ResolvedMutationExecutor {
    */
   @SuppressWarnings(
       "PMD.NcssCount") // One exhaustive dispatch over the canonical mutation variants.
-  public static void apply(XssfWorkbook workbook, ResolvedStep step) {
+  public static ResolvedTarget apply(XssfWorkbook workbook, ResolvedStep step) {
     ResolvedTarget target = step.target();
+    ResolvedTarget resolved = target;
     switch (step.action()) {
       case WorkbookMutationAction.EnsureSheet _ -> workbook.getOrCreateSheet(sheet(target));
       case WorkbookMutationAction.RenameSheet action ->
@@ -163,27 +164,15 @@ public final class ResolvedMutationExecutor {
       case StructuredMutationAction.SetNamedRange action -> workbook.names().setNamedRange(action);
       case StructuredMutationAction.DeleteNamedRange _ -> {
         var scoped = (NamedRangeSelector.ScopedExact) target;
-        switch (scoped) {
-          case NamedRangeSelector.WorkbookScope named ->
-              workbook
-                  .names()
-                  .deleteNamedRange(
-                      named.name().value(),
-                      new dev.erst.gridgrind.core.model.formula.NamedRangeScopeReport.Workbook());
-          case NamedRangeSelector.SheetScope named ->
-              workbook
-                  .names()
-                  .deleteNamedRange(
-                      named.name().value(),
-                      new dev.erst.gridgrind.core.model.formula.NamedRangeScopeReport.Sheet(
-                          new dev.erst.gridgrind.core.vocabulary.SheetLabel(
-                              named.sheetName().value())));
-        }
+        resolved = deleteNamedRange(workbook, scoped);
       }
       case ResolvedMutationAction.SetPicture action ->
           workbook.sheet(sheet(target)).drawings().setPicture(action.picture());
-      case ResolvedMutationAction.SetChart action ->
-          workbook.sheet(sheet(target)).drawings().setChart(action.chart());
+      case ResolvedMutationAction.SetChart action -> {
+        String sheetName = sheet(target);
+        workbook.sheet(sheetName).drawings().setChart(action.chart());
+        workbook.recordAuthoredChart(sheetName, action.chart().name());
+      }
       case ResolvedMutationAction.SetShape action ->
           workbook.sheet(sheet(target)).drawings().setShape(action.shape());
       case ResolvedMutationAction.SetSignatureLine action ->
@@ -227,17 +216,51 @@ public final class ResolvedMutationExecutor {
           new TableAdapter().setTable(workbook, action.table());
       case StructuredMutationAction.SetPivotTable action ->
           new PivotAdapter().setPivotTable(workbook, action.pivotTable());
-      case StructuredMutationAction.DeleteTable _ ->
-          new TableAdapter()
-              .deleteTable(
-                  workbook, ((TableSelector.ByNameOnSheet) target).name().value(), sheet(target));
-      case StructuredMutationAction.DeletePivotTable _ ->
-          new PivotAdapter()
-              .deletePivotTable(
-                  workbook, ((PivotTableSelector.ByNameOnSheet) target).name(), sheet(target));
+      case StructuredMutationAction.DeleteTable _ -> {
+        var scoped = (TableSelector.ByNameOnSheet) target;
+        String stored =
+            new TableAdapter().deleteTable(workbook, scoped.name().value(), sheet(target));
+        resolved =
+            new TableSelector.ByNameOnSheet(
+                new dev.erst.gridgrind.core.vocabulary.TableName(stored), scoped.sheetName());
+      }
+      case StructuredMutationAction.DeletePivotTable _ -> {
+        var scoped = (PivotTableSelector.ByNameOnSheet) target;
+        String stored = new PivotAdapter().deletePivotTable(workbook, scoped.name(), sheet(target));
+        resolved = new PivotTableSelector.ByNameOnSheet(stored, scoped.sheetName());
+      }
     }
     workbook.markPackageMutated();
     workbook.invalidateFormulaRuntime();
+    return resolved;
+  }
+
+  private static ResolvedTarget deleteNamedRange(
+      XssfWorkbook workbook, NamedRangeSelector.ScopedExact target) {
+    return switch (target) {
+      case NamedRangeSelector.WorkbookScope named -> {
+        String stored =
+            workbook
+                .names()
+                .deleteNamedRange(
+                    named.name().value(),
+                    new dev.erst.gridgrind.core.model.formula.NamedRangeScopeReport.Workbook());
+        yield new NamedRangeSelector.WorkbookScope(
+            new dev.erst.gridgrind.core.vocabulary.DefinedName(stored));
+      }
+      case NamedRangeSelector.SheetScope named -> {
+        String stored =
+            workbook
+                .names()
+                .deleteNamedRange(
+                    named.name().value(),
+                    new dev.erst.gridgrind.core.model.formula.NamedRangeScopeReport.Sheet(
+                        new dev.erst.gridgrind.core.vocabulary.SheetLabel(
+                            named.sheetName().value())));
+        yield new NamedRangeSelector.SheetScope(
+            new dev.erst.gridgrind.core.vocabulary.DefinedName(stored), named.sheetName());
+      }
+    };
   }
 
   private static String sheet(ResolvedTarget target) {

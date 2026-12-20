@@ -65,9 +65,10 @@ public final class ModelDefaults {
   /** Returns a constant default as immutable primitive/map/list metadata when it is not derived. */
   public static Optional<Object> publishedValue(RecordComponent component) {
     WireDefault metadata = component.getAnnotation(WireDefault.class);
-    return metadata == null || !metadata.from().isEmpty()
-        ? Optional.empty()
-        : Optional.of(wireValue(value(component, Map.of())));
+    if (metadata == null || !metadata.from().isEmpty()) return Optional.empty();
+    Object value = value(component, Map.of());
+    if (value instanceof Optional<?> optional) return optional.map(ModelDefaults::wireValue);
+    return Optional.of(wireValue(value));
   }
 
   /** Returns a sibling component's canonical position. */

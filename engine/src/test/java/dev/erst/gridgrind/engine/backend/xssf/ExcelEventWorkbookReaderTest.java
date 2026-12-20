@@ -15,6 +15,7 @@ import dev.erst.gridgrind.engine.backend.eventread.EventWorkbookMetadata;
 import dev.erst.gridgrind.engine.backend.eventread.EventWorkbookReader;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,10 +23,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.xml.parsers.ParserConfigurationException;
+import org.apache.poi.util.XMLHelper;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.openxmlformats.schemas.spreadsheetml.x2006.main.CTWorkbook;
-import org.xml.sax.helpers.AttributesImpl;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
 
 /** Tests for low-memory workbook summary reads backed by POI's XSSF event model. */
 class ExcelEventWorkbookReaderTest {
@@ -153,7 +157,7 @@ class ExcelEventWorkbookReaderTest {
   }
 
   @Test
-  void reportsEmptyWorkbookSummaryWhenWorkbookXmlContainsNoSheets() throws IOException {
+  void reportsEmptyWorkbookSummaryWhenWorkbookXmlContainsAnEmptySheetsSection() throws IOException {
     Path sourceWorkbook =
         ManagedTempFiles.createManagedTempFile("gridgrind-event-empty-source-", ".xlsx");
     try (XSSFWorkbook workbook = new XSSFWorkbook()) {
@@ -169,7 +173,7 @@ class ExcelEventWorkbookReaderTest {
             "xl/workbook.xml",
             xml ->
                 xml.replaceAll("(?s)<bookViews>.*?</bookViews>", "")
-                    .replaceAll("(?s)<sheets>.*?</sheets>", ""));
+                    .replaceAll("(?s)<sheets>.*?</sheets>", "<sheets/>"));
 
     List<InspectionIntrospectionResult> reads =
         new EventWorkbookReader()
@@ -565,38 +569,71 @@ class ExcelEventWorkbookReaderTest {
             IllegalStateException.class,
             () ->
                 EventWorkbookMetadata.activeSheetName(
-                    new EventWorkbookMetadata(List.of(), Map.of(), 0, 0, false)));
+                    new EventWorkbookMetadata(List.of(), 0, 0, false)));
     assertEquals("workbook metadata must contain at least one sheet", failure.getMessage());
   }
 
   @Test
-  void sheetSummaryHandlerFallsBackToQNameWhenLocalNameIsEmpty() {
-    EventSheetSummaryHandler handler = new EventSheetSummaryHandler();
-
-    AttributesImpl attributes = new AttributesImpl();
-    attributes.addAttribute("", "r", "r", "CDATA", "2");
-    handler.startElement("", "", "row", attributes);
-
-    assertEquals(1, handler.summary().lastRowIndex());
+  void countsOnlyCoreWorksheetRowsCellsAndColumnDefinitions()
+      throws IOException, ParserConfigurationException, SAXException {
+    EventSheetSummary summary =
+        scanWorksheet(
+            """
+            <s:worksheet xmlns:s="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                         xmlns:e="urn:test:extension">
+              <s:cols><s:col min="2" max="2"/></s:cols>
+              <s:sheetData>
+                <s:row r="5"><s:c r="C5"/><s:c r="A5"/><s:c/></s:row>
+                <s:row r="2"><s:c r="A2"/><e:c r="XFD2"/></s:row>
+                <s:row><s:c/></s:row>
+              </s:sheetData>
+              <s:extLst><s:ext uri="urn:test:extension">
+                <e:row r="200"><e:c r="XFD200"/></e:row>
+                <s:row r="300"><s:c r="XFD300"/></s:row>
+                <e:col max="9000"/>
+                <e:sheetProtection sheet="1"/>
+                <e:sheetView tabSelected="1"/>
+              </s:ext></s:extLst>
+            </s:worksheet>
+            """);
+    assertEquals(3, summary.physicalRowCount());
+    assertEquals(5, summary.lastRowIndex());
+    assertEquals(3, summary.lastColumnIndex());
+    assertInstanceOf(SheetProtectionReport.Unprotected.class, summary.protection());
+    assertFalse(summary.selected());
   }
 
   @Test
-  void sheetSummaryHandlerAcceptsNullLocalNamesAndTrueAttributesCaseInsensitively() {
-    EventSheetSummaryHandler handler = new EventSheetSummaryHandler();
+  void usesTheLastStoredViewAndTheSchemaDefaultsForOmittedProtectionFlags()
+      throws IOException, ParserConfigurationException, SAXException {
+    EventSheetSummary summary =
+        scanWorksheet(
+            """
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetViews>
+                <sheetView workbookViewId="0" tabSelected="1"/>
+                <sheetView workbookViewId="0" tabSelected="0"/>
+              </sheetViews>
+              <sheetData/>
+              <sheetProtection sheet="1" insertRows="0" objects="true" scenarios="false"/>
+            </worksheet>
+            """);
+    assertFalse(summary.selected());
+    var protection = assertInstanceOf(SheetProtectionReport.Protected.class, summary.protection());
+    assertEquals(
+        new SheetProtectionSettings(
+            true, true, true, true, true, true, true, true, false, true, true, false, false, false,
+            true),
+        protection.settings());
+  }
 
-    AttributesImpl selectedAttributes = new AttributesImpl();
-    selectedAttributes.addAttribute("", "tabSelected", "tabSelected", "CDATA", "TRUE");
-    handler.startElement("", null, "sheetView", selectedAttributes);
-
-    handler.startElement("", null, "sheetView", new AttributesImpl());
-
-    AttributesImpl protectionAttributes = new AttributesImpl();
-    protectionAttributes.addAttribute("", "sheet", "sheet", "CDATA", "1");
-    handler.startElement("", null, "sheetProtection", protectionAttributes);
-
-    EventSheetSummary summary = handler.summary();
-    assertTrue(summary.selected());
-    assertInstanceOf(SheetProtectionReport.Protected.class, summary.protection());
+  private static EventSheetSummary scanWorksheet(String xml)
+      throws IOException, ParserConfigurationException, SAXException {
+    var handler = new EventSheetSummaryHandler("/xl/worksheets/test.xml");
+    var reader = XMLHelper.newXMLReader();
+    reader.setContentHandler(handler);
+    reader.parse(new InputSource(new StringReader(xml)));
+    return handler.summary();
   }
 
   private static String expectedReadType(
@@ -690,7 +727,7 @@ class ExcelEventWorkbookReaderTest {
   private static int invokeActiveSheetIndexWithEmptyBookViews() {
     CTWorkbook workbook = CTWorkbook.Factory.newInstance();
     workbook.addNewBookViews(); // bookViews present but contains no workbookView entries
-    return EventWorkbookMetadata.activeSheetIndex(workbook);
+    return XSSFWorkbook.resolvedActiveSheetIndex(workbook, 8);
   }
 
   private static String clearTabSelectedAttributes(String xml) {
@@ -711,13 +748,13 @@ class ExcelEventWorkbookReaderTest {
   private static int invokeActiveSheetIndexWithExplicitActiveTab() {
     CTWorkbook workbook = CTWorkbook.Factory.newInstance();
     workbook.addNewBookViews().addNewWorkbookView().setActiveTab(7);
-    return EventWorkbookMetadata.activeSheetIndex(workbook);
+    return XSSFWorkbook.resolvedActiveSheetIndex(workbook, 8);
   }
 
   private static int invokeActiveSheetIndexWithoutActiveTab() {
     CTWorkbook workbook = CTWorkbook.Factory.newInstance();
     workbook.addNewBookViews().addNewWorkbookView();
-    return EventWorkbookMetadata.activeSheetIndex(workbook);
+    return XSSFWorkbook.resolvedActiveSheetIndex(workbook, 8);
   }
 
   private static String invalidActiveTabAndDefaultCalc(String xml) {

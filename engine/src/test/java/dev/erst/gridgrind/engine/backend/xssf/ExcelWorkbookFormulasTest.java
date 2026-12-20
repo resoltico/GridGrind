@@ -87,8 +87,10 @@ class ExcelWorkbookFormulasTest {
                   FormulaCapabilityKind.EVALUABLE_NOW,
                   java.util.Optional.empty(),
                   java.util.Optional.empty())),
-          formulas.assessCapabilities(
-              List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1")))));
+          formulas
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1"))))
+              .formulas());
       formulas.clearCaches();
     }
   }

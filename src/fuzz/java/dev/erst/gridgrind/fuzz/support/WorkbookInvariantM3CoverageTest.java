@@ -91,7 +91,7 @@ class WorkbookInvariantM3CoverageTest {
                 Optional.of("CONCAT(\"A\",\"da\")"),
                 java.util.Optional.of(
                     new dev.erst.gridgrind.core.model.value.CellValue.Text("Ada")),
-                Optional.of(List.of(run("Ada"))),
+                Optional.empty(),
                 java.util.Optional.empty())));
   }
 

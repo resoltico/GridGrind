@@ -17,7 +17,7 @@ class DataValidationJsonDefaultsTest {
         requestTree(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": {
@@ -59,7 +59,7 @@ class DataValidationJsonDefaultsTest {
         requestTree(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": {

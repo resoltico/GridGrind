@@ -6,7 +6,7 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "PIVOT",
       "intentTags" : [ "pivot", "report", "analysis", "authoring" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "pivot-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -1450,6 +1450,11 @@
             "sheetName" : "Data",
             "type" : "RANGE"
           },
+          "storage" : {
+            "cacheRecordCount" : 0,
+            "nonBlankCellsInReportRange" : 0,
+            "refreshOnOpen" : true
+          },
           "type" : "SUPPORTED",
           "valuesAxisOnColumns" : false
         } ],
@@ -1501,9 +1506,6 @@
           },
           "materializedInputs" : [ ],
           "operations" : [ {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
-            "operationId" : "ENSURE_SHEET"
-          }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
             "operationId" : "ENSURE_SHEET"
           }, {
@@ -1564,6 +1566,11 @@
             "range" : "A1:D5",
             "sheetName" : "Data",
             "type" : "RANGE"
+          },
+          "storage" : {
+            "cacheRecordCount" : 0,
+            "nonBlankCellsInReportRange" : 0,
+            "refreshOnOpen" : true
           },
           "type" : "SUPPORTED",
           "valuesAxisOnColumns" : false
@@ -1676,7 +1683,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "PIVOT_TABLE",
-            "label" : "Pivot table RegionalTotals"
+            "label" : "Pivot table RangeReport!RegionalTotals"
           } ],
           "stepId" : "pivot-tables",
           "stepIndex" : 4,
@@ -1715,19 +1722,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "pivot-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-pivot.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "pivot-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1927,12 +1934,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/gridgrind-pivot.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "pivot-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

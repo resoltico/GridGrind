@@ -38,7 +38,7 @@ class GrantRequirementsTest {
             new WorkbookPlan.WorkbookSource.New(),
             new WorkbookPlan.WorkbookPersistence.SaveAs(
                 "signed.xlsx",
-                WorkbookPlan.WorkbookPersistence.IfExists.REPLACE,
+                WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING,
                 new OoxmlPersistenceSecuritySpec(
                     new OoxmlPersistenceEncryptionSpec.None(),
                     new OoxmlPersistenceSignatureSpec.Sign(
@@ -72,7 +72,7 @@ class GrantRequirementsTest {
             new WorkbookPlan.WorkbookSource.ExistingFile(
                 "input.xlsx", new OoxmlOpenSecuritySpec(Optional.of(secret))),
             new WorkbookPlan.WorkbookPersistence.SaveAs(
-                "output.xlsx", WorkbookPlan.WorkbookPersistence.IfExists.REPLACE),
+                "output.xlsx", WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING),
             ExecutionPolicySpec.defaults(),
             new FormulaEnvironmentSpec(
                 List.of(new FormulaExternalWorkbookSpec("Budget", "external.xlsx")),

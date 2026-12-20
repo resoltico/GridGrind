@@ -159,7 +159,7 @@ final class PublicationFileOperations {
     }
   }
 
-  private static ArtifactDigest digest(InputStream input) throws IOException {
+  static ArtifactDigest digest(InputStream input) throws IOException {
     return digest(input, MessageDigest::getInstance);
   }
 

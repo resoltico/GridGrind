@@ -38,7 +38,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "planId": 7,
               "source": { "type": "NEW" },
               "persistence": null,
@@ -73,7 +73,7 @@ class RequestIntakeBindingTest {
     String request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "EXISTING", "path": "input.xls" },
           "persistence": { "type": "SAVE_AS", "path": "output.txt", "ifExists": "REJECT" },
           "steps": []
@@ -110,7 +110,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source" { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": []
@@ -141,7 +141,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": []
@@ -186,7 +186,7 @@ class RequestIntakeBindingTest {
   void anchorsDuplicateKeysAtTheirSecondPropertyTokenInUtf8Bytes() {
     String request =
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[],"planId":"€","planId":"duplicate"}
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[],"planId":"€","planId":"duplicate"}
         """;
     byte[] bytes = request.getBytes(StandardCharsets.UTF_8);
 
@@ -209,7 +209,7 @@ class RequestIntakeBindingTest {
   void distinguishesEveryDuplicateOccurrenceOfTheSameProperty() {
     String request =
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[],"planId":"one","planId":"two","planId":"three"}
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[],"planId":"one","planId":"two","planId":"three"}
         """;
     byte[] bytes = request.getBytes(StandardCharsets.UTF_8);
 
@@ -232,7 +232,7 @@ class RequestIntakeBindingTest {
     String request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "protocolVersion": null,
           "planId": "valid",
           "planId": 7,
@@ -284,7 +284,7 @@ class RequestIntakeBindingTest {
     String request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "source": null,
           "persistence": { "type": "NONE" },
@@ -327,8 +327,8 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
-              "protocolVersion": 1,
+              "protocolVersion": 2,
+              "protocolVersion": 2,
               "planId": "first",
               "planId": "second",
               "source": { "type": "NEW" },
@@ -363,7 +363,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": [
@@ -413,7 +413,7 @@ class RequestIntakeBindingTest {
                 GridGrindJson.analyzeRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [}
@@ -433,7 +433,7 @@ class RequestIntakeBindingTest {
     String request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },<non-json-whitespace>
           "persistence": { "type": "NONE" },
           "steps": []
@@ -453,7 +453,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": null
@@ -474,7 +474,7 @@ class RequestIntakeBindingTest {
         requestOffset(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": null
@@ -524,7 +524,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": {},
               "persistence": { "type": "NONE" },
               "steps": []
@@ -580,7 +580,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW", "unexpected": true },
               "persistence": { "type": "NOT_A_PERSISTENCE_MODE" },
               "steps": [
@@ -620,7 +620,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": {
                 "type": null,
                 "type": "EXISTING",
@@ -654,7 +654,7 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": null, "notAllowed": true },
               "persistence": { "type": "NONE" },
               "steps": []
@@ -679,13 +679,13 @@ class RequestIntakeBindingTest {
         GridGrindJson.analyzeRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": {
                 "type": "OVERWRITE",
                 "type": "SAVE_AS",
                 "path": "result.xlsx",
-                "ifExists": "REPLACE",
+                "ifExists": "REPLACE_EXISTING",
                 "security": 7
               },
               "steps": []
@@ -714,7 +714,7 @@ class RequestIntakeBindingTest {
     String missingZoom =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": [
@@ -746,7 +746,7 @@ class RequestIntakeBindingTest {
     String request =
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": [

@@ -6,20 +6,20 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "LARGE_FILE_MODES",
       "intentTags" : [ "execution-mode", "streaming", "large-files", "analysis" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "large-file-modes-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
         "calculationStrategy" : "DO_NOT_CALCULATE",
         "executionMode" : "STREAMING_WRITE",
-        "inspectionQueryTypes" : [ "GET_WORKBOOK_SUMMARY", "GET_SHEET_SUMMARY" ],
+        "inspectionQueryTypes" : [ ],
         "journalLevel" : "SUMMARY",
         "markRecalculateOnOpen" : true,
         "mutationActionTypes" : [ "ENSURE_SHEET", "APPEND_ROW" ],
         "persistenceType" : "SAVE_AS",
         "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
-        "stepCount" : 6
+        "stepCount" : 4
       },
       "requiredWorkspacePaths" : [ ],
       "summary" : "Append-oriented STREAMING_WRITE plan with append-only rows and recalc-on-open flagging.",
@@ -738,7 +738,7 @@
         "admission" : {
           "executionStrategy" : {
             "backend" : "STREAMING_WRITE",
-            "fullWorkbookMaterializationRequired" : true
+            "fullWorkbookMaterializationRequired" : false
           },
           "materializedInputs" : [ ],
           "operations" : [ {
@@ -747,18 +747,6 @@
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
             "operationId" : "APPEND_ROW"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "APPEND_ROW"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "APPEND_ROW"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "GET_WORKBOOK_SUMMARY"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "GET_SHEET_SUMMARY"
           } ]
         },
         "computational" : {
@@ -777,32 +765,7 @@
           "status" : "NOT_REQUESTED"
         }
       },
-      "inspections" : [ {
-        "stepId" : "workbook",
-        "type" : "GET_WORKBOOK_SUMMARY",
-        "workbook" : {
-          "activeSheetName" : "Ledger",
-          "forceFormulaRecalculationOnOpen" : false,
-          "namedRangeCount" : 0,
-          "selectedSheetNames" : [ "Ledger" ],
-          "sheetCount" : 1,
-          "sheetNames" : [ "Ledger" ],
-          "type" : "WITH_SHEETS"
-        }
-      }, {
-        "sheet" : {
-          "lastColumnIndex" : 2,
-          "lastRowIndex" : 2,
-          "physicalRowCount" : 3,
-          "protection" : {
-            "type" : "UNPROTECTED"
-          },
-          "sheetName" : "Ledger",
-          "visibility" : "VISIBLE"
-        },
-        "stepId" : "ledger-sheet",
-        "type" : "GET_SHEET_SUMMARY"
-      } ],
+      "inspections" : [ ],
       "journal" : {
         "authority" : {
           "status" : "SUCCEEDED"
@@ -816,7 +779,7 @@
           }
         },
         "close" : {
-          "status" : "NOT_STARTED"
+          "status" : "SUCCEEDED"
         },
         "inputResolution" : {
           "status" : "SUCCEEDED"
@@ -826,8 +789,8 @@
           "status" : "SUCCEEDED"
         },
         "outcome" : {
-          "completedStepCount" : 6,
-          "plannedStepCount" : 6,
+          "completedStepCount" : 4,
+          "plannedStepCount" : 4,
           "status" : "SUCCEEDED"
         },
         "persistencePhase" : {
@@ -888,32 +851,6 @@
           "stepIndex" : 3,
           "stepKind" : "MUTATION",
           "stepType" : "APPEND_ROW"
-        }, {
-          "outcome" : "SUCCEEDED",
-          "phase" : {
-            "status" : "SUCCEEDED"
-          },
-          "resolvedTargets" : [ {
-            "kind" : "WORKBOOK",
-            "label" : "Current workbook"
-          } ],
-          "stepId" : "workbook",
-          "stepIndex" : 4,
-          "stepKind" : "INSPECTION",
-          "stepType" : "GET_WORKBOOK_SUMMARY"
-        }, {
-          "outcome" : "SUCCEEDED",
-          "phase" : {
-            "status" : "SUCCEEDED"
-          },
-          "resolvedTargets" : [ {
-            "kind" : "SHEET",
-            "label" : "Sheet Ledger"
-          } ],
-          "stepId" : "ledger-sheet",
-          "stepIndex" : 5,
-          "stepKind" : "INSPECTION",
-          "stepType" : "GET_SHEET_SUMMARY"
         } ],
         "validation" : {
           "status" : "SUCCEEDED"
@@ -934,7 +871,7 @@
         "type" : "SAVE_AS"
       },
       "planId" : "large-file-modes-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
@@ -949,12 +886,12 @@
       }
     },
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-large-file-modes.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "large-file-modes-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1054,23 +991,6 @@
         "name" : "Ledger",
         "type" : "SHEET_BY_NAME"
       }
-    }, {
-      "query" : {
-        "type" : "GET_WORKBOOK_SUMMARY"
-      },
-      "stepId" : "workbook",
-      "target" : {
-        "type" : "WORKBOOK_CURRENT"
-      }
-    }, {
-      "query" : {
-        "type" : "GET_SHEET_SUMMARY"
-      },
-      "stepId" : "ledger-sheet",
-      "target" : {
-        "name" : "Ledger",
-        "type" : "SHEET_BY_NAME"
-      }
     } ]
   },
   "print" : {
@@ -1086,12 +1006,12 @@
         }
       },
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/gridgrind-large-file-modes.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "large-file-modes-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },
@@ -1187,23 +1107,6 @@
           }
         },
         "stepId" : "step-04-append-facilities",
-        "target" : {
-          "name" : "Ledger",
-          "type" : "SHEET_BY_NAME"
-        }
-      }, {
-        "query" : {
-          "type" : "GET_WORKBOOK_SUMMARY"
-        },
-        "stepId" : "workbook",
-        "target" : {
-          "type" : "WORKBOOK_CURRENT"
-        }
-      }, {
-        "query" : {
-          "type" : "GET_SHEET_SUMMARY"
-        },
-        "stepId" : "ledger-sheet",
         "target" : {
           "name" : "Ledger",
           "type" : "SHEET_BY_NAME"

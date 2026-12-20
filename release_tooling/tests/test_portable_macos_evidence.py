@@ -13,7 +13,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 
 def macos_refusal_fixture(command, argument, message):
     return {
-        "protocolVersion": 1,
+        "protocolVersion": 2,
         "command": command,
         "status": "REJECTED",
         "problems": [
@@ -27,7 +27,7 @@ def macos_refusal_fixture(command, argument, message):
 
 
 def macos_comparison_fixture(version):
-    base = {"protocolVersion": 1}
+    base = {"protocolVersion": 2}
     denied = macos_refusal_fixture(
         "recipe materialize", "--workspace", "Workspace already exists: <trial>/workflow µ [$;()]"
     )
@@ -127,8 +127,8 @@ class MacosComparisonTest(unittest.TestCase):
             path.unlink()
             data = copy.deepcopy(reference)
             if name == "installed":
-                data["startup"]["protocolVersion"] = True
-                self.assertEqual(data, reference)  # Python equality aliases True and 1.
+                data["startup"]["protocolVersion"] = 2.0
+                self.assertEqual(data, reference)  # Python equality aliases integers and floats.
             write_json(path, data)
         with self.assertRaisesRegex(ValueError, "Portable comparison evidence differs"):
             verify_observations(proof, packaging)

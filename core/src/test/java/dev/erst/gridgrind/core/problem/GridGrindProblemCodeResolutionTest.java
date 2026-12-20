@@ -46,8 +46,8 @@ class GridGrindProblemCodeResolutionTest {
             + " preceding workbook mutations and retry.",
         GridGrindProblemCode.ASSERTION_FAILED.resolutionFor("assertion failed", assertionContext));
     assertEquals(
-        "Choose a new SAVE_AS destination path, remove the conflicting file, or set"
-            + " SAVE_AS.ifExists=REPLACE before retrying.",
+        "Choose a new SAVE_AS destination path or approve the exact existing destination bytes for"
+            + " SAVE_AS.ifExists=REPLACE_EXISTING before retrying.",
         GridGrindProblemCode.IO_ERROR.resolutionFor(
             "Could not write workbook: already exists", saveAsContext));
     assertEquals(

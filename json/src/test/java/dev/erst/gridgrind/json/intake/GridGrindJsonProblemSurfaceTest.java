@@ -110,7 +110,7 @@ class GridGrindJsonProblemSurfaceTest {
 
   @Test
   void identifiesUtf16AndItsPowerShellSource() {
-    byte[] utf16 = "{\"protocolVersion\":1}".getBytes(StandardCharsets.UTF_16LE);
+    byte[] utf16 = "{\"protocolVersion\":2}".getBytes(StandardCharsets.UTF_16LE);
     InvalidEncodingException failure =
         assertThrows(InvalidEncodingException.class, () -> GridGrindJson.readRequest(utf16));
     assertTrue(failure.getMessage().contains("UTF-16"));
@@ -121,8 +121,8 @@ class GridGrindJsonProblemSurfaceTest {
   void namesTheIntegerProtocolVersion() {
     RuntimeException failure =
         assertThrows(
-            RuntimeException.class, () -> GridGrindJson.readRequest("{\"protocolVersion\":1.0}"));
-    assertTrue(failure.getMessage().contains("integer 1"));
+            RuntimeException.class, () -> GridGrindJson.readRequest("{\"protocolVersion\":2.0}"));
+    assertTrue(failure.getMessage().contains("integer 2"));
   }
 
   @Test
@@ -146,7 +146,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readProtocolCatalog(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "requestTemplate": { "source": { "type": "NEW" }, "steps": [] }
                     }
                     """
@@ -166,7 +166,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -194,7 +194,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -233,7 +233,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [],
@@ -248,7 +248,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -280,7 +280,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "": {}
@@ -300,7 +300,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [
@@ -326,7 +326,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "": 1,
@@ -347,7 +347,7 @@ class GridGrindJsonProblemSurfaceTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "execution": { "assertionMode": "" },
                       "steps": [],
                       "source": { "type": "NEW" },

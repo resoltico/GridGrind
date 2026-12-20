@@ -102,7 +102,7 @@
       "resolution" : "Send syntactically valid JSON.",
       "title" : "Invalid JSON payload"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

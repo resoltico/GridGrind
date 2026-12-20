@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -40,6 +41,7 @@ def invoke(launcher: Path, request: Path, grant: Path, root: Path) -> dict:
 
 def grant(publication: dict, source: Path | None = None) -> dict:
     return {
+        "protocolVersion": 2,
         "maxInputSnapshotBytes": 10_000_000 if source else 0,
         "readableResources": [{"type": "FILE", "path": str(source)}] if source else [],
         "operationIds": OPERATIONS,
@@ -69,14 +71,14 @@ def request(source: Path | None, writer: int) -> dict:
         }
     )
     return {
-        "protocolVersion": 1,
+        "protocolVersion": 2,
         "source": {"type": "EXISTING", "path": str(source)} if source else {"type": "NEW"},
         "persistence": {
             "type": "OVERWRITE",
             "security": {"encryption": {"type": "NONE"}, "signature": {"type": "NONE"}},
         }
         if source
-        else {"type": "SAVE_AS", "path": "source.xlsx", "ifExists": "REPLACE"},
+        else {"type": "SAVE_AS", "path": "source.xlsx", "ifExists": "REJECT"},
         "steps": steps,
     }
 
@@ -164,17 +166,16 @@ def race(launcher: Path, trials: int, root: Path) -> None:
     destination = root / "source.xlsx"
     initial = write_json(root / "initial.json", request(None, 0))
     initial_grant = write_json(
-        root / "initial-grant.json", grant({"type": "SAVE_AS", "path": str(destination), "ifExists": "REPLACE"})
+        root / "initial-grant.json", grant({"type": "SAVE_AS", "path": str(destination), "ifExists": "REJECT"})
     )
     first = invoke(launcher, initial, initial_grant, root)
     if publication(first) != "PUBLISHED":
         raise AssertionError(f"Could not prepare the initial workbook: {first}")
     seed = destination.read_bytes()
     seed_digest = hashlib.sha256(seed).hexdigest()
-    overwrite_grant = write_json(root / "overwrite-grant.json", grant({"type": "OVERWRITE_SOURCE"}, destination))
+    overwrite_grant = write_json(root / "overwrite-grant.json", grant({"type": "OVERWRITE_SOURCE", "expectedDestinationSha256": seed_digest}, destination))
     requests = [write_json(root / f"writer-{index}.json", request(destination, index + 1)) for index in range(2)]
-    mixed = sequential = 0
-    for trial in range(2 * trials):
+    for trial in range(trials):
         destination.write_bytes(seed)
         barrier = threading.Barrier(2)
 
@@ -184,10 +185,12 @@ def race(launcher: Path, trials: int, root: Path) -> None:
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             responses = list(pool.map(run_one, requests))
-        if verify_trial(trial, responses, seed_digest, destination.read_bytes()) == 2:
-            sequential += 1
-        else:
-            mixed += 1
+        if verify_trial(trial, responses, seed_digest, destination.read_bytes()) != 1:
+            raise AssertionError(f"Trial {trial}: two publications used the same approved destination digest")
+        refusal = next(response for response in responses if publication(response) == "NOT_ATTEMPTED")
+        code = refusal.get("problem", {}).get("code")
+        if code not in {"DESTINATION_BUSY", "DESTINATION_PRECONDITION_FAILED"}:
+            raise AssertionError(f"Trial {trial}: writer refused for an unexpected reason {code}")
         residues = [
             entry.name
             for entry in root.iterdir()
@@ -195,15 +198,9 @@ def race(launcher: Path, trials: int, root: Path) -> None:
         ]
         if residues:
             raise AssertionError(f"Trial {trial}: publication residue remains: {residues}")
-        if mixed == trials:
-            print(
-                f"PASS: {mixed} two-process overwrite races with a refusal and {sequential} sequential pairs, "
-                "no lost updates, uncertainty or residue"
-            )
-            return
-    raise AssertionError(
-        f"Only {mixed} of {trials} required mixed publication outcomes in {2 * trials} attempts "
-        f"({sequential} verified sequential pairs)"
+    print(
+        f"PASS: {trials} two-process overwrite races with exactly one publication and one refusal per pair, "
+        "no lost updates, uncertainty or residue"
     )
 
 
@@ -215,7 +212,25 @@ def main() -> None:
     if args.trials < 1:
         parser.error("--trials must be positive")
     with tempfile.TemporaryDirectory(prefix="gridgrind-publication-race-") as temporary:
-        race(args.launcher.resolve(), args.trials, Path(temporary).resolve())
+        scratch = Path(temporary).resolve()
+        source = args.launcher.resolve()
+        if source.suffix != ".jar":
+            race(source, args.trials, scratch / "trials")
+            return
+        retained = scratch / source.name
+        with source.open("rb") as artifact:
+            expected = hashlib.file_digest(artifact, "sha256").hexdigest()
+        shutil.copyfile(source, retained)
+        with retained.open("rb") as artifact:
+            if hashlib.file_digest(artifact, "sha256").hexdigest() != expected:
+                raise AssertionError("The retained JAR differs from the selected qualification input.")
+        print(f"Qualifying shadow JAR SHA-256 {expected}")
+        try:
+            race(retained, args.trials, scratch / "trials")
+        finally:
+            with retained.open("rb") as artifact:
+                if hashlib.file_digest(artifact, "sha256").hexdigest() != expected:
+                    raise AssertionError("The qualification JAR changed during the race run.")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import dev.erst.gridgrind.core.vocabulary.ProtocolVersion;
 import dev.erst.gridgrind.core.vocabulary.StepId;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactIo;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
+import dev.erst.gridgrind.engine.poi.NativeInvocationContext;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -124,6 +125,13 @@ final class ExecutionResults {
       Supplier<WorkbookResult> workflow) {
     try {
       return workflow.get();
+    } catch (OutOfMemoryError failure) {
+      try {
+        workbook.close();
+      } catch (java.io.IOException | RuntimeException | Error cleanup) {
+        NativeInvocationContext.suppress(failure, cleanup);
+      }
+      throw failure;
     } catch (RuntimeException exception) {
       GridGrindProblemDetail.Problem problem =
           GridGrindProblems.fromException(

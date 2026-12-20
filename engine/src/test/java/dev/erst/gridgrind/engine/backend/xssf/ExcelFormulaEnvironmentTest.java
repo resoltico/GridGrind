@@ -144,9 +144,10 @@ class ExcelFormulaEnvironmentTest {
           .setCell(
               new dev.erst.gridgrind.core.vocabulary.CellAddress("A1"),
               new dev.erst.gridgrind.core.model.value.CellValueSpec.NumberValue(4.0d));
-      workbook
-          .formulas()
-          .evaluate(List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1"))));
+      var formulas = workbook.formulas();
+      formulas.evaluatePrepared(
+          formulas.prepareTargets(
+              List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1")))));
       workbook
           .persistence()
           .save(
@@ -295,36 +296,39 @@ class ExcelFormulaEnvironmentTest {
                   java.util.Optional.empty())),
           workbook
               .formulas()
-              .assessCapabilities(
-                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1")))));
-      assertThrows(NullPointerException.class, () -> workbook.formulas().assessCapabilities(null));
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1"))))
+              .formulas());
+      assertThrows(NullPointerException.class, () -> workbook.formulas().prepareTargets(null));
       assertThrows(
           NullPointerException.class,
-          () -> workbook.formulas().assessCapabilities(List.of((FormulaCellTarget) null)));
-      assertThrows(
-          IllegalArgumentException.class,
-          () ->
-              workbook
-                  .formulas()
-                  .assessCapabilities(
-                      List.of(
-                          new FormulaCellTarget(new SheetName("Budget"), new CellAddress("A1")))));
+          () -> workbook.formulas().prepareTargets(List.of((FormulaCellTarget) null)));
+      assertEquals(
+          GridGrindProblemCode.INVALID_REQUEST,
+          workbook
+              .formulas()
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("A1"))))
+              .failures()
+              .getFirst()
+              .problemCode());
       assertThrows(
           dev.erst.gridgrind.core.problem.InvalidRequestException.class,
           () ->
               workbook
                   .formulas()
-                  .assessCapabilities(
+                  .prepareTargets(
                       List.of(
                           new FormulaCellTarget(new SheetName("Budget"), new CellAddress(":")))));
-      assertThrows(
-          CellNotFoundException.class,
-          () ->
-              workbook
-                  .formulas()
-                  .assessCapabilities(
-                      List.of(
-                          new FormulaCellTarget(new SheetName("Budget"), new CellAddress("Z99")))));
+      assertEquals(
+          GridGrindProblemCode.CELL_NOT_FOUND,
+          workbook
+              .formulas()
+              .prepareTargets(
+                  List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("Z99"))))
+              .failures()
+              .getFirst()
+              .problemCode());
     }
 
     Path invalidWorkbookPath = createInvalidFormulaWorkbook();
@@ -334,8 +338,9 @@ class ExcelFormulaEnvironmentTest {
       CalculationReport.FormulaCapability assessment =
           workbook
               .formulas()
-              .assessCapabilities(
+              .prepareTargets(
                   List.of(new FormulaCellTarget(new SheetName("Budget"), new CellAddress("B1"))))
+              .formulas()
               .getFirst();
 
       assertEquals(FormulaCapabilityKind.UNPARSEABLE_BY_POI, assessment.capability());

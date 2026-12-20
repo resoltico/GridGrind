@@ -82,16 +82,21 @@ public final class ProtocolDefinedNameValidation {
     int offset = Character.charCount(firstCodePoint);
     while (offset < name.length()) {
       int codePoint = name.codePointAt(offset);
-      if (!Character.isLetter(codePoint)
-          && !isUnicodeNumber(codePoint)
-          && codePoint != '_'
-          && codePoint != '.'
-          && codePoint != '\\') {
+      if (!isIdentifierContinuation(codePoint)) {
         return false;
       }
       offset += Character.charCount(codePoint);
     }
     return true;
+  }
+
+  /** Checks whether a code point may follow the first character of an Excel identifier. */
+  public static boolean isIdentifierContinuation(int codePoint) {
+    return Character.isLetter(codePoint)
+        || isUnicodeNumber(codePoint)
+        || codePoint == '_'
+        || codePoint == '.'
+        || codePoint == '\\';
   }
 
   private static boolean isUnicodeNumber(int codePoint) {

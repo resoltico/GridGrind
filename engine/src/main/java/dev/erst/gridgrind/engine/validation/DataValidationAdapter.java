@@ -16,6 +16,7 @@ import dev.erst.gridgrind.core.vocabulary.ExcelComparisonOperator;
 import dev.erst.gridgrind.core.vocabulary.ExcelDataValidationErrorStyle;
 import dev.erst.gridgrind.core.vocabulary.RangeRef;
 import dev.erst.gridgrind.engine.formulas.ComparisonFormulas;
+import dev.erst.gridgrind.engine.formulas.FormulaReferences;
 import dev.erst.gridgrind.engine.poi.SheetStructure;
 import dev.erst.gridgrind.engine.poi.SqrefRanges;
 import java.util.ArrayList;
@@ -25,7 +26,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import javax.xml.namespace.QName;
-import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.formula.FormulaParser;
 import org.apache.poi.ss.formula.FormulaRenderer;
 import org.apache.poi.ss.formula.FormulaShifter;
@@ -61,7 +61,7 @@ public final class DataValidationAdapter {
       String sheetName, XSSFSheet sheet) {
     Objects.requireNonNull(sheetName, "sheetName must not be null");
     Objects.requireNonNull(sheet, "sheet must not be null");
-    return analyzeValidations(sheetName, dataValidations(sheet));
+    return analyzeValidations(sheetName, sheet, dataValidations(sheet));
   }
 
   public void setDataValidation(
@@ -572,12 +572,14 @@ public final class DataValidationAdapter {
   }
 
   private List<AnalysisFindingReport> analyzeValidations(
-      String sheetName, List<DataValidationEntryReport> snapshots) {
+      String sheetName, XSSFSheet sheet, List<DataValidationEntryReport> snapshots) {
+    var references = new FormulaReferences(sheet.getWorkbook());
+    int scope = sheet.getWorkbook().getSheetIndex(sheet);
     List<AnalysisFindingReport> findings = new ArrayList<>();
     for (DataValidationEntryReport snapshot : snapshots) {
       switch (snapshot) {
         case DataValidationEntryReport.Supported supported ->
-            findings.addAll(supportedFindings(sheetName, supported));
+            findings.addAll(supportedFindings(sheetName, supported, references, scope));
         case DataValidationEntryReport.Unsupported unsupported ->
             findings.add(unsupportedFinding(sheetName, unsupported));
       }
@@ -587,76 +589,50 @@ public final class DataValidationAdapter {
   }
 
   private static List<AnalysisFindingReport> supportedFindings(
-      String sheetName, DataValidationEntryReport.Supported supported) {
+      String sheetName,
+      DataValidationEntryReport.Supported supported,
+      FormulaReferences references,
+      int scope) {
     List<AnalysisFindingReport> findings = new ArrayList<>();
     AnalysisLocationReport.Range location =
         new AnalysisLocationReport.Range(
             new dev.erst.gridgrind.core.vocabulary.SheetLabel(sheetName),
             supported.ranges().getFirst().value());
-    switch (supported.validation().rule()) {
-      case DataValidationRuleSpec.ExplicitList explicitList -> {
-        if (explicitList.values().isEmpty()) {
-          findings.add(
-              new AnalysisFindingReport(
-                  AnalysisFindingCode.DATA_VALIDATION_EMPTY_EXPLICIT_LIST,
-                  AnalysisSeverity.ERROR,
-                  "Explicit-list validation is empty",
-                  "Explicit-list validation contains no values.",
-                  location,
-                  supported.ranges().stream()
-                      .map(dev.erst.gridgrind.core.vocabulary.RangeLabel::value)
-                      .toList()));
-        }
-      }
-      case DataValidationRuleSpec.FormulaList formulaList ->
-          addBrokenFormulaFindingIfNeeded(
-              findings, location, Optional.of(formulaList.formula()), "list validation formula");
-      case DataValidationRuleSpec.WholeNumber wholeNumber -> {
-        addBrokenFormulaFindingIfNeeded(
-            findings,
-            location,
-            Optional.of(wholeNumber.formula1()),
-            "whole-number validation formula");
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, wholeNumber.formula2(), "whole-number validation formula");
-      }
-      case DataValidationRuleSpec.DecimalNumber decimalNumber -> {
-        addBrokenFormulaFindingIfNeeded(
-            findings,
-            location,
-            Optional.of(decimalNumber.formula1()),
-            "decimal validation formula");
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, decimalNumber.formula2(), "decimal validation formula");
-      }
-      case DataValidationRuleSpec.DateRule dateRule -> {
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, Optional.of(dateRule.formula1()), "date validation formula");
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, dateRule.formula2(), "date validation formula");
-      }
-      case DataValidationRuleSpec.TimeRule timeRule -> {
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, Optional.of(timeRule.formula1()), "time validation formula");
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, timeRule.formula2(), "time validation formula");
-      }
-      case DataValidationRuleSpec.TextLength textLength -> {
-        addBrokenFormulaFindingIfNeeded(
-            findings,
-            location,
-            Optional.of(textLength.formula1()),
-            "text-length validation formula");
-        addBrokenFormulaFindingIfNeeded(
-            findings, location, textLength.formula2(), "text-length validation formula");
-      }
-      case DataValidationRuleSpec.CustomFormula customFormula ->
-          addBrokenFormulaFindingIfNeeded(
-              findings,
+    var rule = supported.validation().rule();
+    if (rule instanceof DataValidationRuleSpec.ExplicitList explicitList
+        && explicitList.values().isEmpty()) {
+      findings.add(
+          new AnalysisFindingReport(
+              AnalysisFindingCode.DATA_VALIDATION_EMPTY_EXPLICIT_LIST,
+              AnalysisSeverity.ERROR,
+              "Explicit-list validation is empty",
+              "Explicit-list validation contains no values.",
               location,
-              Optional.of(customFormula.formula()),
-              "custom validation formula");
+              supported.ranges().stream()
+                  .map(dev.erst.gridgrind.core.vocabulary.RangeLabel::value)
+                  .toList()));
     }
+    var formulas =
+        switch (rule) {
+          case DataValidationRuleSpec.ExplicitList _ -> java.util.stream.Stream.<String>empty();
+          case DataValidationRuleSpec.FormulaList value ->
+              java.util.stream.Stream.of(value.formula());
+          case DataValidationRuleSpec.WholeNumber value ->
+              operands(value.formula1(), value.formula2());
+          case DataValidationRuleSpec.DecimalNumber value ->
+              operands(value.formula1(), value.formula2());
+          case DataValidationRuleSpec.DateRule value ->
+              operands(value.formula1(), value.formula2());
+          case DataValidationRuleSpec.TimeRule value ->
+              operands(value.formula1(), value.formula2());
+          case DataValidationRuleSpec.TextLength value ->
+              operands(value.formula1(), value.formula2());
+          case DataValidationRuleSpec.CustomFormula value ->
+              java.util.stream.Stream.of(value.formula());
+        };
+    int row = RangeRef.parse(supported.ranges().getFirst().value()).firstRow();
+    formulas.forEach(
+        formula -> addFormulaFinding(findings, location, formula, references, scope, row));
     return List.copyOf(findings);
   }
 
@@ -688,24 +664,37 @@ public final class DataValidationAdapter {
             .toList());
   }
 
-  private static void addBrokenFormulaFindingIfNeeded(
+  private static java.util.stream.Stream<String> operands(String first, Optional<String> second) {
+    return java.util.stream.Stream.concat(java.util.stream.Stream.of(first), second.stream());
+  }
+
+  private static void addFormulaFinding(
       List<AnalysisFindingReport> findings,
       AnalysisLocationReport.Range location,
-      Optional<String> formula,
-      String label) {
-    if (formula.isEmpty()) {
-      return;
-    }
-    String actualFormula = formula.orElseThrow();
-    if (actualFormula.toUpperCase(Locale.ROOT).contains("#REF!")) {
-      findings.add(
-          new AnalysisFindingReport(
-              AnalysisFindingCode.DATA_VALIDATION_BROKEN_FORMULA,
-              AnalysisSeverity.ERROR,
-              "Broken data-validation formula",
-              "Data-validation " + label + " contains a broken reference.",
-              location,
-              List.of(actualFormula)));
+      String formula,
+      FormulaReferences references,
+      int scope,
+      int row) {
+    switch (references.health(formula, scope, row)) {
+      case BOUND -> {}
+      case BROKEN ->
+          findings.add(
+              new AnalysisFindingReport(
+                  AnalysisFindingCode.DATA_VALIDATION_BROKEN_FORMULA,
+                  AnalysisSeverity.ERROR,
+                  "Broken data-validation formula",
+                  "A data-validation formula contains a broken or cyclic reference.",
+                  location,
+                  List.of(formula)));
+      case UNASSESSED ->
+          findings.add(
+              new AnalysisFindingReport(
+                  AnalysisFindingCode.DATA_VALIDATION_UNSUPPORTED_RULE,
+                  AnalysisSeverity.WARNING,
+                  "Unassessed data-validation formula",
+                  "GridGrind could not assess the references in a data-validation formula.",
+                  location,
+                  List.of(formula)));
     }
   }
 
@@ -917,13 +906,9 @@ public final class DataValidationAdapter {
     int sheetIndex = workbook.getSheetIndex(sheet);
     XSSFEvaluationWorkbook evaluationWorkbook = XSSFEvaluationWorkbook.create(workbook);
     FormulaShifter formulaShifter =
-        FormulaShifter.createForRowShift(
-            sheetIndex,
-            sheet.getSheetName(),
-            rowIndex,
-            Limit.MAX_ROW_INDEX,
-            rowCount,
-            SpreadsheetVersion.EXCEL2007);
+        dev.erst.gridgrind.engine.layout.WorksheetAxisShift.insertion(
+                dev.erst.gridgrind.engine.layout.WorksheetAxisShift.Axis.ROW, rowIndex, rowCount)
+            .formulasFor(sheet);
     List<CTDataValidation> rewritten = new ArrayList<>();
     for (CTDataValidation validation : copiedValidations(sheet)) {
       List<String> shiftedRanges =
@@ -949,13 +934,11 @@ public final class DataValidationAdapter {
     int sheetIndex = workbook.getSheetIndex(sheet);
     XSSFEvaluationWorkbook evaluationWorkbook = XSSFEvaluationWorkbook.create(workbook);
     FormulaShifter formulaShifter =
-        FormulaShifter.createForColumnShift(
-            sheetIndex,
-            sheet.getSheetName(),
-            columnIndex,
-            Limit.MAX_COLUMN_INDEX,
-            columnCount,
-            SpreadsheetVersion.EXCEL2007);
+        dev.erst.gridgrind.engine.layout.WorksheetAxisShift.insertion(
+                dev.erst.gridgrind.engine.layout.WorksheetAxisShift.Axis.COLUMN,
+                columnIndex,
+                columnCount)
+            .formulasFor(sheet);
     List<CTDataValidation> rewritten = new ArrayList<>();
     for (CTDataValidation validation : copiedValidations(sheet)) {
       List<String> shiftedRanges =
@@ -968,6 +951,74 @@ public final class DataValidationAdapter {
       rewritten.add(validation);
     }
     return List.copyOf(rewritten);
+  }
+
+  /** Refuses a destructive edit when it cannot preserve the formulas of stationary validations. */
+  @SuppressWarnings("PMD.CloseResource") // The execution owns the worksheet workbook.
+  public static void requireStableValidationFormulas(
+      XSSFSheet sheet, FormulaShifter shifter, String operation) {
+    var validations = sheet.getCTWorksheet().getDataValidations();
+    if (validations == null) return;
+    var workbook = sheet.getWorkbook();
+    int scope = workbook.getSheetIndex(sheet);
+    var evaluation = XSSFEvaluationWorkbook.create(workbook);
+    for (var validation : validations.getDataValidationList()) {
+      var ranges = SqrefRanges.normalizedSqref(validation.getSqref());
+      boolean oneCell = ranges.size() == 1 && RangeRef.parse(ranges.getFirst()).cellCount() == 1;
+      boolean list = "list".equals(validationType(validation));
+      String first = validation.getFormula1();
+      if (first != null && !first.isBlank() && (!list || shouldShiftValidationListFormula(first))) {
+        requireStableFormula(
+            first,
+            list ? FormulaType.DATAVALIDATION_LIST : FormulaType.CELL,
+            evaluation,
+            scope,
+            shifter,
+            oneCell,
+            operation);
+      }
+      String second = validation.getFormula2();
+      if (second != null && !second.isBlank()) {
+        requireStableFormula(
+            second, FormulaType.CELL, evaluation, scope, shifter, oneCell, operation);
+      }
+    }
+  }
+
+  private static void requireStableFormula(
+      String formula,
+      FormulaType type,
+      XSSFEvaluationWorkbook evaluation,
+      int scope,
+      FormulaShifter shifter,
+      boolean oneCell,
+      String operation) {
+    Ptg[] tokens;
+    try {
+      tokens = FormulaParser.parse(formula, evaluation, type, scope);
+    } catch (org.apache.poi.ss.formula.FormulaParseException failure) {
+      throw new IllegalArgumentException(
+          operation + " cannot establish a data-validation formula reference: " + formula, failure);
+    }
+    if (shifter.adjustFormula(tokens, scope)
+        || (!oneCell
+            && java.util.Arrays.stream(tokens).anyMatch(DataValidationAdapter::relative))) {
+      throw new IllegalArgumentException(
+          operation + " cannot preserve a data-validation formula: " + formula);
+    }
+  }
+
+  private static boolean relative(Ptg token) {
+    return switch (token) {
+      case org.apache.poi.ss.formula.ptg.RefPtgBase cell ->
+          cell.isRowRelative() || cell.isColRelative();
+      case org.apache.poi.ss.formula.ptg.AreaPtgBase area ->
+          area.isFirstRowRelative()
+              || area.isLastRowRelative()
+              || area.isFirstColRelative()
+              || area.isLastColRelative();
+      default -> false;
+    };
   }
 
   public static void replaceDataValidations(XSSFSheet sheet, List<CTDataValidation> validations) {

@@ -6,11 +6,11 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "BUDGET",
       "intentTags" : [ "budget", "authoring", "table", "formula", "inspection" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "budget-request.json",
       "requestProfile" : {
-        "assertionTypes" : [ ],
-        "calculationStrategy" : "DO_NOT_CALCULATE",
+        "assertionTypes" : [ "EXPECT_STORED_CELL_VALUE" ],
+        "calculationStrategy" : "EVALUATE_TARGETS",
         "executionMode" : "FULL_XSSF",
         "inspectionQueryTypes" : [ "GET_WORKBOOK_SUMMARY", "GET_CELLS", "GET_WINDOW", "GET_SHEET_SCHEMA", "GET_FORMULA_SURFACE" ],
         "journalLevel" : "SUMMARY",
@@ -19,7 +19,7 @@
         "persistenceType" : "SAVE_AS",
         "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
-        "stepCount" : 12
+        "stepCount" : 13
       },
       "requiredWorkspacePaths" : [ ],
       "summary" : "Selector-first budget sheet with styling, formula totals, readback, and schema inspection.",
@@ -896,13 +896,43 @@
     },
     "stderr" : "",
     "stdout" : {
-      "assertions" : [ ],
+      "assertions" : [ {
+        "assertionType" : "EXPECT_STORED_CELL_VALUE",
+        "status" : "PASSED",
+        "stepId" : "assert-stored-total"
+      } ],
       "calculation" : {
         "execution" : {
-          "cachesCleared" : false,
-          "evaluatedFormulaCount" : 0,
+          "cachesCleared" : true,
+          "evaluatedFormulaCount" : 1,
           "markRecalculateOnOpenApplied" : false,
-          "status" : "NOT_REQUESTED"
+          "status" : "SUCCEEDED"
+        },
+        "policy" : {
+          "strategy" : {
+            "cells" : [ {
+              "address" : "B4",
+              "sheetName" : "Budget"
+            } ],
+            "type" : "EVALUATE_TARGETS"
+          }
+        },
+        "preflight" : {
+          "checkedFormulaCount" : 1,
+          "formulas" : [ {
+            "capability" : "EVALUABLE_NOW",
+            "cell" : {
+              "address" : "B4",
+              "sheetName" : "Budget"
+            },
+            "formula" : "SUM(B2:B3)"
+          } ],
+          "scope" : "TARGETS",
+          "summary" : {
+            "evaluableNowCount" : 1,
+            "unevaluableNowCount" : 0,
+            "unparseableByPoiCount" : 0
+          }
         }
       },
       "evidence" : {
@@ -923,16 +953,13 @@
             "operationId" : "APPLY_STYLE"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "APPLY_STYLE"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-            "operationId" : "SET_CELL"
-          }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
             "operationId" : "SET_CELL"
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS", "WORKBOOK_STRUCTURE", "SHEET_STRUCTURE", "ROWS", "COLUMNS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "WORKBOOK_METADATA", "WORKBOOK_SECURITY" ],
             "operationId" : "AUTO_SIZE_COLUMNS"
+          }, {
+            "effects" : [ "READ_WORKBOOK" ],
+            "operationId" : "EXPECT_STORED_CELL_VALUE"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
             "operationId" : "GET_WORKBOOK_SUMMARY"
@@ -951,7 +978,7 @@
           } ]
         },
         "computational" : {
-          "status" : "NOT_REQUESTED"
+          "status" : "ESTABLISHED"
         },
         "presentational" : {
           "status" : "NOT_ASSESSED"
@@ -963,7 +990,17 @@
           "status" : "ESTABLISHED"
         },
         "taskSpecific" : {
-          "status" : "NOT_REQUESTED"
+          "assertions" : [ {
+            "occurrenceIndex" : 0,
+            "origin" : "PLAN_AUTHORED",
+            "result" : {
+              "assertionType" : "EXPECT_STORED_CELL_VALUE",
+              "status" : "PASSED",
+              "stepId" : "assert-stored-total"
+            },
+            "view" : "ORDERED_PLAN_STATE"
+          } ],
+          "status" : "ESTABLISHED"
         }
       },
       "inspections" : [ {
@@ -1161,10 +1198,10 @@
         },
         "calculation" : {
           "execution" : {
-            "status" : "NOT_REQUESTED"
+            "status" : "SUCCEEDED"
           },
           "preflight" : {
-            "status" : "NOT_REQUESTED"
+            "status" : "SUCCEEDED"
           }
         },
         "close" : {
@@ -1178,8 +1215,8 @@
           "status" : "SUCCEEDED"
         },
         "outcome" : {
-          "completedStepCount" : 12,
-          "plannedStepCount" : 12,
+          "completedStepCount" : 13,
+          "plannedStepCount" : 13,
           "status" : "SUCCEEDED"
         },
         "persistencePhase" : {
@@ -1285,11 +1322,24 @@
             "status" : "SUCCEEDED"
           },
           "resolvedTargets" : [ {
+            "kind" : "CELL",
+            "label" : "Cell Budget!B4"
+          } ],
+          "stepId" : "assert-stored-total",
+          "stepIndex" : 7,
+          "stepKind" : "ASSERTION",
+          "stepType" : "EXPECT_STORED_CELL_VALUE"
+        }, {
+          "outcome" : "SUCCEEDED",
+          "phase" : {
+            "status" : "SUCCEEDED"
+          },
+          "resolvedTargets" : [ {
             "kind" : "WORKBOOK",
             "label" : "Current workbook"
           } ],
           "stepId" : "workbook",
-          "stepIndex" : 7,
+          "stepIndex" : 8,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_WORKBOOK_SUMMARY"
         }, {
@@ -1302,7 +1352,7 @@
             "label" : "Cells Budget![A1, B4, C2]"
           } ],
           "stepId" : "cells",
-          "stepIndex" : 8,
+          "stepIndex" : 9,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_CELLS"
         }, {
@@ -1315,7 +1365,7 @@
             "label" : "Window Budget!A1:C4"
           } ],
           "stepId" : "window",
-          "stepIndex" : 9,
+          "stepIndex" : 10,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_WINDOW"
         }, {
@@ -1328,7 +1378,7 @@
             "label" : "Window Budget!A1:C4"
           } ],
           "stepId" : "schema",
-          "stepIndex" : 10,
+          "stepIndex" : 11,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_SHEET_SCHEMA"
         }, {
@@ -1341,7 +1391,7 @@
             "label" : "Sheets [Budget]"
           } ],
           "stepId" : "formula-surface",
-          "stepIndex" : 11,
+          "stepIndex" : 12,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_FORMULA_SURFACE"
         } ],
@@ -1364,19 +1414,30 @@
         "type" : "SAVE_AS"
       },
       "planId" : "budget-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
+    "execution" : {
+      "calculation" : {
+        "strategy" : {
+          "cells" : [ {
+            "address" : "B4",
+            "sheetName" : "Budget"
+          } ],
+          "type" : "EVALUATE_TARGETS"
+        }
+      }
+    },
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-budget.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "budget-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1525,6 +1586,20 @@
         "type" : "SHEET_BY_NAME"
       }
     }, {
+      "assertion" : {
+        "expectedValue" : {
+          "type" : "NUMBER",
+          "value" : 61.0
+        },
+        "type" : "EXPECT_STORED_CELL_VALUE"
+      },
+      "stepId" : "assert-stored-total",
+      "target" : {
+        "address" : "B4",
+        "sheetName" : "Budget",
+        "type" : "CELL_BY_ADDRESS"
+      }
+    }, {
       "query" : {
         "type" : "GET_WORKBOOK_SUMMARY"
       },
@@ -1581,13 +1656,24 @@
     "exit" : 0,
     "stderr" : "",
     "stdout" : {
+      "execution" : {
+        "calculation" : {
+          "strategy" : {
+            "cells" : [ {
+              "address" : "B4",
+              "sheetName" : "Budget"
+            } ],
+            "type" : "EVALUATE_TARGETS"
+          }
+        }
+      },
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/gridgrind-budget.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "budget-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },
@@ -1734,6 +1820,20 @@
         "target" : {
           "name" : "Budget",
           "type" : "SHEET_BY_NAME"
+        }
+      }, {
+        "assertion" : {
+          "expectedValue" : {
+            "type" : "NUMBER",
+            "value" : 61.0
+          },
+          "type" : "EXPECT_STORED_CELL_VALUE"
+        },
+        "stepId" : "assert-stored-total",
+        "target" : {
+          "address" : "B4",
+          "sheetName" : "Budget",
+          "type" : "CELL_BY_ADDRESS"
         }
       }, {
         "query" : {

@@ -89,7 +89,7 @@ final class XlsxParityFormulaProbeGroup {
             external.workbookPath(),
             null,
             executionPolicy(
-                CalculationPolicySpec.strategy(new CalculationStrategySpec.RequireEvaluation())),
+                CalculationPolicySpec.strategy(new CalculationStrategySpec.EvaluateAll())),
             null,
             List.of());
     WorkbookResult.Success cachedSuccess =

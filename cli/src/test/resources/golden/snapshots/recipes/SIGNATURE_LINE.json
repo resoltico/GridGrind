@@ -6,7 +6,7 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "SIGNATURE_LINE",
       "intentTags" : [ "drawing", "signature", "visual", "authoring" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "signature-line-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -245,9 +245,6 @@
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
             "operationId" : "SET_DRAWING_OBJECT_ANCHOR"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "GET_DRAWING_OBJECTS"
           } ]
         },
         "computational" : {
@@ -437,7 +434,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "DRAWING",
-            "label" : "All drawing objects on Approvals"
+            "label" : "Drawing object Approvals!BudgetSignature"
           } ],
           "stepId" : "step-03-read-drawing-objects",
           "stepIndex" : 2,
@@ -463,7 +460,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "DRAWING",
-            "label" : "All drawing objects on Approvals"
+            "label" : "Drawing object Approvals!BudgetSignature"
           } ],
           "stepId" : "step-05-read-drawing-objects-after-move",
           "stepIndex" : 4,
@@ -489,19 +486,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "signature-line-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-signature-line.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "signature-line-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -606,12 +603,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/gridgrind-signature-line.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "signature-line-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

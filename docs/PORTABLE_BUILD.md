@@ -36,7 +36,7 @@ shasum -a 256 "$local_candidate/portable-candidate.json"
 ```
 
 Record the receipt digest through a separate trusted channel. Verify the archive and native
-installer independently. Supply the pinned full reference JDK to run the workbook comparison.
+installer independently. Supply the pinned full reference JDK for the workbook comparison.
 
 ```sh
 python3 -B -m release_tooling.portable_macos verify --version "$version" \
@@ -49,7 +49,7 @@ python3 -B -m release_tooling.qualify_portable_macos --candidate "$local_candida
 ```
 
 The producer verifies the reconstructed inventory and vendor runtime signature. The hosted
-native rehearsal uses macOS 15 ARM64 on APFS. It executes the detached native installer after
+native rehearsal checks for macOS 15 ARM64 on APFS before running. It executes the detached native installer after
 command-line transfer and verifies that a protected prior layout remains usable after a
 refused candidate install or uninstall. It removes that layout with its matching installer, then exercises
 candidate install, identical reinstall and offline uninstall. Workbook checks compare the

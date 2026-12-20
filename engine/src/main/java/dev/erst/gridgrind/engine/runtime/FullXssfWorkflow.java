@@ -1,6 +1,7 @@
 package dev.erst.gridgrind.engine.runtime;
 
 import dev.erst.gridgrind.core.plan.ResolvedPlan;
+import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.problem.GridGrindProblemDetail;
 import dev.erst.gridgrind.core.problem.RequestWarning;
 import dev.erst.gridgrind.core.result.WorkbookResult;
@@ -9,6 +10,7 @@ import dev.erst.gridgrind.core.semantics.BackendCapabilities;
 import dev.erst.gridgrind.core.vocabulary.ProtocolVersion;
 import dev.erst.gridgrind.engine.backend.ExecutionBackend;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
+import dev.erst.gridgrind.engine.formulas.ArrayFormulaStructureException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -107,7 +109,7 @@ final class FullXssfWorkflow implements ExecutionBackend<FullXssfWorkflow.Call> 
     FullXssfHostAcceptance.Context acceptance;
     try {
       acceptance = hostAcceptance.capture(state, call.bindings());
-    } catch (IOException exception) {
+    } catch (IOException | ArrayFormulaStructureException exception) {
       return closeHostFailure(state, exception);
     }
     Optional<WorkbookResult> earlyOutcome = stepLoop.execute(state, call.executionMode());
@@ -126,9 +128,10 @@ final class FullXssfWorkflow implements ExecutionBackend<FullXssfWorkflow.Call> 
     if (earlyOutcome.isPresent()) {
       return earlyOutcome.orElseThrow();
     }
-    earlyOutcome = verifyHostAcceptance(state, acceptance);
-    if (earlyOutcome.isPresent()) {
-      return earlyOutcome.orElseThrow();
+    if (state.executionContext().request().persistence()
+        instanceof WorkbookPlan.WorkbookPersistence.None) {
+      earlyOutcome = verifyHostAcceptance(state, acceptance);
+      if (earlyOutcome.isPresent()) return earlyOutcome.orElseThrow();
     }
     return persistAndClose(state, call.bindings(), acceptance);
   }
@@ -182,9 +185,10 @@ final class FullXssfWorkflow implements ExecutionBackend<FullXssfWorkflow.Call> 
   private Optional<WorkbookResult> verifyHostAcceptance(
       FullXssfWorkflowState state, FullXssfHostAcceptance.Context acceptance) {
     try {
+      state.executionContext().workbook().finalizeAuthoredCharts(Optional.empty());
       hostAcceptance.verify(state, acceptance);
       return Optional.empty();
-    } catch (AssertionFailedException | IOException exception) {
+    } catch (AssertionFailedException | IOException | ArrayFormulaStructureException exception) {
       hostAcceptance.recordFailure(state, exception);
       return Optional.of(closeHostFailure(state, exception));
     }

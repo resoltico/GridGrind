@@ -6,7 +6,7 @@
       "category" : "REQUEST",
       "causes" : [ {
         "code" : "INVALID_REQUEST",
-        "message" : "protocolVersion must equal 1",
+        "message" : "protocolVersion must equal 2",
         "stage" : "BIND_REQUEST"
       } ],
       "code" : "INVALID_REQUEST",
@@ -22,12 +22,12 @@
         },
         "type" : "BIND_REQUEST"
       },
-      "message" : "protocolVersion must equal 1",
+      "message" : "protocolVersion must equal 2",
       "recovery" : "CHANGE_REQUEST",
       "resolution" : "Fix field 'protocolVersion' so it satisfies the request contract.",
       "title" : "Invalid request"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

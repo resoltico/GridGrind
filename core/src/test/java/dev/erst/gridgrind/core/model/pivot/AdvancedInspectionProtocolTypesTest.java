@@ -69,7 +69,8 @@ class AdvancedInspectionProtocolTypesTest {
                             ExcelPivotDataConsolidateFunction.SUM,
                             "Total Amount",
                             Optional.of("#,##0.00"))),
-                    true)));
+                    true,
+                    new PivotTableReport.StorageFacts(false, java.util.Optional.empty(), 0))));
     PivotTableHealthReport health =
         new PivotTableHealthReport(
             1,

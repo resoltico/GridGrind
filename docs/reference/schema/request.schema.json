@@ -2095,8 +2095,6 @@
         "$ref" : "#/$defs/dev.erst.gridgrind.core.model.formula.CalculationStrategySpec$EvaluateAll"
       }, {
         "$ref" : "#/$defs/dev.erst.gridgrind.core.model.formula.CalculationStrategySpec$EvaluateTargets"
-      }, {
-        "$ref" : "#/$defs/dev.erst.gridgrind.core.model.formula.CalculationStrategySpec$RequireEvaluation"
       } ]
     },
     "dev.erst.gridgrind.core.model.formula.CalculationStrategySpec$ClearCachesOnly" : {
@@ -2145,7 +2143,7 @@
     },
     "dev.erst.gridgrind.core.model.formula.CalculationStrategySpec$EvaluateTargets" : {
       "additionalProperties" : false,
-      "description" : "Preflight and evaluate the explicit formula-cell target list only.",
+      "description" : "Evaluate distinct resolved formula cells. Refuse publication if any target is invalid, duplicate, or unevaluable.",
       "properties" : {
         "cells" : {
           "items" : {
@@ -2158,17 +2156,6 @@
         }
       },
       "required" : [ "cells", "type" ],
-      "type" : "object"
-    },
-    "dev.erst.gridgrind.core.model.formula.CalculationStrategySpec$RequireEvaluation" : {
-      "additionalProperties" : false,
-      "description" : "Preflight and evaluate every formula cell, failing when any formula cannot be evaluated immediately.",
-      "properties" : {
-        "type" : {
-          "const" : "REQUIRE_EVALUATION"
-        }
-      },
-      "required" : [ "type" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.model.formula.FormulaCellTarget" : {
@@ -2681,6 +2668,27 @@
       "required" : [ "name", "sheetName", "range", "type" ],
       "type" : "object"
     },
+    "dev.erst.gridgrind.core.model.pivot.PivotTableReport$StorageFacts" : {
+      "additionalProperties" : false,
+      "description" : "Stored pivot refresh intent, cache records and occupied report cells.",
+      "properties" : {
+        "cacheRecordCount" : {
+          "maximum" : 2147483647,
+          "minimum" : -2147483648,
+          "type" : "integer"
+        },
+        "nonBlankCellsInReportRange" : {
+          "maximum" : 2147483647,
+          "minimum" : -2147483648,
+          "type" : "integer"
+        },
+        "refreshOnOpen" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "refreshOnOpen", "nonBlankCellsInReportRange" ],
+      "type" : "object"
+    },
     "dev.erst.gridgrind.core.model.pivot.PivotTableReport$Supported" : {
       "additionalProperties" : false,
       "description" : "Exact supported pivot-table report.",
@@ -2721,6 +2729,9 @@
         "source" : {
           "$ref" : "#/$defs/dev.erst.gridgrind.core.model.pivot.PivotTableReport$PivotSourceReport"
         },
+        "storage" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.model.pivot.PivotTableReport$StorageFacts"
+        },
         "type" : {
           "const" : "SUPPORTED"
         },
@@ -2728,7 +2739,7 @@
           "type" : "boolean"
         }
       },
-      "required" : [ "name", "sheetName", "anchor", "source", "rowLabels", "columnLabels", "reportFilters", "dataFields", "valuesAxisOnColumns", "type" ],
+      "required" : [ "name", "sheetName", "anchor", "source", "rowLabels", "columnLabels", "reportFilters", "dataFields", "valuesAxisOnColumns", "storage", "type" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.model.pivot.PivotTableReport$Unsupported" : {
@@ -6310,6 +6321,8 @@
       }, {
         "$ref" : "#/$defs/dev.erst.gridgrind.core.plan.WorkbookFactAssertion$SheetStructureFacts"
       }, {
+        "$ref" : "#/$defs/dev.erst.gridgrind.core.plan.CellAssertion$StoredValue"
+      }, {
         "$ref" : "#/$defs/dev.erst.gridgrind.core.plan.PresenceAssertion$TableAbsent"
       }, {
         "$ref" : "#/$defs/dev.erst.gridgrind.core.plan.WorkbookFactAssertion$TableFacts"
@@ -6383,6 +6396,20 @@
         }
       },
       "required" : [ "formula", "type" ],
+      "type" : "object"
+    },
+    "dev.erst.gridgrind.core.plan.CellAssertion$StoredValue" : {
+      "additionalProperties" : false,
+      "description" : "Require the exact stored scalar, including a persisted formula cache when present.",
+      "properties" : {
+        "expectedValue" : {
+          "$ref" : "#/$defs/dev.erst.gridgrind.core.model.value.CellValue"
+        },
+        "type" : {
+          "const" : "EXPECT_STORED_CELL_VALUE"
+        }
+      },
+      "required" : [ "expectedValue", "type" ],
       "type" : "object"
     },
     "dev.erst.gridgrind.core.plan.CellAssertion$Value" : {
@@ -6547,7 +6574,7 @@
       "properties" : {
         "facets" : {
           "items" : {
-            "enum" : [ "VALUE", "STYLE", "FORMAT", "HYPERLINK", "COMMENT", "FORMULA", "RICH_TEXT_RUNS", "TEMPORAL" ],
+            "enum" : [ "VALUE", "STORED_VALUE", "STYLE", "FORMAT", "HYPERLINK", "COMMENT", "FORMULA", "RICH_TEXT_RUNS", "TEMPORAL" ],
             "type" : "string"
           },
           "type" : "array"
@@ -9030,8 +9057,8 @@
           "type" : "string"
         },
         "protocolVersion" : {
-          "maximum" : 1,
-          "minimum" : 1,
+          "maximum" : 2,
+          "minimum" : 2,
           "type" : "integer"
         },
         "source" : {
@@ -9083,10 +9110,10 @@
     },
     "dev.erst.gridgrind.core.plan.WorkbookPlan$WorkbookPersistence$SaveAs" : {
       "additionalProperties" : false,
-      "description" : "Save the workbook to one .xlsx path with an explicit ifExists collision policy. ifExists=REJECT requires the target path to be absent. ifExists=REPLACE enables create-or-replace. Existing-source writes require persistence.security to declare both final OOXML encryption and signature dispositions; NEW writes default to NONE on both axes when security is omitted. The response persistence.type echoes SAVE_AS, includes requestedPath (the literal path from the request), and carries publication.status as NOT_ATTEMPTED, NOT_PUBLISHED, PUBLISHED or UNCERTAIN. PUBLISHED includes executionPath, SHA-256, byte size, staged-artifact verification and durability evidence; UNCERTAIN requires destination inspection before any retry. Missing parent directories are created automatically.",
+      "description" : "Save the workbook to one .xlsx path with an explicit ifExists collision policy. ifExists=REJECT requires the target path to be absent. ifExists=REPLACE_EXISTING requires an existing target and an explicit host destination digest. Existing-source writes require persistence.security to declare both final OOXML encryption and signature dispositions; NEW writes default to NONE on both axes when security is omitted. The response persistence.type echoes SAVE_AS, includes requestedPath (the literal path from the request), and carries publication.status as NOT_ATTEMPTED, NOT_PUBLISHED, PUBLISHED or UNCERTAIN. PUBLISHED includes executionPath, SHA-256, byte size, staged-artifact verification and durability evidence; UNCERTAIN requires destination inspection before any retry. Missing parent directories are created automatically.",
       "properties" : {
         "ifExists" : {
-          "enum" : [ "REJECT", "REPLACE" ],
+          "enum" : [ "REJECT", "REPLACE_EXISTING" ],
           "type" : "string"
         },
         "path" : {

@@ -5,11 +5,11 @@ import dev.erst.gridgrind.core.vocabulary.ExcelSheetNames;
 import dev.erst.gridgrind.core.vocabulary.ExcelSheetVisibility;
 import dev.erst.gridgrind.core.vocabulary.SheetCopyPosition;
 import dev.erst.gridgrind.engine.protection.ProtectionAdapter;
-import dev.erst.gridgrind.engine.tables.TableAdapter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.SheetVisibility;
@@ -34,8 +34,8 @@ public final class SheetCollectionAdapter {
     if (sheetName.equals(newSheetName)) {
       return this;
     }
-    TableAdapter.canonicalizeWorkbook(workbook.xssfWorkbook());
-    workbook.xssfWorkbook().setSheetName(sheetIndex, newSheetName);
+    dev.erst.gridgrind.engine.layout.SheetRename.apply(
+        workbook.xssfWorkbook(), sheetIndex, newSheetName);
     return this;
   }
 
@@ -54,6 +54,11 @@ public final class SheetCollectionAdapter {
         workbook.xssfWorkbook(),
         sheetIndex,
         "cannot delete the last visible sheet '" + sheetName + "'");
+    dev.erst.gridgrind.engine.layout.StructuralRelationships.requireKnownImpact(
+        workbook.xssfWorkbook().getSheetAt(sheetIndex), "DELETE_SHEET");
+    dev.erst.gridgrind.engine.layout.SheetRename.requireDeletable(
+        workbook.xssfWorkbook().getSheetAt(sheetIndex));
+    workbook.context().arrayFormulas().invalidate(workbook.xssfWorkbook().getSheetAt(sheetIndex));
     workbook.xssfWorkbook().removeSheetAt(sheetIndex);
     SheetCollectionAdapter.normalizeWorkbookViewState(workbook.xssfWorkbook());
     return this;
@@ -63,9 +68,17 @@ public final class SheetCollectionAdapter {
   public SheetCollectionAdapter moveSheet(String sheetName, int targetIndex) {
     SheetCollectionAdapter.requireSheetName(sheetName, "sheetName");
 
-    SheetCollectionAdapter.requiredSheetIndex(workbook.xssfWorkbook(), sheetName);
+    int sheetIndex = SheetCollectionAdapter.requiredSheetIndex(workbook.xssfWorkbook(), sheetName);
     SheetCollectionAdapter.requireTargetIndex(workbook.xssfWorkbook(), targetIndex);
-    workbook.xssfWorkbook().setSheetOrder(sheetName, targetIndex);
+    if (sheetIndex != targetIndex) {
+      dev.erst.gridgrind.engine.layout.StructuralRelationships.requireKnownImpact(
+          workbook.xssfWorkbook().getSheetAt(sheetIndex), "MOVE_SHEET");
+      dev.erst.gridgrind.engine.layout.SheetRename.requireStableSheetOrder(
+          workbook.xssfWorkbook(), "MOVE_SHEET");
+    }
+    workbook
+        .xssfWorkbook()
+        .setSheetOrder(workbook.xssfWorkbook().getSheetName(sheetIndex), targetIndex);
     SheetCollectionAdapter.normalizeWorkbookViewState(workbook.xssfWorkbook());
     return this;
   }
@@ -106,9 +119,8 @@ public final class SheetCollectionAdapter {
       sheet.setSelected(selectedNames.contains(sheet.getSheetName()));
     }
 
-    int activeSheetIndex = workbook.xssfWorkbook().getActiveSheetIndex();
+    int activeSheetIndex = activeSheetIndex(workbook.xssfWorkbook());
     if (activeSheetIndex < 0
-        || activeSheetIndex >= workbook.xssfWorkbook().getNumberOfSheets()
         || !selectedNames.contains(workbook.xssfWorkbook().getSheetName(activeSheetIndex))) {
       workbook
           .xssfWorkbook()
@@ -152,7 +164,7 @@ public final class SheetCollectionAdapter {
     XSSFSheet sheet = SheetCollectionAdapter.requiredSheet(workbook.xssfWorkbook(), sheetName);
     XssfSheet excelSheet = workbook.sheet(sheetName);
     return new SheetSummaryReport(
-        new dev.erst.gridgrind.core.vocabulary.SheetLabel(sheetName),
+        new dev.erst.gridgrind.core.vocabulary.SheetLabel(sheet.getSheetName()),
         SheetCollectionAdapter.fromPoiVisibility(
             workbook
                 .xssfWorkbook()
@@ -166,20 +178,27 @@ public final class SheetCollectionAdapter {
   public XssfSheet getOrCreateSheet(String sheetName) {
     SheetCollectionAdapter.requireSheetName(sheetName, "sheetName");
 
-    Sheet sheet = workbook.xssfWorkbook().getSheet(sheetName);
+    Sheet sheet =
+        sheetIndex(workbook.xssfWorkbook(), sheetName)
+            .map(workbook.xssfWorkbook()::getSheetAt)
+            .orElse(null);
     if (sheet == null) {
       ExcelSheetNames.requireCreatable(sheetName, "sheetName");
       sheet = workbook.xssfWorkbook().createSheet(sheetName);
     }
     return new XssfSheet(
-        sheet, workbook.context().styleRegistry(), workbook.context().formulaRuntime());
+        sheet,
+        workbook.context().styleRegistry(),
+        workbook.context().formulaRuntime(),
+        workbook.context().arrayFormulas());
   }
 
   public XssfSheet sheet(String sheetName) {
     return new XssfSheet(
         requiredSheet(workbook.xssfWorkbook(), sheetName),
         workbook.context().styleRegistry(),
-        workbook.context().formulaRuntime());
+        workbook.context().formulaRuntime(),
+        workbook.context().arrayFormulas());
   }
 
   public java.util.List<String> sheetNames() {
@@ -213,11 +232,13 @@ public final class SheetCollectionAdapter {
     if (workbook.getNumberOfSheets() == 0) {
       throw new IllegalArgumentException("workbook must contain at least one sheet");
     }
-    int activeSheetIndex = workbook.getActiveSheetIndex();
-    if (activeSheetIndex < 0 || activeSheetIndex >= workbook.getNumberOfSheets()) {
-      return workbook.getSheetName(0);
-    }
-    return workbook.getSheetName(activeSheetIndex);
+    int activeSheetIndex = activeSheetIndex(workbook);
+    return workbook.getSheetName(Math.max(0, activeSheetIndex));
+  }
+
+  private static int activeSheetIndex(XSSFWorkbook workbook) {
+    return XSSFWorkbook.resolvedActiveSheetIndex(
+        workbook.getCTWorkbook(), workbook.getNumberOfSheets());
   }
 
   /** Returns the selected sheet names in workbook order, falling back to the active sheet. */
@@ -243,9 +264,8 @@ public final class SheetCollectionAdapter {
   public static void normalizeWorkbookViewState(XSSFWorkbook workbook) {
     Objects.requireNonNull(workbook, "workbook must not be null");
 
-    int activeSheetIndex = workbook.getActiveSheetIndex();
+    int activeSheetIndex = activeSheetIndex(workbook);
     if (activeSheetIndex < 0
-        || activeSheetIndex >= workbook.getNumberOfSheets()
         || workbook.getSheetVisibility(activeSheetIndex) != SheetVisibility.VISIBLE) {
       activeSheetIndex = firstVisibleSheetIndex(workbook);
       workbook.setActiveSheet(activeSheetIndex);
@@ -348,23 +368,33 @@ public final class SheetCollectionAdapter {
     Objects.requireNonNull(workbook, "workbook must not be null");
     requireSheetName(sheetName, "sheetName");
 
-    XSSFSheet sheet = workbook.getSheet(sheetName);
-    if (sheet == null) {
-      throw new SheetNotFoundException(sheetName);
-    }
-    return sheet;
+    return workbook.getSheetAt(requiredSheetIndex(workbook, sheetName));
   }
 
   /** Returns the zero-based index of an existing sheet. */
   public static int requiredSheetIndex(XSSFWorkbook workbook, String sheetName) {
     Objects.requireNonNull(workbook, "workbook must not be null");
     requireSheetName(sheetName, "sheetName");
+    return sheetIndex(workbook, sheetName).orElseThrow(() -> new SheetNotFoundException(sheetName));
+  }
 
-    int sheetIndex = workbook.getSheetIndex(sheetName);
-    if (sheetIndex < 0) {
-      throw new SheetNotFoundException(sheetName);
-    }
-    return sheetIndex;
+  private static Optional<Integer> sheetIndex(XSSFWorkbook workbook, String name) {
+    var indexes =
+        java.util.stream.IntStream.range(0, workbook.getNumberOfSheets()).boxed().toList();
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, indexes, workbook::getSheetName)
+        .unique("sheet " + name);
+  }
+
+  /** Finds the native sheet through the workbook's stored-name policy. */
+  public static Optional<XSSFSheet> findSheet(XSSFWorkbook workbook, String requested) {
+    return sheetIndex(workbook, requested).map(workbook::getSheetAt);
+  }
+
+  /** Returns the stored worksheet spelling when the selector resolves uniquely. */
+  public Optional<String> storedSheetName(String requested) {
+    return sheetIndex(workbook.xssfWorkbook(), requested)
+        .map(workbook.xssfWorkbook()::getSheetName);
   }
 
   /** Requires a creatable name that no other sheet already owns. */

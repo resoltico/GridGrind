@@ -36,7 +36,7 @@ public abstract class GridGrindCliTestSupport {
       String sourceJson, String persistenceJson, String stepsJson) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": %s,
       "persistence": %s,
       "steps": %s
@@ -53,7 +53,7 @@ public abstract class GridGrindCliTestSupport {
       String stepsJson) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": %s,
       "persistence": %s,
       "execution": %s,
@@ -73,7 +73,7 @@ public abstract class GridGrindCliTestSupport {
       String stepsJson) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "planId": "%s",
       "source": %s,
       "persistence": %s,

@@ -19,13 +19,13 @@ import tools.jackson.databind.json.JsonMapper;
 class DocumentReadGuardTest {
   private static final String REQUEST =
       """
-      {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
+      {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
       """;
 
   @Test
   void genericAndRebuiltMappersRejectCompleteRequestDocumentsIncludingDuplicatesAndNulls() {
     String duplicate =
-        REQUEST.replace("\"protocolVersion\":1", "\"protocolVersion\":1,\"protocolVersion\":1");
+        REQUEST.replace("\"protocolVersion\":2", "\"protocolVersion\":2,\"protocolVersion\":2");
     var mappers = publicMappersAndRebuilds();
     assertFalse(mappers.isEmpty(), "The generic and rebuilt mapper population must be exercised");
     for (JsonMapper mapper : mappers) {
@@ -97,7 +97,7 @@ class DocumentReadGuardTest {
       assertEquals(plan, GridGrindJson.readRequest(mapper.writeValueAsBytes(plan)));
     }
     String duplicate =
-        REQUEST.replace("\"protocolVersion\":1", "\"protocolVersion\":1,\"protocolVersion\":1");
+        REQUEST.replace("\"protocolVersion\":2", "\"protocolVersion\":2,\"protocolVersion\":2");
     assertThrows(IllegalArgumentException.class, () -> GridGrindJson.readRequest(duplicate));
   }
 

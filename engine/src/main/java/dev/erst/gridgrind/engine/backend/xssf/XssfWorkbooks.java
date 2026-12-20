@@ -1,10 +1,12 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
 import dev.erst.gridgrind.core.limits.Limit;
+import dev.erst.gridgrind.core.model.formula.ResolvedExternalWorkbook;
 import dev.erst.gridgrind.core.model.formula.ResolvedFormulaEnvironment;
 import dev.erst.gridgrind.core.model.security.OoxmlPackageSecurityReport;
 import dev.erst.gridgrind.core.model.security.ResolvedOpenSecurity;
 import dev.erst.gridgrind.engine.formulas.FormulaRuntime;
+import dev.erst.gridgrind.engine.poi.SharedFormulaGroups;
 import dev.erst.gridgrind.engine.security.SecurityAdapter;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,8 +15,17 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import org.apache.poi.openxml4j.exceptions.NotOfficeXmlFileException;
+import org.apache.poi.openxml4j.opc.PackageRelationshipCollection.StoredRelationshipException;
+import org.apache.poi.openxml4j.opc.internal.ContentTypeManager.StoredContentTypeException;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFSheet.InvalidHyperlinkBindingException;
+import org.apache.poi.xssf.usermodel.XSSFSheet.InvalidStoredCoordinateException;
+import org.apache.poi.xssf.usermodel.XSSFSheet.MalformedFormulaDeclarationException;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook.InvalidSheetBindingException;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook.WorkbookRootBindingException;
 
 /** Factory and open surface for materializing workbook wrappers. */
 @dev.erst.gridgrind.core.limits.EnforcesLimit({
@@ -32,6 +43,7 @@ public final class XssfWorkbooks {
   /** Wraps one already-materialized POI workbook inside the GridGrind workbook boundary. */
   public static XssfWorkbook wrap(XSSFWorkbook workbook) {
     Objects.requireNonNull(workbook, "workbook must not be null");
+    SharedFormulaGroups.requireWorkbookIdentity(workbook);
     return new XssfWorkbook(workbook);
   }
 
@@ -146,12 +158,62 @@ public final class XssfWorkbooks {
 
   /** Restricts source-XML classification to native parsing, not formula/runtime initialization. */
   private static XSSFWorkbook loadNativeWorkbook(InputStream inputStream) throws IOException {
+    XSSFWorkbook workbook;
     try {
-      return new XSSFWorkbook(inputStream);
+      workbook = new XSSFWorkbook(inputStream);
     } catch (NotOfficeXmlFileException failure) {
       throw failure;
     } catch (IOException | RuntimeException failure) {
       throw WorkbookSourceXmlRefusals.translate(failure);
+    }
+    try {
+      SharedFormulaGroups.requireWorkbookIdentity(workbook);
+      return workbook;
+    } catch (RuntimeException failure) {
+      closeWorkbookAfterOpenFailure(workbook, failure);
+      throw failure;
+    }
+  }
+
+  /** Opens and binds a formula source before transferring ownership to the evaluator. */
+  public static Workbook openReferencedSource(ResolvedExternalWorkbook binding) throws IOException {
+    Workbook referenced;
+    try {
+      referenced = WorkbookFactory.create(binding.path().toFile());
+    } catch (StoredContentTypeException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(), WorkbookSourceXmlRefusals.contentTypeRefusal(failure, failure));
+    } catch (StoredRelationshipException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(), WorkbookSourceXmlRefusals.relationshipRefusal(failure, failure));
+    } catch (WorkbookRootBindingException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(), WorkbookSourceXmlRefusals.workbookRootRefusal(failure, failure));
+    } catch (InvalidHyperlinkBindingException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(),
+          WorkbookSourceXmlRefusals.hyperlinkBindingRefusal(failure, failure));
+    } catch (InvalidSheetBindingException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(), WorkbookSourceXmlRefusals.sheetBindingRefusal(failure, failure));
+    } catch (InvalidStoredCoordinateException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(),
+          WorkbookSourceXmlRefusals.worksheetCoordinateRefusal(failure, failure));
+    } catch (MalformedFormulaDeclarationException failure) {
+      throw new WorkbookContentRefusalException(
+          binding.workbookName(),
+          WorkbookSourceXmlRefusals.formulaDeclarationRefusal(failure, failure));
+    }
+    try {
+      SharedFormulaGroups.requireWorkbookIdentity(referenced);
+      return referenced;
+    } catch (WorkbookContentRefusalException failure) {
+      closeWorkbookAfterOpenFailure(referenced, failure);
+      throw new WorkbookContentRefusalException(binding.workbookName(), failure);
+    } catch (RuntimeException failure) {
+      closeWorkbookAfterOpenFailure(referenced, failure);
+      throw failure;
     }
   }
 
@@ -194,7 +256,7 @@ public final class XssfWorkbooks {
     }
   }
 
-  static void closeWorkbookAfterOpenFailure(XSSFWorkbook workbook, Exception exception)
+  static void closeWorkbookAfterOpenFailure(Workbook workbook, Exception exception)
       throws IOException {
     try {
       workbook.close();

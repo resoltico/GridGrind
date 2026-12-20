@@ -1,12 +1,12 @@
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "source": {
     "type": "NEW"
   },
   "persistence": {
     "type": "SAVE_AS",
     "path": "reports/structural-layout.xlsx",
-    "ifExists": "REPLACE"
+    "ifExists": "REJECT"
   },
   "steps": [
     {

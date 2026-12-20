@@ -159,8 +159,7 @@ final class ExecutionInputBindingsFixtureSupport {
     return preparedBindings(workingDirectory, bindings);
   }
 
-  private static PreparedBindings preparedBindings(
-      Path workingDirectory, ExecutionInputBindings bindings) {
+  static PreparedBindings preparedBindings(Path workingDirectory, ExecutionInputBindings bindings) {
     RequestPathAccess access =
         new RequestPathAccess(
             workingDirectory, bindings.tempFileFactory(), bindings.executionGrant());
@@ -199,8 +198,7 @@ final class ExecutionInputBindingsFixtureSupport {
         readableResources,
         plan.steps().stream().map(ExecutionInputBindingPlanFacts::operationId).distinct().toList(),
         new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
-        ExecutionInputBindingPlanFacts.publicationAuthority(
-            plan.persistence(), normalizedWorkingDirectory),
+        ExecutionInputBindingPlanFacts.publicationAuthority(plan, normalizedWorkingDirectory),
         declaredSecretReferences(plan),
         dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
   }

@@ -67,6 +67,7 @@ public final class RequestPathPublication {
       RequestPathBinding binding,
       Path stagedArtifact,
       WorkbookArtifactWriteDisposition disposition,
+      Optional<String> expectedDestinationSha256,
       PublicationOutcome.StagedArtifactVerification stagedArtifactVerification) {
     Objects.requireNonNull(binding, "binding must not be null");
     Objects.requireNonNull(stagedArtifact, "stagedArtifact must not be null");
@@ -78,7 +79,7 @@ public final class RequestPathPublication {
     boolean preserveSibling = false;
     PublicationCommitState commitState = new PublicationCommitNotAttempted();
     try (DestinationWriterLock ignored = DestinationWriterLock.acquire(binding)) {
-      binding.reverifyPublicationTarget();
+      verifyReplacementTopology(binding::reverifyPublicationTarget, disposition);
       WorkbookArtifactWriteDisposition atomicDisposition = disposition;
       PublicationFileOperations.ArtifactDigest stagedDigest =
           PublicationFileOperations.digest(stagedArtifact);
@@ -93,9 +94,21 @@ public final class RequestPathPublication {
             commitState,
             new IOException("private publication sibling digest differs from staged artifact"));
       }
-      binding.reverifyPublicationTarget();
+      verifyReplacementTopology(binding::reverifyPublicationTarget, disposition);
       if (atomicDisposition == WorkbookArtifactWriteDisposition.CREATE_NEW) {
         requireQualifiedNoClobberProvider(binding.siblingPath(createdSibling));
+      } else {
+        if (!binding.hasExistingLeaf()) {
+          return failedAttempt(
+              binding.resolvedPath(),
+              commitState,
+              new DestinationPreconditionException(
+                  "Replacement requires an existing workbook destination."));
+        }
+        requireExpectedDestination(
+            expectedDestinationSha256,
+            PublicationFileOperations.digest(binding.openPublishedReadChannel()));
+        verifyReplacementTopology(binding::reverifyPublicationTarget, disposition);
       }
       commitState =
           new PublicationCommitAttempted(
@@ -118,6 +131,9 @@ public final class RequestPathPublication {
           commitState instanceof PublicationCommitAttempted
               && failure.outcome() instanceof PublicationOutcome.Uncertain;
       return failure;
+    } catch (OutOfMemoryError failure) {
+      preserveSibling = commitState instanceof PublicationCommitAttempted;
+      throw failure;
     } finally {
       if (!preserveSibling) {
         siblingName.ifPresent(sibling -> cleanupSibling(binding, sibling));
@@ -131,6 +147,7 @@ public final class RequestPathPublication {
       WindowsWorkbookPath binding,
       Path stagedArtifact,
       WorkbookArtifactWriteDisposition disposition,
+      Optional<String> expectedDestinationSha256,
       PublicationOutcome.StagedArtifactVerification verification) {
     Path path = binding.resolvedPath();
     PublicationCommitState state = new PublicationCommitNotAttempted();
@@ -142,10 +159,15 @@ public final class RequestPathPublication {
       if (!digest.equals(sibling.digest())) {
         throw new IOException("private publication sibling digest differs from staged artifact");
       }
-      binding.reverifyDestination();
-      boolean replace =
-          disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING
-              && binding.destinationExisted();
+      verifyReplacementTopology(binding::reverifyDestination, disposition);
+      boolean replace = disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING;
+      if (replace) {
+        try (var input = binding.openInput()) {
+          requireExpectedDestination(
+              expectedDestinationSha256, PublicationFileOperations.digest(input));
+          verifyReplacementTopology(binding::reverifyDestination, disposition);
+        }
+      }
       state =
           new PublicationCommitAttempted(
               !replace,
@@ -172,6 +194,35 @@ public final class RequestPathPublication {
       return published;
     } catch (IOException exception) {
       return failedAttempt(path, state, exception);
+    }
+  }
+
+  private static void verifyReplacementTopology(
+      TopologyCheck check, WorkbookArtifactWriteDisposition disposition) throws IOException {
+    try {
+      check.verify();
+    } catch (UnsafePathAccessException | NoSuchFileException changed) {
+      if (disposition == WorkbookArtifactWriteDisposition.REPLACE_EXISTING) {
+        throw new DestinationPreconditionException(
+            "The workbook destination changed after admission.", changed);
+      }
+      throw changed;
+    }
+  }
+
+  /** Compares the bound destination with the retained topology. */
+  @FunctionalInterface
+  private interface TopologyCheck {
+    /** Refuses changed path identity. */
+    void verify() throws IOException;
+  }
+
+  private static void requireExpectedDestination(
+      Optional<String> expected, PublicationFileOperations.ArtifactDigest observed)
+      throws DestinationPreconditionException {
+    if (expected.filter(observed.sha256()::equals).isEmpty()) {
+      throw new DestinationPreconditionException(
+          "The existing workbook destination does not match the host's expected SHA-256.");
     }
   }
 

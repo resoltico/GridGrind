@@ -226,7 +226,7 @@ class GridGrindEngineApiTest {
     return GridGrindJson.readRequest(
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "execution": {
@@ -261,7 +261,7 @@ class GridGrindEngineApiTest {
     return GridGrindJson.readRequest(
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "execution": {

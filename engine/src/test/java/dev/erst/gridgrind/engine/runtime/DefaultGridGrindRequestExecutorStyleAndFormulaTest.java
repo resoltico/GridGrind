@@ -26,6 +26,7 @@ import dev.erst.gridgrind.core.plan.CellMutationAction;
 import dev.erst.gridgrind.core.plan.WorkbookMutationAction;
 import dev.erst.gridgrind.core.plan.WorkbookPlan;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
+import dev.erst.gridgrind.core.problem.WorkbookContentIssue;
 import dev.erst.gridgrind.core.result.WorkbookResult;
 import dev.erst.gridgrind.core.result.WorkbookResultPersistence;
 import dev.erst.gridgrind.core.vocabulary.CellAddress;
@@ -35,6 +36,8 @@ import dev.erst.gridgrind.core.vocabulary.ExcelVerticalAlignment;
 import dev.erst.gridgrind.core.vocabulary.RangeRef;
 import dev.erst.gridgrind.core.vocabulary.RgbHex;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
+import dev.erst.gridgrind.engine.backend.xssf.WorkbookArtifactWriteDisposition;
+import dev.erst.gridgrind.engine.backend.xssf.WorkbookContentRefusalException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookExecutionEngine;
 import dev.erst.gridgrind.engine.backend.xssf.XlsxRoundTrip;
 import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
@@ -50,6 +53,7 @@ import java.util.List;
 import java.util.Optional;
 import org.apache.poi.ss.usermodel.IndexedColors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Style, formula, and persistence-path tests for DefaultGridGrindRequestExecutor. */
 class DefaultGridGrindRequestExecutorStyleAndFormulaTest
@@ -574,6 +578,67 @@ class DefaultGridGrindRequestExecutorStyleAndFormulaTest
     assertEquals(
         "/tmp/gridgrind-persistence/out.xlsx",
         ExecutionRequestPaths.persistencePath(newSource, saveAs, workingDirectory));
+  }
+
+  @Test
+  void stagedOpenRejectsDuplicateSheetIdsBeforeHostAcceptance(@TempDir Path workingDirectory)
+      throws IOException {
+    byte[] approved = {1, 2, 3};
+    Path destination = Files.write(workingDirectory.resolve("out.xlsx"), approved);
+    var source = new WorkbookPlan.WorkbookSource.New();
+    var persistence =
+        new WorkbookPlan.WorkbookPersistence.SaveAs(
+            "out.xlsx", WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING);
+    var plan =
+        request(
+            source,
+            persistence,
+            mutations(
+                mutate(
+                    new SheetSelector.ByName(new SheetName("Data")),
+                    new WorkbookMutationAction.EnsureSheet())));
+    var bindings = ExecutionInputBindingsFixtureSupport.bindings(workingDirectory, plan);
+    try (var prepared =
+            ExecutionInputBindingsFixtureSupport.preparedBindings(workingDirectory, bindings);
+        var workbook = XssfWorkbooks.create()) {
+      prepared
+          .access()
+          .prepareOutput(
+              "out.xlsx", "persistence", WorkbookArtifactWriteDisposition.REPLACE_EXISTING);
+      workbook.getOrCreateSheet("Data");
+      workbook.getOrCreateSheet("Look");
+      var sheets = workbook.xssfWorkbook().getCTWorkbook().getSheets();
+      sheets.getSheetArray(1).setSheetId(sheets.getSheetArray(0).getSheetId());
+
+      var refusal =
+          assertThrows(
+              WorkbookContentRefusalException.class,
+              () ->
+                  workbookSupport(workingDirectory)
+                      .persistWorkbook(
+                          workbook,
+                          source,
+                          persistence,
+                          prepared.bindings(),
+                          (path, reopened) ->
+                              fail("An ambiguous staged workbook reached acceptance")));
+
+      assertEquals(WorkbookContentIssue.DUPLICATE_WORKBOOK_SHEET_ID, refusal.issue());
+      assertEquals(
+          "workbook.sheets.sheet[2].sheetId",
+          refusal.location().orElseThrow().fieldName().orElseThrow());
+      var publicProblem =
+          GridGrindProblems.fromException(
+              refusal,
+              new dev.erst.gridgrind.core.problem.ProblemContext.PersistWorkbook(
+                  new dev.erst.gridgrind.core.problem.ProblemContextRequestSurfaces.RequestShape
+                      .Unknown(),
+                  Optional.empty(),
+                  Optional.of(destination.toString())));
+      assertTrue(publicProblem.message().contains("/xl/workbook.xml"));
+      assertTrue(publicProblem.message().contains("workbook.sheets.sheet[2].sheetId"));
+      assertArrayEquals(approved, Files.readAllBytes(destination));
+    }
   }
 
   @Test

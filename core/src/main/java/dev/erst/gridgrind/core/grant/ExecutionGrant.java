@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /** Explicit authority for one execution; workbook plans cannot create this grant. */
@@ -112,14 +113,37 @@ public record ExecutionGrant(
             message, java.util.Optional.of(field)));
   }
 
+  private static Optional<String> canonicalDigest(Optional<String> value, String field) {
+    Objects.requireNonNull(value, field + " must not be null");
+    value.ifPresent(digest -> {
+      if (!digest.matches("[a-f0-9]{64}")) {
+        throw invalid(field, "Expected a SHA-256 digest of 64 lowercase hexadecimal characters.");
+      }
+    });
+    return value;
+  }
+
   /** One resource the trusted host permits the execution to read. */
   @Union(discriminator = "type")
   public sealed interface ReadAuthority permits ReadAuthority.File, ReadAuthority.Stdin {
     /** Grants reading exactly one normalized file resource. */
     @Variant(id = "FILE", summary = "Grant reading one exact normalized file resource.")
-    record File(Path path) implements ReadAuthority {
+    record File(
+        Path path,
+        @dev.erst.gridgrind.core.metadata.WireDefault(
+                factory = Optional.class,
+                method = "empty",
+                omit = true)
+            Optional<String> expectedSnapshotSha256)
+        implements ReadAuthority {
       public File {
         path = Objects.requireNonNull(path, "path must not be null").toAbsolutePath().normalize();
+        expectedSnapshotSha256 = canonicalDigest(expectedSnapshotSha256, "expectedSnapshotSha256");
+      }
+
+      /** Grants a path whose retained bytes may vary between runs. */
+      public File(Path path) {
+        this(path, Optional.empty());
       }
     }
 
@@ -152,11 +176,31 @@ public record ExecutionGrant(
     @Variant(
         id = "SAVE_AS",
         summary = "Grant publication to one exact output path and collision policy.")
-    record SaveAs(Path path, WorkbookPlan.WorkbookPersistence.IfExists ifExists)
+    record SaveAs(
+        Path path,
+        WorkbookPlan.WorkbookPersistence.IfExists ifExists,
+        @dev.erst.gridgrind.core.metadata.WireDefault(
+                factory = Optional.class,
+                method = "empty",
+                omit = true)
+            Optional<String> expectedDestinationSha256)
         implements PublicationAuthority {
       public SaveAs {
         path = Objects.requireNonNull(path, "path must not be null").toAbsolutePath().normalize();
         Objects.requireNonNull(ifExists, "ifExists must not be null");
+        expectedDestinationSha256 =
+            canonicalDigest(expectedDestinationSha256, "expectedDestinationSha256");
+        if (ifExists == WorkbookPlan.WorkbookPersistence.IfExists.REJECT
+            && expectedDestinationSha256.isPresent()) {
+          throw invalid(
+              "expectedDestinationSha256",
+              "Create-only publication requires an absent destination.");
+        }
+      }
+
+      /** Builds a publication draft without approving an existing destination version. */
+      public SaveAs(Path path, WorkbookPlan.WorkbookPersistence.IfExists ifExists) {
+        this(path, ifExists, Optional.empty());
       }
     }
 
@@ -164,6 +208,17 @@ public record ExecutionGrant(
     @Variant(
         id = "OVERWRITE_SOURCE",
         summary = "Grant replacement of the admitted existing workbook source.")
-    record OverwriteSource() implements PublicationAuthority {}
+    record OverwriteSource(
+        @dev.erst.gridgrind.core.metadata.WireDefault(
+                factory = Optional.class,
+                method = "empty",
+                omit = true)
+            Optional<String> expectedDestinationSha256)
+        implements PublicationAuthority {
+      public OverwriteSource {
+        expectedDestinationSha256 =
+            canonicalDigest(expectedDestinationSha256, "expectedDestinationSha256");
+      }
+    }
   }
 }

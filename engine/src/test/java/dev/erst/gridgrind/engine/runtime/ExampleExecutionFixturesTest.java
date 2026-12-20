@@ -42,7 +42,7 @@ class ExampleExecutionFixturesTest {
     WorkbookPlan request =
         GridGrindJson.readRequest(
             """
-            {"protocolVersion":1,"source":{"type":"EXISTING","path":"observed-number.xlsx"},
+            {"protocolVersion":2,"source":{"type":"EXISTING","path":"observed-number.xlsx"},
              "persistence":{"type":"NONE"},"steps":[{"stepId":"numbers",
              "target":{"type":"CELL_BY_ADDRESSES","sheetName":"Data","addresses":["A1","B1","C1"]},
              "query":{"type":"GET_CELLS"}}]}
@@ -108,7 +108,7 @@ class ExampleExecutionFixturesTest {
     WorkbookPlan request =
         GridGrindJson.readRequest(
             """
-            {"protocolVersion":1,"source":{"type":"EXISTING","path":"observed-table-name.xlsx"},
+            {"protocolVersion":2,"source":{"type":"EXISTING","path":"observed-table-name.xlsx"},
             "persistence":{"type":"NONE"},"steps":[{"stepId":"tables","target":{"type":"TABLE_ALL"},
             "query":{"type":"GET_TABLES"}}]}
             """);
@@ -150,7 +150,7 @@ class ExampleExecutionFixturesTest {
     WorkbookPlan request =
         GridGrindJson.readRequest(
             """
-            {"protocolVersion":1,"source":{"type":"EXISTING","path":"observed-defined-name.xlsx"},
+            {"protocolVersion":2,"source":{"type":"EXISTING","path":"observed-defined-name.xlsx"},
             "persistence":{"type":"NONE"},"steps":[{"stepId":"names","target":{"type":"NAMED_RANGE_ALL"},
             "query":{"type":"GET_NAMED_RANGES"}}]}
             """);
@@ -192,7 +192,7 @@ class ExampleExecutionFixturesTest {
     WorkbookPlan request =
         GridGrindJson.readRequest(
             """
-            {"protocolVersion":1,"source":{"type":"EXISTING","path":"observed-range.xlsx"},
+            {"protocolVersion":2,"source":{"type":"EXISTING","path":"observed-range.xlsx"},
             "persistence":{"type":"NONE"},"steps":[{"stepId":"ranges",
             "target":{"type":"RANGE_ALL_ON_SHEET","sheetName":"Data"},"query":{"type":"GET_DATA_VALIDATIONS"}}]}
             """);
@@ -239,7 +239,7 @@ class ExampleExecutionFixturesTest {
     WorkbookPlan request =
         GridGrindJson.readRequest(
             """
-            {"protocolVersion":1,"source":{"type":"EXISTING","path":"observed-label.xlsx"},"persistence":{"type":"NONE"},"steps":[{"stepId":"summary","target":{"type":"WORKBOOK_CURRENT"},"query":{"type":"GET_WORKBOOK_SUMMARY"}},{"stepId":"tables","target":{"type":"TABLE_ALL"},"query":{"type":"GET_TABLES"}}]}
+            {"protocolVersion":2,"source":{"type":"EXISTING","path":"observed-label.xlsx"},"persistence":{"type":"NONE"},"steps":[{"stepId":"summary","target":{"type":"WORKBOOK_CURRENT"},"query":{"type":"GET_WORKBOOK_SUMMARY"}},{"stepId":"tables","target":{"type":"TABLE_ALL"},"query":{"type":"GET_TABLES"}}]}
             """);
     WorkbookResult.Success result =
         assertInstanceOf(

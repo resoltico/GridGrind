@@ -9,6 +9,7 @@ import dev.erst.gridgrind.core.problem.ProblemContext;
 import dev.erst.gridgrind.core.problem.RequestProblemSource;
 import dev.erst.gridgrind.core.source.SecretLineEnding;
 import dev.erst.gridgrind.engine.backend.xssf.InvalidWorkbookPasswordException;
+import dev.erst.gridgrind.engine.formulas.ArrayFormulaStructureException;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -105,6 +106,13 @@ public final class GridGrindProblems {
       String message,
       dev.erst.gridgrind.core.problem.ProblemContext context,
       @Nullable Throwable source) {
+    if (source instanceof ArrayFormulaStructureException array) {
+      return array.resolution();
+    }
+    if (source
+        instanceof dev.erst.gridgrind.engine.backend.xssf.WorkbookContentRefusalException refusal) {
+      return refusal.issue().resolutionFor(message, context);
+    }
     if (source instanceof RequestProblemSource requestProblemSource) {
       return GridGrindRequestProblemSupport.resolution(
           requestProblemSource.requestProblem(), context);
@@ -152,6 +160,12 @@ public final class GridGrindProblems {
       Throwable exception, dev.erst.gridgrind.core.problem.ProblemContext context) {
     Objects.requireNonNull(exception, "exception must not be null");
     Objects.requireNonNull(context, "context must not be null");
+    if (context instanceof ProblemContext.PersistWorkbook
+        && exception
+            instanceof
+            dev.erst.gridgrind.engine.backend.xssf.WorkbookContentRefusalException refusal) {
+      return refusal.messageWithPartField();
+    }
     if (exception instanceof FileAlreadyExistsException) {
       if (context instanceof ProblemContext.PersistWorkbook persistWorkbook) {
         return persistWorkbook
@@ -160,8 +174,8 @@ public final class GridGrindProblems {
                 "Could not write workbook to "
                     + persistencePath
                     + ": already exists; SAVE_AS.ifExists=REJECT requires a new"
-                    + " destination path. Use ifExists=REPLACE to allow"
-                    + " create-or-replace.")
+                    + " destination path. Approve an existing destination digest to use"
+                    + " ifExists=REPLACE_EXISTING.")
             .orElseGet(() -> messageFor(exception));
       }
       return messageFor(exception);
@@ -262,6 +276,9 @@ public final class GridGrindProblems {
    */
   static dev.erst.gridgrind.core.problem.ProblemContext enrichContext(
       dev.erst.gridgrind.core.problem.ProblemContext context, Throwable exception) {
+    if (exception instanceof ArrayFormulaStructureException array) {
+      return arrayContext(context, array);
+    }
     return switch (context) {
       case dev.erst.gridgrind.core.problem.ProblemContext.ReadRequest rc -> {
         if (exception instanceof PayloadException pe) {
@@ -302,6 +319,21 @@ public final class GridGrindProblems {
       case dev.erst.gridgrind.core.problem.ProblemContext.PersistWorkbook _ -> context;
       case dev.erst.gridgrind.core.problem.ProblemContext.ExecuteRequest _ -> context;
       case dev.erst.gridgrind.core.problem.ProblemContext.WriteResponse _ -> context;
+    };
+  }
+
+  private static ProblemContext arrayContext(
+      ProblemContext context, ArrayFormulaStructureException failure) {
+    var location = ExecutionDiagnosticFields.locationFor(failure);
+    return switch (context) {
+      case ProblemContext.ExecuteStep step ->
+          new ProblemContext.ExecuteStep(
+              step.request(), step.step(), location, step.surfacedAtStep());
+      case ProblemContext.ExecuteCalculation.Preflight calculation ->
+          new ProblemContext.ExecuteCalculation.Preflight(calculation.request(), location);
+      case ProblemContext.ExecuteCalculation.Execution calculation ->
+          new ProblemContext.ExecuteCalculation.Execution(calculation.request(), location);
+      default -> context;
     };
   }
 

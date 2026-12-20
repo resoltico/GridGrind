@@ -46,7 +46,7 @@ class WorkbookStepJsonDeserializerTest {
                     GridGrindJson.readRequest(
                         """
                         {
-                          "protocolVersion": 1,
+                          "protocolVersion": 2,
                           "source": { "type": "NEW" },
                           "persistence": { "type": "NONE" },
                           "steps": [3]
@@ -437,7 +437,7 @@ class WorkbookStepJsonDeserializerTest {
   private static byte[] requestWithStepBody(String stepBody) {
     return ("""
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "execution": {

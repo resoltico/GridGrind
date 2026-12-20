@@ -92,7 +92,7 @@ class GridGrindRecipeDefinitionsTest {
     var persistence =
         org.junit.jupiter.api.Assertions.assertInstanceOf(
             WorkbookPlan.WorkbookPersistence.SaveAs.class, request.persistence());
-    assertEquals(WorkbookPlan.WorkbookPersistence.IfExists.REPLACE, persistence.ifExists());
+    assertEquals(WorkbookPlan.WorkbookPersistence.IfExists.REJECT, persistence.ifExists());
   }
 
   @Test

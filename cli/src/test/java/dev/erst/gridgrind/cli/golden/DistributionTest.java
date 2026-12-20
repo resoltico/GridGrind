@@ -45,7 +45,7 @@ class DistributionTest {
 
   @Test
   void jarRetainsItsEntryPointLegalTextsAndAuditedFixture() throws Exception {
-    verifyJar(GoldenLauncher.REPOSITORY.resolve("cli/build/libs/gridgrind.jar"));
+    verifyJar(GoldenLauncher.REPOSITORY.resolve("cli/build/jars/shadowJar/gridgrind.jar"));
   }
 
   static void verifyJar(Path path) throws IOException, java.security.NoSuchAlgorithmException {
@@ -140,7 +140,8 @@ class DistributionTest {
             .replace("bin/gridgrind", "");
     assertTrue(names.contains(prefix + "bin/gridgrind.bat"));
     try (InputStream input =
-        Files.newInputStream(GoldenLauncher.REPOSITORY.resolve("cli/build/libs/gridgrind.jar"))) {
+        Files.newInputStream(
+            GoldenLauncher.REPOSITORY.resolve("cli/build/jars/shadowJar/gridgrind.jar"))) {
       assertEquals(sha256(input), zipContents.get(prefix + "lib/gridgrind.jar"));
     }
     for (String name : LEGAL) {
@@ -191,7 +192,7 @@ class DistributionTest {
         List.of(
             Path.of(System.getProperty("java.home"), "bin", "java").toString(),
             "-jar",
-            GoldenLauncher.REPOSITORY.resolve("cli/build/libs/gridgrind.jar").toString(),
+            GoldenLauncher.REPOSITORY.resolve("cli/build/jars/shadowJar/gridgrind.jar").toString(),
             "doctor",
             "--request",
             "-",
@@ -204,7 +205,7 @@ class DistributionTest {
       throws IOException, InterruptedException {
     byte[] request =
         """
-        {"protocolVersion":1,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
+        {"protocolVersion":2,"source":{"type":"NEW"},"persistence":{"type":"NONE"},"steps":[]}
         """
             .getBytes(StandardCharsets.UTF_8);
     try (OutputStream stdin = process.getOutputStream()) {

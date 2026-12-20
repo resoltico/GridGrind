@@ -46,7 +46,7 @@
       "type" : "EXAMPLE"
     } ],
     "normalizedTerms" : [ "budget", "chart", "report" ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "query" : "budget chart report",
     "suggestedIntentTags" : [ "charts", "dashboard", "kpi", "office", "revenue", "sales", "summary", "report" ],
     "unmatchedTerms" : [ ]

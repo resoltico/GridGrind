@@ -6,7 +6,7 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "ARRAY_FORMULA",
       "intentTags" : [ "formula", "array-formula", "authoring", "inspection" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "array-formula-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -61,9 +61,6 @@
           }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
             "operationId" : "CLEAR_ARRAY_FORMULA"
-          }, {
-            "effects" : [ "READ_WORKBOOK" ],
-            "operationId" : "GET_ARRAY_FORMULAS"
           } ]
         },
         "computational" : {
@@ -217,7 +214,7 @@
         "type" : "NONE"
       },
       "planId" : "array-formula-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
@@ -227,7 +224,7 @@
       "type" : "NONE"
     },
     "planId" : "array-formula-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -362,7 +359,7 @@
         "type" : "NONE"
       },
       "planId" : "array-formula-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },

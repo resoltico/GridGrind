@@ -109,7 +109,7 @@ def security_inputs(root):
     source = {"type": "EXISTING", "path": "signed-encrypted.xlsx", "security": {"passwordRef": secret}}
     publication = {"type": "SAVE_AS", "path": source["path"], "ifExists": "REJECT"}
     write_plan = {
-        "protocolVersion": 1,
+        "protocolVersion": 2,
         "source": {"type": "NEW"},
         "persistence": {
             **publication,
@@ -127,7 +127,7 @@ def security_inputs(root):
         ],
     }
     read_plan = {
-        "protocolVersion": 1,
+        "protocolVersion": 2,
         "source": source,
         "persistence": {"type": "NONE"},
         "steps": [
@@ -170,7 +170,7 @@ def verify_response(response, case, version):
     require(
         isinstance(response, dict)
         and type(response.get("protocolVersion")) is int
-        and response["protocolVersion"] == 1,
+        and response["protocolVersion"] == 2,
         f"Missing structured protocol response for {case}",
     )
     if case == "startup":
@@ -193,7 +193,7 @@ def verify_response(response, case, version):
             canonical(response)
             == canonical(
                 {
-                    "protocolVersion": 1,
+                    "protocolVersion": 2,
                     "invocations": 8,
                     "isolatedRealms": 8,
                     "retainedRealms": 0,

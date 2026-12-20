@@ -29,7 +29,8 @@ final class FormulaAwareMutationStepExecutor {
       XssfWorkbook workbook,
       PreparedMutationStep prepared,
       FormulaOriginTracker formulaOrigins,
-      StepReference authoringStep)
+      StepReference authoringStep,
+      ExecutionJournalRecorder.StepHandle journal)
       throws IOException {
     MutationStep mutationStep = prepared.authoredStep();
     ResolvedStep step =
@@ -39,15 +40,21 @@ final class FormulaAwareMutationStepExecutor {
                     workbook, prepared.target(), mutationStep.action()),
             MutationSecrets.finish(prepared.action(), bindings));
     FormulaOriginTracker.FormulaWrites writes = formulaOrigins.plannedWrites(workbook, step);
-    ResolvedMutationExecutor.apply(workbook, step);
+    var resolved = ResolvedMutationExecutor.apply(workbook, step);
+    journal.bind((dev.erst.gridgrind.core.plan.Selector) resolved);
     formulaOrigins.record(workbook, writes, authoringStep);
   }
 
-  void executeStreaming(StreamingWorkbookWriter writer, PreparedMutationStep prepared)
+  void executeStreaming(
+      StreamingWorkbookWriter writer,
+      PreparedMutationStep prepared,
+      ExecutionJournalRecorder.StepHandle journal)
       throws IOException {
-    writer.apply(
-        new ResolvedStep(
-            (ResolvedTarget) prepared.target(),
-            MutationSecrets.finish(prepared.action(), bindings)));
+    var target =
+        writer.apply(
+            new ResolvedStep(
+                (ResolvedTarget) prepared.target(),
+                MutationSecrets.finish(prepared.action(), bindings)));
+    journal.bind(target);
   }
 }

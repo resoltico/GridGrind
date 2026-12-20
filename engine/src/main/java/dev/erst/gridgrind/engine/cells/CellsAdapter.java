@@ -28,10 +28,8 @@ import dev.erst.gridgrind.engine.poi.SheetStructure;
 import dev.erst.gridgrind.engine.styles.StyleAdapter;
 import dev.erst.gridgrind.engine.tables.TableAdapter;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -56,16 +54,19 @@ public final class CellsAdapter {
   private final StyleAdapter styleRegistry;
   private final FormulaRuntime formulaRuntime;
   private final DataFormatter dataFormatter;
+  private final ArrayFormulas arrays;
 
   public CellsAdapter(
       Sheet sheet,
       StyleAdapter styleRegistry,
       FormulaRuntime formulaRuntime,
-      DataFormatter dataFormatter) {
+      DataFormatter dataFormatter,
+      ArrayFormulas arrays) {
     this.sheet = Objects.requireNonNull(sheet, "sheet must not be null");
     this.styleRegistry = Objects.requireNonNull(styleRegistry, "styleRegistry must not be null");
     this.formulaRuntime = Objects.requireNonNull(formulaRuntime, "formulaRuntime must not be null");
     this.dataFormatter = Objects.requireNonNull(dataFormatter, "dataFormatter must not be null");
+    this.arrays = Objects.requireNonNull(arrays, "arrays must not be null");
   }
 
   public String text(CellAddress address) {
@@ -77,6 +78,7 @@ public final class CellsAdapter {
     Objects.requireNonNull(address, "address must not be null");
     Cell cell = requiredCell(address);
     if (cell.getCellType() == CellType.FORMULA) {
+      arrays.requireComplete(xssfSheet().getWorkbook());
       org.apache.poi.ss.usermodel.CellValue evaluatedCell;
       try {
         evaluatedCell = formulaRuntime.evaluate(cell);
@@ -100,6 +102,7 @@ public final class CellsAdapter {
     Objects.requireNonNull(address, "address must not be null");
     Cell cell = requiredCell(address);
     if (cell.getCellType() == CellType.FORMULA) {
+      arrays.requireComplete(xssfSheet().getWorkbook());
       org.apache.poi.ss.usermodel.CellValue evaluatedCell;
       try {
         evaluatedCell = formulaRuntime.evaluate(cell);
@@ -166,6 +169,13 @@ public final class CellsAdapter {
     List<WindowRowReport> previewRows = new ArrayList<>();
     int lastRowIndex = sheet.getLastRowNum();
     int endingRowIndex = Math.min(lastRowIndex, maxRows - 1);
+    var requested =
+        new RangeRef(
+            0,
+            Math.min(maxRows - 1, Limit.MAX_ROW_INDEX),
+            0,
+            Math.min(maxColumns - 1, Limit.MAX_COLUMN_INDEX));
+    arrays.overlapping(xssfSheet(), requested).forEach(ArrayFormulas.Group::requireComplete);
     for (int rowIndex = 0; rowIndex <= endingRowIndex; rowIndex++) {
       previewRows.add(new WindowRowReport(rowIndex, previewRow(rowIndex, maxColumns)));
     }
@@ -225,45 +235,31 @@ public final class CellsAdapter {
   }
 
   public List<ArrayFormulaReport> arrayFormulas() {
-    Set<String> seenRanges = new LinkedHashSet<>();
-    List<ArrayFormulaReport> formulas = new ArrayList<>();
-    for (Row row : sheet) {
-      for (Cell cell : row) {
-        if (cell.getCellType() != CellType.FORMULA || !cell.isPartOfArrayFormulaGroup()) {
-          continue;
-        }
-        var range = cell.getArrayFormulaRange();
-        String rangeText = range.formatAsString();
-        if (!seenRanges.add(rangeText)) {
-          continue;
-        }
-        formulas.add(
+    return arrays.groups(xssfSheet()).stream()
+        .map(group ->
             new ArrayFormulaReport(
                 new dev.erst.gridgrind.core.vocabulary.SheetLabel(sheet.getSheetName()),
-                new dev.erst.gridgrind.core.vocabulary.RangeLabel(rangeText),
-                new CellAddress(range.getFirstRow(), range.getFirstColumn()),
-                xssfSheet()
-                    .getRow(range.getFirstRow())
-                    .getCell(range.getFirstColumn())
-                    .getCellFormula(),
-                range.getNumberOfCells() == 1));
-      }
-    }
-    return List.copyOf(formulas);
+                new dev.erst.gridgrind.core.vocabulary.RangeLabel(group.range().value()),
+                new CellAddress(group.range().firstRow(), group.range().firstColumn()),
+                group.master().getCellFormula(),
+                group.range().cellCount() == 1))
+        .toList();
   }
 
   private Cell requiredCell(CellAddress address) {
-    Row row = sheet.getRow(address.rowIndex());
-    if (row == null) {
-      throw new CellNotFoundException(address.value());
-    }
-
-    Cell cell = row.getCell(address.columnIndex());
+    Cell cell = physicalCell(address);
     if (cell == null) {
+      arrays.requireMemberPresent(xssfSheet(), address);
       throw new CellNotFoundException(address.value());
     }
-
     return cell;
+  }
+
+  private @Nullable Cell physicalCell(CellAddress address) {
+    Row row = sheet.getRow(address.rowIndex());
+    return row == null
+        ? null
+        : row.getCell(address.columnIndex(), Row.MissingCellPolicy.RETURN_NULL_AND_BLANK);
   }
 
   private List<CellReport> previewRow(int rowIndex, int maxColumns) {
@@ -285,79 +281,35 @@ public final class CellsAdapter {
   }
 
   private CellReport snapshotCellOrBlank(CellAddress address, CellReadProjection projection) {
-    Row row = sheet.getRow(address.rowIndex());
-    Cell cell = row == null ? null : row.getCell(address.columnIndex());
-    if (cell == null) return blankReport(address, projection);
+    Cell cell = physicalCell(address);
+    if (cell == null) {
+      arrays.requireMemberPresent(xssfSheet(), address);
+      return blankReport(address, projection);
+    }
     return snapshot(address, cell, projection);
   }
 
   private CellReport snapshot(CellAddress address, Cell cell, CellReadProjection projection) {
     var coordinate = address;
     CellType declared = cell.getCellType();
-    String formula = declared == CellType.FORMULA ? cell.getCellFormula() : null;
-    String display;
-    try {
-      display =
-          !projection.includes(CellReadFacet.FORMAT)
-              ? ""
-              : declared == CellType.FORMULA
-                  ? requiresFormulaEvaluation(projection)
-                      ? formulaRuntime.displayValue(dataFormatter, cell)
-                      : cell.getCellFormula()
-                  : dataFormatter.formatCellValue(cell);
-    } catch (RuntimeException failure) {
-      throw FormulaExceptions.wrap(
-          formulaRuntime, sheet.getSheetName(), address.value(), formula, failure);
-    }
+    requireFormulaObservation(cell, declared, projection);
+    var evaluated =
+        declared == CellType.FORMULA && requiresFormulaEvaluation(projection)
+            ? evaluateFormula(address, cell)
+            : null;
     CellStyleReport effectiveStyle = styleRegistry.snapshot(cell);
     var format =
         projection.includes(CellReadFacet.FORMAT)
-            ? java.util.Optional.of(display)
+            ? java.util.Optional.ofNullable(display(cell, evaluated, effectiveStyle.numberFormat()))
             : java.util.Optional.<String>empty();
     var style =
-        projection.includes(CellReadFacet.STYLE)
-            ? java.util.Optional.of(effectiveStyle)
-            : java.util.Optional.<CellStyleReport>empty();
-    var hyperlink =
-        projection.includes(CellReadFacet.HYPERLINK)
-            ? LinkAdapter.hyperlink(cell)
-            : java.util.Optional.<dev.erst.gridgrind.core.model.value.HyperlinkTarget>empty();
+        project(projection, CellReadFacet.STYLE, () -> java.util.Optional.of(effectiveStyle));
+    var hyperlink = project(projection, CellReadFacet.HYPERLINK, () -> LinkAdapter.hyperlink(cell));
     var comment =
-        projection.includes(CellReadFacet.COMMENT)
-            ? CommentAdapter.commentSnapshot(cell)
-            : java.util.Optional.<dev.erst.gridgrind.core.model.drawing.CommentReport>empty();
+        project(projection, CellReadFacet.COMMENT, () -> CommentAdapter.commentSnapshot(cell));
     if (declared == CellType.FORMULA) {
-      org.apache.poi.ss.usermodel.CellValue evaluated = null;
-      if (requiresFormulaEvaluation(projection)) {
-        try {
-          evaluated = formulaRuntime.evaluate(cell);
-        } catch (RuntimeException failure) {
-          throw FormulaExceptions.wrap(
-              formulaRuntime, sheet.getSheetName(), address.value(), formula, failure);
-        }
-      }
-      var value =
-          projection.includes(CellReadFacet.VALUE)
-              ? java.util.Optional.of(evaluatedValue(evaluated))
-              : java.util.Optional.<dev.erst.gridgrind.core.model.value.CellValue>empty();
-      var temporal =
-          projection.includes(CellReadFacet.TEMPORAL)
-                  && evaluatedValue(evaluated)
-                      instanceof dev.erst.gridgrind.core.model.value.CellValue.NumberValue number
-              ? java.util.Optional.of(temporal(number.value(), effectiveStyle.numberFormat()))
-              : java.util.Optional.<dev.erst.gridgrind.core.model.value.CellTemporalReport>empty();
-      return new CellReport.FormulaReport(
-          coordinate,
-          format,
-          style,
-          hyperlink,
-          comment,
-          projection.includes(CellReadFacet.FORMULA)
-              ? java.util.Optional.of(cell.getCellFormula())
-              : java.util.Optional.empty(),
-          value,
-          java.util.Optional.empty(),
-          temporal);
+      return snapshotFormula(
+          address, cell, projection, effectiveStyle, format, style, hyperlink, comment, evaluated);
     }
     return switch (declared) {
       case STRING ->
@@ -372,6 +324,7 @@ public final class CellsAdapter {
                   new dev.erst.gridgrind.core.model.value.CellValue.Text(
                       cell.getStringCellValue())),
               projection.includes(CellReadFacet.RICH_TEXT_RUNS)
+                      && cell.getRichStringCellValue().numFormattingRuns() > 0
                   ? StyleAdapter.snapshot(
                       xssfSheet().getWorkbook(),
                       (XSSFRichTextString) cell.getRichStringCellValue(),
@@ -426,6 +379,101 @@ public final class CellsAdapter {
     };
   }
 
+  private static <T> java.util.Optional<T> project(
+      CellReadProjection projection,
+      CellReadFacet facet,
+      java.util.function.Supplier<java.util.Optional<T>> supplier) {
+    return projection.includes(facet) ? supplier.get() : java.util.Optional.empty();
+  }
+
+  private CellReport.FormulaReport snapshotFormula(
+      CellAddress address,
+      Cell cell,
+      CellReadProjection projection,
+      CellStyleReport effectiveStyle,
+      java.util.Optional<String> format,
+      java.util.Optional<CellStyleReport> style,
+      java.util.Optional<dev.erst.gridgrind.core.model.value.HyperlinkTarget> hyperlink,
+      java.util.Optional<dev.erst.gridgrind.core.model.drawing.CommentReport> comment,
+      org.apache.poi.ss.usermodel.@Nullable CellValue evaluated) {
+    var freshValue = evaluatedValue(evaluated);
+    var value =
+        projection.includes(CellReadFacet.VALUE)
+            ? java.util.Optional.of(freshValue)
+            : java.util.Optional.<dev.erst.gridgrind.core.model.value.CellValue>empty();
+    var temporal =
+        projection.includes(CellReadFacet.TEMPORAL)
+                && freshValue
+                    instanceof dev.erst.gridgrind.core.model.value.CellValue.NumberValue number
+            ? java.util.Optional.of(temporal(number.value(), effectiveStyle.numberFormat()))
+            : java.util.Optional.<dev.erst.gridgrind.core.model.value.CellTemporalReport>empty();
+    return new CellReport.FormulaReport(
+        address,
+        format,
+        style,
+        hyperlink,
+        comment,
+        projection.includes(CellReadFacet.FORMULA)
+            ? java.util.Optional.of(cell.getCellFormula())
+            : java.util.Optional.empty(),
+        value,
+        projection.includes(CellReadFacet.STORED_VALUE)
+            ? StoredFormulaCache.read((org.apache.poi.xssf.usermodel.XSSFCell) cell)
+            : java.util.Optional.empty(),
+        temporal);
+  }
+
+  private org.apache.poi.ss.usermodel.@Nullable CellValue evaluateFormula(
+      CellAddress address, Cell cell) {
+    try {
+      return formulaRuntime.evaluate(cell);
+    } catch (RuntimeException failure) {
+      throw FormulaExceptions.wrap(
+          formulaRuntime, sheet.getSheetName(), address.value(), cell.getCellFormula(), failure);
+    }
+  }
+
+  private @Nullable String display(
+      Cell cell, org.apache.poi.ss.usermodel.@Nullable CellValue evaluated, String format) {
+    if (cell.getCellType() == CellType.NUMERIC) {
+      return numericDisplay(cell, cell.getNumericCellValue(), format);
+    }
+    if (cell.getCellType() != CellType.FORMULA) return dataFormatter.formatCellValue(cell);
+    if (evaluated == null) return "";
+    return switch (evaluated.getCellType()) {
+      case STRING -> evaluated.getStringValue();
+      case NUMERIC -> numericDisplay(cell, evaluated.getNumberValue(), format);
+      case BOOLEAN -> evaluated.getBooleanValue() ? "TRUE" : "FALSE";
+      case ERROR -> FormulaError.forInt(evaluated.getErrorValue()).getString();
+      default -> "";
+    };
+  }
+
+  private @Nullable String numericDisplay(Cell cell, double number, String format) {
+    var section = TemporalFormats.activeSection(number, format);
+    var calendar = dateSystem();
+    if (calendar == dev.erst.gridgrind.core.model.value.ExcelDateSystem.WINDOWS_1900
+        && Math.floor(number) == 60
+        && TemporalFormats.observedKind(section.format())
+            .filter(kind ->
+                kind == dev.erst.gridgrind.core.model.value.CellTemporalKind.DATE
+                    || kind == dev.erst.gridgrind.core.model.value.CellTemporalKind.DATE_TIME)
+            .isPresent()) {
+      return null;
+    }
+    return dataFormatter.formatRawCellContents(
+        TemporalFormats.civilDisplaySerial(section, calendar),
+        cell.getCellStyle().getDataFormat(),
+        section.format(),
+        xssfSheet().getWorkbook().isDate1904());
+  }
+
+  private void requireFormulaObservation(Cell cell, CellType type, CellReadProjection projection) {
+    if (type != CellType.FORMULA) return;
+    if (requiresFormulaEvaluation(projection)) arrays.requireComplete(xssfSheet().getWorkbook());
+    else if (cell.isPartOfArrayFormulaGroup()) arrays.requireComplete(xssfSheet());
+  }
+
   private static boolean requiresFormulaEvaluation(CellReadProjection projection) {
     return projection.includes(CellReadFacet.VALUE)
         || projection.includes(CellReadFacet.FORMAT)
@@ -433,7 +481,8 @@ public final class CellsAdapter {
   }
 
   private static <T> java.util.Optional<T> projected(CellReadProjection projection, T value) {
-    return projection.includes(CellReadFacet.VALUE)
+    return (projection.includes(CellReadFacet.VALUE)
+            || projection.includes(CellReadFacet.STORED_VALUE))
         ? java.util.Optional.of(value)
         : java.util.Optional.empty();
   }
@@ -456,7 +505,8 @@ public final class CellsAdapter {
 
   private dev.erst.gridgrind.core.model.value.CellTemporalReport temporal(
       double number, String numberFormat) {
-    return TemporalFormats.observedKind(numberFormat)
+    return TemporalFormats.observedKind(
+            TemporalFormats.activeSection(number, numberFormat).format())
         .<dev.erst.gridgrind.core.model.value.CellTemporalReport>map(kind ->
             dev.erst.gridgrind.core.model.value.TemporalSemantics.interpret(
                 number, kind, dateSystem()))
@@ -492,10 +542,12 @@ public final class CellsAdapter {
     Objects.requireNonNull(value, "value must not be null");
 
     dev.erst.gridgrind.core.model.value.TemporalSemantics.requireWritable(value, dateSystem());
-    writeCellValue(address.rowIndex(), address.columnIndex(), value);
-    syncTableHeaders(
+    var range =
         new RangeRef(
-            address.rowIndex(), address.rowIndex(), address.columnIndex(), address.columnIndex()));
+            address.rowIndex(), address.rowIndex(), address.columnIndex(), address.columnIndex());
+    var replaced = requireCellWritesOutsideMultiCellArrays(range, "SET_CELL");
+    writeCellValue(address.rowIndex(), address.columnIndex(), value);
+    afterCellWrite(range, replaced);
     return this;
   }
 
@@ -527,6 +579,7 @@ public final class CellsAdapter {
               + copiedRows.getFirst().size());
     }
 
+    var replaced = requireCellWritesOutsideMultiCellArrays(excelRange, "SET_RANGE");
     for (int rowOffset = 0; rowOffset < copiedRows.size(); rowOffset++) {
       List<ResolvedCellWrite> rowValues = copiedRows.get(rowOffset);
       for (int columnOffset = 0; columnOffset < rowValues.size(); columnOffset++) {
@@ -537,13 +590,14 @@ public final class CellsAdapter {
       }
     }
 
-    syncTableHeaders(excelRange);
+    afterCellWrite(excelRange, replaced);
     return this;
   }
 
   public CellsAdapter clearRange(RangeRef range) {
     Objects.requireNonNull(range, "range must not be null");
     RangeRef excelRange = range;
+    var replaced = requireCellWritesOutsideMultiCellArrays(excelRange, "CLEAR_RANGE");
     for (int rowIndex = excelRange.firstRow(); rowIndex <= excelRange.lastRow(); rowIndex++) {
       Row row = sheet.getRow(rowIndex);
       if (row == null) {
@@ -562,7 +616,7 @@ public final class CellsAdapter {
         cell.setBlank();
       }
     }
-    syncTableHeaders(excelRange);
+    afterCellWrite(excelRange, replaced);
     return this;
   }
 
@@ -570,46 +624,69 @@ public final class CellsAdapter {
     Objects.requireNonNull(range, "range must not be null");
     Objects.requireNonNull(formula, "formula must not be null");
 
-    RangeRef excelRange = range;
+    requireBoundedArrayEdit(range, "SET_ARRAY_FORMULA");
+    for (var group : arrays.overlapping(xssfSheet(), range)) {
+      if (!group.range().equals(range)) throw arrayWriteConflict("SET_ARRAY_FORMULA", group);
+    }
     CellRangeAddress poiRange =
         new CellRangeAddress(
-            excelRange.firstRow(),
-            excelRange.lastRow(),
-            excelRange.firstColumn(),
-            excelRange.lastColumn());
+            range.firstRow(), range.lastRow(), range.firstColumn(), range.lastColumn());
     try {
       FormulaLimits.requireSupportedFormula(
           new FormulaLimits.CellContext(
               xssfSheet().getWorkbook(), xssfSheet().getWorkbook().getSheetIndex(xssfSheet())),
           formula.formula());
+      clearScalarArrayFollowers(range);
       xssfSheet().setArrayFormula(formula.formula(), poiRange);
     } catch (RuntimeException exception) {
       throw FormulaExceptions.wrap(
           formulaRuntime,
           sheet.getSheetName(),
-          new CellReference(excelRange.firstRow(), excelRange.firstColumn()).formatAsString(),
+          new CellReference(range.firstRow(), range.firstColumn()).formatAsString(),
           formula.formula(),
           exception);
     }
-    syncTableHeaders(excelRange);
+    arrays.invalidate(xssfSheet());
+    syncTableHeaders(range);
     return this;
+  }
+
+  private void clearScalarArrayFollowers(RangeRef range) {
+    for (int rowIndex = range.firstRow(); rowIndex <= range.lastRow(); rowIndex++) {
+      var row = sheet.getRow(rowIndex);
+      if (row == null) continue;
+      for (int column = range.firstColumn(); column <= range.lastColumn(); column++) {
+        if (rowIndex == range.firstRow() && column == range.firstColumn()) continue;
+        var cell = row.getCell(column, Row.MissingCellPolicy.RETURN_NULL_AND_BLANK);
+        if (cell != null && !cell.isPartOfArrayFormulaGroup()) clearExistingFormula(cell);
+      }
+    }
   }
 
   public CellsAdapter clearArrayFormula(CellAddress address) {
     Objects.requireNonNull(address, "address must not be null");
-    Cell cell = requiredCell(address);
-    if (!cell.isPartOfArrayFormulaGroup()) {
+    var group = arrays.containing(xssfSheet(), address);
+    if (group == null) {
+      requiredCell(address); // Preserve the missing-cell outcome outside declared arrays.
       throw new IllegalArgumentException("Cell " + address + " is not part of an array formula.");
     }
-    CellRangeAddress removed = cell.getArrayFormulaRange();
-    xssfSheet().removeArrayFormula(cell);
-    syncTableHeaders(
-        new RangeRef(
-            removed.getFirstRow(),
-            removed.getLastRow(),
-            removed.getFirstColumn(),
-            removed.getLastColumn()));
+    requireBoundedArrayEdit(group.range(), "CLEAR_ARRAY_FORMULA");
+    xssfSheet().removeArrayFormula(group.master());
+    arrays.invalidate(xssfSheet());
+    syncTableHeaders(group.range());
     return this;
+  }
+
+  private static void requireBoundedArrayEdit(RangeRef range, String operation) {
+    if (range.cellCount() > Limit.MAX_MATERIALIZED_WORK_ITEMS) {
+      throw new IllegalArgumentException(
+          operation
+              + " cannot materialize array "
+              + range.value()
+              + " because it exceeds "
+              + Limit.MAX_MATERIALIZED_WORK_ITEMS
+              + " cells.");
+    }
   }
 
   public CellsAdapter applyStyle(RangeRef range, CellStylePatch style) {
@@ -636,14 +713,39 @@ public final class CellsAdapter {
       dev.erst.gridgrind.core.model.value.TemporalSemantics.requireWritable(value, dateSystem());
     }
 
+    if (values.length == 0) return this;
     int rowIndex = nextAppendRowIndex();
+    var range = new RangeRef(rowIndex, rowIndex, 0, values.length - 1);
+    var replaced = requireCellWritesOutsideMultiCellArrays(range, "APPEND_ROW");
     for (int columnIndex = 0; columnIndex < values.length; columnIndex++) {
       writeCellValue(rowIndex, columnIndex, values[columnIndex]);
     }
-    if (values.length > 0) {
-      syncTableHeaders(new RangeRef(rowIndex, rowIndex, 0, values.length - 1));
-    }
+    afterCellWrite(range, replaced);
     return this;
+  }
+
+  private List<ArrayFormulas.Group> requireCellWritesOutsideMultiCellArrays(
+      RangeRef range, String operation) {
+    var intersecting = arrays.overlapping(xssfSheet(), range);
+    for (var group : intersecting) {
+      if (group.range().cellCount() > 1) throw arrayWriteConflict(operation, group);
+    }
+    return intersecting;
+  }
+
+  private IllegalArgumentException arrayWriteConflict(String operation, ArrayFormulas.Group group) {
+    return new IllegalArgumentException(
+        operation
+            + " cannot change members of array "
+            + sheet.getSheetName()
+            + "!"
+            + group.range().value()
+            + ". Clear the array formula first.");
+  }
+
+  private void afterCellWrite(RangeRef range, List<ArrayFormulas.Group> replaced) {
+    if (!replaced.isEmpty()) arrays.invalidate(xssfSheet());
+    syncTableHeaders(range);
   }
 
   private void writeCellValue(int rowIndex, int columnIndex, ResolvedCellWrite value) {

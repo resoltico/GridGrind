@@ -103,7 +103,7 @@ class WorkbookEvidenceTest(unittest.TestCase):
             encrypted.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + b"encrypted workbook fixture")
             cases = {}
             for case, (arguments, backend) in evidence.WORKLOADS.items():
-                response = {"protocolVersion": 1}
+                response = {"protocolVersion": 2}
                 if case == "startup":
                     response["version"] = "1.2.3"
                 elif case in ("static", "bound", "response-occupied"):
@@ -269,7 +269,7 @@ class WorkbookEvidenceTest(unittest.TestCase):
     def test_reauthored_response_cannot_contradict_execution(self):
         path = self.folder / "installed-full.json"
         path.unlink()
-        write_json(path, {"protocolVersion": 1, "status": "FAILED", "problem": {"code": "WORKBOOK_NOT_OPENABLE"}})
+        write_json(path, {"protocolVersion": 2, "status": "FAILED", "problem": {"code": "WORKBOOK_NOT_OPENABLE"}})
         self.report["observations"]["installed"]["cases"]["full"]["stdoutSha256"] = sha_file(path)
         with self.assertRaisesRegex(ValueError, "did not succeed with FULL_XSSF"):
             self.verify()
@@ -380,14 +380,14 @@ class WorkbookEvidenceTest(unittest.TestCase):
     def test_on_disk_recipe_preserves_integer_type_with_genuine_stdout(self):
         path = self.folder / "installed-recipe/custom-xml-request.json"
         plan = json.loads(path.read_text())
-        plan["protocolVersion"] = 1.0
+        plan["protocolVersion"] = 2.0
         path.write_text(json.dumps(plan))
         with self.assertRaisesRegex(ValueError, "Published recipe plan disagrees"):
             self.verify()
 
     def test_recipe_does_not_accept_duplicate_members(self):
         path = self.folder / "installed-recipe/custom-xml-request.json"
-        path.write_text('{"protocolVersion":1,' + path.read_text()[1:])
+        path.write_text('{"protocolVersion":2,' + path.read_text()[1:])
         with self.assertRaisesRegex(ValueError, "Duplicate JSON member"):
             self.verify()
 

@@ -44,8 +44,7 @@ final class ExecutionGrantTestSupport {
         readableResources,
         plan.steps().stream().map(ExecutionGrantPlanOperationIds::forStep).distinct().toList(),
         new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
-        ExecutionGrantPlanResources.publicationAuthority(
-            plan.persistence(), normalizedWorkingDirectory),
+        ExecutionGrantPlanResources.publicationAuthority(plan, normalizedWorkingDirectory),
         ExecutionGrantPlanSecrets.requestedBy(plan),
         dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
   }
@@ -58,7 +57,8 @@ final class ExecutionGrantTestSupport {
             .toList(),
         operationIds,
         new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
-        new ExecutionGrant.PublicationAuthority.OverwriteSource(),
+        new ExecutionGrant.PublicationAuthority.OverwriteSource(
+            ExecutionGrantPlanResources.expectedDigest(readableFiles.getFirst())),
         List.of(),
         dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
   }
@@ -75,7 +75,12 @@ final class ExecutionGrantTestSupport {
             .toList(),
         operationIds,
         new ExecutionGrant.WorkbookTargetAuthority.WorkbookWide(),
-        new ExecutionGrant.PublicationAuthority.SaveAs(output, ifExists),
+        new ExecutionGrant.PublicationAuthority.SaveAs(
+            output,
+            ifExists,
+            ifExists == WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING
+                ? ExecutionGrantPlanResources.expectedDigest(output)
+                : java.util.Optional.empty()),
         List.of(),
         dev.erst.gridgrind.core.grant.AcceptancePolicy.minimum());
   }

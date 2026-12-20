@@ -34,7 +34,7 @@ class GridGrindCliRequestPathRootingTest extends GridGrindCliTestSupport {
         requestPath,
         requestJson(
             "{ \"type\": \"NEW\" }",
-            "{ \"type\": \"SAVE_AS\", \"path\": \"result.xlsx\", \"ifExists\": \"REPLACE\" }",
+            "{ \"type\": \"SAVE_AS\", \"path\": \"result.xlsx\", \"ifExists\": \"REJECT\" }",
             """
             [
               {
@@ -50,7 +50,7 @@ class GridGrindCliRequestPathRootingTest extends GridGrindCliTestSupport {
             List.of("ENSURE_SHEET"),
             List.of(),
             requestDirectory.resolve("result.xlsx"),
-            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists.REPLACE);
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists.REJECT);
 
     int exitCode =
         new GridGrindCli()
@@ -272,7 +272,7 @@ class GridGrindCliRequestPathRootingTest extends GridGrindCliTestSupport {
             List.of("ENSURE_SHEET"),
             List.of(),
             workspace.resolve("result.xlsx"),
-            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists.REPLACE);
+            dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists.REJECT);
 
     int exitCode =
         new GridGrindCli()
@@ -289,7 +289,7 @@ class GridGrindCliRequestPathRootingTest extends GridGrindCliTestSupport {
                 new ByteArrayInputStream(
                     requestJson(
                             "{ \"type\": \"NEW\" }",
-                            "{ \"type\": \"SAVE_AS\", \"path\": \"result.xlsx\", \"ifExists\": \"REPLACE\" }",
+                            "{ \"type\": \"SAVE_AS\", \"path\": \"result.xlsx\", \"ifExists\": \"REJECT\" }",
                             """
                             [
                               {

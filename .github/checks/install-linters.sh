@@ -19,8 +19,8 @@ fetch() {
 for tool in "$@"; do
     case $tool in
         ruff)
-            fetch astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-gnu.tar.gz \
-                1dedddb9cf7cf14b1e15192a5b8fc916a0fcab9517ada3a1a861f9cbcdd3a3cf
+            fetch astral-sh/ruff/releases/download/0.17.8/ruff-x86_64-unknown-linux-gnu.tar.gz \
+                eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5
             tar -xzOf "$scratch/download" ruff-x86_64-unknown-linux-gnu/ruff > "$destination/ruff"
             ;;
         shellcheck)

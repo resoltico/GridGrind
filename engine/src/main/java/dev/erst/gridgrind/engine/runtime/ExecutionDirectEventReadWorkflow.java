@@ -134,7 +134,9 @@ final class ExecutionDirectEventReadWorkflow
       InspectionStep inspectionStep = prepared.authoredStep();
       ExecutionJournalRecorder.StepHandle stepHandle = journal.beginStep(stepIndex, inspectionStep);
       try {
-        inspections.add(stepSupport.executeEventInspection(materialized.workbookPath(), prepared));
+        var result = stepSupport.executeEventInspection(materialized.workbookPath(), prepared);
+        inspections.add(result);
+        stepHandle.observe(prepared.target(), result);
         stepHandle.succeed();
       } catch (Exception exception) {
         GridGrindProblemDetail.Problem problem =

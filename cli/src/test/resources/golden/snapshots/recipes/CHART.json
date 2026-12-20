@@ -6,7 +6,7 @@
       "advisory" : "SELF_CONTAINED",
       "id" : "CHART",
       "intentTags" : [ "dashboard", "chart", "visual", "authoring" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "chart-request.json",
       "requestProfile" : {
         "assertionTypes" : [ "EXPECT_CHART_PRESENT" ],
@@ -15,11 +15,11 @@
         "inspectionQueryTypes" : [ "GET_CHARTS" ],
         "journalLevel" : "SUMMARY",
         "markRecalculateOnOpen" : false,
-        "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_NAMED_RANGE", "SET_CHART" ],
+        "mutationActionTypes" : [ "ENSURE_SHEET", "SET_RANGE", "SET_NAMED_RANGE", "SET_CHART", "SET_CELL" ],
         "persistenceType" : "SAVE_AS",
         "requiredSecretIds" : [ ],
         "sourceType" : "NEW",
-        "stepCount" : 7
+        "stepCount" : 8
       },
       "requiredWorkspacePaths" : [ ],
       "summary" : "Supported chart authoring with named-range-backed series and factual chart readback.",
@@ -240,7 +240,7 @@
                   } ],
                   "type" : "STORED"
                 },
-                "formula" : "ChartCategories",
+                "formula" : "'gridgrind-chart.xlsx'!ChartCategories",
                 "type" : "STRING_REFERENCE"
               },
               "title" : {
@@ -281,7 +281,7 @@
                   } ],
                   "type" : "STORED"
                 },
-                "formula" : "ChartCategories",
+                "formula" : "'gridgrind-chart.xlsx'!ChartCategories",
                 "type" : "STRING_REFERENCE"
               },
               "title" : {
@@ -293,7 +293,7 @@
                   "declaredCount" : 3,
                   "points" : [ {
                     "index" : 0,
-                    "valueText" : "12.0"
+                    "valueText" : "19.0"
                   }, {
                     "index" : 1,
                     "valueText" : "17.0"
@@ -303,7 +303,7 @@
                   } ],
                   "type" : "STORED"
                 },
-                "formula" : "ChartActual",
+                "formula" : "'gridgrind-chart.xlsx'!ChartActual",
                 "type" : "NUMERIC_REFERENCE"
               }
             } ],
@@ -641,7 +641,7 @@
           }
         }, {
           "address" : "C2",
-          "displayValue" : "12",
+          "displayValue" : "19",
           "style" : {
             "alignment" : {
               "horizontalAlignment" : "GENERAL",
@@ -695,7 +695,7 @@
           "type" : "NUMBER",
           "value" : {
             "type" : "NUMBER",
-            "value" : 12.0
+            "value" : 19.0
           }
         }, {
           "address" : "A3",
@@ -1120,11 +1120,11 @@
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
             "operationId" : "SET_NAMED_RANGE"
           }, {
-            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "TABLES", "NAMED_RANGES", "DATA_VALIDATIONS", "CONDITIONAL_FORMATTING", "AUTOFILTERS", "PIVOT_TABLES", "CUSTOM_XML" ],
-            "operationId" : "SET_NAMED_RANGE"
-          }, {
             "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
             "operationId" : "SET_CHART"
+          }, {
+            "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
+            "operationId" : "SET_CELL"
           }, {
             "effects" : [ "READ_WORKBOOK" ],
             "operationId" : "GET_CHARTS"
@@ -1147,12 +1147,14 @@
         },
         "taskSpecific" : {
           "assertions" : [ {
+            "occurrenceIndex" : 0,
             "origin" : "PLAN_AUTHORED",
             "result" : {
               "assertionType" : "EXPECT_CHART_PRESENT",
               "status" : "PASSED",
               "stepId" : "chart-present"
-            }
+            },
+            "view" : "ORDERED_PLAN_STATE"
           } ],
           "status" : "ESTABLISHED"
         }
@@ -1334,8 +1336,8 @@
           "status" : "SUCCEEDED"
         },
         "outcome" : {
-          "completedStepCount" : 7,
-          "plannedStepCount" : 7,
+          "completedStepCount" : 8,
+          "plannedStepCount" : 8,
           "status" : "SUCCEEDED"
         },
         "persistencePhase" : {
@@ -1415,11 +1417,24 @@
             "status" : "SUCCEEDED"
           },
           "resolvedTargets" : [ {
+            "kind" : "CELL",
+            "label" : "Cell Ops!C2"
+          } ],
+          "stepId" : "update-chart-source",
+          "stepIndex" : 5,
+          "stepKind" : "MUTATION",
+          "stepType" : "SET_CELL"
+        }, {
+          "outcome" : "SUCCEEDED",
+          "phase" : {
+            "status" : "SUCCEEDED"
+          },
+          "resolvedTargets" : [ {
             "kind" : "CHART",
-            "label" : "All charts on Ops"
+            "label" : "Chart Ops!OpsChart"
           } ],
           "stepId" : "charts",
-          "stepIndex" : 5,
+          "stepIndex" : 6,
           "stepKind" : "INSPECTION",
           "stepType" : "GET_CHARTS"
         }, {
@@ -1432,7 +1447,7 @@
             "label" : "Chart Ops!OpsChart"
           } ],
           "stepId" : "chart-present",
-          "stepIndex" : 6,
+          "stepIndex" : 7,
           "stepKind" : "ASSERTION",
           "stepType" : "EXPECT_CHART_PRESENT"
         } ],
@@ -1455,19 +1470,19 @@
         "type" : "SAVE_AS"
       },
       "planId" : "chart-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/gridgrind-chart.xlsx",
       "type" : "SAVE_AS"
     },
     "planId" : "chart-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "type" : "NEW"
     },
@@ -1678,6 +1693,20 @@
         "type" : "SHEET_BY_NAME"
       }
     }, {
+      "action" : {
+        "type" : "SET_CELL",
+        "value" : {
+          "type" : "NUMBER",
+          "value" : 19.0
+        }
+      },
+      "stepId" : "update-chart-source",
+      "target" : {
+        "address" : "C2",
+        "sheetName" : "Ops",
+        "type" : "CELL_BY_ADDRESS"
+      }
+    }, {
       "query" : {
         "type" : "GET_CHARTS"
       },
@@ -1703,12 +1732,12 @@
     "stderr" : "",
     "stdout" : {
       "persistence" : {
-        "ifExists" : "REPLACE",
+        "ifExists" : "REJECT",
         "path" : "generated-workbooks/gridgrind-chart.xlsx",
         "type" : "SAVE_AS"
       },
       "planId" : "chart-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "source" : {
         "type" : "NEW"
       },
@@ -1917,6 +1946,20 @@
         "target" : {
           "name" : "Ops",
           "type" : "SHEET_BY_NAME"
+        }
+      }, {
+        "action" : {
+          "type" : "SET_CELL",
+          "value" : {
+            "type" : "NUMBER",
+            "value" : 19.0
+          }
+        },
+        "stepId" : "update-chart-source",
+        "target" : {
+          "address" : "C2",
+          "sheetName" : "Ops",
+          "type" : "CELL_BY_ADDRESS"
         }
       }, {
         "query" : {

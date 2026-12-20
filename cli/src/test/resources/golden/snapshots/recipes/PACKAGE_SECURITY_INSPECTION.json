@@ -6,7 +6,7 @@
       "advisory" : "REQUIRES_EXAMPLE_ASSETS",
       "id" : "PACKAGE_SECURITY_INSPECTION",
       "intentTags" : [ "package-security", "ooxml", "inspection", "encrypted" ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "package-security-inspect-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -201,7 +201,7 @@
         "type" : "NONE"
       },
       "planId" : "package-security-inspection-workflow",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
@@ -211,7 +211,7 @@
       "type" : "NONE"
     },
     "planId" : "package-security-inspection-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "path" : "package-security-assets/gridgrind-package-security.xlsx",
       "security" : {
@@ -262,7 +262,7 @@
         "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "REJECTED"
     }
   }

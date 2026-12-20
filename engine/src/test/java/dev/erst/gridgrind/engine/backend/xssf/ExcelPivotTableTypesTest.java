@@ -48,7 +48,8 @@ class ExcelPivotTableTypesTest {
                     ExcelPivotDataConsolidateFunction.SUM,
                     "Total Amount",
                     Optional.of("#,##0.00"))),
-            true);
+            true,
+            new PivotTableReport.StorageFacts(false, java.util.Optional.empty(), 0));
     PivotTableReport.Unsupported unsupported =
         new PivotTableReport.Unsupported(
             "Broken Pivot",
@@ -116,7 +117,8 @@ class ExcelPivotTableTypesTest {
                 List.of(),
                 List.of(),
                 List.of(dataField),
-                false));
+                false,
+                new PivotTableReport.StorageFacts(false, java.util.Optional.empty(), 0)));
     assertThrows(
         NullPointerException.class,
         () ->
@@ -129,7 +131,8 @@ class ExcelPivotTableTypesTest {
                 List.of(),
                 List.of(),
                 new ArrayList<>(java.util.Arrays.asList((PivotTableReport.DataField) null)),
-                false));
+                false,
+                new PivotTableReport.StorageFacts(false, java.util.Optional.empty(), 0)));
     assertThrows(
         NullPointerException.class,
         () ->

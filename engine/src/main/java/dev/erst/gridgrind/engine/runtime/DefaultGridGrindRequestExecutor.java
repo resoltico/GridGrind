@@ -89,6 +89,14 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
           try {
             result = executeRun(admitted, runBindings, journal);
             result = withEstablishedFacts(result, request, runBindings.session());
+          } catch (OutOfMemoryError failure) {
+            try {
+              runBindings.closeRunResources();
+            } catch (java.io.IOException | RuntimeException | Error cleanup) {
+              NativeInvocationContext.suppress(failure, cleanup);
+            }
+            nativeContext.closePreserving(failure);
+            return resourceFailure(request, journal, runBindings.session(), failure);
           } catch (RuntimeException | Error failure) {
             try {
               runBindings.closeRunResources();
@@ -128,6 +136,39 @@ public final class DefaultGridGrindRequestExecutor implements GridGrindRequestEx
           result = withJournal(result, finalizedJournal);
           return withRunDiagnostics(result, journal.diagnostics());
         });
+  }
+
+  private static WorkbookResult resourceFailure(
+      WorkbookPlan request,
+      ExecutionJournalRecorder journal,
+      ExecutionSession session,
+      OutOfMemoryError failure) {
+    var problem =
+        GridGrindProblems.fromException(
+            failure,
+            new dev.erst.gridgrind.core.problem.ProblemContext.ExecuteRequest(
+                ExecutionRequestPaths.requestShape(request)));
+    var calculation =
+        session.calculation.orElseGet(
+            () -> CalculationPolicyExecutor.notRequestedReport(request.calculationPolicy()));
+    return new WorkbookResult.Failure(
+        request.protocolVersion(),
+        request.planId(),
+        journal.completeResourceFailure(request.steps().size()),
+        calculation,
+        dev.erst.gridgrind.core.result.WorkbookResults.publicationPersistenceOutcome(
+            request, session.publication.outcome()),
+        ExecutionEvidence.forExecution(
+            request,
+            calculation,
+            List.of(),
+            List.of(),
+            List.of(),
+            session.publication.stagedVerified),
+        List.of(),
+        List.of(),
+        List.of(),
+        problem);
   }
 
   private WorkbookResult executeRun(

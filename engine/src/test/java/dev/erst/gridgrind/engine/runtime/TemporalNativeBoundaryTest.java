@@ -80,7 +80,7 @@ class TemporalNativeBoundaryTest {
                 CellReport.NumberReport.class,
                 sheet.cells().snapshotCell(addresses.get(column), projection));
         assertEquals(expectedNumbers.get(column), report.value().orElseThrow());
-        assertTrue(report.displayValue().isPresent());
+        assertEquals(column != 1, report.displayValue().isPresent());
         assertInstanceOf(expectedTemporalTypes.get(column), report.temporal().orElseThrow());
       }
       var calendarDate =

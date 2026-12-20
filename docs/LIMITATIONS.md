@@ -270,11 +270,7 @@ Enforcement: [FormulaLimits](../engine/src/main/java/dev/erst/gridgrind/engine/f
 | Message template | Product-owned `INSERT_ROWS`, `DELETE_ROWS`, `SHIFT_ROWS`, `INSERT_COLUMNS`, `DELETE_COLUMNS`, or `SHIFT_COLUMNS` message naming the affected structure and sheet |
 | Applies to | INSERT_ROWS, DELETE_ROWS, SHIFT_ROWS, INSERT_COLUMNS, DELETE_COLUMNS, SHIFT_COLUMNS |
 
-Direct POI 6.0.1 shift probes leave table, sheet-autofilter and data-validation references at
-their original ranges. GridGrind rebuilds data validations for row and column insertion, but
-rejects inserts that would move a table or sheet autofilter and rejects affected deletes or
-shifts under the supported structural-edit contract. This does not assert that every native
-edit or every OOXML structure is unsafe.
+GridGrind transforms supported data-validation ranges and formulas for row and column insertion. Edits that would move or truncate a table or sheet autofilter are refused. Deletes and shifts are refused when validation range or formula impact cannot be preserved. Partial movement or overwrite of a merged region or hyperlink range is refused before editing.
 
 The rejection names the affected structure and sheet. Example messages include:
 - `INSERT_ROWS cannot move table 'BudgetTable' on sheet 'Budget'; row structural edits that would move tables are not supported`
@@ -344,7 +340,7 @@ Enforcement: [GridGrindContractText](../core/src/main/java/dev/erst/gridgrind/co
 | Message template | `execution.mode.type=STREAMING_WRITE requires source.type=NEW ...`, `execution.mode.type=STREAMING_WRITE supports ENSURE_SHEET and APPEND_ROW only; unsupported mutation action type: {type}`, `execution.mode.type=STREAMING_WRITE requires execution.calculation.strategy=DO_NOT_CALCULATE ...`, `execution.mode.type=STREAMING_WRITE allows execution.calculation.markRecalculateOnOpen=true only when strategy=DO_NOT_CALCULATE ...`, `execution.mode.type=STREAMING_WRITE requires ENSURE_SHEET before any assertion step ...`, `execution.mode.type=STREAMING_WRITE requires ENSURE_SHEET before any inspection step ...`, or `execution.mode.type=STREAMING_WRITE requires at least one ENSURE_SHEET mutation ...` |
 | Applies to | execution.mode.type, source, steps[] |
 
-`STREAMING_WRITE` uses POI SXSSF for append-oriented NEW-workbook authoring under its reduced operation contract. Terminal assertions and inspections share one materialized full XSSF view. A requested streaming plan with a mutation after an observation selects the reported FULL_XSSF backend to preserve each authored state and requires full workbook memory. Host terminal checks share one completed-artifact view, and saved output is reopened through XSSF for staged-artifact verification before publication. Streaming authoring therefore does not guarantee bounded end-to-end heap use. Validation rejects unsupported operations and calculation settings before execution.
+`STREAMING_WRITE` uses POI SXSSF for append-oriented NEW-workbook authoring under its reduced operation contract. For eligible scalar append-only plans, streaming verification checks the staged worksheet relationships, row and cell hierarchy, addresses and typed values before publication. Styles, formulas and terminal observations can require full XSSF materialization. A mutation after an observation selects FULL_XSSF to preserve each authored state. Required host acceptance still applies. Validation rejects unsupported operations and calculation settings before execution
 
 Enforcement: [GridGrindContractText](../core/src/main/java/dev/erst/gridgrind/core/catalog/GridGrindContractText.java), [BackendCapabilities](../core/src/main/java/dev/erst/gridgrind/core/semantics/BackendCapabilities.java).
 

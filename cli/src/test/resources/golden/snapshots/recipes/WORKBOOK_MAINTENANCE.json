@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Workbook-level findings after the maintenance pass.", "Comment rereads on copied sheets.", "Drawing-object rereads on copied sheets when they matter." ],
       "outcomes" : [ "Workbook maintenance flows can inspect the source before making structural changes.", "Copy-sheet work can be followed immediately by comment and drawing readback.", "The updated workbook can be saved separately while you verify the result." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "workbook-maintenance-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -1455,10 +1455,10 @@
       "assertions" : [ ],
       "calculation" : {
         "execution" : {
-          "cachesCleared" : false,
+          "cachesCleared" : true,
           "evaluatedFormulaCount" : 0,
           "markRecalculateOnOpenApplied" : false,
-          "status" : "NOT_REQUESTED"
+          "status" : "DEFERRED"
         }
       },
       "evidence" : {
@@ -1491,7 +1491,7 @@
           } ]
         },
         "computational" : {
-          "status" : "NOT_REQUESTED"
+          "status" : "UNESTABLISHED"
         },
         "presentational" : {
           "status" : "NOT_ASSESSED"
@@ -1607,7 +1607,7 @@
         },
         "calculation" : {
           "execution" : {
-            "status" : "NOT_REQUESTED"
+            "status" : "SUCCEEDED"
           },
           "preflight" : {
             "status" : "NOT_REQUESTED"
@@ -1681,7 +1681,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "DRAWING",
-            "label" : "All drawing objects on Template Copy"
+            "label" : "Drawing object Template Copy!TemplateSignature"
           } ],
           "stepId" : "read-copied-drawing-objects",
           "stepIndex" : 3,
@@ -1720,14 +1720,14 @@
         "type" : "SAVE_AS"
       },
       "planId" : "workbook-maintenance-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
   },
   "materializedRequest" : {
     "persistence" : {
-      "ifExists" : "REPLACE",
+      "ifExists" : "REJECT",
       "path" : "generated-workbooks/workbook-maintenance.xlsx",
       "security" : {
         "encryption" : {
@@ -1740,7 +1740,7 @@
       "type" : "SAVE_AS"
     },
     "planId" : "workbook-maintenance-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "path" : "task-starter-assets/workbook-ops-source.xlsx",
       "type" : "EXISTING"
@@ -1815,7 +1815,7 @@
         "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "REJECTED"
     }
   }

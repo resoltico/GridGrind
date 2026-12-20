@@ -26,7 +26,6 @@ import dev.erst.gridgrind.core.vocabulary.ExcelPaneRegion;
 import dev.erst.gridgrind.core.vocabulary.ExcelRowSpan;
 import dev.erst.gridgrind.core.vocabulary.ExcelSheetLayoutLimits;
 import dev.erst.gridgrind.core.vocabulary.RangeRef;
-import dev.erst.gridgrind.engine.comments.CommentAdapter;
 import dev.erst.gridgrind.engine.poi.SheetStructure;
 import dev.erst.gridgrind.engine.print.PrintAdapter;
 import dev.erst.gridgrind.engine.styles.ColorAdapter;
@@ -39,7 +38,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
-import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.IgnoredErrorType;
 import org.apache.poi.ss.usermodel.PaneType;
 import org.apache.poi.ss.usermodel.Row;
@@ -462,21 +460,6 @@ public final class LayoutAdapter {
   public static void clearExpandedGroupControlColumn(XSSFSheet sheet, ExcelColumnSpan columns) {
     if (columns.lastColumnIndex() < Limit.MAX_COLUMN_INDEX) {
       setColumnCollapsed(sheet, columns.lastColumnIndex() + 1, false);
-    }
-  }
-
-  public static void clearTrailingCells(
-      XSSFSheet sheet, int firstColumnIndex, int lastColumnIndex) {
-    for (Row row : sheet) {
-      for (int columnIndex = firstColumnIndex; columnIndex <= lastColumnIndex; columnIndex++) {
-        Cell cell = row.getCell(columnIndex);
-        if (cell == null) {
-          continue;
-        }
-        cell.removeHyperlink();
-        CommentAdapter.clearCellComment(cell);
-        row.removeCell(cell);
-      }
     }
   }
 

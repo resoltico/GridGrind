@@ -25,6 +25,7 @@ import dev.erst.gridgrind.engine.backend.xssf.InvalidSigningConfigurationExcepti
 import dev.erst.gridgrind.engine.backend.xssf.InvalidWorkbookPasswordException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookPasswordRequiredException;
 import dev.erst.gridgrind.engine.backend.xssf.WorkbookSecurityException;
+import dev.erst.gridgrind.engine.formulas.ArrayFormulaStructureException;
 import dev.erst.gridgrind.engine.formulas.InvalidFormulaException;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -110,6 +111,31 @@ class GridGrindProblemsTest {
     assertEquals(GridGrindProblemCode.INVALID_REQUEST, problem.causes().getFirst().code());
     assertEquals("VALIDATE_REQUEST", problem.causes().getFirst().stage());
     assertSame(context, problem.context());
+  }
+
+  @Test
+  void arrayStructureFailureKeepsTheMasterSeparateFromTheRequestedFormula() {
+    var request = ProblemContextRequestSurfaces.RequestShape.known("EXISTING", "NONE");
+    var step =
+        new ProblemContextWorkbookSurfaces.StepReference(
+            1, new StepId("observe"), "INSPECTION", "GET_CELLS");
+    var requested =
+        ProblemContextWorkbookSurfaces.ProblemLocation.formulaCell(
+            new SheetLabel("Dependent"), "E1", "Calc!D3+1");
+    var context = new ProblemContext.ExecuteStep(request, step, requested);
+    var failure =
+        new ArrayFormulaStructureException(
+            "Calc", "D2", "B2:B4*C2:C4", "Array Calc!D2:D4 is missing its D3 record.", true);
+
+    var problem = GridGrindProblems.fromException(failure, context);
+    assertEquals(GridGrindProblemCode.UNSUPPORTED_FORMULA, problem.code());
+    var reported = assertInstanceOf(ProblemContext.ExecuteStep.class, problem.context());
+    assertEquals(step, reported.step());
+    assertEquals(
+        ProblemContextWorkbookSurfaces.ProblemLocation.formulaCell(
+            new SheetLabel("Calc"), "D2", "B2:B4*C2:C4"),
+        reported.location());
+    assertTrue(problem.resolution().contains("CLEAR_ARRAY_FORMULA"));
   }
 
   @Test
@@ -416,8 +442,8 @@ class GridGrindProblemsTest {
     assertEquals(GridGrindProblemCode.IO_ERROR, problem.code());
     assertEquals(
         "Could not write workbook to /tmp/output.xlsx: already exists; SAVE_AS.ifExists=REJECT"
-            + " requires a new destination path. Use ifExists=REPLACE to allow"
-            + " create-or-replace.",
+            + " requires a new destination path. Approve an existing destination digest to use"
+            + " ifExists=REPLACE_EXISTING.",
         problem.message());
     assertEquals(problem.message(), problem.causes().getFirst().message());
   }

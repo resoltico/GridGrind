@@ -50,7 +50,7 @@ class DocumentationTest {
     assertTrue(examples >= 2, "The extraction must exercise the complete documented examples");
     var invalid =
         GridGrindJson.analyzeRequest(
-            "{\"protocolVersion\":1,\"source\":{\"type\":\"NEW\"},\"persistence\":{\"type\":\"NONE\"},\"bogus\":true}"
+            "{\"protocolVersion\":2,\"source\":{\"type\":\"NEW\"},\"persistence\":{\"type\":\"NONE\"},\"bogus\":true}"
                 .getBytes(StandardCharsets.UTF_8));
     assertFalse(invalid.isBindable(), "The intake control must reject an unknown member");
   }

@@ -23,16 +23,38 @@ final class ExecutionGrantPlanResources {
   }
 
   static ExecutionGrant.PublicationAuthority publicationAuthority(
-      WorkbookPlan.WorkbookPersistence persistence, Path workingDirectory) {
+      dev.erst.gridgrind.core.plan.WorkbookPlan plan, Path workingDirectory) {
+    var persistence = plan.persistence();
     return switch (persistence) {
       case WorkbookPlan.WorkbookPersistence.None _ ->
           new ExecutionGrant.PublicationAuthority.None();
       case WorkbookPlan.WorkbookPersistence.SaveAs saveAs ->
           new ExecutionGrant.PublicationAuthority.SaveAs(
-              resolve(saveAs.path(), workingDirectory), saveAs.ifExists());
+              resolve(saveAs.path(), workingDirectory),
+              saveAs.ifExists(),
+              saveAs.ifExists()
+                      == dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.IfExists
+                          .REPLACE_EXISTING
+                  ? expectedDigest(resolve(saveAs.path(), workingDirectory))
+                  : java.util.Optional.empty());
       case WorkbookPlan.WorkbookPersistence.Overwrite _ ->
-          new ExecutionGrant.PublicationAuthority.OverwriteSource();
+          new ExecutionGrant.PublicationAuthority.OverwriteSource(
+              plan.source()
+                      instanceof
+                      dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookSource.ExistingFile source
+                  ? expectedDigest(resolve(source.path(), workingDirectory))
+                  : java.util.Optional.of("0".repeat(64)));
     };
+  }
+
+  static java.util.Optional<String> expectedDigest(Path file) {
+    try {
+      return java.util.Optional.of(RequestPathDigest.sha256(file));
+    } catch (java.nio.file.NoSuchFileException absentFixture) {
+      return java.util.Optional.of("0".repeat(64));
+    } catch (java.io.IOException failure) {
+      throw new java.io.UncheckedIOException(failure);
+    }
   }
 
   private static Path resolve(String rawPath, Path workingDirectory) {

@@ -22,10 +22,10 @@ class ProtocolVersionCodecTest {
   @Test
   void versionIsOneIntegerAndRejectsOtherValuesAndTokenKinds() {
     var mapper = GridGrindJsonMapperSupport.JSON_MAPPER;
-    assertArrayEquals(new byte[] {'1'}, mapper.writeValueAsBytes(ProtocolVersion.CURRENT));
-    assertEquals(new ProtocolVersion(1), mapper.readValue("1", ProtocolVersion.class));
+    assertArrayEquals(new byte[] {'2'}, mapper.writeValueAsBytes(ProtocolVersion.CURRENT));
+    assertEquals(new ProtocolVersion(2), mapper.readValue("2", ProtocolVersion.class));
     for (String invalid :
-        List.of("0", "2", "-1", "2147483648", "1.0", "\"1\"", "\"V3\"", "true", "{}")) {
+        List.of("0", "1", "-1", "2147483648", "1.0", "\"1\"", "\"V3\"", "true", "{}")) {
       assertThrows(
           JacksonException.class, () -> mapper.readValue(invalid, ProtocolVersion.class), invalid);
     }
@@ -33,10 +33,10 @@ class ProtocolVersionCodecTest {
 
   @Test
   void requestIntakeAcceptsTheIntegerHeaderAndLocatesInvalidHeaders() throws java.io.IOException {
-    var plan = GridGrindJson.readRequest(request("1"));
-    assertEquals(new ProtocolVersion(1), plan.protocolVersion());
+    var plan = GridGrindJson.readRequest(request("2"));
+    assertEquals(new ProtocolVersion(2), plan.protocolVersion());
     InvalidRequestException unsupported =
-        assertThrows(InvalidRequestException.class, () -> GridGrindJson.readRequest(request("2")));
+        assertThrows(InvalidRequestException.class, () -> GridGrindJson.readRequest(request("1")));
     assertEquals(Optional.of("protocolVersion"), unsupported.jsonPath());
     for (String invalid : List.of("\"V3\"", "\"1\"", "1.0", "null")) {
       InvalidRequestShapeException failure =
@@ -53,7 +53,7 @@ class ProtocolVersionCodecTest {
     var field =
         GridGrindProtocolCatalog.catalog().requestType().field("protocolVersion").orElseThrow();
     assertEquals(
-        new FieldShape.Scalar(ScalarType.NUMBER, List.of(new FieldConstraint.NumberRange(1, 1))),
+        new FieldShape.Scalar(ScalarType.NUMBER, List.of(new FieldConstraint.NumberRange(2, 2))),
         field.shape());
     assertEquals(List.of(), field.enumValues());
   }

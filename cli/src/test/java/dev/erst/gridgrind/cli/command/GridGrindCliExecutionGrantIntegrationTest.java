@@ -3,7 +3,6 @@ package dev.erst.gridgrind.cli.command;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import dev.erst.gridgrind.cli.render.GridGrindCliJson;
 import dev.erst.gridgrind.core.grant.AcceptancePolicy;
 import dev.erst.gridgrind.core.grant.ExecutionGrant;
 import dev.erst.gridgrind.core.problem.GridGrindProblemCode;
@@ -68,7 +67,7 @@ class GridGrindCliExecutionGrantIntegrationTest {
         request,
         """
         {
-          "protocolVersion": 1,
+          "protocolVersion": 2,
           "source": { "type": "NEW" },
           "persistence": { "type": "NONE" },
           "steps": [
@@ -95,7 +94,8 @@ class GridGrindCliExecutionGrantIntegrationTest {
             new ExecutionGrant.PublicationAuthority.None(),
             List.of(),
             new AcceptancePolicy.MinimumOnly());
-    Files.write(grant, GridGrindCliJson.writeBytes(document));
+    Files.write(
+        grant, dev.erst.gridgrind.json.codec.GridGrindJsonOutput.writeGrantBytes(document, false));
     return grant;
   }
 }

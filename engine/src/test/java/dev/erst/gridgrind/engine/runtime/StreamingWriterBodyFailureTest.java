@@ -154,9 +154,11 @@ class StreamingWriterBodyFailureTest {
     var request =
         WorkbookPlan.standard(
             new WorkbookPlan.WorkbookSource.New(),
-            new WorkbookPlan.WorkbookPersistence.SaveAs(
-                root.resolve("never-published.xlsx").toString(),
-                WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
+            body == BodyFailure.HOST_ASSERTION
+                ? new WorkbookPlan.WorkbookPersistence.None()
+                : new WorkbookPlan.WorkbookPersistence.SaveAs(
+                    root.resolve("never-published.xlsx").toString(),
+                    WorkbookPlan.WorkbookPersistence.IfExists.REJECT),
             ExecutionPolicySpec.mode(new ExecutionModeSpec.StreamingWrite()),
             FormulaEnvironmentSpec.empty(),
             List.of(

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /** Workbook open, persist, and temp-file cleanup helpers for executor workflows. */
@@ -45,8 +46,9 @@ final class WorkbookLifecycle {
             ExecutionRequestPaths.normalizePath(existingFile.path(), bindings.workingDirectory());
         Path materializedSource = materializeSource(existingFile, bindings);
         try {
-          yield XssfWorkbooks.open(
+          yield dev.erst.gridgrind.engine.security.SecurityAdapter.openWorkbook(
               materializedSource,
+              sourcePath,
               materializeFormulaEnvironment(formulaEnvironment, bindings),
               ExecutionRequestPaths.materializeOpenSecurity(
                   existingFile.security().orElse(null), bindings),
@@ -80,11 +82,35 @@ final class WorkbookLifecycle {
       WorkbookPlan.WorkbookPersistence persistence,
       ExecutionInputBindings bindings,
       StagedArtifactAcceptance stagedArtifactAcceptance)
-      throws IOException {
+      throws IOException, AssertionFailedException {
     Objects.requireNonNull(workbook, "workbook must not be null");
+    if (persistence instanceof WorkbookPlan.WorkbookPersistence.None) {
+      return new WorkbookResultPersistence.PersistenceOutcome.NotSaved();
+    }
+    if (persistence instanceof WorkbookPlan.WorkbookPersistence.Overwrite
+        && !(source instanceof WorkbookPlan.WorkbookSource.ExistingFile)) {
+      throw new IllegalArgumentException("OVERWRITE persistence requires an EXISTING source");
+    }
+    Optional<String> workbookFilename =
+        Optional.of(bindings.requestPathAccess().outputPath().getFileName().toString());
+    workbook.finalizeAuthoredCharts(workbookFilename);
+    java.util.List<XssfWorkbook.ReboundChart> rebound =
+        source instanceof WorkbookPlan.WorkbookSource.ExistingFile existing
+            ? workbook.rebindImportedChartNames(
+                ExecutionRequestPaths.normalizePath(existing.path(), bindings.workingDirectory())
+                    .getFileName()
+                    .toString(),
+                workbookFilename.orElseThrow())
+            : java.util.List.of();
+    StagedArtifactAcceptance stagedWithCharts =
+        (path, reopened) -> {
+          workbook.verifyAuthoredCharts(Objects.requireNonNull(reopened), workbookFilename);
+          for (var chart : rebound) chart.verify(reopened);
+          stagedArtifactAcceptance.verify(path, reopened);
+        };
     return switch (persistence) {
       case WorkbookPlan.WorkbookPersistence.None _ ->
-          new WorkbookResultPersistence.PersistenceOutcome.NotSaved();
+          throw new IllegalStateException("A saved workbook needs a persistence target.");
       case WorkbookPlan.WorkbookPersistence.SaveAs saveAs -> {
         WorkbookResultPersistence.PublicationOutcome.Published publication =
             persistToBoundOutput(
@@ -101,13 +127,11 @@ final class WorkbookLifecycle {
                 source,
                 saveAs,
                 ExecutionRequestPaths.writeDisposition(saveAs),
-                stagedArtifactAcceptance);
+                stagedWithCharts);
         yield new WorkbookResultPersistence.PersistenceOutcome.SavedAs(saveAs.path(), publication);
       }
       case WorkbookPlan.WorkbookPersistence.Overwrite overwrite -> {
-        if (!(source instanceof WorkbookPlan.WorkbookSource.ExistingFile existingFile)) {
-          throw new IllegalArgumentException("OVERWRITE persistence requires an EXISTING source");
-        }
+        var existingFile = (WorkbookPlan.WorkbookSource.ExistingFile) source;
         WorkbookResultPersistence.PublicationOutcome.Published publication =
             persistToBoundOutput(
                 createStagingTarget(),
@@ -123,7 +147,7 @@ final class WorkbookLifecycle {
                 source,
                 overwrite,
                 WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
-                stagedArtifactAcceptance);
+                stagedWithCharts);
         yield new WorkbookResultPersistence.PersistenceOutcome.Overwritten(
             existingFile.path(), publication);
       }
@@ -136,7 +160,7 @@ final class WorkbookLifecycle {
       WorkbookPlan.WorkbookSource source,
       ExecutionInputBindings bindings,
       StagedArtifactAcceptance stagedArtifactAcceptance)
-      throws IOException {
+      throws IOException, AssertionFailedException {
     Objects.requireNonNull(materializedPath, "materializedPath must not be null");
     return switch (persistence) {
       case WorkbookPlan.WorkbookPersistence.None _ ->
@@ -191,7 +215,7 @@ final class WorkbookLifecycle {
         tempFileFactory.createTempFile("gridgrind-persistence-stage-", ".xlsx"));
   }
 
-  private WorkbookResultPersistence.PublicationOutcome.Published persistToBoundOutput(
+  WorkbookResultPersistence.PublicationOutcome.Published persistToBoundOutput(
       Path stagedPath,
       StagedWorkbookWriter writer,
       ExecutionInputBindings bindings,
@@ -199,7 +223,7 @@ final class WorkbookLifecycle {
       WorkbookPlan.WorkbookPersistence persistence,
       WorkbookArtifactWriteDisposition disposition,
       StagedArtifactAcceptance stagedArtifactAcceptance)
-      throws IOException {
+      throws IOException, AssertionFailedException {
     try {
       writer.write(stagedPath);
       verifyStagedArtifact(stagedPath, source, persistence, bindings, stagedArtifactAcceptance);
@@ -220,7 +244,7 @@ final class WorkbookLifecycle {
       WorkbookPlan.WorkbookPersistence persistence,
       ExecutionInputBindings bindings,
       StagedArtifactAcceptance stagedArtifactAcceptance)
-      throws IOException {
+      throws IOException, AssertionFailedException {
     ResolvedPersistenceSecurity persistenceOptions =
         ExecutionRequestPaths.persistenceOptions(persistence, bindings);
     try (WorkbookArtifactIo.MaterializedWorkbook materialized =
@@ -229,13 +253,24 @@ final class WorkbookLifecycle {
             stagedArtifactOpenOptions(persistenceOptions, source, bindings),
             tempFileFactory::createTempFile)) {
       requireRegularFile(materialized.workbookPath());
+      if (!bindings
+          .executionStrategy()
+          .map(
+              dev.erst.gridgrind.core.result.WorkbookExecutionEvidence.ExecutionStrategy
+                  ::fullWorkbookMaterializationRequired)
+          .orElse(true)) {
+        stagedArtifactAcceptance.verify(materialized.workbookPath(), null);
+        bindings.publicationFacts().stagedVerified = true;
+        return;
+      }
       try (XssfWorkbook reopened =
           XssfWorkbooks.open(materialized.workbookPath(), tempFileFactory::createTempFile)) {
         reopened.sheets().sheetCount();
+        reopened.requireCompleteArrays();
         bindings.publicationFacts().stagedVerified = true;
         Objects.requireNonNull(
                 stagedArtifactAcceptance, "stagedArtifactAcceptance must not be null")
-            .verify(materialized.workbookPath());
+            .verify(materialized.workbookPath(), reopened);
       }
     }
   }
@@ -267,7 +302,7 @@ final class WorkbookLifecycle {
 
   /** Writes one complete workbook package to an executor-private staging path. */
   @FunctionalInterface
-  private interface StagedWorkbookWriter {
+  interface StagedWorkbookWriter {
     /** Writes the staged workbook package. */
     void write(Path stagedPath) throws IOException;
   }

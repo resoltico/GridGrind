@@ -1,6 +1,14 @@
---- vendor/native-context-sources/poi-ooxml/org/apache/poi/xssf/usermodel/XSSFWorkbook.java
-+++ isolated-provider/org/apache/poi/xssf/usermodel/XSSFWorkbook.java
-@@ -96,6 +96,7 @@
+--- a/org/apache/poi/xssf/usermodel/XSSFWorkbook.java
++++ b/org/apache/poi/xssf/usermodel/XSSFWorkbook.java
+@@ -30,6 +30,7 @@
+ import java.util.Collection;
+ import java.util.Collections;
+ import java.util.HashMap;
++import java.util.HashSet;
+ import java.util.Iterator;
+ import java.util.LinkedList;
+ import java.util.List;
+@@ -96,6 +97,7 @@
  import org.apache.poi.xssf.model.CalculationChain;
  import org.apache.poi.xssf.model.ExternalLinksTable;
  import org.apache.poi.xssf.model.MapInfo;
@@ -8,7 +16,454 @@
  import org.apache.poi.xssf.model.SharedStringsTable;
  import org.apache.poi.xssf.model.StylesTable;
  import org.apache.poi.xssf.model.ThemesTable;
-@@ -695,8 +696,20 @@
+@@ -103,6 +105,7 @@
+ import org.apache.xmlbeans.XmlException;
+ import org.apache.xmlbeans.XmlObject;
+ import org.apache.xmlbeans.XmlOptions;
++import org.apache.xmlbeans.impl.values.XmlValueOutOfRangeException;
+ import org.openxmlformats.schemas.spreadsheetml.x2006.main.*;
+-
++
+ /**
+@@ -261,12 +264,13 @@
+      * input format
+      */
+     public XSSFWorkbook(OPCPackage pkg) throws IOException {
+-        super(pkg);
++        super(requireOpenWorkbookPackage(pkg));
+-
++
+         try {
+             this.xssfFactory = XSSFFactory.getInstance();
+-
++
+             beforeDocumentRead();
++            this.workbook = readStoredWorkbook(getPackagePart()).workbook();
+-
++
+             // Build a tree of POIXMLDocumentParts, this workbook being the root
+             load(this.xssfFactory);
+@@ -396,6 +400,87 @@
+         return xssfFactory;
+     }
+-
++
++    private static OPCPackage requireOpenWorkbookPackage(OPCPackage pkg) {
++        try {
++            requireWorkbookPart(pkg);
++            return pkg;
++        } catch (RuntimeException failure) {
++            try {
++                pkg.revert();
++            } catch (RuntimeException cleanup) {
++                if (failure != cleanup) failure.addSuppressed(cleanup);
++            }
++            throw failure;
++        }
++    }
++
++    /** Resolves the sole internal workbook target before any sheet or workbook is read. */
++    @Internal
++    public static PackagePart requireWorkbookPart(OPCPackage pkg) {
++        var roots = pkg.getRelationshipsByType(PackageRelationshipTypes.CORE_DOCUMENT);
++        var strict = pkg.getRelationshipsByType(PackageRelationshipTypes.STRICT_CORE_DOCUMENT);
++        int count = roots.size() + strict.size();
++        if (count != 1) {
++            throw new WorkbookRootBindingException(count == 0 ? WorkbookRootBindingException.Kind.MISSING
++                    : WorkbookRootBindingException.Kind.AMBIGUOUS, null);
++        }
++        var edge = roots.size() == 1 ? roots.getRelationship(0) : strict.getRelationship(0);
++        if (edge.getTargetMode() != TargetMode.INTERNAL) {
++            throw new WorkbookRootBindingException(WorkbookRootBindingException.Kind.INVALID_TARGET, null);
++        }
++        PackagePart part;
++        try {
++            part = pkg.getPart(PackagingURIHelper.createPartName(edge.getTargetURI()));
++        } catch (InvalidFormatException failure) {
++            throw new WorkbookRootBindingException(WorkbookRootBindingException.Kind.INVALID_TARGET, failure);
++        }
++        if (part == null) {
++            throw new WorkbookRootBindingException(WorkbookRootBindingException.Kind.INVALID_TARGET, null);
++        }
++
++        String type = part.getContentType();
++        if (strict.size() != 0 || XSSFRelation.XLSB_BINARY_WORKBOOK.getContentType().equals(type)) {
++            throw new WorkbookRootBindingException(WorkbookRootBindingException.Kind.UNSUPPORTED_TYPE, null);
++        }
++        if (!XSSFRelation.WORKBOOK.getContentType().equals(type)
++                && !XSSFRelation.MACROS_WORKBOOK.getContentType().equals(type)
++                && !XSSFRelation.TEMPLATE_WORKBOOK.getContentType().equals(type)
++                && !XSSFRelation.MACRO_TEMPLATE_WORKBOOK.getContentType().equals(type)
++                && !XSSFRelation.MACRO_ADDIN_WORKBOOK.getContentType().equals(type)) {
++            throw new WorkbookRootBindingException(WorkbookRootBindingException.Kind.INVALID_TYPE, null);
++        }
++        return part;
++    }
++
++    /** An absent, ambiguous or incompatible binding from the package root to a workbook. */
++    @Internal
++    public static final class WorkbookRootBindingException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++
++        public enum Kind { MISSING, AMBIGUOUS, INVALID_TARGET, INVALID_TYPE, UNSUPPORTED_TYPE, INVALID_XML_ROOT }
++
++        private final Kind kind;
++        private final String partName;
++
++        private WorkbookRootBindingException(Kind kind, Throwable cause) {
++            this(kind, "/_rels/.rels", cause);
++        }
++
++        private WorkbookRootBindingException(Kind kind, String partName, Throwable cause) {
++            super("Invalid stored workbook root binding.", cause);
++            this.kind = kind;
++            this.partName = partName;
++        }
++
++        public String getPartName() {
++            return partName;
++        }
++
++        public Kind getKind() {
++            return kind;
++        }
++    }
++
+     protected void beforeDocumentRead() {
+         // Ensure it isn't a XLSB file, which we don't support
+         if (getCorePart().getContentType().equals(XSSFRelation.XLSB_BINARY_WORKBOOK.getContentType())) {
+@@ -405,102 +490,241 @@
+-
++
+     @Override
+     protected void onDocumentRead() throws IOException {
++        ThemesTable theme = null;
++        Map<String, XSSFSheet> shIdMap = new HashMap<>();
++        Map<String, ExternalLinksTable> elIdMap = new HashMap<>();
++        for(RelationPart rp : getRelationParts()){
++            POIXMLDocumentPart p = rp.getDocumentPart();
++            if(p instanceof SharedStringsTable sharedStringsTable) {
++                this.sharedStringSource = sharedStringsTable;
++            } else if(p instanceof StylesTable stylesTable) {
++                this.stylesSource = stylesTable;
++            } else if(p instanceof ThemesTable themesTable) {
++                theme = themesTable;
++            } else if(p instanceof CalculationChain calculationChain) {
++                this.calcChain = calculationChain;
++            } else if(p instanceof MapInfo info) {
++                this.mapInfo = info;
++            } else if (p instanceof XSSFSheet xssfSheet) {
++                shIdMap.put(rp.getRelationship().getId(), xssfSheet);
++            } else if (p instanceof ExternalLinksTable externalLinksTable) {
++                elIdMap.put(rp.getRelationship().getId(), externalLinksTable);
++            }
++        }
++        boolean packageReadOnly = (getPackage().getPackageAccess() == PackageAccess.READ);
++
++        if (stylesSource == null) {
++            // Create Styles if it is missing
++            if (packageReadOnly) {
++                stylesSource = new StylesTable();
++            } else {
++                stylesSource = (StylesTable)createRelationship(XSSFRelation.STYLES, this.xssfFactory);
++            }
++        }
++        stylesSource.setWorkbook(this);
++        stylesSource.setTheme(theme);
++
++        if (sharedStringSource == null) {
++            // Create SST if it is missing
++            if (packageReadOnly) {
++                sharedStringSource = new SharedStringsTable();
++            } else {
++                List<PackagePart> matchingParts = getPackagePart().getPackage()
++                        .getPartsByContentType(XSSFRelation.SHARED_STRINGS.getContentType());
++                if (matchingParts.isEmpty()) {
++                    sharedStringSource = (SharedStringsTable)
++                            createRelationship(XSSFRelation.SHARED_STRINGS, this.xssfFactory);
++                } else {
++                    sharedStringSource = new SharedStringsTable(matchingParts.get(0));
++                }
++            }
++        }
++
++        // Load individual sheets. The order of sheets is defined by the order
++        //  of CTSheet elements in the workbook
++        sheets = new ArrayList<>(shIdMap.size());
++
++        int sheetPosition = 0;
++        for (CTSheet ctSheet : this.workbook.getSheets().getSheetArray()) {
++            sheetPosition++;
++            if (!shIdMap.containsKey(ctSheet.getId())) {
++                throw bindingFault(InvalidSheetBindingException.Kind.UNSUPPORTED_PART,
++                        getPackagePart(), sheetPosition, null);
++            }
++            parseSheet(shIdMap, ctSheet);
++        }
++
++        // Load the external links tables. Their order is defined by the order
++        //  of CTExternalReference elements in the workbook
++        externalLinks = new ArrayList<>(elIdMap.size());
++        if (this.workbook.isSetExternalReferences()) {
++            for (CTExternalReference er : this.workbook.getExternalReferences().getExternalReferenceArray()) {
++                ExternalLinksTable el = elIdMap.get(er.getId());
++                if(el == null) {
++                    LOG.atWarn().log("ExternalLinksTable with r:id {} was defined, but didn't exist in package, skipping", er.getId());
++                    continue;
++                }
++                externalLinks.add(el);
++            }
++        }
++
++        // Process the named ranges
++        reprocessNamedRanges();
++    }
++
++    /** Stored workbook metadata with the validated sheet entry bindings. */
++    @Internal
++    public record StoredWorkbook(CTWorkbook workbook, Map<String, PackagePart> sheetBindings) {}
++
++    /** Validates workbook declarations before dispatching relationship targets to readers. */
++    @Internal
++    public static StoredWorkbook readStoredWorkbook(PackagePart workbookPart) throws IOException {
++        CTWorkbook workbook;
++        try (InputStream stream = workbookPart.getInputStream()) {
++            workbook = WorkbookDocument.Factory.parse(stream, XSSFSheet.storedDocumentOptions("workbook",
++                    () -> new WorkbookRootBindingException(WorkbookRootBindingException.Kind.INVALID_XML_ROOT,
++                            workbookPart.getPartName().getName(), null))).getWorkbook();
++        } catch (XmlException failure) {
++            throw new POIXMLException(failure);
++        }
++
+         try {
+-            try (InputStream stream = getPackagePart().getInputStream()) {
+-                WorkbookDocument doc = WorkbookDocument.Factory.parse(stream, DEFAULT_XML_OPTIONS);
+-                this.workbook = doc.getWorkbook();
+-            }
+-            final int nodeDepth = XMLHelper.getDepthOfChildNodes(this.workbook.getDomNode(), MAX_NODE_DEPTH);
++            final int nodeDepth = XMLHelper.getDepthOfChildNodes(workbook.getDomNode(), MAX_NODE_DEPTH);
+             if (nodeDepth > MAX_NODE_DEPTH) {
+                 throw new IOException(String.format(Locale.ROOT,
+                         "The document is too complex, it has a node depth of %s, which exceeds the maximum allowed of %s",
+                         nodeDepth,
+                         MAX_NODE_DEPTH));
+             }
+-
+-            ThemesTable theme = null;
+-            Map<String, XSSFSheet> shIdMap = new HashMap<>();
+-            Map<String, ExternalLinksTable> elIdMap = new HashMap<>();
+-            for(RelationPart rp : getRelationParts()){
+-                POIXMLDocumentPart p = rp.getDocumentPart();
+-                if(p instanceof SharedStringsTable sharedStringsTable) {
+-                    this.sharedStringSource = sharedStringsTable;
+-                } else if(p instanceof StylesTable stylesTable) {
+-                    this.stylesSource = stylesTable;
+-                } else if(p instanceof ThemesTable themesTable) {
+-                    theme = themesTable;
+-                } else if(p instanceof CalculationChain calculationChain) {
+-                    this.calcChain = calculationChain;
+-                } else if(p instanceof MapInfo info) {
+-                    this.mapInfo = info;
+-                } else if (p instanceof XSSFSheet xssfSheet) {
+-                    shIdMap.put(rp.getRelationship().getId(), xssfSheet);
+-                } else if (p instanceof ExternalLinksTable externalLinksTable) {
+-                    elIdMap.put(rp.getRelationship().getId(), externalLinksTable);
++        } catch (POIException failure) {
++            throw new IOException(failure);
++        }
++
++        CTSheets sheets = workbook.getSheets();
++        if (sheets != null) {
++            try (var cursor = sheets.newCursor()) {
++                if (!cursor.toNextSibling(XSSFRelation.NS_SPREADSHEETML, "sheets")) {
++                    return new StoredWorkbook(workbook, Map.copyOf(verifyStoredSheetBindings(sheets, workbookPart)));
+                 }
+             }
+-            boolean packageReadOnly = (getPackage().getPackageAccess() == PackageAccess.READ);
+-
+-            if (stylesSource == null) {
+-                // Create Styles if it is missing
+-                if (packageReadOnly) {
+-                    stylesSource = new StylesTable();
+-                } else {
+-                    stylesSource = (StylesTable)createRelationship(XSSFRelation.STYLES, this.xssfFactory);
+-                }
+-            }
+-            stylesSource.setWorkbook(this);
+-            stylesSource.setTheme(theme);
+-
+-            if (sharedStringSource == null) {
+-                // Create SST if it is missing
+-                if (packageReadOnly) {
+-                    sharedStringSource = new SharedStringsTable();
+-                } else {
+-                    List<PackagePart> matchingParts = getPackagePart().getPackage()
+-                            .getPartsByContentType(XSSFRelation.SHARED_STRINGS.getContentType());
+-                    if (matchingParts.isEmpty()) {
+-                        sharedStringSource = (SharedStringsTable)
+-                                createRelationship(XSSFRelation.SHARED_STRINGS, this.xssfFactory);
+-                    } else {
+-                        sharedStringSource = new SharedStringsTable(matchingParts.get(0));
+-                    }
+-                }
+-            }
+-
+-            // Load individual sheets. The order of sheets is defined by the order
+-            //  of CTSheet elements in the workbook
+-            sheets = new ArrayList<>(shIdMap.size());
+-
+-            if (this.workbook == null || this.workbook.getSheets() == null ||
+-                    this.workbook.getSheets().getSheetArray() == null) {
+-                throw new POIXMLException("Cannot read a workbook without sheets");
+-            }
+-
+-            for (CTSheet ctSheet : this.workbook.getSheets().getSheetArray()) {
+-                parseSheet(shIdMap, ctSheet);
+-            }
+-
+-            // Load the external links tables. Their order is defined by the order
+-            //  of CTExternalReference elements in the workbook
+-            externalLinks = new ArrayList<>(elIdMap.size());
+-            if (this.workbook.isSetExternalReferences()) {
+-                for (CTExternalReference er : this.workbook.getExternalReferences().getExternalReferenceArray()) {
+-                    ExternalLinksTable el = elIdMap.get(er.getId());
+-                    if(el == null) {
+-                        LOG.atWarn().log("ExternalLinksTable with r:id {} was defined, but didn't exist in package, skipping", er.getId());
+-                        continue;
+-                    }
+-                    externalLinks.add(el);
+-                }
+-            }
+-
+-            // Process the named ranges
+-            reprocessNamedRanges();
+-        } catch (POIException e) {
+-            throw new IOException(e);
+-        } catch (XmlException e) {
+-            throw new POIXMLException(e);
++        }
++        throw bindingFault(InvalidSheetBindingException.Kind.INVALID_SHEET_LIST, workbookPart, 0, null);
++    }
++
++    private static Map<String, PackagePart> verifyStoredSheetBindings(CTSheets sheets, PackagePart workbookPart) {
++        Map<String, PackagePart> bindings = new HashMap<>();
++        var names = new HashSet<String>();
++        var ids = new HashSet<Long>();
++        var parts = new HashSet<PackagePartName>();
++        int position = 0;
++        for (CTSheet sheet : sheets.getSheetArray()) {
++            position++;
++            String name = sheet.getName();
++            if (name == null || name.isBlank() || !names.add(name)) {
++                throw bindingFault(InvalidSheetBindingException.Kind.INVALID_NAME, workbookPart, position, null);
++            }
++            long id;
++            try {
++                id = sheet.getSheetId();
++            } catch (XmlValueOutOfRangeException failure) {
++                throw bindingFault(InvalidSheetBindingException.Kind.INVALID_ID, workbookPart, position, failure);
++            }
++            if (id < 1 || id > 0xffffffffL) {
++                throw bindingFault(InvalidSheetBindingException.Kind.INVALID_ID, workbookPart, position, null);
++            }
++            if (!ids.add(id)) {
++                throw bindingFault(InvalidSheetBindingException.Kind.DUPLICATE_ID, workbookPart, position, null);
++            }
++            String relationshipId = sheet.getId();
++            if (bindings.containsKey(relationshipId)) {
++                throw bindingFault(InvalidSheetBindingException.Kind.SHARED_RELATIONSHIP, workbookPart, position, null);
++            }
++            PackagePart part = requireSheetPart(workbookPart, relationshipId, position);
++            if (!parts.add(part.getPartName())) {
++                throw bindingFault(InvalidSheetBindingException.Kind.SHARED_PART, workbookPart, position, null);
++            }
++            bindings.put(relationshipId, part);
++        }
++        return bindings;
++    }
++
++    private static PackagePart requireSheetPart(PackagePart workbookPart, String relationshipId, int position) {
++        var edge = relationshipId == null ? null : workbookPart.getRelationship(relationshipId);
++        if (edge == null || edge.getTargetMode() != TargetMode.INTERNAL) {
++            throw bindingFault(InvalidSheetBindingException.Kind.INVALID_RELATIONSHIP, workbookPart, position, null);
++        }
++        PackagePart part;
++        try {
++            var partName = PackagingURIHelper.createPartName(edge.getTargetURI());
++            part = workbookPart.getPackage().getPart(partName);
++        } catch (InvalidFormatException failure) {
++            throw bindingFault(InvalidSheetBindingException.Kind.INVALID_RELATIONSHIP,
++                    workbookPart, position, failure);
++        }
++        if (part == null) {
++            throw bindingFault(InvalidSheetBindingException.Kind.INVALID_RELATIONSHIP, workbookPart, position, null);
++        }
++        requireSheetRole(workbookPart, position, edge.getRelationshipType(), part.getContentType());
++        return part;
++    }
++
++    private static void requireSheetRole(PackagePart workbookPart, int position, String role, String type) {
++        if (matchesSheetPart(role, type, XSSFRelation.WORKSHEET)
++                || matchesSheetPart(role, type, XSSFRelation.CHARTSHEET)) {
++            return;
++        }
++        if (matchesSheetPart(role, type, XSSFRelation.MACRO_SHEET_XML)
++                || matchesSheetPart(role, type, XSSFRelation.MACRO_SHEET_BIN)
++                || matchesSheetPart(role, type, XSSFRelation.INTL_MACRO_SHEET_XML)
++                || matchesSheetPart(role, type, XSSFRelation.INTL_MACRO_SHEET_BIN)
++                || (XSSFRelation.DIALOG_SHEET_BIN.getRelation().equals(role)
++                    && "application/vnd.openxmlformats-officedocument.spreadsheetml.dialogsheet+xml".equals(type))) {
++            throw bindingFault(InvalidSheetBindingException.Kind.UNSUPPORTED_PART, workbookPart, position, null);
++        }
++        throw bindingFault(InvalidSheetBindingException.Kind.INVALID_RELATIONSHIP_ROLE, workbookPart, position, null);
++    }
++
++    private static boolean matchesSheetPart(String role, String type, XSSFRelation expected) {
++        return expected.getRelation().equals(role) && type.equals(expected.getContentType());
++    }
++
++    private static InvalidSheetBindingException bindingFault(
++            InvalidSheetBindingException.Kind kind, PackagePart workbookPart, int position, Throwable cause) {
++        return new InvalidSheetBindingException(kind, workbookPart.getPartName().getName(), position, cause);
++    }
++
++    /** Workbook entry provenance retained before a duplicate can alias a native sheet object. */
++    @Internal
++    public static final class InvalidSheetBindingException extends IllegalArgumentException {
++        private static final long serialVersionUID = 1L;
++
++        public enum Kind {
++            INVALID_SHEET_LIST, INVALID_NAME, INVALID_ID, DUPLICATE_ID, INVALID_RELATIONSHIP,
++            INVALID_RELATIONSHIP_ROLE, SHARED_RELATIONSHIP, SHARED_PART, UNSUPPORTED_PART
++        }
++
++        private final Kind kind;
++        private final String partName;
++        private final int position;
++
++        private InvalidSheetBindingException(Kind kind, String partName, int position, Throwable cause) {
++            super("A stored workbook sheet entry has an invalid or ambiguous binding.", cause);
++            this.kind = kind;
++            this.partName = partName;
++            this.position = position;
++        }
++
++        public Kind getKind() {
++            return kind;
++        }
++
++        public String getPartName() {
++            return partName;
++        }
++
++        /** One-based ordinal of the inspected workbook sheet entry. */
++        public int getPosition() {
++            return position;
+         }
+     }
+-
++
+@@ -695,8 +919,20 @@
          List<RelationPart> rels = srcSheet.getRelationParts();
          // if the sheet being cloned has a drawing then remember it and re-create it too
          XSSFDrawing dg = null;
@@ -29,3 +484,26 @@
              // do not copy the drawing relationship, it will be re-created
              if(r instanceof XSSFDrawing drawing) {
                  dg = drawing;
+@@ -1050,9 +1286,18 @@
+      */
+     @Override
+     public int getActiveSheetIndex() {
+-        //activeTab (Active Sheet Index) Specifies an unsignedInt
+-        //that contains the index to the active sheet in this book view.
+-        return Math.toIntExact(workbook.getBookViews().getWorkbookViewArray(0).getActiveTab());
++        // A representable index can still be useful to native calls adjusting sheet order.
++        return resolvedActiveSheetIndex(workbook, 1L + Integer.MAX_VALUE);
++    }
++
++    /** Reads the first stored workbook view and bounds the unsigned tab before int conversion. */
++    @Internal
++    public static int resolvedActiveSheetIndex(CTWorkbook workbook, long sheetCount) {
++        long tab = 0;
++        if (workbook.isSetBookViews() && workbook.getBookViews().sizeOfWorkbookViewArray() != 0) {
++            tab = workbook.getBookViews().getWorkbookViewArray(0).getActiveTab();
++        }
++        return tab >= 0 && tab < sheetCount && tab <= Integer.MAX_VALUE ? (int) tab : -1;
+     }
+-
++
+     /**

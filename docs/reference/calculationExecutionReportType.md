@@ -24,7 +24,7 @@ Post-execution outcome for the authored calculation policy.
       "type" : "SCALAR",
       "scalarType" : "STRING"
     },
-    "enumValues" : [ "NOT_REQUESTED", "SKIPPED", "PARTIAL", "SUCCEEDED", "FAILED" ]
+    "enumValues" : [ "NOT_REQUESTED", "SKIPPED", "DEFERRED", "SUCCEEDED", "FAILED" ]
   }, {
     "name" : "evaluatedFormulaCount",
     "requirement" : "REQUIRED",

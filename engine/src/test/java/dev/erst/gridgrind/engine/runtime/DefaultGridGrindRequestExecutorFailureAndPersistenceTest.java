@@ -861,7 +861,8 @@ class DefaultGridGrindRequestExecutorFailureAndPersistenceTest
                 request(
                     new WorkbookPlan.WorkbookSource.New(),
                     new WorkbookPlan.WorkbookPersistence.SaveAs(
-                        workbookPath.toString(), WorkbookPlan.WorkbookPersistence.IfExists.REPLACE),
+                        workbookPath.toString(),
+                        WorkbookPlan.WorkbookPersistence.IfExists.REPLACE_EXISTING),
                     List.of(
                         mutate(
                             new SheetSelector.ByName(new SheetName("Budget")),

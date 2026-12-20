@@ -4,8 +4,59 @@ Earlier release history through `0.68.0` is archived in [CHANGELOG_ARCHIVE.md](C
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-20
+
+### Action required
+
+- Update requests, grants and envelope readers to wire revision 2. Add the required `protocolVersion` field to grant documents.
+- Use `REJECT` for new destinations and `REPLACE_EXISTING` for checked `SAVE_AS` replacement. Supply an approved SHA-256 for any replacement, including `OVERWRITE`.
+- Use `EVALUATE_ALL` or distinct `EVALUATE_TARGETS` for strict evaluation. Handle `targetFailures`. Remove `REQUIRE_EVALUATION` and `PARTIAL` from clients.
+- Read `STORED_VALUE` for formula-cache facts and `VALUE` for fresh formula values. Use `EXPECT_STORED_CELL_VALUE` to assert the stored result.
+- Update assertion consumers for occurrence indices, observation views, `NOT_RUN` outcomes and `INCOMPLETE` evidence. Saved-workbook host assertions observe the verified staged workbook.
+- Resolve invalid workbook-local chart bindings before saving. Save As rebinds chart names proved to refer to the current workbook.
+- Review affected references before structural edits. GridGrind refuses sheet and row or column edits when a reference or package relationship has unknown impact.
+- Clear or move arrays before inserting rows that would move or split them. Clear a multi-cell group before editing its members. Reads, calculation and publication refuse incomplete arrays.
+- Adjust or unmerge ranges before structural edits that would partially move or overwrite them.
+- Clear dependent formulas, rules, names, charts, pivots or document links before deleting their source name or table.
+- Repair malformed package relationship declarations, including duplicate IDs and invalid targets or modes, before opening.
+- Repair invalid or duplicate content-type declarations before opening.
+- Repair missing, ambiguous or invalid package workbook roots before opening.
+- Repair worksheet hyperlinks whose explicit relationship ID has no matching hyperlink relationship before opening in full mode.
+- Repair missing or duplicate workbook sheets sections, incompatible relationship roles or part types, duplicate sheet IDs or names, shared sheet parts, and missing sheet relationships.
+- Repair malformed worksheet roots or missing or duplicate worksheet data sections before requesting summaries, and invalid or conflicting coordinates before opening in full mode.
+- Repair duplicate or missing shared formula masters and invalid shared members before opening the workbook in full mode.
+
+### Changes
+
+- Pin approved input snapshots in file grants. A source digest mismatch refuses the run before publication.
+- Publish scalar-only NEW append plans with bounded verification of worksheet structure and typed cell values. Admission reports whether a full workbook view is required.
+- Inspect pivot refresh intent, cache records and occupied report cells.
+- Inspect persisted row visibility separately from autofilter criteria.
+
+### Fixed
+
+- Workbook summaries fall back to the first sheet for any stored active tab outside the workbook's sheet indices.
+- EVENT_READ summaries match full reads for implicit coordinates, sheet selection and protection defaults, and exclude extension payloads from worksheet metadata.
+- Formula observations leave caches untouched. Final calculation clears invalidated caches and evaluates supported targets according to policy.
+- Numeric display and temporal readback use the applicable format section and workbook calendar. The fictitious 1900 leap day has no Gregorian date display.
+- Validation health reports missing and cyclic references, warns about unassessed external references and preserves quoted text.
+- Sheet copies bind worksheet formulas, rule formulas and local names to their copied tables.
+- Copy and rename keep shared formula members in sync through calculation. Row edits expand affected groups before applying coordinate changes.
+- Moving an entire array updates live membership so writes can use its vacated cells.
+- Incomplete-array diagnostics identify the array master and affected member and explain workbook repair.
+- Workbook open reports malformed array and shared formula ranges with worksheet and field evidence.
+- Worksheet edits preserve the inferred address of cells whose source address was omitted.
+- Journal targets reflect the stored sheet and resolved cells or objects used by the operation. Empty matches have no target entries.
+- Streaming append matches the stored worksheet spelling with the same case and Unicode rules as full workbook execution.
+- Authored charts and their copies follow final source values. Imported chart caches are preserved on Save As.
+- Sheet renames rewrite supported references, including document hyperlinks. Row and column insertion and deletion adjust references to following coordinates, including blank cells.
+- Scoped defined-name queries, assertions and mutations resolve the exact stored spelling or a unique case-insensitive match.
+- Structural shifts remove displaced hyperlink anchors and their unused relationships.
+
 ### Contributors
 
+- Ruff checks use 0.17.8.
+- Use `cli/build/jars/shadowJar/gridgrind.jar` for standalone checkout and qualification runs. JAR tasks own separate output directories.
 - Rerun failed release preparation jobs to reuse verified artifacts from successful jobs in the same run. See the [release guide](docs/RELEASING.md).
 
 ## [0.81.0] - 2026-12-16

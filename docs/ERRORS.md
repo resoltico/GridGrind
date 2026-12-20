@@ -263,7 +263,7 @@ Workbook output path already exists
 
 Category: REQUEST. Recovery: CHANGE_REQUEST.
 
-Choose a new output path, use ifExists=REPLACE, or remove the conflicting file.
+Choose a new output path or explicitly authorize replacement of the existing workbook.
 
 ## WORKBOOK_PASSWORD_REQUIRED
 
@@ -336,6 +336,22 @@ Workbook publication state is uncertain
 Category: IO. Recovery: ESCALATE.
 
 Inspect the destination workbook and its recorded publication evidence before any retry; do not rerun the plan blindly.
+
+## SOURCE_DIGEST_MISMATCH
+
+Input snapshot digest mismatch
+
+Category: SECURITY. Recovery: CHANGE_REQUEST.
+
+Review the input and authorize its exact bytes before running again.
+
+## DESTINATION_PRECONDITION_FAILED
+
+Workbook replacement precondition failed
+
+Category: IO. Recovery: CHECK_ENVIRONMENT.
+
+Inspect the destination and authorize the intended existing version before running again.
 
 ## DESTINATION_BUSY
 

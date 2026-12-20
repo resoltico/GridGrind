@@ -88,10 +88,12 @@ class ExecutionJournalCoverageTest {
             new WorkbookIntrospectionQuery.GetWorkbookSummary());
     assertEquals(
         List.of(new ExecutionJournal.Target("WORKBOOK", "Current workbook")),
-        ExecutionJournalTargetResolver.resolve(workbookSummary, ExecutionJournalLevel.SUMMARY));
+        ExecutionJournalTargetResolver.resolve(
+            workbookSummary.target(), ExecutionJournalLevel.SUMMARY));
     assertEquals(
         List.of(new ExecutionJournal.Target("WORKBOOK", "Current workbook")),
-        ExecutionJournalTargetResolver.resolve(workbookSummary, ExecutionJournalLevel.NORMAL));
+        ExecutionJournalTargetResolver.resolve(
+            workbookSummary.target(), ExecutionJournalLevel.NORMAL));
     assertEquals(
         new ExecutionJournal.Target("SHEET", "Sheets [Budget, Ops]"),
         summaryTarget(
@@ -508,7 +510,9 @@ class ExecutionJournalCoverageTest {
         ExecutionContextFixtureSupport.startJournal(
             planWithSteps("journal-level-" + level.name(), level, List.of(step), List.of()),
             ExecutionProgressSink.NOOP);
-    recorder.beginStep(0, step).succeed();
+    var handle = recorder.beginStep(0, step);
+    handle.bind(step.target());
+    handle.succeed();
     return recorder.buildSuccess(1);
   }
 

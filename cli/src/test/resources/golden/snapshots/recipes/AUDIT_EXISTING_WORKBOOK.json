@@ -25,7 +25,7 @@
       },
       "optionalFeatures" : [ "Package security inspection for protected OOXML files.", "Targeted formula-surface inspection before broad workbook findings.", "Follow-up assertion plans after the first audit pass." ],
       "outcomes" : [ "Existing workbook structure is surfaced as facts instead of guesses.", "Health analyses aggregate into one workbook-level findings view.", "The default audit posture stays read-only and non-persistent." ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "requestFileName" : "audit-existing-workbook-request.json",
       "requestProfile" : {
         "assertionTypes" : [ ],
@@ -316,7 +316,7 @@
           },
           "resolvedTargets" : [ {
             "kind" : "DRAWING",
-            "label" : "All drawing objects on Template"
+            "label" : "Drawing object Template!TemplateSignature"
           } ],
           "stepId" : "read-drawing-objects",
           "stepIndex" : 2,
@@ -357,7 +357,7 @@
         "type" : "NONE"
       },
       "planId" : "audit-existing-workbook-starter",
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "SUCCEEDED",
       "warnings" : [ ]
     }
@@ -367,7 +367,7 @@
       "type" : "NONE"
     },
     "planId" : "audit-existing-workbook-starter",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "source" : {
       "path" : "task-starter-assets/workbook-ops-source.xlsx",
       "type" : "EXISTING"
@@ -439,7 +439,7 @@
         "resolution" : "Use gridgrind recipe materialize with --workspace to include the recipe assets.",
         "title" : "Invalid host arguments"
       } ],
-      "protocolVersion" : 1,
+      "protocolVersion" : 2,
       "status" : "REJECTED"
     }
   }

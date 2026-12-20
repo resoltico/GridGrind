@@ -62,7 +62,7 @@ jobs:
           ./gradlew :cli:shadowJar
           printf 'source-commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/lifecycle-jar"
-          cp cli/build/libs/gridgrind.jar "$RUNNER_TEMP/lifecycle-jar/"
+          cp cli/build/jars/shadowJar/gridgrind.jar "$RUNNER_TEMP/lifecycle-jar/"
           cd "$RUNNER_TEMP/lifecycle-jar"
           sha256sum gridgrind.jar > SHA256SUMS
           read -r sha name < SHA256SUMS

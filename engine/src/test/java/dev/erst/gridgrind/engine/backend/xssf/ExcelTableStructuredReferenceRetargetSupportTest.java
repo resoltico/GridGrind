@@ -1,39 +1,61 @@
 package dev.erst.gridgrind.engine.backend.xssf;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.erst.gridgrind.engine.tables.TableAdapter;
+import dev.erst.gridgrind.engine.formulas.CopiedFormulaReferences;
 import java.io.IOException;
 import java.util.List;
-import org.apache.poi.xssf.usermodel.XSSFSheet;
+import java.util.Map;
+import org.apache.poi.ss.SpreadsheetVersion;
+import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 
-/** Focused regressions for copied-sheet structured-reference retargeting. */
+/** Checks structured-reference binding in expressions on a copied sheet. */
 class ExcelTableStructuredReferenceRetargetSupportTest {
   @Test
-  void retargetFormulaCellsRewritesStructuredReferencesPrecisely() {
-    assertEquals(
-        "SUBTOTAL(109,OpsCloseTable_Copy2[Actual])+Table2_Value",
-        TableAdapter.retargetFormula(
-            "SUBTOTAL(109,Table2[Actual])+Table2_Value",
-            java.util.Map.of("Table2", "OpsCloseTable_Copy2")));
+  void retargetsStructuredAndLocalCoordinatesWhileKeepingTextAndExternalOperands()
+      throws IOException {
+    try (var workbook = new XSSFWorkbook()) {
+      workbook.createSheet("Source");
+      var copy = workbook.createSheet("Source Copy");
+      copy.createRow(0).createCell(0).setCellValue("Amount");
+      copy.createRow(1).createCell(0).setCellValue(10);
+      var table = copy.createTable(new AreaReference("A1:A2", SpreadsheetVersion.EXCEL2007));
+      table.setName("Transactions_Copy2");
+      table.setDisplayName("Transactions_Copy2");
+      var bindings =
+          new CopiedFormulaReferences(
+              workbook,
+              "Source",
+              "Source Copy",
+              List.of("Transactions", "Other"),
+              Map.of("Transactions", "Transactions_Copy2"));
+      assertEquals(
+          "SUM(Transactions_Copy2[Amount])+'Source Copy'!B2+SUM(Other[Amount])+LEN(\"Transactions[Amount]\")+'[other.xlsx]Source'!A1",
+          bindings.rebind(
+              "SUM(transactions[Amount])+Source!B2+SUM(Other[Amount])+LEN(\"Transactions[Amount]\")+'[other.xlsx]Source'!A1",
+              0));
+      assertThrows(
+          IllegalArgumentException.class, () -> bindings.rebind("SUM(Transactions[Missing])", 0));
+    }
   }
 
   @Test
-  void retargetFormulaCellsRejectsBlankTableNamesAndIgnoresIdentityMappings() throws IOException {
-    try (XSSFWorkbook workbook = new XSSFWorkbook()) {
-      XSSFSheet sheet = workbook.createSheet("Ops");
-      sheet.createRow(0).createCell(0).setCellFormula("1+1");
-
-      TableAdapter.retargetFormulaCells(sheet, List.of("Sales"), List.of("Sales"));
-      assertEquals("1+1", sheet.getRow(0).getCell(0).getCellFormula());
-
-      IllegalArgumentException failure =
-          assertThrows(
-              IllegalArgumentException.class,
-              () -> TableAdapter.retargetFormulaCells(sheet, List.of(" "), List.of("Final")));
-      assertEquals("transientTableNames must not contain blank values", failure.getMessage());
+  void refusesAmbiguousAffectedStoredTableSpelling() throws IOException {
+    try (var workbook = new XSSFWorkbook()) {
+      workbook.createSheet("Source");
+      workbook.createSheet("Copy");
+      var bindings =
+          new CopiedFormulaReferences(
+              workbook,
+              "Source",
+              "Copy",
+              List.of("Transactions", "Transactıons"),
+              Map.of("Transactions", "Transactions_Copy2"));
+      assertThrows(
+          IllegalArgumentException.class, () -> bindings.rebind("SUM(TRANSACTIONS[Amount])", 0));
     }
   }
 }

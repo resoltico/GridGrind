@@ -125,17 +125,23 @@ public final class PivotAdapter {
   }
 
   /** Deletes one existing pivot table by workbook-global name and expected sheet name. */
-  public void deletePivotTable(XssfWorkbook workbook, String name, String sheetName) {
+  public String deletePivotTable(XssfWorkbook workbook, String name, String sheetName) {
     Objects.requireNonNull(workbook, "workbook must not be null");
     String validatedName = ExcelPivotTableNaming.validateName(name);
     dev.erst.gridgrind.core.vocabulary.ExcelSheetNames.requireValid(sheetName, "sheetName");
 
-    Optional<PivotHandle> handle = pivotByName(workbook, validatedName);
+    var handles = allPivotTables(workbook);
+    Optional<PivotHandle> handle =
+        findPivotHandleByName(
+            handles.stream().filter(pivot -> pivot.sheetName().equals(sheetName)).toList(),
+            validatedName);
     if (handle.isEmpty() || !handle.orElseThrow().sheetName().equals(sheetName)) {
       throw new IllegalArgumentException(
           "pivot table not found on expected sheet: " + validatedName + "@" + sheetName);
     }
-    deletePivotHandle(workbook, handle.orElseThrow(), allPivotTables(workbook), poiRelationRemover);
+    String stored = resolvedName(handle.orElseThrow());
+    deletePivotHandle(workbook, handle.orElseThrow(), handles, poiRelationRemover);
+    return stored;
   }
 
   /** Returns factual pivot-table metadata selected by workbook-global name or all pivots. */
@@ -222,8 +228,14 @@ public final class PivotAdapter {
       case PivotTableSelector.ByNames byNames -> selectHandlesByName(all, byNames.names());
       case PivotTableSelector.ByName byName -> selectHandlesByName(all, List.of(byName.name()));
       case PivotTableSelector.ByNameOnSheet scoped ->
-          selectHandlesByName(all, List.of(scoped.name())).stream()
-              .filter(handle -> handle.sheetName().equalsIgnoreCase(scoped.sheetName().value()))
+          workbook
+              .sheets()
+              .storedSheetName(scoped.sheetName().value())
+              .flatMap(sheet ->
+                  findPivotHandleByName(
+                      all.stream().filter(handle -> sheet.equals(handle.sheetName())).toList(),
+                      scoped.name()))
+              .stream()
               .toList();
     };
   }
@@ -241,13 +253,9 @@ public final class PivotAdapter {
   }
 
   private Optional<PivotHandle> findPivotHandleByName(List<PivotHandle> handles, String name) {
-    String expected = ExcelPivotTableNaming.validateName(name).toUpperCase(Locale.ROOT);
-    for (PivotHandle handle : handles) {
-      if (resolvedName(handle).toUpperCase(Locale.ROOT).equals(expected)) {
-        return Optional.of(handle);
-      }
-    }
-    return Optional.empty();
+    return dev.erst.gridgrind.core.semantics.StoredIdentifier.resolve(
+            name, handles, PivotAdapter::resolvedName)
+        .unique("pivot table " + name);
   }
 
   public List<PivotHandle> allPivotTables(XssfWorkbook workbook) {
@@ -747,6 +755,27 @@ public final class PivotAdapter {
     }
   }
 
+  private static PivotTableReport.StorageFacts storageFacts(
+      PivotHandle handle, PivotLocation location) {
+    var definition = handle.table().getPivotCacheDefinition().getCTPivotCacheDefinition();
+    var count =
+        cacheRecords(handle.table().getPivotCacheDefinition())
+            .map(records -> records.getCtPivotCacheRecords().sizeOfRArray());
+    var owner = handle.sheet();
+    var bounds = dev.erst.gridgrind.core.vocabulary.RangeRef.parse(location.locationRange());
+    int occupied = 0;
+    for (var row : owner) {
+      if (row.getRowNum() < bounds.firstRow()) continue;
+      if (row.getRowNum() > bounds.lastRow()) break;
+      for (var cell : row) {
+        if (cell.getColumnIndex() >= bounds.firstColumn()
+            && cell.getColumnIndex() <= bounds.lastColumn()
+            && cell.getCellType() != org.apache.poi.ss.usermodel.CellType.BLANK) occupied++;
+      }
+    }
+    return new PivotTableReport.StorageFacts(definition.getRefreshOnLoad(), count, occupied);
+  }
+
   public static PivotTableReport snapshot(XSSFWorkbook workbook, PivotHandle handle) {
     String name = resolvedName(handle);
     PivotLocation location = safeLocation(handle).orElse(null);
@@ -807,7 +836,8 @@ public final class PivotAdapter {
           columnLabels,
           pageFields,
           dataFields,
-          valuesAxisOnColumns);
+          valuesAxisOnColumns,
+          storageFacts(handle, location));
     } catch (IllegalArgumentException exception) {
       return unsupportedSnapshot(
           handle,
@@ -894,39 +924,87 @@ public final class PivotAdapter {
           new dev.erst.gridgrind.core.vocabulary.RangeLabel(normalizeArea(area)));
     }
 
-    String sourceName = requireNonBlank(worksheetSource.getName(), "Pivot source name is missing.");
-    List<Name> namedRanges = matchingNamedRanges(workbook, sourceName, sheetName);
-    if (namedRanges.size() == 1) {
-      AreaReference area = namedRangeArea(namedRanges.getFirst());
-      return new PivotTableReport.PivotSourceReport.NamedRange(
-          new dev.erst.gridgrind.core.vocabulary.DefinedName(sourceName),
-          new dev.erst.gridgrind.core.vocabulary.SheetName(
-              sourceSheetName(area, namedRanges.getFirst(), sheetName)),
-          new dev.erst.gridgrind.core.vocabulary.RangeLabel(normalizeArea(area)));
-    }
-    if (namedRanges.size() > 1) {
+    return switch (bindNamedSource(workbook, worksheetSource)) {
+      case BoundSource.Defined definition -> {
+        Name name = definition.name();
+        AreaReference area = namedRangeArea(name);
+        yield new PivotTableReport.PivotSourceReport.NamedRange(
+            new dev.erst.gridgrind.core.vocabulary.DefinedName(name.getNameName()),
+            new dev.erst.gridgrind.core.vocabulary.SheetName(
+                sourceSheetName(area, name, sheetName)),
+            new dev.erst.gridgrind.core.vocabulary.RangeLabel(normalizeArea(area)));
+      }
+      case BoundSource.Table binding -> {
+        XSSFTable table = binding.table();
+        yield new PivotTableReport.PivotSourceReport.Table(
+            new dev.erst.gridgrind.core.vocabulary.TableName(table.getName()),
+            new dev.erst.gridgrind.core.vocabulary.SheetName(table.getSheetName()),
+            new dev.erst.gridgrind.core.vocabulary.RangeLabel(
+                normalizeArea(
+                    new AreaReference(
+                        table.getStartCellReference(),
+                        table.getEndCellReference(),
+                        SpreadsheetVersion.EXCEL2007))));
+      }
+    };
+  }
+
+  /** Source identity shared by pivot reports and destructive workbook operations. */
+  public sealed interface BoundSource {
+    /** One scoped defined name. */
+    record Defined(Name name) implements BoundSource {}
+
+    /** One table on the source worksheet. */
+    record Table(XSSFTable table) implements BoundSource {}
+  }
+
+  /** Reads the native source only when it represents a name or table instead of a direct area. */
+  public static Optional<CTWorksheetSource> namedWorksheetSource(XSSFPivotTable pivot) {
+    var definition = pivot.getPivotCacheDefinition();
+    if (definition == null) return Optional.empty();
+    var cache = definition.getCTPivotCacheDefinition().getCacheSource();
+    if (cache == null || !cache.isSetWorksheetSource()) return Optional.empty();
+    var source = cache.getWorksheetSource();
+    return source.isSetName() && (source.getRef() == null || source.getRef().isBlank())
+        ? Optional.of(source)
+        : Optional.empty();
+  }
+
+  /** Resolves the selected named pivot source using its stored worksheet hint. */
+  public static BoundSource bindNamedSource(XSSFWorkbook workbook, CTWorksheetSource source) {
+    String name = requireNonBlank(source.getName(), "Pivot source name is missing.");
+    Optional<Name> definition = bindDefinedSource(workbook, source);
+    if (definition.isPresent()) return new BoundSource.Defined(definition.orElseThrow());
+    return dev.erst.gridgrind.engine.tables.TableAdapter.resolveNativeTable(
+            workbook, name, sourceSheetHint(workbook, source))
+        .map(BoundSource.Table::new)
+        .orElseThrow(() ->
+            new IllegalArgumentException(
+                "Pivot source name '"
+                    + name
+                    + "' does not resolve to an existing named range or table."));
+  }
+
+  /** Resolves the defined-name binding, if the named source is not backed by a table. */
+  public static Optional<Name> bindDefinedSource(XSSFWorkbook workbook, CTWorksheetSource source) {
+    String name = requireNonBlank(source.getName(), "Pivot source name is missing.");
+    List<Name> names = matchingNamedRanges(workbook, name, sourceSheetHint(workbook, source));
+    if (names.size() > 1) {
       throw new IllegalArgumentException(
           "Pivot source name '"
-              + sourceName
+              + name
               + "' is ambiguous because multiple matching named ranges exist.");
     }
+    return names.stream().findFirst();
+  }
 
-    Optional<XSSFTable> table = tableByName(workbook, sourceName, sheetName);
-    if (table.isPresent()) {
-      return new PivotTableReport.PivotSourceReport.Table(
-          new dev.erst.gridgrind.core.vocabulary.TableName(sourceName),
-          new dev.erst.gridgrind.core.vocabulary.SheetName(table.orElseThrow().getSheetName()),
-          new dev.erst.gridgrind.core.vocabulary.RangeLabel(
-              normalizeArea(
-                  new AreaReference(
-                      table.orElseThrow().getStartCellReference(),
-                      table.orElseThrow().getEndCellReference(),
-                      SpreadsheetVersion.EXCEL2007))));
-    }
-    throw new IllegalArgumentException(
-        "Pivot source name '"
-            + sourceName
-            + "' does not resolve to an existing named range or table.");
+  private static @Nullable String sourceSheetHint(XSSFWorkbook workbook, CTWorksheetSource source) {
+    String hint = source.getSheet();
+    return hint == null
+        ? null
+        : dev.erst.gridgrind.engine.backend.xssf.SheetCollectionAdapter.findSheet(workbook, hint)
+            .map(XSSFSheet::getSheetName)
+            .orElse(hint);
   }
 
   public static List<String> cacheFieldNames(XSSFPivotTable pivotTable) {
@@ -1048,48 +1126,23 @@ public final class PivotAdapter {
   }
 
   public static XSSFTable requiredTableByName(XssfWorkbook workbook, String name) {
-    return tableByName(workbook.xssfWorkbook(), name, null)
+    return dev.erst.gridgrind.engine.tables.TableAdapter.resolveNativeTable(
+            workbook.xssfWorkbook(), name, null)
         .orElseThrow(() -> new IllegalArgumentException("pivot source table not found: " + name));
-  }
-
-  public static Optional<XSSFTable> tableByName(
-      XSSFWorkbook workbook, String name, @Nullable String preferredSheetName) {
-    String expected = name.toUpperCase(Locale.ROOT);
-    XSSFTable match = null;
-    for (int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
-      XSSFSheet sheet = workbook.getSheetAt(sheetIndex);
-      for (XSSFTable table : sheet.getTables()) {
-        if (!table.getName().toUpperCase(Locale.ROOT).equals(expected)) {
-          continue;
-        }
-        if (preferredSheetName != null && !sheet.getSheetName().equals(preferredSheetName)) {
-          continue;
-        }
-        if (match != null) {
-          throw new IllegalArgumentException("pivot source table is ambiguous: " + name);
-        }
-        match = table;
-      }
-    }
-    return Optional.ofNullable(match);
   }
 
   public static List<Name> matchingNamedRanges(
       XSSFWorkbook workbook, String name, @Nullable String sheetNameHint) {
-    List<Name> matches = new ArrayList<>();
-    for (Name candidate : workbook.getAllNames()) {
-      if (!candidate.getNameName().equalsIgnoreCase(name)) {
-        continue;
-      }
-      if (sheetNameHint != null && candidate.getSheetIndex() >= 0) {
-        String candidateSheetName = workbook.getSheetName(candidate.getSheetIndex());
-        if (!sheetNameHint.equals(candidateSheetName)) {
-          continue;
-        }
-      }
-      matches.add(candidate);
-    }
-    return List.copyOf(matches);
+    return dev.erst.gridgrind.engine.names.NamedRangeAdapter.resolveByScope(
+        name,
+        workbook.getAllNames().stream()
+            .filter(candidate ->
+                sheetNameHint == null
+                    || candidate.getSheetIndex() < 0
+                    || sheetNameHint.equals(workbook.getSheetName(candidate.getSheetIndex())))
+            .map(Name.class::cast),
+        Name::getSheetIndex,
+        Name::getNameName);
   }
 
   public static AreaReference namedRangeArea(Name namedRange) {

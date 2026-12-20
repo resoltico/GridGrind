@@ -42,7 +42,7 @@ class FullXssfPersistenceTest {
     try (var workbook = XssfWorkbooks.create()) {
       FullXssfPersistence.Result result =
           persistence.persist(
-              context(workbook), bindings(), CalculationReport.notRequested(), ignored -> {});
+              context(workbook), bindings(), CalculationReport.notRequested(), (_, _) -> {});
 
       WorkbookResult.Failure failure =
           assertInstanceOf(WorkbookResult.Failure.class, result.failureResponse());
@@ -66,7 +66,7 @@ class FullXssfPersistenceTest {
     try (var workbook = XssfWorkbooks.create()) {
       FullXssfPersistence.Result result =
           persistence.persist(
-              context(workbook), bindings(), CalculationReport.notRequested(), ignored -> {});
+              context(workbook), bindings(), CalculationReport.notRequested(), (_, _) -> {});
 
       WorkbookResult.Failure failure =
           assertInstanceOf(WorkbookResult.Failure.class, result.failureResponse());

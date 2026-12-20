@@ -5,10 +5,10 @@
     "assertions" : [ ],
     "calculation" : {
       "execution" : {
-        "cachesCleared" : false,
+        "cachesCleared" : true,
         "evaluatedFormulaCount" : 0,
         "markRecalculateOnOpenApplied" : false,
-        "status" : "NOT_REQUESTED"
+        "status" : "DEFERRED"
       }
     },
     "evidence" : {
@@ -43,9 +43,6 @@
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
           "operationId" : "SET_CELL"
         }, {
-          "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "STYLES", "HYPERLINKS", "COMMENTS", "DRAWINGS" ],
-          "operationId" : "SET_CELL"
-        }, {
           "effects" : [ "READ_WORKBOOK", "MUTATE_WORKBOOK", "CELLS", "FORMULAS", "DRAWINGS" ],
           "operationId" : "SET_EMBEDDED_OBJECT"
         }, {
@@ -57,7 +54,7 @@
         } ]
       },
       "computational" : {
-        "status" : "NOT_REQUESTED"
+        "status" : "UNESTABLISHED"
       },
       "presentational" : {
         "status" : "NOT_ASSESSED"
@@ -113,7 +110,7 @@
       },
       "calculation" : {
         "execution" : {
-          "status" : "NOT_REQUESTED"
+          "status" : "SUCCEEDED"
         },
         "preflight" : {
           "status" : "NOT_REQUESTED"
@@ -240,7 +237,7 @@
       "type" : "NONE"
     },
     "planId" : "source-backed-input-workflow",
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "SUCCEEDED",
     "warnings" : [ ]
   }

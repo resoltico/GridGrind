@@ -43,13 +43,6 @@ final class WorkbookInvariantCellContentChecks {
       }
       case dev.erst.gridgrind.core.model.value.CellReport.FormulaReport formula -> {
         WorkbookInvariantChecks.require(formula.formula() != null, "formula must not be null");
-        requireTextRuns(
-            formula.runs(),
-            formula
-                .value()
-                .filter(CellValue.Text.class::isInstance)
-                .map(CellValue.Text.class::cast)
-                .map(CellValue.Text::value));
         WorkbookInvariantChecks.require(formula.temporal() != null, "temporal must not be null");
         if (formula.temporal().isPresent()) {
           WorkbookInvariantChecks.require(

@@ -16,6 +16,7 @@ Exact supported pivot-table report.
 | reportFilters | REQUIRED | {"type":"LIST","elementShape":{"type":"PLAIN_TYPE_GROUP","group":"pivotTableFieldReportType"}} |  |
 | dataFields | REQUIRED | {"type":"LIST","elementShape":{"type":"PLAIN_TYPE_GROUP","group":"pivotTableDataFieldReportType"}} |  |
 | valuesAxisOnColumns | REQUIRED | {"type":"SCALAR","scalarType":"BOOLEAN"} |  |
+| storage | REQUIRED | {"type":"PLAIN_TYPE_GROUP","group":"pivotTableStorageFactsType"} |  |
 
 ```json
 {
@@ -103,6 +104,14 @@ Exact supported pivot-table report.
     "shape" : {
       "type" : "SCALAR",
       "scalarType" : "BOOLEAN"
+    },
+    "enumValues" : [ ]
+  }, {
+    "name" : "storage",
+    "requirement" : "REQUIRED",
+    "shape" : {
+      "type" : "PLAIN_TYPE_GROUP",
+      "group" : "pivotTableStorageFactsType"
     },
     "enumValues" : [ ]
   } ],

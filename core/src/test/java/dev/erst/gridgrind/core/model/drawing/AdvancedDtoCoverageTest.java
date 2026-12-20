@@ -705,7 +705,8 @@ class AdvancedDtoCoverageTest {
                     ExcelPivotDataConsolidateFunction.SUM,
                     "Total Amount",
                     Optional.of("#,##0.00"))),
-            true);
+            true,
+            new PivotTableReport.StorageFacts(false, java.util.Optional.empty(), 0));
     assertEquals("Report", pivot.sheetName().value());
     assertEquals(
         "valueFormat must not be blank",

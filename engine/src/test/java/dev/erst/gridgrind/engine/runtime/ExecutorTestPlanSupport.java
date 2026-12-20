@@ -122,7 +122,7 @@ final class ExecutorTestPlanSupport {
   }
 
   static CalculationPolicySpec requireEvaluation() {
-    return CalculationPolicySpec.strategy(new CalculationStrategySpec.RequireEvaluation());
+    return CalculationPolicySpec.strategy(new CalculationStrategySpec.EvaluateAll());
   }
 
   static CalculationPolicySpec calculateTargets(

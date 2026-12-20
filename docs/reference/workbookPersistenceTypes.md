@@ -45,7 +45,7 @@ Overwrite the opened source workbook at source.path. No path field is accepted o
 
 ## SAVE_AS
 
-Save the workbook to one .xlsx path with an explicit ifExists collision policy. ifExists=REJECT requires the target path to be absent. ifExists=REPLACE enables create-or-replace. Existing-source writes require persistence.security to declare both final OOXML encryption and signature dispositions; NEW writes default to NONE on both axes when security is omitted. The response persistence.type echoes SAVE_AS, includes requestedPath (the literal path from the request), and carries publication.status as NOT_ATTEMPTED, NOT_PUBLISHED, PUBLISHED or UNCERTAIN. PUBLISHED includes executionPath, SHA-256, byte size, staged-artifact verification and durability evidence; UNCERTAIN requires destination inspection before any retry. Missing parent directories are created automatically.
+Save the workbook to one .xlsx path with an explicit ifExists collision policy. ifExists=REJECT requires the target path to be absent. ifExists=REPLACE_EXISTING requires an existing target and an explicit host destination digest. Existing-source writes require persistence.security to declare both final OOXML encryption and signature dispositions; NEW writes default to NONE on both axes when security is omitted. The response persistence.type echoes SAVE_AS, includes requestedPath (the literal path from the request), and carries publication.status as NOT_ATTEMPTED, NOT_PUBLISHED, PUBLISHED or UNCERTAIN. PUBLISHED includes executionPath, SHA-256, byte size, staged-artifact verification and durability evidence; UNCERTAIN requires destination inspection before any retry. Missing parent directories are created automatically.
 
 | Field | Requirement | Shape | Default |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ Save the workbook to one .xlsx path with an explicit ifExists collision policy. 
 ```json
 {
   "id" : "SAVE_AS",
-  "summary" : "Save the workbook to one .xlsx path with an explicit ifExists collision policy. ifExists=REJECT requires the target path to be absent. ifExists=REPLACE enables create-or-replace. Existing-source writes require persistence.security to declare both final OOXML encryption and signature dispositions; NEW writes default to NONE on both axes when security is omitted. The response persistence.type echoes SAVE_AS, includes requestedPath (the literal path from the request), and carries publication.status as NOT_ATTEMPTED, NOT_PUBLISHED, PUBLISHED or UNCERTAIN. PUBLISHED includes executionPath, SHA-256, byte size, staged-artifact verification and durability evidence; UNCERTAIN requires destination inspection before any retry. Missing parent directories are created automatically.",
+  "summary" : "Save the workbook to one .xlsx path with an explicit ifExists collision policy. ifExists=REJECT requires the target path to be absent. ifExists=REPLACE_EXISTING requires an existing target and an explicit host destination digest. Existing-source writes require persistence.security to declare both final OOXML encryption and signature dispositions; NEW writes default to NONE on both axes when security is omitted. The response persistence.type echoes SAVE_AS, includes requestedPath (the literal path from the request), and carries publication.status as NOT_ATTEMPTED, NOT_PUBLISHED, PUBLISHED or UNCERTAIN. PUBLISHED includes executionPath, SHA-256, byte size, staged-artifact verification and durability evidence; UNCERTAIN requires destination inspection before any retry. Missing parent directories are created automatically.",
   "fields" : [ {
     "name" : "path",
     "requirement" : "REQUIRED",
@@ -76,7 +76,7 @@ Save the workbook to one .xlsx path with an explicit ifExists collision policy. 
       "type" : "SCALAR",
       "scalarType" : "STRING"
     },
-    "enumValues" : [ "REJECT", "REPLACE" ]
+    "enumValues" : [ "REJECT", "REPLACE_EXISTING" ]
   }, {
     "name" : "security",
     "requirement" : "OPTIONAL",

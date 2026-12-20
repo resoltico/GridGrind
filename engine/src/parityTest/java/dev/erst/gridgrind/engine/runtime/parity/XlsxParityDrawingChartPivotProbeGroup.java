@@ -381,13 +381,14 @@ final class XlsxParityDrawingChartPivotProbeGroup {
     }
     ChartReport directChart = directCharts.getFirst();
     ChartReport.Bar directChartPlot = onlyPlot(directChart, ChartReport.Bar.class);
+    String qualifier = "'" + chart.workbookPath().getFileName() + "'!";
     if (directChartPlot.series().size() != 2
         || !(directChartPlot.series().get(1).categories()
             instanceof ChartReport.DataSource.StringReference categories)
         || !(directChartPlot.series().get(1).values()
             instanceof ChartReport.DataSource.NumericReference values)
-        || !Optional.of("ChartCategories").equals(categories.formula())
-        || !Optional.of("ChartActual").equals(values.formula())) {
+        || !Optional.of(qualifier + "ChartCategories").equals(categories.formula())
+        || !Optional.of(qualifier + "ChartActual").equals(values.formula())) {
       return fail(
           "GridGrind-authored chart corpus workbook did not retain named-range-backed series"
               + " binding.");
@@ -517,15 +518,54 @@ final class XlsxParityDrawingChartPivotProbeGroup {
       List<ChartReport> afterCharts = XlsxParityOracle.charts(outputPath, "Chart");
       XlsxParityOracle.DrawingSheetSnapshot afterDrawing =
           XlsxParityOracle.drawingSheet(outputPath, "Chart");
+      if (XlsxParityScenarios.CHART_AUTHORING.equals(scenarioId)) {
+        beforeCharts = List.of(expectedResavedAuthoredChart(beforeCharts.getFirst(), outputPath));
+      }
       if (!beforeCharts.equals(afterCharts) || !beforeDrawing.equals(afterDrawing)) {
         mismatches.add(scenarioId);
       }
     }
     return mismatches.isEmpty()
         ? pass(
-            "All Phase 6 chart corpus workbooks preserve chart relations and anchors across"
-                + " unrelated edits.")
+            "All Phase 6 chart corpus workbooks preserve chart details across unrelated edits"
+                + " and qualify workbook-local names for the saved filename.")
         : fail("Unrelated GridGrind edits changed chart state for scenarios: " + mismatches);
+  }
+
+  private static ChartReport expectedResavedAuthoredChart(ChartReport original, Path destination) {
+    var bar = onlyPlot(original, ChartReport.Bar.class);
+    var named = bar.series().get(1);
+    var categories = (ChartReport.DataSource.StringReference) named.categories();
+    var values = (ChartReport.DataSource.NumericReference) named.values();
+    String qualifier = "'" + destination.getFileName() + "'!";
+    var rebound =
+        new ChartReport.Series(
+            named.title(),
+            new ChartReport.DataSource.StringReference(
+                Optional.of(qualifier + "ChartCategories"), categories.cache()),
+            new ChartReport.DataSource.NumericReference(
+                Optional.of(qualifier + "ChartActual"), values.cache()),
+            named.smooth(),
+            named.markerStyle(),
+            named.markerSize(),
+            named.explosion());
+    var expected =
+        new ChartReport.Bar(
+            bar.varyColors(),
+            bar.barDirection(),
+            bar.grouping(),
+            bar.gapWidth(),
+            bar.overlap(),
+            bar.axes(),
+            List.of(bar.series().getFirst(), rebound));
+    return new ChartReport(
+        original.name(),
+        original.anchor(),
+        original.title(),
+        original.legend(),
+        original.displayBlanksAs(),
+        original.plotOnlyVisibleCells(),
+        List.of(expected));
   }
 
   static ProbeResult probeChartUnsupported(ProbeContext context) {

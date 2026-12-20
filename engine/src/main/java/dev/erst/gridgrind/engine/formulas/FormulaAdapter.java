@@ -14,8 +14,8 @@ import dev.erst.gridgrind.core.vocabulary.AnalysisSeverity;
 import dev.erst.gridgrind.core.vocabulary.CellAddress;
 import dev.erst.gridgrind.core.vocabulary.SheetLabel;
 import dev.erst.gridgrind.core.vocabulary.SheetName;
-import dev.erst.gridgrind.engine.backend.xssf.CellNotFoundException;
 import dev.erst.gridgrind.engine.backend.xssf.SheetCollectionAdapter;
+import dev.erst.gridgrind.engine.cells.ArrayFormulas;
 import dev.erst.gridgrind.engine.cells.CellErrors;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,14 +39,17 @@ public final class FormulaAdapter {
   private final org.apache.poi.xssf.usermodel.XSSFWorkbook workbook;
   private final FormulaRuntime formulaRuntime;
   private final Runnable onMutation;
+  private final ArrayFormulas arrays;
 
   public FormulaAdapter(
       org.apache.poi.xssf.usermodel.XSSFWorkbook workbook,
       FormulaRuntime formulaRuntime,
-      Runnable onMutation) {
+      Runnable onMutation,
+      ArrayFormulas arrays) {
     this.workbook = Objects.requireNonNull(workbook, "workbook must not be null");
     this.formulaRuntime = Objects.requireNonNull(formulaRuntime, "formulaRuntime must not be null");
     this.onMutation = Objects.requireNonNull(onMutation, "onMutation must not be null");
+    this.arrays = Objects.requireNonNull(arrays, "arrays must not be null");
   }
 
   public boolean recalculateOnOpenEnabled() {
@@ -54,6 +57,7 @@ public final class FormulaAdapter {
   }
 
   public FormulaAdapter evaluateAll() {
+    arrays.requireComplete(workbook);
     formulaRuntime.clearCachedResults();
     for (Sheet sheet : workbook) {
       for (Row row : sheet) {
@@ -69,6 +73,7 @@ public final class FormulaAdapter {
   }
 
   public List<CalculationReport.FormulaCapability> assessAllCapabilities() {
+    arrays.requireComplete(workbook);
     formulaRuntime.clearCachedResults();
     try {
       return formulaRuntime.reuseCachedResults(this::assessWorkbook);
@@ -91,47 +96,155 @@ public final class FormulaAdapter {
     return List.copyOf(assessments);
   }
 
-  public FormulaAdapter evaluate(List<FormulaCellTarget> cells) {
-    Objects.requireNonNull(cells, "cells must not be null");
+  /** Persists results for the same native cells whose capabilities were checked. */
+  public FormulaAdapter evaluatePrepared(TargetPreflight prepared) {
+    Objects.requireNonNull(prepared, "prepared must not be null");
+    if (!prepared.failures().isEmpty()
+        || prepared.formulas().stream()
+            .anyMatch(formula ->
+                formula.capability()
+                    != dev.erst.gridgrind.core.model.formula.FormulaCapabilityKind.EVALUABLE_NOW)) {
+      throw new IllegalArgumentException(
+          "The selected formulas did not pass calculation preflight.");
+    }
+    arrays.requireComplete(workbook);
     formulaRuntime.clearCachedResults();
-    for (FormulaCellTarget target : cells) {
-      Objects.requireNonNull(target, "cells must not contain nulls");
-      Cell cell = requiredCell(target.sheetName().value(), target.address());
-      if (cell.getCellType() != CellType.FORMULA) {
-        throw new IllegalArgumentException(
-            "Cell "
-                + target.sheetName().value()
-                + "!"
-                + target.address().value()
-                + " is not a formula cell");
-      }
-      evaluateFormulaCell(target.sheetName().value(), cell);
+    for (Cell cell : prepared.cells()) {
+      evaluateFormulaCell(cell.getSheet().getSheetName(), cell);
     }
     onMutation.run();
     return this;
   }
 
-  public List<CalculationReport.FormulaCapability> assessCapabilities(
-      List<FormulaCellTarget> cells) {
-    Objects.requireNonNull(cells, "cells must not be null");
+  /** Resolves each request to a native cell once and classifies every distinct valid formula. */
+  public TargetPreflight prepareTargets(List<FormulaCellTarget> targets) {
+    Objects.requireNonNull(targets, "cells must not be null");
+    List<Cell> cells = new ArrayList<>();
+    List<CalculationReport.FormulaCapability> formulas = new ArrayList<>();
+    List<CalculationReport.TargetFailure> failures = new ArrayList<>();
+    var seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Cell, Boolean>());
+    var sheets = new java.util.HashMap<String, Sheet>();
+    var incomplete = incompleteArray();
     formulaRuntime.clearCachedResults();
-    List<CalculationReport.FormulaCapability> assessments = new ArrayList<>(cells.size());
-    for (FormulaCellTarget target : cells) {
-      Objects.requireNonNull(target, "cells must not contain nulls");
-      Cell cell = requiredCell(target.sheetName().value(), target.address());
-      if (cell.getCellType() != CellType.FORMULA) {
-        throw new IllegalArgumentException(
-            "Cell "
-                + target.sheetName().value()
-                + "!"
-                + target.address().value()
-                + " is not a formula cell");
+    try {
+      for (FormulaCellTarget authored : targets) {
+        Objects.requireNonNull(authored, "cells must not contain nulls");
+        var sheet = resolveTargetSheet(authored, sheets, failures);
+        if (sheet == null) continue;
+        var row = sheet.getRow(authored.address().rowIndex());
+        var cell =
+            row == null
+                ? null
+                : row.getCell(
+                    authored.address().columnIndex(), Row.MissingCellPolicy.RETURN_NULL_AND_BLANK);
+        if (incomplete != null
+            && (cell == null
+                ? isArrayMember(sheet, authored.address())
+                : cell.getCellType() == CellType.FORMULA)) {
+          failures.add(
+              new CalculationReport.TargetFailure(
+                  targetIdentity(sheet, authored.address()),
+                  GridGrindProblemCode.UNSUPPORTED_FORMULA,
+                  exceptionMessage(incomplete)));
+          continue;
+        }
+        if (cell == null || cell.getCellType() != CellType.FORMULA) {
+          failures.add(invalidTarget(targetIdentity(sheet, authored.address()), cell));
+          continue;
+        }
+        if (!seen.add(cell)) {
+          failures.add(duplicateTarget(targetIdentity(sheet, authored.address())));
+          continue;
+        }
+        cells.add(cell);
+        formulas.add(assessFormulaCell(sheet.getSheetName(), cell));
       }
-      assessments.add(assessFormulaCell(target.sheetName().value(), cell));
+      return new TargetPreflight(
+          List.copyOf(cells), List.copyOf(formulas), List.copyOf(failures), incomplete);
+    } finally {
+      formulaRuntime.clearCachedResults();
     }
-    formulaRuntime.clearCachedResults();
-    return List.copyOf(assessments);
   }
+
+  private @Nullable ArrayFormulaStructureException incompleteArray() {
+    try {
+      arrays.requireComplete(workbook);
+      return null;
+    } catch (ArrayFormulaStructureException failure) {
+      return failure;
+    }
+  }
+
+  private boolean isArrayMember(Sheet sheet, CellAddress address) {
+    try {
+      return arrays.containing((org.apache.poi.xssf.usermodel.XSSFSheet) sheet, address) != null;
+    } catch (ArrayFormulaStructureException failure) {
+      return true;
+    }
+  }
+
+  private @org.jspecify.annotations.Nullable Sheet resolveTargetSheet(
+      FormulaCellTarget target,
+      Map<String, Sheet> sheets,
+      List<CalculationReport.TargetFailure> failures) {
+    try {
+      return sheets.computeIfAbsent(
+          target.sheetName().value(),
+          spelling -> SheetCollectionAdapter.requiredSheet(workbook, spelling));
+    } catch (dev.erst.gridgrind.engine.backend.xssf.SheetNotFoundException failure) {
+      failures.add(
+          new CalculationReport.TargetFailure(
+              target,
+              GridGrindProblemCode.SHEET_NOT_FOUND,
+              Objects.requireNonNullElse(
+                  failure.getMessage(), "The calculation target sheet does not exist.")));
+    } catch (IllegalArgumentException failure) {
+      failures.add(
+          new CalculationReport.TargetFailure(
+              target,
+              GridGrindProblemCode.INVALID_REQUEST,
+              Objects.requireNonNullElse(
+                  failure.getMessage(), "The calculation target sheet could not be resolved.")));
+    }
+    return null;
+  }
+
+  private static FormulaCellTarget targetIdentity(Sheet sheet, CellAddress address) {
+    return new FormulaCellTarget(
+        new dev.erst.gridgrind.core.vocabulary.SheetName(sheet.getSheetName()), address);
+  }
+
+  private static CalculationReport.TargetFailure duplicateTarget(FormulaCellTarget target) {
+    return new CalculationReport.TargetFailure(
+        target,
+        GridGrindProblemCode.INVALID_REQUEST,
+        "Duplicate resolved calculation target "
+            + target.sheetName()
+            + "!"
+            + target.address()
+            + ".");
+  }
+
+  private static CalculationReport.TargetFailure invalidTarget(
+      FormulaCellTarget target, @org.jspecify.annotations.Nullable Cell cell) {
+    String address = target.sheetName() + "!" + target.address();
+    return cell == null
+        ? new CalculationReport.TargetFailure(
+            target,
+            GridGrindProblemCode.CELL_NOT_FOUND,
+            "Calculation target " + address + " does not exist.")
+        : new CalculationReport.TargetFailure(
+            target,
+            GridGrindProblemCode.INVALID_REQUEST,
+            "Calculation target " + address + " is not a formula cell.");
+  }
+
+  /** Concrete formula handles retained from preflight through execution. */
+  public record TargetPreflight(
+      List<Cell> cells,
+      List<CalculationReport.FormulaCapability> formulas,
+      List<CalculationReport.TargetFailure> failures,
+      @Nullable ArrayFormulaStructureException arrayFailure) {}
 
   public FormulaAdapter clearCaches() {
     clearPersistedFormulaCaches();
@@ -231,24 +344,10 @@ public final class FormulaAdapter {
       for (Row row : sheet) {
         for (Cell cell : row) {
           if (cell.getCellType() == CellType.FORMULA) {
-            clearPersistedFormulaCache(cell);
+            dev.erst.gridgrind.engine.cells.StoredFormulaCache.clear((XSSFCell) cell);
           }
         }
       }
-    }
-  }
-
-  private static void clearPersistedFormulaCache(Cell cell) {
-    XSSFCell xssfCell = (XSSFCell) cell;
-    var ctCell = xssfCell.getCTCell();
-    if (ctCell.isSetV()) {
-      ctCell.unsetV();
-    }
-    if (ctCell.isSetIs()) {
-      ctCell.unsetIs();
-    }
-    if (ctCell.isSetT()) {
-      ctCell.unsetT();
     }
   }
 
@@ -279,19 +378,6 @@ public final class FormulaAdapter {
     }
     return new SheetFormulaSurfaceReport(
         new SheetLabel(sheet.getSheetName()), count, patterns.size(), patterns);
-  }
-
-  private Cell requiredCell(String sheetName, CellAddress address) {
-    Sheet sheet = SheetCollectionAdapter.requiredSheet(workbook, sheetName);
-    Row row = sheet.getRow(address.rowIndex());
-    if (row == null) {
-      throw new CellNotFoundException(address.value());
-    }
-    Cell cell = row.getCell(address.columnIndex());
-    if (cell == null) {
-      throw new CellNotFoundException(address.value());
-    }
-    return cell;
   }
 
   public static List<AnalysisFindingReport> formulaHealthFindings(

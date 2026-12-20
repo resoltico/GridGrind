@@ -67,7 +67,7 @@ class GridGrindEngineApiPreflightTest {
     RequestDoctorReport structurallyInvalid =
         doctor.diagnose(
             GridGrindJson.analyzeRequest(
-                "{\"protocolVersion\":1}".getBytes(StandardCharsets.UTF_8)),
+                "{\"protocolVersion\":2}".getBytes(StandardCharsets.UTF_8)),
             requestInput,
             inputs());
 
@@ -166,7 +166,7 @@ class GridGrindEngineApiPreflightTest {
   private static String minimalRequest() {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "steps": []
@@ -177,7 +177,7 @@ class GridGrindEngineApiPreflightTest {
   private static String staticTargetMismatchRequest() {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "steps": [
@@ -194,7 +194,7 @@ class GridGrindEngineApiPreflightTest {
   private static String existingSourceRequest(String mode) {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "EXISTING", "path": "source.xlsx" },
       "persistence": { "type": "NONE" },
       "execution": {
@@ -210,7 +210,7 @@ class GridGrindEngineApiPreflightTest {
   private static String preflightFailureRequest() {
     return """
     {
-      "protocolVersion": 1,
+      "protocolVersion": 2,
       "source": { "type": "NEW" },
       "persistence": { "type": "NONE" },
       "steps": [

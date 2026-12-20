@@ -46,7 +46,7 @@ public final class FuzzWorkbookIo {
           case dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.None ignored ->
               new ExecutionGrant.PublicationAuthority.None();
           case dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.Overwrite ignored ->
-              new ExecutionGrant.PublicationAuthority.OverwriteSource();
+              new ExecutionGrant.PublicationAuthority.OverwriteSource(java.util.Optional.empty());
           case dev.erst.gridgrind.core.plan.WorkbookPlan.WorkbookPersistence.SaveAs save ->
               new ExecutionGrant.PublicationAuthority.SaveAs(
                   ownedPath(root, save.path()), save.ifExists());

@@ -35,17 +35,20 @@ public final class FormulaSheetRename {
     Ptg[] ptgs =
         FormulaParser.parse(
             formula, evaluationWorkbook, parserFormulaType(formulaType), sheetIndex, -1);
+    boolean changed = false;
     for (Ptg ptg : ptgs) {
       if (ptg instanceof Pxg pxg && pxg.getExternalWorkbookNumber() < 1) {
-        if (oldSheetName.equals(pxg.getSheetName())) {
+        if (oldSheetName.equalsIgnoreCase(pxg.getSheetName())) {
           pxg.setSheetName(newSheetName);
+          changed = true;
         }
-        if (ptg instanceof Pxg3D pxg3D && oldSheetName.equals(pxg3D.getLastSheetName())) {
+        if (ptg instanceof Pxg3D pxg3D && oldSheetName.equalsIgnoreCase(pxg3D.getLastSheetName())) {
           pxg3D.setLastSheetName(newSheetName);
+          changed = true;
         }
       }
     }
-    return FormulaRenderer.toFormulaString(evaluationWorkbook, ptgs);
+    return changed ? FormulaRenderer.toFormulaString(evaluationWorkbook, ptgs) : formula;
   }
 
   private static FormulaType parserFormulaType(FormulaType formulaType) {

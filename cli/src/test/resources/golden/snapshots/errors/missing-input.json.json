@@ -106,7 +106,7 @@
       "resolution" : "Provide an existing authored input file or correct its path. Relative request-owned paths resolve from the explicit execution root.",
       "title" : "Input source not found"
     },
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "status" : "FAILED",
     "warnings" : [ ]
   }

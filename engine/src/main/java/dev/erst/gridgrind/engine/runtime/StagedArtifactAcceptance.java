@@ -8,11 +8,15 @@ import java.util.Objects;
 @FunctionalInterface
 interface StagedArtifactAcceptance {
   /** Verifies one decrypted, structurally reopened staged workbook before publication. */
-  void verify(Path materializedStagedWorkbook) throws IOException, PreservationFailedException;
+  void verify(
+      Path materializedStagedWorkbook,
+      dev.erst.gridgrind.engine.backend.xssf.@org.jspecify.annotations.Nullable XssfWorkbook
+          reopened)
+      throws IOException, PreservationFailedException, AssertionFailedException;
 
   /** Returns the explicit no-additional-requirements policy for a workflow with no such grant. */
   static StagedArtifactAcceptance none() {
-    return materializedStagedWorkbook ->
+    return (materializedStagedWorkbook, reopened) ->
         Objects.requireNonNull(
             materializedStagedWorkbook, "materializedStagedWorkbook must not be null");
   }

@@ -66,7 +66,7 @@ class GridGrindCliCatalogTemplateDoctorTest extends GridGrindCliTestSupport {
 
   private static ObjectNode requestFor(TypeEntry entry) {
     ObjectNode request = JSON.objectNode();
-    request.put("protocolVersion", 1);
+    request.put("protocolVersion", 2);
     request.set("source", type("NEW"));
     request.set("persistence", type("NONE"));
     ArrayNode steps = JSON.arrayNode();

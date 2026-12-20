@@ -39,6 +39,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       assertEquals(destination.toString(), attempt.outcome().executionPath());
@@ -49,25 +50,23 @@ class RequestPathPublicationTest {
   }
 
   @Test
-  void publishesVerifiedReplacementArtifactWhenTheDestinationIsAbsent() throws Exception {
+  void refusesReplacementWhenTheDestinationIsAbsent() throws Exception {
     Path staged = Files.write(root.resolve("staged.xlsx"), new byte[] {6, 7, 8});
     Path destination = root.resolve("output.xlsx");
-
     try (RequestPathBinding binding = RequestPathBinding.bindWriteTarget("output.xlsx", root)) {
-      PublishedPublicationAttempt attempt =
+      var attempt =
           assertInstanceOf(
-              PublishedPublicationAttempt.class,
+              FailedPublicationAttempt.class,
               new RequestPathPublication()
                   .publish(
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      java.util.Optional.of(RequestPathDigest.sha256(staged)),
                       verifiedStage()));
-
-      assertEquals(destination.toString(), attempt.outcome().executionPath());
+      assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());
     }
-
-    assertArrayEquals(new byte[] {6, 7, 8}, Files.readAllBytes(destination));
+    org.junit.jupiter.api.Assertions.assertFalse(Files.exists(destination));
     assertNoPrivatePublicationSibling(root);
   }
 
@@ -86,6 +85,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       PublicationOutcome.Uncertain outcome =
@@ -117,6 +117,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       assertEquals(
@@ -144,6 +145,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());
@@ -174,6 +176,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       assertInstanceOf(PublicationOutcome.NotAttempted.class, attempt.outcome());
@@ -201,6 +204,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       PublicationOutcome.Uncertain outcome =
@@ -236,6 +240,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.CREATE_NEW,
+                      java.util.Optional.empty(),
                       verifiedStage()));
 
       var outcome = assertInstanceOf(PublicationOutcome.Uncertain.class, attempt.outcome());
@@ -265,6 +270,7 @@ class RequestPathPublicationTest {
                       binding,
                       staged,
                       WorkbookArtifactWriteDisposition.REPLACE_EXISTING,
+                      RequestPathPublicationTestSupport.expectedDestination(binding),
                       verifiedStage()));
 
       PublicationOutcome.Uncertain outcome =

@@ -6,6 +6,7 @@ import dev.erst.gridgrind.core.plan.AssertionFailure;
 import dev.erst.gridgrind.core.plan.AssertionResult;
 import dev.erst.gridgrind.core.plan.AssertionStep;
 import dev.erst.gridgrind.core.plan.CellAssertion;
+import dev.erst.gridgrind.core.plan.CellReadFacet;
 import dev.erst.gridgrind.core.plan.CompositeAssertion;
 import dev.erst.gridgrind.core.plan.InspectionResult;
 import dev.erst.gridgrind.core.plan.PreparedAssertionStep;
@@ -19,6 +20,7 @@ import dev.erst.gridgrind.engine.backend.xssf.XssfWorkbook;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /** Evaluates first-class assertion steps by adapting them onto canonical inspection reads. */
 final class AssertionExecutor {
@@ -38,7 +40,16 @@ final class AssertionExecutor {
   AssertionResult execute(
       PreparedAssertionStep prepared, XssfWorkbook workbook, WorkbookLocation workbookLocation)
       throws AssertionFailedException {
-    return switch (executeCollecting(prepared, workbook, workbookLocation)) {
+    return execute(prepared, workbook, workbookLocation, null);
+  }
+
+  AssertionResult execute(
+      PreparedAssertionStep prepared,
+      XssfWorkbook workbook,
+      WorkbookLocation workbookLocation,
+      ExecutionJournalRecorder.@Nullable StepHandle journal)
+      throws AssertionFailedException {
+    return switch (executeCollecting(prepared, workbook, workbookLocation, journal)) {
       case AssertionStepExecution.Passed passed -> passed.result();
       case AssertionStepExecution.Failed failed -> throw failed.failure();
     };
@@ -46,13 +57,23 @@ final class AssertionExecutor {
 
   AssertionStepExecution executeCollecting(
       PreparedAssertionStep prepared, XssfWorkbook workbook, WorkbookLocation workbookLocation) {
+    return executeCollecting(prepared, workbook, workbookLocation, null);
+  }
+
+  AssertionStepExecution executeCollecting(
+      PreparedAssertionStep prepared,
+      XssfWorkbook workbook,
+      WorkbookLocation workbookLocation,
+      ExecutionJournalRecorder.@Nullable StepHandle journal) {
     Objects.requireNonNull(prepared, "prepared must not be null");
     AssertionStep step = prepared.authoredStep();
     Objects.requireNonNull(workbook, "workbook must not be null");
     Objects.requireNonNull(workbookLocation, "workbookLocation must not be null");
 
+    Selector bound = SelectorSheetBinding.bind(workbook, prepared.target());
     AssertionEvaluation evaluation =
-        evaluate(step.stepId(), prepared.target(), step.assertion(), workbook, workbookLocation);
+        evaluate(step.stepId(), bound, step.assertion(), workbook, workbookLocation);
+    if (journal != null) journal.observeAssertion(bound, evaluation.observations());
     if (!evaluation.passed()) {
       AssertionFailure failure =
           new AssertionFailure(
@@ -109,7 +130,20 @@ final class AssertionExecutor {
               stepId, target, chartAbsent.assertionType(), false, workbook, workbookLocation);
       case CellAssertion.Value cellValue ->
           valueEvaluator.evaluateCellValue(
-              stepId, target, cellValue.expectedValue(), workbook, workbookLocation);
+              stepId,
+              target,
+              cellValue.expectedValue(),
+              workbook,
+              workbookLocation,
+              CellReadFacet.VALUE);
+      case CellAssertion.StoredValue cellValue ->
+          valueEvaluator.evaluateCellValue(
+              stepId,
+              target,
+              cellValue.expectedValue(),
+              workbook,
+              workbookLocation,
+              CellReadFacet.STORED_VALUE);
       case CellAssertion.DisplayValue displayValue ->
           valueEvaluator.evaluateDisplayValue(
               stepId, target, displayValue.displayValue(), workbook, workbookLocation);

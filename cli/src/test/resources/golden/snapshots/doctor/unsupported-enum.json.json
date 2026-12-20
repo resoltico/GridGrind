@@ -27,7 +27,7 @@
       "resolution" : "Replace field 'execution.assertionMode' with one supported value. Inspect the protocol catalog for the allowed values.",
       "title" : "Invalid request shape"
     } ],
-    "protocolVersion" : 1,
+    "protocolVersion" : 2,
     "severity" : "ERROR",
     "valid" : false,
     "warnings" : [ ]

@@ -148,13 +148,13 @@ public final class GridGrindJson {
       throw AuthorityReadFailures.rootRefusal(parser);
     }
     try {
-      return Objects.requireNonNull(
+      GrantDocument document =
           mapper
-              .readerFor(ExecutionGrant.class)
+              .readerFor(GrantDocument.class)
               .withAttribute(
                   GrantPathDeserializer.ROOT_ATTRIBUTE, root.toAbsolutePath().normalize())
-              .readValue(parser),
-          "Authority reader must not return null");
+              .readValue(parser);
+      return document.grant();
     } catch (RuntimeException failure) {
       throw AuthorityReadFailures.translate(failure, parser);
     }

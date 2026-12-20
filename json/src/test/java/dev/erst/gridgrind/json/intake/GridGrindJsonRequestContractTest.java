@@ -65,7 +65,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "execution": {
                         "mode": {"type": "FULL_XSSF"},
@@ -94,7 +94,7 @@ class GridGrindJsonRequestContractTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "steps": []
@@ -114,7 +114,7 @@ class GridGrindJsonRequestContractTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
               "persistence": { "type": "NONE" },
               "execution": { "assertionMode": "COLLECT" },
@@ -132,7 +132,7 @@ class GridGrindJsonRequestContractTest {
         GridGrindJson.readRequest(
             """
             {
-              "protocolVersion": 1,
+              "protocolVersion": 2,
               "source": { "type": "NEW" },
                "persistence": {
                  "type": "SAVE_AS",
@@ -189,7 +189,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": {
                         "type": "SAVE_AS",
@@ -208,7 +208,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": {
                         "type": "SAVE_AS",
@@ -234,7 +234,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": {
                         "type": "SAVE_AS",
@@ -267,7 +267,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "steps": [ {
@@ -306,7 +306,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": {
                         "type": "SAVE_AS",
@@ -342,7 +342,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": {
                         "type": "SAVE_AS",
@@ -378,7 +378,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "execution": {
@@ -434,7 +434,7 @@ class GridGrindJsonRequestContractTest {
                 GridGrindJson.readRequest(
                     """
                     {
-                      "protocolVersion": 1,
+                      "protocolVersion": 2,
                       "source": { "type": "NEW" },
                       "persistence": { "type": "NONE" },
                       "execution": {

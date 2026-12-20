@@ -3,7 +3,6 @@ package dev.erst.gridgrind.engine.backend.xssf;
 import dev.erst.gridgrind.core.model.drawing.CellCommentReport;
 import dev.erst.gridgrind.core.model.formula.NamedRangeReport;
 import dev.erst.gridgrind.core.model.formula.NamedRangeScopeReport;
-import dev.erst.gridgrind.core.model.formula.NamedRangeTarget;
 import dev.erst.gridgrind.core.model.print.ResolvedPrintLayout;
 import dev.erst.gridgrind.core.model.style.DifferentialStyleReport;
 import dev.erst.gridgrind.core.model.table.AutofilterEntryReport;
@@ -33,19 +32,20 @@ import dev.erst.gridgrind.engine.charts.source.ChartSources.ResolvedAreaReferenc
 import dev.erst.gridgrind.engine.comments.CommentAdapter;
 import dev.erst.gridgrind.engine.conditionalformatting.ConditionalFormattingAdapter;
 import dev.erst.gridgrind.engine.drawing.DrawingAdapter;
-import dev.erst.gridgrind.engine.formulas.FormulaSheetRename;
+import dev.erst.gridgrind.engine.formulas.CopiedFormulaReferences;
 import dev.erst.gridgrind.engine.names.NamedRangeAdapter;
 import dev.erst.gridgrind.engine.packaging.PackageRelations;
-import dev.erst.gridgrind.engine.poi.FormulaWrites;
 import dev.erst.gridgrind.engine.poi.ImageCatalog;
+import dev.erst.gridgrind.engine.poi.SharedFormulaGroups;
+import dev.erst.gridgrind.engine.poi.WorksheetFormulaRewrites;
 import dev.erst.gridgrind.engine.styles.ColorAdapter;
 import dev.erst.gridgrind.engine.tables.TableAdapter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -58,10 +58,6 @@ import org.apache.poi.openxml4j.opc.PackageRelationship;
 import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.openxml4j.opc.TargetMode;
 import org.apache.poi.ss.SpreadsheetVersion;
-import org.apache.poi.ss.formula.FormulaType;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellType;
-import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.SheetVisibility;
 import org.apache.poi.ss.util.AreaReference;
 import org.apache.poi.ss.util.CellReference;
@@ -102,51 +98,46 @@ final class SheetCopyAdapter {
 
     XSSFSheet sourcePoiSheet =
         SheetCollectionAdapter.requiredSheet(workbook.xssfWorkbook(), sourceSheetName);
+    dev.erst.gridgrind.engine.layout.StructuralRelationships.requireKnownImpact(
+        sourcePoiSheet, "COPY_SHEET");
+    dev.erst.gridgrind.engine.layout.SheetRename.requireStableSheetOrder(
+        workbook.xssfWorkbook(), "COPY_SHEET");
+    new SharedFormulaGroups(sourcePoiSheet, "COPY_SHEET").groups();
+    if (!sourcePoiSheet.getPivotTables().isEmpty()) {
+      throw new IllegalArgumentException(
+          "COPY_SHEET cannot establish copied pivot table ownership.");
+    }
     XssfSheet sourceSheet = workbook.sheet(sourceSheetName);
     PictureCopySnapshot pictures = snapshot(sourcePoiSheet);
     SheetCopyCapture snapshot = snapshot(workbook, sourceSheetName, sourcePoiSheet);
     EmbeddedObjectCopySnapshot embeddedObjects = snapshot(sourceSheet);
     SignatureLineCopy.Capture signatures = SignatureLineCopy.capture(sourcePoiSheet);
     RewrittenChartFormulas rewrittenChartFormulas = rewriteDefinedNameFormulas(sourcePoiSheet);
-    prepareSourceSheetForClone(sourcePoiSheet);
     int sourceSheetIndex = workbook.xssfWorkbook().getSheetIndex(sourcePoiSheet);
     XSSFSheet targetPoiSheet;
     try {
+      prepareSourceSheetForClone(sourcePoiSheet);
       targetPoiSheet = workbook.xssfWorkbook().cloneSheet(sourceSheetIndex, newSheetName);
     } finally {
       rewrittenChartFormulas.restoreSourceFormulas();
     }
     XssfSheet targetSheet = workbook.sheet(newSheetName);
-    List<String> transientCopiedTableNames =
-        targetPoiSheet.getTables().stream()
-            .map(table -> Objects.requireNonNullElse(table.getName(), ""))
-            .toList();
-
     repairCopiedPictures(targetPoiSheet, pictures);
-    retargetCopiedSheetFormulas(workbook, sourceSheetName, newSheetName, targetPoiSheet);
-    replaceDataValidations(
-        snapshot.dataValidations(), targetPoiSheet, workbook, sourceSheetName, newSheetName);
+    var bindings = rebuildClonedTables(workbook, sourcePoiSheet, targetPoiSheet, snapshot.tables());
+    retargetCopiedSheetFormulas(sourcePoiSheet, targetPoiSheet, bindings);
+    replaceDataValidations(snapshot.dataValidations(), targetPoiSheet, bindings.source());
     replaceConditionalFormatting(
-        snapshot.conditionalFormattingBlocks(),
-        targetSheet,
-        workbook,
-        sourceSheetName,
-        newSheetName);
+        snapshot.conditionalFormattingBlocks(), targetPoiSheet, bindings.source());
     repairComments(snapshot.comments(), targetSheet);
     SignatureLineCopy.restore(signatures, targetPoiSheet);
     repairCopiedEmbeddedObjects(targetSheet, embeddedObjects);
     repairPrintLayout(snapshot.printLayout(), targetSheet);
-    replaceTables(workbook, newSheetName, snapshot.tables());
-    TableAdapter.retargetFormulaCells(
-        targetPoiSheet,
-        transientCopiedTableNames,
-        targetPoiSheet.getTables().stream()
-            .map(table -> Objects.requireNonNullElse(table.getName(), ""))
-            .toList());
+    rebindTableColumnFormulas(targetPoiSheet, bindings.source());
     TableAdapter.canonicalizeSheet(targetPoiSheet);
     replaceAutofilter(snapshot.sheetAutofilter(), targetSheet);
-    replaceLocalNamedRanges(workbook, sourceSheetName, newSheetName, snapshot.localNamedRanges());
+    replaceLocalNamedRanges(workbook, newSheetName, snapshot.localNamedRanges(), bindings.source());
     copyProtection(sourcePoiSheet, targetPoiSheet);
+    workbook.recordCopiedAuthoredCharts(sourcePoiSheet, targetPoiSheet);
 
     int targetSheetIndex = workbook.xssfWorkbook().getSheetIndex(targetPoiSheet);
     workbook.xssfWorkbook().setSheetVisibility(targetSheetIndex, SheetVisibility.VISIBLE);
@@ -178,38 +169,34 @@ final class SheetCopyAdapter {
         tablesOnSheet(sourcePoiSheet));
   }
 
-  static void retargetCopiedSheetFormulas(
-      XssfWorkbook workbook, String sourceSheetName, String newSheetName, XSSFSheet targetSheet) {
-    int targetSheetIndex = workbook.xssfWorkbook().getSheetIndex(targetSheet);
-    for (Row row : targetSheet) {
-      for (Cell cell : row) {
-        if (cell.getCellType() != CellType.FORMULA) {
-          continue;
-        }
-        if (!mayReferenceCopiedSheet(cell.getCellFormula(), sourceSheetName)) {
-          continue;
-        }
-        String rewritten =
-            FormulaSheetRename.renameSheet(
-                workbook.xssfWorkbook(),
-                cell.getCellFormula(),
-                FormulaType.CELL,
-                targetSheetIndex,
-                sourceSheetName,
-                newSheetName);
-        if (!rewritten.equals(cell.getCellFormula())) {
-          FormulaWrites.setRewrittenFormula(cell, rewritten, "Copied-sheet formula retargeting");
+  private static void retargetCopiedSheetFormulas(
+      XSSFSheet source, XSSFSheet target, CopyBindings bindings) {
+    WorksheetFormulaRewrites.plan(
+            target,
+            "COPY_SHEET",
+            (cell, formula) -> {
+              var sourceRow = source.getRow(cell.getRowIndex());
+              var sourceCell = sourceRow == null ? null : sourceRow.getCell(cell.getColumnIndex());
+              var original = sourceCell == null ? null : sourceCell.getCTCell().getF();
+              if (original != null && !original.getStringValue().isBlank()) {
+                return bindings.source().rebind(original.getStringValue(), cell.getRowIndex());
+              }
+              return bindings.generated().rebind(formula, cell.getRowIndex());
+            })
+        .forEach(Runnable::run);
+  }
+
+  private static void rebindTableColumnFormulas(XSSFSheet sheet, CopiedFormulaReferences bindings) {
+    for (var table : sheet.getTables()) {
+      for (var column : table.getCTTable().getTableColumns().getTableColumnList()) {
+        if (column.isSetCalculatedColumnFormula()) {
+          var formula = column.getCalculatedColumnFormula();
+          formula.setStringValue(
+              bindings.rebind(
+                  formula.getStringValue(), table.getStartRowIndex() + table.getHeaderRowCount()));
         }
       }
     }
-  }
-
-  static boolean mayReferenceCopiedSheet(String formula, String sourceSheetName) {
-    String quotedSourceSheetName = "'" + sourceSheetName.replace("'", "''") + "'";
-    return formula.contains(sourceSheetName + "!")
-        || formula.contains(quotedSourceSheetName + "!")
-        || formula.contains(sourceSheetName + ":")
-        || formula.contains(quotedSourceSheetName + ":");
   }
 
   /** Immutable copy plan for the sheet-local structures GridGrind can reproduce safely. */
@@ -260,35 +247,6 @@ final class SheetCopyAdapter {
     CTSheetProtection copiedProtection =
         (CTSheetProtection) sourceSheet.getCTWorksheet().getSheetProtection().copy();
     targetSheet.getCTWorksheet().setSheetProtection(copiedProtection);
-  }
-
-  static String retargetFormula(
-      XssfWorkbook workbook,
-      String formula,
-      FormulaType formulaType,
-      int targetSheetIndex,
-      String sourceSheetName,
-      String newSheetName) {
-    return FormulaSheetRename.renameSheet(
-        workbook.xssfWorkbook(),
-        formula,
-        formulaType,
-        targetSheetIndex,
-        sourceSheetName,
-        newSheetName);
-  }
-
-  static Optional<String> retargetOptionalFormula(
-      XssfWorkbook workbook,
-      Optional<String> formula,
-      FormulaType formulaType,
-      int targetSheetIndex,
-      String sourceSheetName,
-      String newSheetName) {
-    Objects.requireNonNull(formula, "formula must not be null");
-    return formula.map(value ->
-        retargetFormula(
-            workbook, value, formulaType, targetSheetIndex, sourceSheetName, newSheetName));
   }
 
   static void replaceAutofilter(
@@ -445,72 +403,49 @@ final class SheetCopyAdapter {
     }
   }
 
-  static void replaceConditionalFormatting(
-      List<CTConditionalFormatting> blocks,
-      XssfSheet targetSheet,
-      XssfWorkbook workbook,
-      String sourceSheetName,
-      String newSheetName) {
-    var target = workbook.xssfWorkbook().getSheet(newSheetName);
+  private static void replaceConditionalFormatting(
+      List<CTConditionalFormatting> blocks, XSSFSheet target, CopiedFormulaReferences bindings) {
     target.getCTWorksheet().setConditionalFormattingArray(new CTConditionalFormatting[0]);
-    int index = workbook.xssfWorkbook().getSheetIndex(target);
     for (var original : blocks) {
       var block = target.getCTWorksheet().addNewConditionalFormatting();
       block.set(original);
+      int row = firstRuleRow(block.getSqref());
       for (var rule : block.getCfRuleList()) {
-        for (var threshold : thresholds(rule)) {
-          if (threshold.getType()
-                  == org.openxmlformats.schemas.spreadsheetml.x2006.main.STCfvoType.FORMULA
-              && threshold.getVal() != null) {
-            threshold.setVal(
-                retargetFormula(
-                    workbook,
-                    threshold.getVal(),
-                    FormulaType.CONDFORMAT,
-                    index,
-                    sourceSheetName,
-                    newSheetName));
-          }
+        for (var threshold :
+            dev.erst.gridgrind.engine.conditionalformatting.ConditionalFormattingFormulaFields
+                .thresholds(rule)) {
+          threshold.setVal(bindings.rebind(threshold.getVal(), row));
         }
         for (int formula = 0; formula < rule.sizeOfFormulaArray(); formula++) {
-          rule.setFormulaArray(
-              formula,
-              retargetFormula(
-                  workbook,
-                  rule.getFormulaArray(formula),
-                  FormulaType.CONDFORMAT,
-                  index,
-                  sourceSheetName,
-                  newSheetName));
+          rule.setFormulaArray(formula, bindings.rebind(rule.getFormulaArray(formula), row));
         }
       }
     }
   }
 
-  private static List<org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCfvo> thresholds(
-      org.openxmlformats.schemas.spreadsheetml.x2006.main.CTCfRule rule) {
-    if (rule.isSetColorScale()) return rule.getColorScale().getCfvoList();
-    if (rule.isSetDataBar()) return rule.getDataBar().getCfvoList();
-    if (rule.isSetIconSet()) return rule.getIconSet().getCfvoList();
-    return List.of();
-  }
-
-  static void replaceLocalNamedRanges(
+  private static void replaceLocalNamedRanges(
       XssfWorkbook workbook,
-      String sourceSheetName,
       String targetSheetName,
-      List<NamedRangeReport> localNamedRanges) {
-    deleteLocalNamedRanges(workbook, targetSheetName);
-    copyLocalNamedRanges(workbook, sourceSheetName, targetSheetName, localNamedRanges);
+      List<NamedRangeReport> localNamedRanges,
+      CopiedFormulaReferences bindings) {
+    var retained =
+        localNamedRanges.stream()
+            .map(name -> name.name().value())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    deleteObsoleteLocalNamedRanges(workbook, targetSheetName, retained);
+    copyLocalNamedRanges(workbook, targetSheetName, localNamedRanges, bindings);
   }
 
-  static void deleteLocalNamedRanges(XssfWorkbook workbook, String sheetName) {
+  static void deleteObsoleteLocalNamedRanges(
+      XssfWorkbook workbook, String sheetName, java.util.Set<String> retained) {
     NamedRangeScopeReport.Sheet scope =
         new NamedRangeScopeReport.Sheet(
             new dev.erst.gridgrind.core.vocabulary.SheetLabel(sheetName));
     for (NamedRangeReport localName :
         copyableLocalNames(workbook.names().namedRanges(), sheetName)) {
-      workbook.names().deleteNamedRange(localName.name().value(), scope);
+      if (!retained.contains(localName.name().value())) {
+        workbook.names().deleteNamedRange(localName.name().value(), scope);
+      }
     }
   }
 
@@ -534,45 +469,55 @@ final class SheetCopyAdapter {
 
   private static void copyLocalNamedRanges(
       XssfWorkbook workbook,
-      String sourceSheetName,
       String targetSheetName,
-      List<NamedRangeReport> localNamedRanges) {
+      List<NamedRangeReport> localNamedRanges,
+      CopiedFormulaReferences bindings) {
     int targetSheetIndex = workbook.xssfWorkbook().getSheetIndex(targetSheetName);
-    var destination = new dev.erst.gridgrind.core.vocabulary.SheetName(targetSheetName);
-    for (NamedRangeReport localName : localNamedRanges) {
-      String formula =
-          switch (localName) {
-            case NamedRangeReport.RangeReport range ->
-                NamedRangeAdapter.rangeFormula(
-                    destination, ((NamedRangeTarget.Range) range.target()).range());
-            case NamedRangeReport.FormulaReport value ->
-                value.refersToFormula().isEmpty()
-                    ? ""
-                    : retargetFormula(
-                        workbook,
-                        value.refersToFormula(),
-                        FormulaType.NAMEDRANGE,
-                        targetSheetIndex,
-                        sourceSheetName,
-                        targetSheetName);
-          };
-      var copied = workbook.xssfWorkbook().createName();
-      copied.setNameName(localName.name().value());
-      copied.setSheetIndex(targetSheetIndex);
-      if (!formula.isEmpty()) copied.setRefersToFormula(formula);
+    var copied =
+        localNamedRanges.stream()
+            .map(localName -> {
+              var name =
+                  NamedRangeAdapter.resolveInScope(
+                          workbook.xssfWorkbook(), localName.name().value(), targetSheetIndex)
+                      .orElseGet(workbook.xssfWorkbook()::createName);
+              name.setSheetIndex(targetSheetIndex);
+              name.setNameName(localName.name().value());
+              // Allocate the parsing scope for forward references before binding copied
+              // expressions.
+              if (!localName.refersToFormula().isBlank()) name.setRefersToFormula("0");
+              return name;
+            })
+            .toList();
+    for (int index = 0; index < copied.size(); index++) {
+      String formula = bindings.rebind(localNamedRanges.get(index).refersToFormula(), -1);
+      if (!formula.isBlank()) copied.get(index).setRefersToFormula(formula);
     }
   }
 
-  static void replaceDataValidations(
-      List<CTDataValidation> validations,
-      XSSFSheet targetPoiSheet,
-      XssfWorkbook workbook,
-      String sourceSheetName,
-      String newSheetName) {
-    if (targetPoiSheet.getCTWorksheet().isSetDataValidations()) {
-      targetPoiSheet.getCTWorksheet().unsetDataValidations();
+  private static void replaceDataValidations(
+      List<CTDataValidation> validations, XSSFSheet sheet, CopiedFormulaReferences bindings) {
+    if (sheet.getCTWorksheet().isSetDataValidations()) {
+      sheet.getCTWorksheet().unsetDataValidations();
     }
-    copyDataValidations(validations, targetPoiSheet, workbook, sourceSheetName, newSheetName);
+    if (validations.isEmpty()) return;
+    var target = sheet.getCTWorksheet().addNewDataValidations();
+    for (var validation : validations) {
+      var copied = target.addNewDataValidation();
+      copied.set(validation);
+      int row = firstRuleRow(copied.getSqref());
+      if (copied.isSetFormula1()) copied.setFormula1(bindings.rebind(copied.getFormula1(), row));
+      if (copied.isSetFormula2()) copied.setFormula2(bindings.rebind(copied.getFormula2(), row));
+    }
+    target.setCount(target.sizeOfDataValidationArray());
+  }
+
+  private static int firstRuleRow(List<?> ranges) {
+    return ranges == null || ranges.isEmpty()
+        ? -1
+        : dev.erst.gridgrind.engine.poi.SheetStructure.parseOptionalRange(
+                ranges.getFirst().toString())
+            .map(RangeRef::firstRow)
+            .orElse(-1);
   }
 
   static List<CTDataValidation> copiedDataValidations(XSSFSheet sourcePoiSheet) {
@@ -587,93 +532,48 @@ final class SheetCopyAdapter {
     return List.copyOf(copiedValidations);
   }
 
-  private static void copyDataValidations(
-      List<CTDataValidation> validations,
-      XSSFSheet targetPoiSheet,
-      XssfWorkbook workbook,
-      String sourceSheetName,
-      String newSheetName) {
-    if (validations.isEmpty()) {
-      return;
+  private static CopyBindings rebuildClonedTables(
+      XssfWorkbook workbook, XSSFSheet source, XSSFSheet clone, List<TableEntryReport> tables) {
+    var originalSpellings = new ArrayList<String>();
+    for (var candidate : workbook.xssfWorkbook()) {
+      if (candidate.equals(clone)) continue;
+      ((XSSFSheet) candidate).getTables().forEach(table -> originalSpellings.add(table.getName()));
     }
-    var targetDataValidations = targetPoiSheet.getCTWorksheet().addNewDataValidations();
-    int targetSheetIndex = workbook.xssfWorkbook().getSheetIndex(newSheetName);
-    for (CTDataValidation validation : validations) {
-      CTDataValidation copiedValidation = targetDataValidations.addNewDataValidation();
-      copiedValidation.set(validation);
-      retargetValidationFormulas(
-          workbook, copiedValidation, targetSheetIndex, sourceSheetName, newSheetName);
-    }
-    targetDataValidations.setCount(targetDataValidations.sizeOfDataValidationArray());
-  }
-
-  private static void retargetValidationFormulas(
-      XssfWorkbook workbook,
-      CTDataValidation validation,
-      int targetSheetIndex,
-      String sourceSheetName,
-      String newSheetName) {
-    String type = validationType(validation);
-    if ("list".equals(type)) {
-      String formula1 = validation.isSetFormula1() ? validation.getFormula1() : "";
-      if (shouldRetargetValidationListFormula(formula1)) {
-        validation.setFormula1(
-            retargetFormula(
-                workbook,
-                formula1,
-                FormulaType.DATAVALIDATION_LIST,
-                targetSheetIndex,
-                sourceSheetName,
-                newSheetName));
+    var temporaryByRange = new LinkedHashMap<RangeRef, String>();
+    for (var temporary : List.copyOf(clone.getTables())) {
+      var range = RangeRef.parse(temporary.getCTTable().getRef());
+      if (temporaryByRange.putIfAbsent(range, temporary.getName()) != null) {
+        throw new IllegalArgumentException(
+            "COPY_SHEET has ambiguous cloned tables at " + range.value());
       }
-      return;
+      clone.removeTable(temporary);
     }
-    if (validation.isSetFormula1() && !validation.getFormula1().isBlank()) {
-      validation.setFormula1(
-          retargetFormula(
-              workbook,
-              validation.getFormula1(),
-              FormulaType.CELL,
-              targetSheetIndex,
-              sourceSheetName,
-              newSheetName));
+    var adapter = new TableAdapter();
+    var targets = new LinkedHashMap<String, String>();
+    var generatedTargets = new LinkedHashMap<String, String>();
+    for (TableEntryReport table : tables) {
+      var definition = copiedTableDefinition(workbook, clone.getSheetName(), table);
+      adapter.setTable(workbook, definition);
+      String target = definition.name().value();
+      targets.put(table.name().value(), target);
+      String temporary = temporaryByRange.remove(definition.range());
+      if (temporary != null) generatedTargets.put(temporary, target);
     }
-    if (validation.isSetFormula2() && !validation.getFormula2().isBlank()) {
-      validation.setFormula2(
-          retargetFormula(
-              workbook,
-              validation.getFormula2(),
-              FormulaType.CELL,
-              targetSheetIndex,
-              sourceSheetName,
-              newSheetName));
+    if (!temporaryByRange.isEmpty()) {
+      throw new IllegalArgumentException("COPY_SHEET could not identify a cloned table.");
     }
+    var generatedSpellings = new ArrayList<>(originalSpellings);
+    generatedSpellings.addAll(generatedTargets.keySet());
+    generatedTargets.putAll(targets);
+    String from = source.getSheetName();
+    String to = clone.getSheetName();
+    return new CopyBindings(
+        new CopiedFormulaReferences(workbook.xssfWorkbook(), from, to, originalSpellings, targets),
+        new CopiedFormulaReferences(
+            workbook.xssfWorkbook(), from, to, generatedSpellings, generatedTargets));
   }
 
-  private static String validationType(CTDataValidation validation) {
-    return validation.isSetType() ? validation.getType().toString().toLowerCase(Locale.ROOT) : "";
-  }
-
-  private static boolean shouldRetargetValidationListFormula(String formula1) {
-    return !formula1.isBlank() && !isQuotedListLiteral(formula1);
-  }
-
-  private static boolean isQuotedListLiteral(String formula) {
-    return formula.length() >= 2 && formula.startsWith("\"") && formula.endsWith("\"");
-  }
-
-  static void replaceTables(
-      XssfWorkbook workbook, String targetSheetName, List<TableEntryReport> tables) {
-    List<String> existingTableNames =
-        workbook.sheet(targetSheetName).xssfSheet().getTables().stream()
-            .map(table -> table.getName())
-            .toList();
-    TableAdapter tableAdapter = new TableAdapter();
-    for (String existingTableName : existingTableNames) {
-      tableAdapter.deleteTable(workbook, existingTableName, targetSheetName);
-    }
-    copyTables(workbook, targetSheetName, tables);
-  }
+  private record CopyBindings(CopiedFormulaReferences source, CopiedFormulaReferences generated) {}
 
   static List<TableEntryReport> tablesOnSheet(XSSFSheet sourcePoiSheet) {
     List<TableEntryReport> tables = new ArrayList<>();
@@ -681,14 +581,6 @@ final class SheetCopyAdapter {
       tables.add(TableAdapter.toSnapshot(sourcePoiSheet.getSheetName(), table));
     }
     return List.copyOf(tables);
-  }
-
-  private static void copyTables(
-      XssfWorkbook workbook, String targetSheetName, List<TableEntryReport> tables) {
-    TableAdapter tableAdapter = new TableAdapter();
-    for (TableEntryReport table : tables) {
-      tableAdapter.setTable(workbook, copiedTableDefinition(workbook, targetSheetName, table));
-    }
   }
 
   private static ResolvedTable copiedTableDefinition(
@@ -1413,6 +1305,7 @@ final class SheetCopyAdapter {
     for (XSSFChart chart : drawing.getCharts()) {
       collectFormulaRewrites(sourceSheet, chart, rewrites);
     }
+    rewrites.forEach(rewrite -> setFormulaText(rewrite.formulaNode(), rewrite.copiedFormula()));
     return new RewrittenChartFormulas(rewrites);
   }
 
@@ -1447,8 +1340,7 @@ final class SheetCopyAdapter {
       rewrittenFormula = "=" + rewrittenFormula;
     }
 
-    setFormulaText(formulaNode, rewrittenFormula);
-    rewrites.add(new FormulaRewrite(formulaNode, originalFormula.orElseThrow()));
+    rewrites.add(new FormulaRewrite(formulaNode, originalFormula.orElseThrow(), rewrittenFormula));
   }
 
   private static boolean isFormulaNode(Node node) {
@@ -1520,7 +1412,7 @@ final class SheetCopyAdapter {
     }
   }
 
-  record FormulaRewrite(Node formulaNode, String originalFormula) {
+  record FormulaRewrite(Node formulaNode, String originalFormula, String copiedFormula) {
     FormulaRewrite {
       Objects.requireNonNull(formulaNode, "formulaNode must not be null");
       Objects.requireNonNull(originalFormula, "originalFormula must not be null");
