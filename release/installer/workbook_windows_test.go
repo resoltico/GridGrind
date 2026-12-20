@@ -419,7 +419,7 @@ func qualifyFiles(t *testing.T, workspace, home, executable string, prefix ...st
 		steps := fmt.Sprintf(`[{"stepId":"create","target":{"type":"SHEET_BY_NAME","name":%q},"action":{"type":"ENSURE_SHEET"}}]`, sheet)
 		authority := fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q}`, file, collision)
 		if collision == "REPLACE_EXISTING" {
-			authority = fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q,"expectedDestinationSha256":%q}`, file, collision, workbookDigest(t, file))
+			authority = fmt.Sprintf(`{"type":"SAVE_AS","path":%q,"ifExists":%q,"expectedDestinationSha256":"%x"}`, file, collision, workbookDigest(t, file))
 		}
 		persistence := fmt.Sprintf(`{"type":"SAVE_AS","path":"output/native.xlsx","ifExists":%q}`, collision)
 		result := run(t, "save "+sheet, `{"type":"NEW"}`, persistence, steps, "[]", authority, expect)
